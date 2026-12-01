@@ -10,6 +10,7 @@ import {
   rememberMessage,
   rememberOutboundId,
 } from "../utils/recentMessageCache.esm.js";
+import { resolveWaVersion } from "./waVersion.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
@@ -222,6 +223,7 @@ export async function createWhatsAppSocket({ proxy = null, pairingCode = false }
     config.fetchAgent = proxy.fetchAgent;
     config.options = { ...(config.options || {}), dispatcher: proxy.dispatcher };
   }
+  config.version = await resolveWaVersion({ logger, dispatcher: proxy?.dispatcher ?? null });
 
   const sock = withOutboundSavers(
     makeWASocket({
