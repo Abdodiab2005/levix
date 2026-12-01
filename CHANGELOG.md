@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.0.3
 
 - WhatsApp refused every new connection with 405 because Levix announced a fixed WhatsApp Web version that WhatsApp has retired. Levix now reads the current version from WhatsApp before each connection, through the WhatsApp proxy when one is set.
 - `npm install` writes the current WhatsApp Web version into Baileys' bundled default (`scripts/patch-baileys-version.mjs`, shipped in the package). Offline, the install continues and Levix still reads the version on each connection.
