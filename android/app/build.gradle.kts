@@ -168,8 +168,8 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        versionCode = 82
-        versionName = "5.0.2"
+        versionCode = 84
+        versionName = "5.0.3"
         buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
 
