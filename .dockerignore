@@ -11,4 +11,5 @@ Dockerfile
 docker-compose.yml
 .dockerignore
 assets
-scripts
+scripts/*
+!scripts/patch-baileys-version.mjs
