@@ -22,6 +22,7 @@ const source = (path) => pathToFileURL(join(ROOT, path)).href;
 mock.module(require.resolve("@whiskeysockets/baileys"), {
   namedExports: {
     makeWASocket: () => ({ sendMessage: async () => {} }),
+    fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1], isLatest: true }),
     proto: { Message: { encode: () => ({ finish: () => new Uint8Array(0) }) } },
   },
 });

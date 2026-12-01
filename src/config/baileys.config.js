@@ -46,7 +46,8 @@ export const getBaileysConfig = (cachedGroupMetadata, { pairingCode = false } = 
   markOnlineOnConnect: false,
   logger: baileysLogger(),
   cachedGroupMetadata,
-  version: [2, 3000, 1044062641],
+  // No `version`: createWhatsAppSocket() reads the live one (src/core/waVersion.js).
+  // A pinned number goes stale and WhatsApp closes the socket with 405.
 
   // rc10: stability hooks
   msgRetryCounterCache,

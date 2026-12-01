@@ -242,6 +242,7 @@ src/
 │   ├── events.js     # Event listener setup
 │   ├── session.js    # THE session state machine: start/stop/logout, retries
 │   ├── proxy.js      # the optional outbound proxy — WhatsApp traffic only
+│   ├── waVersion.js  # the live WhatsApp Web version for each new socket
 │   └── connection.js # classifyDisconnect() + what happens once open
 ├── handlers/         # Message routing (ESM)
 │   ├── message.handler.js  # Main message router
@@ -426,6 +427,20 @@ from overwriting a fresh one.
 405 is not in Baileys' enum; WhatsApp sends `<failure reason="405">` and Baileys
 passes the integer straight through. It is named in `connection.js` rather than
 left as a bare literal.
+
+The usual cause of 405 is a stale WhatsApp Web version in the handshake.
+`createWhatsAppSocket()` reads the current one from `web.whatsapp.com/sw.js`
+before every socket (`src/core/waVersion.js`), through the proxy's
+`dispatcher` when one is set, and reuses it for an hour. Do not put a
+`version` back into `getBaileysConfig()`: Baileys' bundled number goes stale
+the same way. If sw.js cannot be fetched, the last fetched version is used,
+then Baileys' bundled one, and the debug log says why. That bundled one is
+current too: `postinstall` runs `scripts/patch-baileys-version.mjs` (listed in
+`files`, copied before `npm ci` in the Dockerfile), which rewrites the version
+literals in Baileys' `lib/Defaults/index.js` and `lib/Utils/generics.js`.
+Offline it prints one line and the install continues. The Android stage runs
+`npm ci --ignore-scripts`, so the APK keeps Baileys' number and relies on the
+fetch alone.
 
 **A pairing attempt that closes before anyone scans is not retried.** The stale
 QR is deleted and the session goes back to a startable state. Regenerating one
@@ -1531,8 +1546,10 @@ never spends a byte the operator didn't ask for:
   first connection open and then only when stale or forced; pushed `groups.*`
   events keep the cache fresh in between.
 
-What still hits the network, and why that's the floor: the WebSocket and its
-keepalives, encryption prekeys and retry/resend negotiation, three small init
+What still hits the network, and why that's the floor: one ~16 KB GET of
+`web.whatsapp.com/sw.js` per connect for the current WhatsApp Web version,
+reused for an hour (`src/core/waVersion.js`; a pinned version is refused with
+405), the WebSocket and its keepalives, encryption prekeys and retry/resend negotiation, three small init
 queries per connect (props, blocklist, privacy settings), small app-state
 patches, and the WhatsApp pushes for every chat the account is in (selective
 receiving is not possible — selectivity lives in what we *do* with them, which
