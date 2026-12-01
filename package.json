@@ -24,7 +24,8 @@
     "validate:sea": "node scripts/validate-sea.mjs",
     "validate:docker": "bash scripts/validate-docker.sh",
     "validate:recovery": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/validate-recovery-contract.mjs",
-    "scan:public": "node scripts/scan-public-artifacts.mjs"
+    "scan:public": "node scripts/scan-public-artifacts.mjs",
+    "postinstall": "node scripts/patch-baileys-version.mjs"
   },
   "keywords": [
     "whatsapp",
@@ -97,6 +98,7 @@
     "scheduler.cjs",
     "README.md",
     "SETUP.md",
-    "LICENSE"
+    "LICENSE",
+    "scripts/patch-baileys-version.mjs"
   ]
 }

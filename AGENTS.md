@@ -434,7 +434,13 @@ before every socket (`src/core/waVersion.js`), through the proxy's
 `dispatcher` when one is set, and reuses it for an hour. Do not put a
 `version` back into `getBaileysConfig()`: Baileys' bundled number goes stale
 the same way. If sw.js cannot be fetched, the last fetched version is used,
-then Baileys' bundled one, and the debug log says why.
+then Baileys' bundled one, and the debug log says why. That bundled one is
+current too: `postinstall` runs `scripts/patch-baileys-version.mjs` (listed in
+`files`, copied before `npm ci` in the Dockerfile), which rewrites the version
+literals in Baileys' `lib/Defaults/index.js` and `lib/Utils/generics.js`.
+Offline it prints one line and the install continues. The Android stage runs
+`npm ci --ignore-scripts`, so the APK keeps Baileys' number and relies on the
+fetch alone.
 
 **A pairing attempt that closes before anyone scans is not retried.** The stale
 QR is deleted and the session goes back to a startable state. Regenerating one
