@@ -19,10 +19,13 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
 useTempDataDir("levix-photo-proxy");
 process.env.LEVIX_ANDROID = "1";
 const source = (path) => pathToFileURL(join(ROOT, path)).href;
+const socketConfigs = [];
 mock.module(require.resolve("@whiskeysockets/baileys"), {
   namedExports: {
-    makeWASocket: () => ({ sendMessage: async () => {} }),
-    fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1], isLatest: true }),
+    makeWASocket(config) {
+      socketConfigs.push(config);
+      return { sendMessage: async () => {} };
+    },
     proto: { Message: { encode: () => ({ finish: () => new Uint8Array(0) }) } },
   },
 });
@@ -93,6 +96,12 @@ try {
   const { sock: direct } = await createWhatsAppSocket();
   const url = "https://mmg.whatsapp.net/picture.jpg";
   const signal = AbortSignal.timeout(8000);
+
+  section("Baileys selects its bundled WhatsApp Web version");
+  ok(
+    "proxied and direct sockets omit a version override",
+    socketConfigs.every((config) => !Object.hasOwn(config, "version")),
+  );
 
   section("photo bytes follow the transport captured by their socket");
   const response = await fetchWhatsAppImage(a, url, {

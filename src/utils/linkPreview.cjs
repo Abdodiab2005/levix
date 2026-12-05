@@ -1,5 +1,5 @@
-// Baileys rc14 fetches preview pages/images through separate, unrestricted
-// clients. Override its getUrlInfo hook instead of merely checking the first URL.
+// Use Levix's HTTPS transport for preview pages and images so the same byte
+// limits, timeouts and socket proxy apply to both requests.
 const settings = require("../config/settings.cjs");
 const { fetchHttpsBuffer, httpsUrl } = require("./httpsFetch.cjs");
 const { decodeBuffer, decodeText } = require("./textDecode.cjs");

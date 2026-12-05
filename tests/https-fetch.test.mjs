@@ -35,7 +35,6 @@ mock.module(require.resolve("@whiskeysockets/baileys"), {
       },
     }),
     proto: { Message: { encode: () => ({ finish: () => new Uint8Array(0) }) } },
-    fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1], isLatest: true }),
   },
 });
 mock.module(source("src/auth/use-database-auth-state.js"), {

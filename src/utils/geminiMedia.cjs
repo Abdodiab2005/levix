@@ -70,6 +70,8 @@ function baseMimeType(mime, kind = mediaKind(mime)) {
  *
  * `downloadType` picks the decryption keys, so it has to follow the message
  * type (an image sent as a document is a "document"), not the MIME type.
+ * Baileys verifies the media MAC at the end. Return bytes only after the
+ * stream finishes successfully.
  */
 async function downloadMedia(
   downloadContentFromMessage,

@@ -224,6 +224,26 @@ await withGemini(
   [textReply("a man in a chair")],
 );
 
+section("a stream error after decryption prevents an upload");
+
+await withGemini({}, async ({ fake, genAI }) => {
+  const parts = [];
+  const interruption = new Error("Media download interrupted");
+  const error = await getProvider("gemini")
+    .prepareMedia(parts, { mimetype: "image/jpeg" }, null, {
+      downloadContentFromMessage: async function* () {
+        yield Buffer.from("partial photo bytes");
+        throw interruption;
+      },
+      genAI,
+      downloadType: "image",
+    })
+    .catch((err) => err);
+  equal("the late stream error reaches the caller", error, interruption);
+  equal("no upload went out", fake.uploads.length, 0);
+  equal("no inline attachment was added", parts.length, 0);
+});
+
 section("a gateway with no upload route at all");
 
 await withGemini({ filesApi: false }, async ({ fake, genAI }) => {

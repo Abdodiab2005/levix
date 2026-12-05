@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.0.4
+
+- Baileys 7.0.2 and libsignal 6.0.1 harden WhatsApp handshakes, media downloads, retry receipts, and session logging. Baileys also acknowledges status updates so queued messages can keep arriving.
+- Levix uses Baileys' bundled WhatsApp Web version for connections. Installation no longer patches Baileys.
+
 ## 5.0.3
 
 - WhatsApp refused every new connection with 405 because Levix announced a fixed WhatsApp Web version that WhatsApp has retired. Levix now reads the current version from WhatsApp before each connection, through the WhatsApp proxy when one is set.

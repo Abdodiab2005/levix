@@ -28,9 +28,8 @@ const placeholderResendCache = new NodeCache({
   useClones: false,
 });
 
-// Optional getMessage hook backed by our in-process recent-messages cache
-// (set up at runtime by core/socket.js). Falling back to an empty conversation
-// keeps Baileys happy when we genuinely don't have the message anymore.
+// core/socket.js supplies the cache of messages Levix sent. An undefined
+// result tells Baileys to skip the resend when the message is unavailable.
 let getRecentMessage = null;
 export function setRecentMessageGetter(fn) {
   getRecentMessage = fn;
@@ -46,8 +45,7 @@ export const getBaileysConfig = (cachedGroupMetadata, { pairingCode = false } = 
   markOnlineOnConnect: false,
   logger: baileysLogger(),
   cachedGroupMetadata,
-  // No `version`: createWhatsAppSocket() reads the live one (src/core/waVersion.js).
-  // A pinned number goes stale and WhatsApp closes the socket with 405.
+  // Baileys supplies the bundled WhatsApp Web version.
 
   // rc10: stability hooks
   msgRetryCounterCache,
