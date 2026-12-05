@@ -213,6 +213,13 @@ section("send through withOutboundSavers caches result.message for getMessage");
   equal("getMessage returns the exact relayed proto.IMessage", recovered, sent.message);
   equal("recovered text matches sent message", recovered?.conversation, "hello group retry");
 
+  const received = {
+    key: { remoteJid: GROUP_A, id: "received-result", fromMe: false },
+    message: { conversation: "received content" },
+  };
+  await sock.sendMessage(GROUP_A, { rawResult: received });
+  equal("getMessage skips a non-outbound result", await config.getMessage(received.key), undefined);
+
   // Non-message return values (e.g. disappearingMessagesInChat toggle) pass through safely.
   const emptyResult = await sock.sendMessage(GROUP_A, { rawResult: undefined });
   equal("undefined send result passes through unchanged", emptyResult, undefined);
@@ -220,7 +227,7 @@ section("send through withOutboundSavers caches result.message for getMessage");
   // Caching errors never throw from sendMessage or rememberMessage.
   const badMessage = {
     rawResult: {
-      key: { remoteJid: GROUP_A, id: "bad-encode-1" },
+      key: { remoteJid: GROUP_A, id: "bad-encode-1", fromMe: true },
       message: {
         get conversation() {
           throw new Error("encode boom");

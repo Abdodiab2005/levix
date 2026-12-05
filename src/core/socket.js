@@ -10,7 +10,6 @@ import {
   rememberMessage,
   rememberOutboundId,
 } from "../utils/recentMessageCache.esm.js";
-import { resolveWaVersion } from "./waVersion.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
@@ -88,8 +87,7 @@ export async function fetchWhatsAppImage(sock, rawUrl, init = {}) {
 const groupMetadataCacheModule = require("../utils/groupMetadataCache.cjs");
 export const groupMetadataCache = groupMetadataCacheModule.cache;
 
-// Wire the recent-message cache into Baileys' getMessage hook so retries can
-// recover (rc10 enableAutoSessionRecreation needs this).
+// Let Baileys recover our outbound messages after its own retry cache expires.
 setRecentMessageGetter(getMessageFromRecent);
 
 /**
@@ -138,8 +136,8 @@ export function withOutboundSavers(sock) {
       logger.debug({ err: err?.message }, "[Socket] thumbnail step skipped");
     }
     payload = withoutUnwantedLinkPreview(payload);
-    // Put the hook last so callers cannot accidentally restore Baileys's unsafe
-    // downloader. Explicit linkPreview objects/null are still handled by Baileys.
+    // Put the hook last so every preview fetch uses Levix's HTTPS transport and
+    // limits. Baileys still handles explicit linkPreview objects and null.
     // `levix` is a routing hint for the command proxy. It is not a Baileys field.
     const wireOptions = { ...(options || {}), getUrlInfo };
     delete wireOptions.levix;
@@ -154,7 +152,7 @@ export function withOutboundSavers(sock) {
     // No await between this check and Baileys: cancellation cannot retract a
     // send already initiated, but must prevent a new one after preparation.
     signal?.throwIfAborted();
-    // Assign the id before relay. rc14 can emit the local echo while
+    // Assign the id before relay. Baileys can emit the local echo while
     // sendMessage is still awaiting, and the content cache is written only
     // after the promise resolves. A refused delivery guard never reaches here.
     // A full id store refuses this id and holds linked intake closed for one
@@ -167,9 +165,10 @@ export function withOutboundSavers(sock) {
     try {
       if (
         getRecentCacheEpoch() === sendEpoch &&
-        result?.key?.id &&
-        result?.key?.remoteJid &&
-        result?.message
+        result?.key?.fromMe === true &&
+        result.key.id &&
+        result.key.remoteJid &&
+        result.message
       ) {
         rememberMessage(result.key, result.message, sendEpoch);
       }
@@ -223,8 +222,6 @@ export async function createWhatsAppSocket({ proxy = null, pairingCode = false }
     config.fetchAgent = proxy.fetchAgent;
     config.options = { ...(config.options || {}), dispatcher: proxy.dispatcher };
   }
-  config.version = await resolveWaVersion({ logger, dispatcher: proxy?.dispatcher ?? null });
-
   const sock = withOutboundSavers(
     makeWASocket({
       auth: state,

@@ -103,7 +103,7 @@ to all v5 work and add to the rules below; they remove none of them.
 
 - **Core**: Node.js 24 with ES Modules (`"type": "module"`); a newer major
   starts with an unsupported-version warning
-- **WhatsApp**: `@whiskeysockets/baileys@7.0.0-rc14` (ESM)
+- **WhatsApp**: `@whiskeysockets/baileys@7.0.2` (ESM)
 - **Database**: SQLite through **`node:sqlite`** — Node's own module, so the
   datastore costs zero dependencies and there is no server to install
 - **AI**: `@google/genai` (the Gemini path), plus hand-rolled `fetch` clients
@@ -242,7 +242,6 @@ src/
 │   ├── events.js     # Event listener setup
 │   ├── session.js    # THE session state machine: start/stop/logout, retries
 │   ├── proxy.js      # the optional outbound proxy — WhatsApp traffic only
-│   ├── waVersion.js  # the live WhatsApp Web version for each new socket
 │   └── connection.js # classifyDisconnect() + what happens once open
 ├── handlers/         # Message routing (ESM)
 │   ├── message.handler.js  # Main message router
@@ -428,19 +427,9 @@ from overwriting a fresh one.
 passes the integer straight through. It is named in `connection.js` rather than
 left as a bare literal.
 
-The usual cause of 405 is a stale WhatsApp Web version in the handshake.
-`createWhatsAppSocket()` reads the current one from `web.whatsapp.com/sw.js`
-before every socket (`src/core/waVersion.js`), through the proxy's
-`dispatcher` when one is set, and reuses it for an hour. Do not put a
-`version` back into `getBaileysConfig()`: Baileys' bundled number goes stale
-the same way. If sw.js cannot be fetched, the last fetched version is used,
-then Baileys' bundled one, and the debug log says why. That bundled one is
-current too: `postinstall` runs `scripts/patch-baileys-version.mjs` (listed in
-`files`, copied before `npm ci` in the Dockerfile), which rewrites the version
-literals in Baileys' `lib/Defaults/index.js` and `lib/Utils/generics.js`.
-Offline it prints one line and the install continues. The Android stage runs
-`npm ci --ignore-scripts`, so the APK keeps Baileys' number and relies on the
-fetch alone.
+Baileys supplies the bundled WhatsApp Web version for the handshake. If
+WhatsApp retires it and responds with 405, the pairing remains available for
+a later Baileys update.
 
 **A pairing attempt that closes before anyone scans is not retried.** The stale
 QR is deleted and the session goes back to a startable state. Regenerating one
@@ -576,7 +565,7 @@ module.exports = {
 
 ### Baileys v7 (IMPORTANT)
 
-This project uses **Baileys v7.0.0-rc14** which has breaking changes from v6:
+This project uses **Baileys v7.0.2** which has breaking changes from v6:
 
 1. **LID System**: WhatsApp now uses LIDs (Local Identifiers) for privacy
    - Database: `lid_mapping` table stores LID ↔ Phone Number mappings
@@ -1546,10 +1535,8 @@ never spends a byte the operator didn't ask for:
   first connection open and then only when stale or forced; pushed `groups.*`
   events keep the cache fresh in between.
 
-What still hits the network, and why that's the floor: one ~16 KB GET of
-`web.whatsapp.com/sw.js` per connect for the current WhatsApp Web version,
-reused for an hour (`src/core/waVersion.js`; a pinned version is refused with
-405), the WebSocket and its keepalives, encryption prekeys and retry/resend negotiation, three small init
+WhatsApp traffic includes the WebSocket and its keepalives, encryption
+prekeys and retry/resend negotiation, three small init
 queries per connect (props, blocklist, privacy settings), small app-state
 patches, and the WhatsApp pushes for every chat the account is in (selective
 receiving is not possible — selectivity lives in what we *do* with them, which

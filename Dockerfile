@@ -12,8 +12,6 @@ WORKDIR /app
 
 # Only the manifests first, so a code change doesn't re-download the tree.
 COPY package.json package-lock.json ./
-# The postinstall writes the live WhatsApp Web version into Baileys.
-COPY scripts/patch-baileys-version.mjs ./scripts/patch-baileys-version.mjs
 RUN npm ci --omit=dev
 
 FROM node:${NODE_VERSION}-slim AS frontend-builder

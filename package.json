@@ -1,6 +1,6 @@
 {
   "name": "levix-bot",
-  "version": "5.0.3",
+  "version": "5.0.4",
   "description": "A self-hosted personal WhatsApp bot with an AI agent, group moderation and a web control panel.",
   "main": "src/index.js",
   "scripts": {
@@ -24,8 +24,7 @@
     "validate:sea": "node scripts/validate-sea.mjs",
     "validate:docker": "bash scripts/validate-docker.sh",
     "validate:recovery": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/validate-recovery-contract.mjs",
-    "scan:public": "node scripts/scan-public-artifacts.mjs",
-    "postinstall": "node scripts/patch-baileys-version.mjs"
+    "scan:public": "node scripts/scan-public-artifacts.mjs"
   },
   "keywords": [
     "whatsapp",
@@ -45,7 +44,7 @@
   "dependencies": {
     "@google/genai": "^3.0.0",
     "@sefinek/google-tts-api": "^2.1.15",
-    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "@whiskeysockets/baileys": "7.0.2",
     "axios": "^1.9.0",
     "express": "^5.1.0",
     "express-session": "^1.18.1",
@@ -98,7 +97,6 @@
     "scheduler.cjs",
     "README.md",
     "SETUP.md",
-    "LICENSE",
-    "scripts/patch-baileys-version.mjs"
+    "LICENSE"
   ]
 }

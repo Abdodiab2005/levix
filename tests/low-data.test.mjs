@@ -28,6 +28,7 @@ section("history sync stays off (the biggest one)");
     false,
   );
   equal("the bot never marks itself online", config.markOnlineOnConnect, false);
+  ok("Baileys supplies the WhatsApp Web version", !Object.hasOwn(config, "version"));
 }
 
 section("link previews are opt-in");
