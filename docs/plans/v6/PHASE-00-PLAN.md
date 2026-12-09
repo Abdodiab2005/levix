@@ -431,7 +431,9 @@ inconsistent state machines in two languages.
 | 7 | npm 11.x for any lockfile write | Phase 01 | **met**, npm `11.21.3` staged in the scratchpad, §10.1 |
 | 8 | owner permission for the downloads Phase 01 needs | Phase 01 | granted for npm in this worktree only; no Android or Docker artifact download is covered |
 | 9 | owner approval to leave Phase 00 | Phase 01 | **not given** |
-| 10 | owner decision on the `libsignal` 7 session-inspect regression | Phase 01 | **OPEN**, §8.5 |
+| 10 | owner decision on the GPL-3.0 to MIT `libsignal` licence change in shipped artifacts | Phase 01 | **OPEN**, §8.6 |
+| 11 | auth store extended with `clear`, `list`, `listIds` and `message-secret` | Phase 01 | **OPEN**, §8.6 item 1 |
+| 12 | decision on which code owns reconnection, Levix or Baileys | Phase 01, Phase 02 | **OPEN**, §8.6 item 6 |
 
 ## 8. Phase 01 version decision, for the owner
 
@@ -575,11 +577,72 @@ that reduces a session entry to `<SessionEntry [baseKey=undefined]>`.
 So §8.4's "pin the newest that passes" has no answer today, and the ground to
 pin lower that §8.4 asked for does not exist either: all three fail identically,
 for a reason that is not a compatibility bug. **Pin nothing.** The tree stays at
-`7.0.2`. Phase 01 is blocked on a privacy decision for the owner, listed as
-prerequisite 10 in §7.
+`7.0.2`.
 
 `npm audit` still reports the same 2 high findings at every candidate, so the
 §3.1 fix is independent of the Baileys version.
+
+### 8.6 Upstream review, and why the regression framing was wrong
+
+Full record in `evidence/phase-01-baileys-trials.md`, from
+`docs/migration/v7-1-0.mdx` and `docs/migration/v7-2-0.mdx` read through the
+GitHub API (`baileys.wiki` is unreachable from this workstation).
+
+**The `SessionRecord` removal is documented.** The libsignal README has a
+"Removed" section naming it with the other 6.x classes, above a migration
+table.
+
+**§8.5's "privacy regression" is withdrawn.** Upstream describes libsignal
+7.0.0 as a rewrite that "properly handles logging", and its README's behaviour
+list ends "Operations do not log to the console", which 6.x did. The inspect
+hook existed because 6.x printed session objects. 7.x does not print them. The
+test asserted a 6.x implementation detail; rewrite it against 7.x rather than
+delete it.
+
+**The real reason to upgrade is the licence, and it was not in this plan.**
+`libsignal@6.0.1` is **GPL-3.0** and `libsignal@7.0.1` is **MIT**. The 7.1.0
+notes say the GPL was one of the roadblocks that caused the rewrite, "despite
+Baileys being MIT". `AGENTS.md` requires this repository to stay MIT, and
+Levix ships that GPL-3.0 dependency inside the SEA executable, the Docker image
+and the Android APK and AAB today.
+
+**Sessions move both ways**, `6.x` to `7.x` and back, with upstream regression
+tests from `6.7.24` onward, so no re-pair and a clean rollback.
+
+**Phase 01 is larger than a version bump.** Six Levix-side items the plan never
+counted, all confirmed:
+
+1. `SignalKeyStore` gained `clear()`, `list()`, `listIds()` in 7.1.0, and
+   7.2.0 adds a `message-secret` key type that needs `listIds(type)`.
+   `src/auth/use-database-auth-state.js:96-118` implements `get` and `set`
+   only. This is the bulk of the work and it is testable offline.
+2. `getMessage` must now match `fromMe` and keep answering `fromMe: false`
+   keys. `src/config/baileys.config.js:64-70` checks neither.
+3. Stream errors are remapped: a codeless stream error is `408` where it was
+   `500`, and `code="516"` or a non-`replaced` conflict is `401`. That touches
+   `classifyDisconnect()` (`src/core/connection.js:57,82-92`) and makes the
+   `AGENTS.md` note about codeless errors arriving as 500 stale. The
+   405-terminal-credentials-preserved policy must survive it.
+4. `uploadPreKeys()` default rose from 5 to **812**, against the stated
+   low-data design goal, with no Levix code change involved.
+5. `requestPairingCode` now throws when WhatsApp refuses, so the pairing-code
+   path must catch it rather than show an unusable code. Relevant to §2.2.
+6. Baileys 7.1.0 rewrote the connection lifecycle behind `autoConnect: false`
+   (`sock.connect/disconnect/destroy`, automatic reconnect, `reconnect: false`)
+   and says it becomes the default later. `AGENTS.md` gives that job to
+   `src/core/session.js` and its 5/10/15/20/25 s ladder. **Two reconnect owners
+   must not both be live**, and Phase 02 should be designed against the
+   lifecycle that is arriving, not the one being retired.
+
+`protococktail`'s float is confirmed as deliberate upstream design
+(`<major>.<client_revision>.<patch>`, daily automated updates, Baileys pinning
+the major only). A committed lockfile is the right answer for a distributed
+artifact. npm releases carry GitHub provenance, and upstream now advises
+against installing Baileys from GitHub.
+
+Upstream promises a release every day in December under a "No breaking changes"
+banner, while `v7-2-0.mdx` lists nine items to act on. Read each day's
+migration page; do not trust the banner.
 
 ## 9. Out of scope, recorded
 
