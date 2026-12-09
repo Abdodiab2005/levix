@@ -39,6 +39,7 @@ described in `## The migration bug the crash was hiding` below.
 | `android apk builds` | PASS | CI |
 | `container persists its volume` | PASS | CI, after the `.dockerignore` fix |
 | CodeQL `javascript-typescript`, `actions` | PASS, uploaded | CI, after default setup off |
+| CodeQL alerts introduced by this branch | 0, after fixing 1 high | `js/incomplete-url-substring-sanitization` |
 | `validate:sea` | PASS, 51 checks | local |
 | Key store contract | PASS | `tests/auth-keystore-contract.test.mjs` |
 | Signal session privacy | PASS, 262 checks | `tests/signal-session-privacy.test.mjs` |
@@ -109,6 +110,36 @@ Android refuses it as an update of `net.leviro.levix`.
 Only the owner can produce the artifact that a production upgrade test needs.
 The forward-versioned rollback build (`main`'s code at `versionCode 89`) has
 the same requirement.
+
+## Pre-existing CodeQL alerts on `main`
+
+CodeQL reported one high-severity alert against this branch,
+`js/incomplete-url-substring-sanitization` on the licence gate's
+`notices.includes("git.ffmpeg.org")`. It was not sanitizing a URL, but a bare
+hostname in `includes()` is the shape of a host check, so the gate now matches
+whole URLs. Zero alerts remain on the branch.
+
+Scanning `main` itself reports 70 open alerts that predate this work. They are
+listed here because the CodeQL workflow this branch adds is what surfaces
+them, and because "CodeQL passes" would otherwise read as "the repository is
+clean".
+
+| count | rule | severity |
+|---|---|---|
+| 17 | `js/missing-rate-limiting` | high |
+| 14 | `js/incomplete-url-substring-sanitization` | high |
+| 10 | `actions/missing-workflow-permissions` | medium |
+| 8 | `js/path-injection` | high |
+| 5 | `js/incomplete-multi-character-sanitization` | high |
+| 4 | `js/incomplete-hostname-regexp` | high |
+| 3 | `js/xss-through-dom` | high |
+| 2 | `js/bad-tag-filter`, `js/incomplete-sanitization`, `js/insufficient-password-hash` | high |
+| 1 | `js/clear-text-logging`, `js/polynomial-redos`, `js/prototype-pollution-utility` | high, high, medium |
+
+None are triaged. Each needs reading before it is called a bug or a false
+positive, and that is its own piece of work rather than part of this branch.
+`js/insufficient-password-hash` and `js/clear-text-logging` are the two worth
+reading first, because both touch the panel password path.
 
 ## Risks accepted, with the reason
 
