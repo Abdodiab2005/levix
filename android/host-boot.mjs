@@ -1,5 +1,15 @@
 // Android entry. Prints identity, proves node:sqlite, then starts Levix
 // with the panel on loopback and no desktop browser.
+//
+// The stdio guard is first because the host closes this pipe before it sends
+// SIGTERM, and every line below writes to it. Without the guard the losing
+// write raised EPIPE, which Node reported as an uncaughtException: see
+// src/utils/stdio.cjs. The import is static so it is evaluated before the
+// first console.log in this file.
+import { guardStdio } from "./src/utils/stdio.cjs";
+
+guardStdio();
+
 console.log("version " + process.version);
 console.log("platform " + process.platform);
 console.log("arch " + process.arch);

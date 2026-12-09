@@ -14,11 +14,11 @@ const dataDir = useTempDataDir("levix-crash-fatal");
 const crashDir = path.join(dataDir, "crash-reports");
 const indexUrl = pathToFileURL(path.join(ROOT, "src", "index.js")).href;
 
-function runChild(trigger) {
+function runChild(trigger, { closeStdout = false, keepAlive = 5000 } = {}) {
   const code = [
     `import { installShutdownHandlers } from ${JSON.stringify(indexUrl)};`,
     "installShutdownHandlers();",
-    "setTimeout(() => {}, 5000);",
+    `setTimeout(() => {}, ${keepAlive});`,
     trigger,
   ].join("\n");
 
@@ -29,6 +29,10 @@ function runChild(trigger) {
     });
     let stderr = "";
     child.stderr.on("data", (chunk) => (stderr += chunk));
+    // What Android does: drop the read end of stdout while the child is still
+    // writing to it. The child's next write raises EPIPE.
+    if (closeStdout) child.stdout.destroy();
+    else child.stdout.resume();
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       resolve({ code: null, stderr: `${stderr}\n(timed out)` });
@@ -38,6 +42,10 @@ function runChild(trigger) {
       resolve({ code, stderr });
     });
   });
+}
+
+function clearReports() {
+  fs.rmSync(crashDir, { recursive: true, force: true });
 }
 
 function reports() {
@@ -76,6 +84,46 @@ try {
   ok(
     "the report names the rejected error",
     rejectionReports.some((r) => r.error.message.includes("reject-from-test")),
+  );
+
+  // Regression, 2026-12-07: Android closes stdout and then sends SIGTERM. The
+  // losing write raised EPIPE, the fatal handler answered with another write
+  // to the same closed pipe, and the pair recursed 130 times, filing 130
+  // crash reports for one lost log line.
+  section("a closed stdout is not a crash");
+
+  clearReports();
+  const epipe = await runChild(
+    [
+      "let writes = 0;",
+      "const spam = setInterval(() => {",
+      '  console.log("Panel listening http://127.0.0.1:3001/");',
+      "  if (++writes >= 40) clearInterval(spam);",
+      "}, 5);",
+      "setTimeout(() => process.exit(7), 1500);",
+    ].join("\n"),
+    { closeStdout: true, keepAlive: 50 },
+  );
+  equal("the process exits on its own terms, not through the fatal path", epipe.code, 7);
+  const epipeReports = reports();
+  equal("no crash report is filed for a closed pipe", epipeReports.length, 0);
+
+  section("the fatal handler answers once");
+
+  clearReports();
+  const twice = await runChild(
+    [
+      'setTimeout(() => { throw new Error("first-boom"); }, 50);',
+      'setTimeout(() => { throw new Error("second-boom"); }, 60);',
+      'setTimeout(() => { throw new Error("third-boom"); }, 70);',
+    ].join("\n"),
+  );
+  equal("the process still exits with the fatal code", twice.code, 1);
+  const twiceReports = reports();
+  equal("three fatal errors file exactly one report", twiceReports.length, 1);
+  ok(
+    "the report names the first error, not a later one",
+    twiceReports[0]?.error.message.includes("first-boom"),
   );
 } finally {
   fs.rmSync(crashDir, { recursive: true, force: true });
