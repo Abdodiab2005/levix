@@ -135,8 +135,10 @@ try {
 
 const nativeAssetRoot = mkdtempSync(join(tmpdir(), "levix-native-asset-root-"));
 const nativeDataDir = useTempDataDir("levix-legal-native-panel");
+const missingNativeFile = "openssl-3.6.5-LICENSE.txt";
 mkdirSync(join(nativeAssetRoot, "native-licenses"), { recursive: true });
 for (const file of NATIVE_LICENSE_FILES) {
+  if (file === missingNativeFile) continue;
   writeFileSync(join(nativeAssetRoot, "native-licenses", file), `licence body: ${file}\n`);
 }
 const nativeServer = await startServer({
@@ -153,6 +155,44 @@ try {
   });
   equal("native asset server setup signs in", res.status, 303);
 
+  section("notices cache and 404 recovery");
+  res = await nativeHttp.call("/dashboard/api/legal/notices");
+  equal("GET notices fails 404 when file is missing", res.status, 404);
+  const missingNotices = await res.json();
+  equal("missing notices error message", missingNotices.error, "Third-party notices not found");
+
+  const noticesPath = join(nativeAssetRoot, "THIRD-PARTY-NOTICES.md");
+  writeFileSync(noticesPath, "cached notices body\n");
+  res = await nativeHttp.call("/dashboard/api/legal/notices");
+  equal("GET notices succeeds after 404 once file exists", res.status, 200);
+  const firstNotices = await res.json();
+  equal("first notices response reports success", firstNotices.success, true);
+  equal("first notices content matches file", firstNotices.content, "cached notices body\n");
+
+  unlinkSync(noticesPath);
+  res = await nativeHttp.call("/dashboard/api/legal/notices");
+  equal("second GET notices serves cached 200 after file deletion", res.status, 200);
+  const secondNotices = await res.json();
+  equal("second notices response reports success", secondNotices.success, true);
+  equal(
+    "second notices content matches cached body",
+    secondNotices.content,
+    "cached notices body\n",
+  );
+
+  section("native licences cache and 404 recovery");
+  res = await nativeHttp.call("/dashboard/api/legal/native-licenses");
+  equal("GET native-licenses fails 404 when a file is missing", res.status, 404);
+  const missingBody = await res.json();
+  ok(
+    "404 error names the missing native licence file",
+    String(missingBody.error).includes(missingNativeFile),
+  );
+
+  writeFileSync(
+    join(nativeAssetRoot, "native-licenses", missingNativeFile),
+    `licence body: ${missingNativeFile}\n`,
+  );
   res = await nativeHttp.call("/dashboard/api/legal/native-licenses");
   equal("GET staged native-licenses succeeds", res.status, 200);
   const body = await res.json();
@@ -166,13 +206,20 @@ try {
     equal(`content matches ${item.file}`, item.content, `licence body: ${item.file}\n`);
   }
 
-  unlinkSync(join(nativeAssetRoot, "native-licenses", "openssl-3.6.5-LICENSE.txt"));
+  unlinkSync(join(nativeAssetRoot, "native-licenses", missingNativeFile));
   res = await nativeHttp.call("/dashboard/api/legal/native-licenses");
-  equal("GET native-licenses fails 404 when a file is missing", res.status, 404);
-  const missingBody = await res.json();
-  ok(
-    "404 error names the missing native licence file",
-    String(missingBody.error).includes("openssl-3.6.5-LICENSE.txt"),
+  equal("second GET native-licenses serves cached 200 after file deletion", res.status, 200);
+  const cachedNative = await res.json();
+  equal("cached native-licenses reports available true", cachedNative.available, true);
+  equal(
+    "cached native-licenses returns all 8 files",
+    cachedNative.files?.length,
+    NATIVE_LICENSE_FILES.length,
+  );
+  equal(
+    "cached native-licenses payload matches first response",
+    JSON.stringify(cachedNative.files),
+    JSON.stringify(body.files),
   );
 } finally {
   await nativeServer.stop();

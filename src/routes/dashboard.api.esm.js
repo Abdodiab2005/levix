@@ -1843,12 +1843,20 @@ router.get(
   }),
 );
 
+// Read-only asset responses cached after the first successful load.
+let cachedNoticesJson = null;
+let cachedNativeLicensesJson = null;
+
 router.get(
   "/legal/notices",
   asyncRoute(async (_req, res) => {
+    if (cachedNoticesJson !== null) {
+      return res.type("application/json").send(cachedNoticesJson);
+    }
     try {
       const content = await fs.promises.readFile(assetPath("THIRD-PARTY-NOTICES.md"), "utf8");
-      res.json({ success: true, content });
+      cachedNoticesJson = JSON.stringify({ success: true, content });
+      res.type("application/json").send(cachedNoticesJson);
     } catch (error) {
       if (error?.code === "ENOENT") {
         return res.status(404).json({ success: false, error: "Third-party notices not found" });
@@ -1861,15 +1869,20 @@ router.get(
 router.get(
   "/legal/native-licenses",
   asyncRoute(async (_req, res) => {
+    if (cachedNativeLicensesJson !== null) {
+      return res.type("application/json").send(cachedNativeLicensesJson);
+    }
     const dir = assetPath("native-licenses");
     try {
       const stat = await fs.promises.stat(dir);
       if (!stat.isDirectory()) {
-        return res.json({ success: true, available: false, files: [] });
+        cachedNativeLicensesJson = JSON.stringify({ success: true, available: false, files: [] });
+        return res.type("application/json").send(cachedNativeLicensesJson);
       }
     } catch (error) {
       if (error?.code === "ENOENT") {
-        return res.json({ success: true, available: false, files: [] });
+        cachedNativeLicensesJson = JSON.stringify({ success: true, available: false, files: [] });
+        return res.type("application/json").send(cachedNativeLicensesJson);
       }
       throw error;
     }
@@ -1891,7 +1904,8 @@ router.get(
         throw error;
       }
     }
-    res.json({ success: true, available: true, files });
+    cachedNativeLicensesJson = JSON.stringify({ success: true, available: true, files });
+    res.type("application/json").send(cachedNativeLicensesJson);
   }),
 );
 
