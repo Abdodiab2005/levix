@@ -606,7 +606,7 @@ and blacklist middleware, the prefix lookup, every permission check) with no
 | `todos` | `!todo` lists | — |
 | `notes` | group notes / saved messages | — |
 | `ai_history` | Gemini conversation history per chat | — (wipe with `!del` / `!delall`) |
-| `baileys_auth` | WhatsApp creds and session keys | — |
+| `baileys_auth` | WhatsApp creds and session keys, one row per record under the flat key `<type>-<id>`; Baileys 7.2.0 also keeps one `message-secret` row per message that carries a secret | — |
 | `qr_codes` | the pairing QR for the dashboard | — |
 | `lid_mapping` | LID ↔ phone number mappings (v7) | — |
 | `user_metadata` | per-user record; `is_owner` / `is_admin` carry the bot roles | — |
@@ -1768,6 +1768,28 @@ logger.debug('Debug info');
     namespace itself and every `!block` died with "normalizeJid is not a
     function". Modules whose only export is `default` come through `require()`
     unwrapped, which is why the bug hid until someone ran the command.
+31. **Levix implements Baileys' `SignalKeyStore` itself.**
+    `src/auth/use-database-auth-state.js` is that store, over the
+    `baileys_auth` table, so nothing Baileys adds to the interface arrives for
+    free. It implements `get`, `set`, `clear`, `list` and `listIds`;
+    `transaction` and `transactWith` belong to Baileys'
+    `addTransactionCapability`, which Levix does not wrap.
+    `list` and `listIds` are async iterables and must stay paged
+    (`store.authListPrefix`, 500 rows a page): the caller deletes rows while it
+    walks them, and `q()` hands out shared cached statements, so a cursor held
+    open across a yield would read the table its own loop is writing.
+    `keys.clear()` drops the records and keeps `creds`; the credential wipe is
+    `authClearAll()` on the unlink path, which also fences the store.
+    A record type whose name is the prefix of another type shares its rows, so
+    every `sender-key-memory-<id>` row also reads as a `sender-key` row:
+    `SIGNAL_DATA_TYPES` exists to exclude those, and
+    `tests/auth-keystore-contract.test.mjs` parses Baileys' own
+    `SignalDataTypeMap` out of the installed `lib/Types/Auth.d.ts` and fails
+    when a declared type is missing from that list. Add the type there, never
+    only in a call site.
+    `message-secret` is why `listIds` matters: Baileys writes one record per
+    message with a secret, about 100 bytes each, and without enumeration the
+    records of a cleared or deleted chat are never removed.
 
 ## Testing Workflow
 

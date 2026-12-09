@@ -5,6 +5,7 @@
 // saveCreds still swallow, because they run where a throw takes the process
 // down (socket build, and the creds.update listener in src/core/events.js).
 
+import fs from "node:fs";
 import { addTransactionCapability, BufferJSON } from "@whiskeysockets/baileys";
 import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";
 
@@ -14,7 +15,7 @@ const store = require("./src/db/store.cjs");
 const vault = require("./src/config/vault.cjs");
 const logger = require("./src/utils/logger.cjs");
 const { createAuthStorage } = require("./src/auth/auth-storage.cjs");
-const { AUTH_STORE_FENCED, useDatabaseAuthState } = await import(
+const { AUTH_STORE_FENCED, SIGNAL_DATA_TYPES, useDatabaseAuthState } = await import(
   "../src/auth/use-database-auth-state.js"
 );
 
@@ -625,6 +626,215 @@ section("authClearAll rolls back and leaves rows when the delete aborts");
   store.authClearAll();
   equal("a later clear removes the rows", store.authRead("creds"), null);
   ok("the marker clear removes the row", !store.isUnlinkPending());
+}
+
+// --- Baileys 7.1.0 / 7.2.0 key-store surface -------------------------------
+//
+// 7.1.0 added clear(), list() and listIds() to SignalKeyStore, and 7.2.0
+// writes a `message-secret` record per message, which only listIds can
+// enumerate for deletion. Levix implements its own store, so none of it
+// arrives for free.
+
+async function collect(iterable) {
+  const out = [];
+  for await (const item of iterable) out.push(item);
+  return out;
+}
+
+// Every type the installed Baileys declares must be in SIGNAL_DATA_TYPES.
+// Extra entries are allowed: Levix lists `message-secret` while the pin is
+// still 7.0.2, which does not declare it.
+function declaredSignalTypes(dts) {
+  const start = dts.indexOf("export type SignalDataTypeMap = {");
+  if (start < 0) return [];
+  const clean = dts.slice(dts.indexOf("{", start) + 1).replace(/\/\*[\s\S]*?\*\//g, "");
+  const out = [];
+  let depth = 0;
+  for (const raw of clean.split("\n")) {
+    const line = raw.trim();
+    if (depth === 0 && line === "};") break;
+    if (depth === 0) {
+      const match = line.match(/^'([^']+)'\s*\??\s*:/) || line.match(/^([A-Za-z_$][\w$]*)\s*\??\s*:/);
+      if (match) out.push(match[1]);
+    }
+    depth += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+  }
+  return out;
+}
+
+section("SIGNAL_DATA_TYPES covers every type the installed Baileys declares");
+{
+  const dtsPath = require.resolve("@whiskeysockets/baileys/lib/Types/Auth.d.ts");
+  const dts = fs.readFileSync(dtsPath, "utf8");
+  const declared = declaredSignalTypes(dts);
+  ok("the installed Auth.d.ts declares a type map", declared.length >= 10);
+  const missing = declared.filter((type) => !SIGNAL_DATA_TYPES.includes(type));
+  equal(`no declared type is missing from SIGNAL_DATA_TYPES (${missing.join(", ")})`, missing.length, 0);
+  ok(
+    "message-secret is listed ahead of the pin",
+    SIGNAL_DATA_TYPES.includes("message-secret"),
+  );
+  equal("the list is sorted and unique", SIGNAL_DATA_TYPES.join(","), [...new Set(SIGNAL_DATA_TYPES)].sort().join(","));
+}
+
+section("message-secret round trips and lists");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+  const secret = { secret: Buffer.from([1, 2, 3, 4]), timestampS: 1760000000, expiresAtS: 1760086400 };
+  await keys.set({ "message-secret": { "chat-a:me:MSG1": secret, "chat-b:them:MSG2": secret } });
+
+  const read = await keys.get("message-secret", ["chat-a:me:MSG1"]);
+  sameValue("a message-secret survives the round trip", read["chat-a:me:MSG1"], secret);
+
+  const ids = (await collect(keys.listIds("message-secret"))).sort();
+  equal("listIds returns both ids", ids.join("|"), "chat-a:me:MSG1|chat-b:them:MSG2");
+
+  const entries = await collect(keys.list("message-secret"));
+  equal("list returns both entries", entries.length, 2);
+  sameValue("list carries the value with its buffers", entries[0][1], secret);
+
+  await keys.set({ "message-secret": { "chat-a:me:MSG1": null } });
+  const afterDelete = await collect(keys.listIds("message-secret"));
+  equal("a deleted record leaves the listing", afterDelete.join("|"), "chat-b:them:MSG2");
+}
+
+section("listing one type never returns a longer type's rows");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+  await keys.set({
+    "sender-key": { "group-1@g.us::1": senderKeyValue },
+    "sender-key-memory": { "group-1@g.us": memoryValue },
+    "app-state-sync-key": { AAAA: appStateValue },
+    "app-state-sync-version": { critical_block: { version: 3, hash: Buffer.from([1]), indexValueMap: {} } },
+  });
+
+  const senderKeys = await collect(keys.listIds("sender-key"));
+  equal("sender-key lists only its own row", senderKeys.join("|"), "group-1@g.us::1");
+  const memories = await collect(keys.listIds("sender-key-memory"));
+  equal("sender-key-memory lists its own row", memories.join("|"), "group-1@g.us");
+
+  const syncKeys = await collect(keys.listIds("app-state-sync-key"));
+  equal("app-state-sync-key is not confused with the version row", syncKeys.join("|"), "AAAA");
+  const syncVersions = await collect(keys.listIds("app-state-sync-version"));
+  equal("app-state-sync-version lists its own row", syncVersions.join("|"), "critical_block");
+
+  const empty = await collect(keys.listIds("tctoken"));
+  equal("a type with no rows yields nothing", empty.length, 0);
+}
+
+section("listing pages past the 500-row window and tolerates deletes mid-walk");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+  const batch = {};
+  const total = 1200;
+  for (let i = 0; i < total; i += 1) {
+    batch[`chat-${String(i).padStart(5, "0")}:me:MSG`] = { secret: Buffer.from([i & 0xff]) };
+  }
+  await keys.set({ "message-secret": batch });
+
+  const ids = await collect(keys.listIds("message-secret"));
+  equal(`listIds crosses the page boundary (${total} rows)`, ids.length, total);
+  equal("ids come back unique", new Set(ids).size, total);
+  equal("ids are in key order", ids[0], "chat-00000:me:MSG");
+
+  const values = await collect(keys.list("message-secret"));
+  equal("list crosses the page boundary too", values.length, total);
+
+  // What Baileys does when a chat is cleared: walk the ids and delete.
+  let seen = 0;
+  for await (const id of keys.listIds("message-secret")) {
+    seen += 1;
+    await keys.set({ "message-secret": { [id]: null } });
+  }
+  equal("every id was seen while deleting through the walk", seen, total);
+  const left = await collect(keys.listIds("message-secret"));
+  equal("nothing is left after the walk", left.length, 0);
+}
+
+section("keys.clear() drops the records and keeps the credentials");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+  await auth.saveCreds();
+  const creds = store.authRead("creds");
+  ok("creds are stored before the clear", creds !== null);
+  await keys.set({
+    session: { "200000000000@s.whatsapp.net": sessionValue },
+    "pre-key": { 31: preKeyValue },
+    "message-secret": { "chat-x:me:MSG": { secret: Buffer.from([5]) } },
+  });
+
+  equal("clear is exposed", typeof keys.clear, "function");
+  await keys.clear();
+
+  equal("the session row is gone", store.authRead("session-200000000000@s.whatsapp.net"), null);
+  equal("the pre-key row is gone", store.authRead("pre-key-31"), null);
+  equal("the message-secret row is gone", store.authRead("message-secret-chat-x:me:MSG"), null);
+  equal("the credentials survive keys.clear()", store.authRead("creds"), creds);
+
+  // Still usable afterwards: clear is an ordinary operation, not a fence.
+  await keys.set({ session: { "after-clear@s.whatsapp.net": sessionValue } });
+  const back = await keys.get("session", ["after-clear@s.whatsapp.net"]);
+  sameValue("the store still writes after a clear", back["after-clear@s.whatsapp.net"], sessionValue);
+}
+
+section("an unknown type still lists by its own prefix");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+  await keys.set({ "future-type": { "id-1": { v: 1 } } });
+  const ids = await collect(keys.listIds("future-type"));
+  equal("an unlisted type is enumerated rather than refused", ids.join("|"), "id-1");
+}
+
+section("fence() rejects clear, list and listIds");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+  await keys.set({ "message-secret": { "chat-f:me:MSG": { secret: Buffer.from([7]) } } });
+  auth.fence();
+
+  const clearErr = await catchError(() => keys.clear());
+  equal("fenced keys.clear rejects with AUTH_STORE_FENCED", clearErr?.code, AUTH_STORE_FENCED);
+  const listErr = await catchError(() => collect(keys.list("message-secret")));
+  equal("fenced keys.list rejects with AUTH_STORE_FENCED", listErr?.code, AUTH_STORE_FENCED);
+  const idsErr = await catchError(() => collect(keys.listIds("message-secret")));
+  equal("fenced keys.listIds rejects with AUTH_STORE_FENCED", idsErr?.code, AUTH_STORE_FENCED);
+  ok("the fenced clear deleted nothing", store.authRead("message-secret-chat-f:me:MSG") !== null);
+}
+
+section("memory backend offers the same surface");
+{
+  const auth = await useDatabaseAuthState("memory");
+  const { keys } = auth.state;
+  const secret = { secret: Buffer.from([9, 9]) };
+  await keys.set({
+    "message-secret": { "m-1": secret, "m-2": secret },
+    "sender-key": { "sk-1": senderKeyValue },
+    "sender-key-memory": { "skm-1": memoryValue },
+  });
+
+  const ids = (await collect(keys.listIds("message-secret"))).sort();
+  equal("memory listIds returns both ids", ids.join("|"), "m-1|m-2");
+  const entries = await collect(keys.list("message-secret"));
+  equal("memory list returns both entries", entries.length, 2);
+  sameValue("memory list carries buffers", entries[0][1], secret);
+  const senderKeys = await collect(keys.listIds("sender-key"));
+  equal("memory keeps the nested type apart", senderKeys.join("|"), "sk-1");
+
+  await keys.clear();
+  equal("memory clear empties the records", (await collect(keys.listIds("message-secret"))).length, 0);
+  const memCreds = await keys.get("session", ["nothing"]);
+  equal("memory get still works after clear", Object.keys(memCreds).length, 0);
 }
 
 finish();
