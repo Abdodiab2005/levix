@@ -55,7 +55,45 @@ function ffmpegBin() {
     const androidBin = path.join(process.env.LD_LIBRARY_PATH, "libffmpeg.so");
     if (fs.existsSync(androidBin)) return androidBin;
   }
+  // A system ffmpeg beats the bundled one. ffmpeg-static 5.3.0 carries
+  // ffmpeg 7.0.2 from August 2024 and has shipped no newer binary, while a
+  // distro package tracks its own security backports. ffmpeg decodes whatever
+  // a group member sends, so the patched copy is the one to prefer.
+  const system = systemFfmpeg();
+  if (system) return system;
   return ffmpegStatic || "ffmpeg";
+}
+
+// Resolved once: ffmpegBin() runs on the per-message thumbnail path, and a
+// PATH walk per message would be absurd. `null` means "looked and found
+// none", which is why the cache holds a sentinel rather than undefined.
+let systemFfmpegCache;
+function systemFfmpeg() {
+  if (systemFfmpegCache !== undefined) return systemFfmpegCache;
+  systemFfmpegCache = null;
+  const names = process.platform === "win32" ? ["ffmpeg.exe"] : ["ffmpeg"];
+  const dirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try {
+        // X_OK is what matters: a directory or an unreadable entry named
+        // ffmpeg is not a binary we can spawn.
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (!fs.statSync(candidate).isFile()) continue;
+        systemFfmpegCache = candidate;
+        return systemFfmpegCache;
+      } catch {
+        // next
+      }
+    }
+  }
+  return systemFfmpegCache;
+}
+
+/** Tests only: forget the PATH lookup so a changed PATH is seen. */
+function resetFfmpegLookup() {
+  systemFfmpegCache = undefined;
 }
 const FFMPEG_TIMEOUT_MS = 20000;
 
@@ -579,4 +617,5 @@ module.exports = {
   checkFfmpeg,
   isFfmpegAvailable: () => ffmpegAvailable,
   ffmpegPath: () => ffmpegBin(),
+  resetFfmpegLookup,
 };
