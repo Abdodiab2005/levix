@@ -425,12 +425,13 @@ inconsistent state machines in two languages.
 | 1 | dedicated Android QA device | Phase 05 energy gates, Phase 06 device screenshots | **MISSING** |
 | 2 | authorized dedicated WhatsApp test account | Phase 01 pairing/reconnect/logout gates, Phase 03 live reaction gates | **MISSING** |
 | 3 | the `ws` advisory cleared in the shipped lockfile | Phase 07 release decision | **OPEN**, fix identified and tested in isolation only, §3.1 |
-| 4 | owner decision on the Baileys target version | Phase 01 | see §8 |
+| 4 | owner decision on the Baileys target version | Phase 01 | see §8; no candidate passes today, §8.5 |
 | 5 | Android SDK 36, NDK, Java 17, Gradle 8.11.1, staged `libnode.so` | Phase 01 Android build gate | unverified |
 | 6 | Docker daemon | `validate:docker` | unverified |
 | 7 | npm 11.x for any lockfile write | Phase 01 | **met**, npm `11.21.3` staged in the scratchpad, §10.1 |
 | 8 | owner permission for the downloads Phase 01 needs | Phase 01 | granted for npm in this worktree only; no Android or Docker artifact download is covered |
 | 9 | owner approval to leave Phase 00 | Phase 01 | **not given** |
+| 10 | owner decision on the `libsignal` 7 session-inspect regression | Phase 01 | **OPEN**, §8.5 |
 
 ## 8. Phase 01 version decision, for the owner
 
@@ -547,6 +548,38 @@ ADR-01 says the latest is a candidate and not proof of compatibility. The suite
 is the proof. The two single-maintainer packages and the floating
 `protococktail` minor are for the owner to accept or refuse, with the resolved
 versions and integrity hashes recorded in the commit.
+
+### 8.5 The trials ran. All three candidates fail (CONFIRMED)
+
+Full result: `evidence/phase-01-baileys-trials.md`, 2026-12-09 12:33Z to 13:16Z.
+
+| Version | Exit | Checks | Failed | Crashed |
+|---|---|---|---|---|
+| `7.0.2` committed | 0 | 72077 | 0 | 0 |
+| `7.1.0` | 1 | 72063 | 0 | 1 |
+| `7.1.1` | 1 | 72063 | 0 | 1 |
+| `7.2.0` | 1 | 72063 | 0 | 1 |
+
+Zero assertion failures anywhere. One file crashes at load in all three:
+`tests/signal-session-inspect.test.mjs:22` reads `SessionRecord.createEntry()`,
+and `libsignal@7.0.1` no longer exports `SessionRecord`.
+
+It is not a test to update. `libsignal@6.0.1` carries a
+`nodejs.util.inspect.custom` hook (`node_modules/libsignal/src/session_record.js:32-33`)
+that reduces a session entry to `<SessionEntry [baseKey=undefined]>`.
+`libsignal@7.0.1` has no inspect hook in any `dist/cjs/*.js` file, so
+`util.inspect` prints the ratchet private key and the root key in full, and
+`SECRET_KEY_PATTERN` in `src/diagnostics/debugLog.cjs:45-46` matches none of
+`privKey`, `rootKey`, `currentRatchet`, `ephemeralKeyPair` or `baseKey`.
+
+So §8.4's "pin the newest that passes" has no answer today, and the ground to
+pin lower that §8.4 asked for does not exist either: all three fail identically,
+for a reason that is not a compatibility bug. **Pin nothing.** The tree stays at
+`7.0.2`. Phase 01 is blocked on a privacy decision for the owner, listed as
+prerequisite 10 in §7.
+
+`npm audit` still reports the same 2 high findings at every candidate, so the
+§3.1 fix is independent of the Baileys version.
 
 ## 9. Out of scope, recorded
 
