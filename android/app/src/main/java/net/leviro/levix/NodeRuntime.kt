@@ -152,16 +152,35 @@ object NodeRuntime {
         Thread({ awaitExit(started) }, "levix-node-wait").apply { isDaemon = true }.start()
     }
 
+    /**
+     * Reads Node's stdout line by line, and never closes the read end itself.
+     *
+     * A `use` block here closed the pipe as soon as the loop ended, including
+     * when `readLine()` returned null or a listener threw while Node was still
+     * running. Node's next `console.log` then failed with EPIPE, its fatal
+     * handler wrote to the same closed pipe, and the pair filed 130 crash
+     * reports before Android's SIGTERM arrived (fixed on the Node side in
+     * src/utils/stdio.cjs, and here at the source). Only the process teardown
+     * closes these descriptors: `stop()` destroys the child and `awaitExit`
+     * reaps it.
+     *
+     * A line listener that throws must not take the thread down either, or the
+     * rest of Node's startup lines are lost and the panel never reports ready.
+     */
     private fun pumpOutput(child: Process) {
-        try {
-            BufferedReader(InputStreamReader(child.inputStream, StandardCharsets.UTF_8)).use { reader ->
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    handleLine(line)
-                }
+        val reader = BufferedReader(InputStreamReader(child.inputStream, StandardCharsets.UTF_8))
+        while (true) {
+            val line = try {
+                reader.readLine() ?: break
+            } catch (_: java.io.IOException) {
+                // Node closed its end, or the process was destroyed.
+                break
             }
-        } catch (_: java.io.IOException) {
-            // The pipe closes when Node is stopped.
+            try {
+                handleLine(line)
+            } catch (error: Throwable) {
+                HostLog.event("node line handler failed: ${error.javaClass.simpleName}")
+            }
         }
     }
 

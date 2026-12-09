@@ -1,0 +1,62 @@
+# CodeQL, with the build mode stated per language.
+#
+# GitHub's default setup ran `autobuild` for java-kotlin, which tries to build
+# the Android app. That build needs the pinned native artifacts the Gradle
+# scripts stage (libnode.so from android/scripts/termux-packages.lock, and the
+# ffmpeg built by android/scripts/build-ffmpeg-android.sh), so autobuild fails
+# before it compiles anything:
+#
+#   A fatal error occurred: Exit status 1 from command:
+#   [.../codeql/java/tools/autobuild.sh]
+#
+# `build-mode: none` analyses the Kotlin and Java sources without compiling
+# them, which is what this repository needs: the Android build is a release
+# step with large pinned downloads, not something a scanning job should repeat.
+#
+# Replacing GitHub's default setup with this file needs code scanning's default
+# setup turned off once, in Settings -> Code security -> Code scanning.
+# Both cannot run at the same time.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Monday 04:17 UTC, so a new query release is picked up without a push.
+    - cron: "17 4 * * 1"
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: java-kotlin
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
