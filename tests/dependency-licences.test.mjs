@@ -43,13 +43,20 @@ const ALLOWED = new Set([
 
 // A package whose licence is outside that set ships only with a reason
 // recorded here. Each one is a deliberate decision, not an oversight.
+// Each entry binds a package to **the licence string that was reviewed**.
+// Keying on the name alone would let a package relicense itself into the tree:
+// if qrcode-terminal published a proprietary licence tomorrow, a name-only
+// exception would wave it through on the strength of an Apache-2.0 review.
+// Found by an adversarial review of this branch.
 const EXCEPTIONS = {
-  "ffmpeg-static":
+  "ffmpeg-static": reviewed(
+    "GPL-3.0-or-later",
     "GPL-3.0-or-later. A separate executable, run with spawn and never linked " +
     "into the process, which is mere aggregation. Removed from the Docker " +
     "image, which installs Debian's own ffmpeg instead, and absent from the " +
     "SEA, which uses the host's. The Android build compiles its own ffmpeg " +
     "without --enable-gpl.",
+  ),
   "@img/sharp-libvips-darwin-arm64": LIBVIPS(),
   "@img/sharp-libvips-darwin-x64": LIBVIPS(),
   "@img/sharp-libvips-linux-arm": LIBVIPS(),
@@ -65,17 +72,41 @@ const EXCEPTIONS = {
   "@img/sharp-win32-x64": LIBVIPS(),
   "@img/sharp-wasm32": LIBVIPS(),
   // No SPDX string in the manifest; the licence file says what it is.
-  "parse-cache-control": "BSD-3-Clause in LICENSE, with no license field in package.json.",
-  "qrcode-terminal": "Apache-2.0 in LICENSE, written as 'Apache 2.0' in package.json.",
+  // `null` is the reviewed value for both, because both use the deprecated
+  // `licenses: [{type}]` array that npm's lockfile ignores, so the lockfile
+  // genuinely carries no licence for them. A package that starts declaring a
+  // `license` string has changed something and comes back for review.
+  "parse-cache-control": reviewed(
+    null,
+    "No `license` field; the deprecated `licenses` array says 'BSD' and the " +
+      "LICENSE file is BSD-3-Clause (Walmart). Permissive, no source offer needed.",
+  ),
+  "qrcode-terminal": reviewed(
+    null,
+    "No `license` field; the deprecated `licenses` array says 'Apache 2.0' " +
+      "and the LICENSE file is the full Apache License 2.0. Permissive.",
+  ),
 };
 
+// The windows and wasm variants declare a combined string, so each accepted
+// spelling is listed rather than matched loosely.
 function LIBVIPS() {
-  return (
+  return reviewed(
+    [
+      "LGPL-3.0-or-later",
+      "Apache-2.0 AND LGPL-3.0-or-later",
+      "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+    ],
     "LGPL-3.0-or-later. libvips as its own shared library, loaded by sharp " +
-    "(Apache-2.0) at runtime, which is the use LGPL permits. Required: " +
-    "`!group setpp` calls Baileys' updateProfilePicture, which resizes " +
-    "through generateProfilePicture and needs sharp or jimp."
+      "(Apache-2.0) at runtime, which is the use LGPL permits. Required: " +
+      "`!group setpp` calls Baileys' updateProfilePicture, which resizes " +
+      "through generateProfilePicture and needs sharp or jimp.",
   );
+}
+
+/** An exception is a reviewed licence plus the reason it ships. */
+function reviewed(licence, reason) {
+  return { licences: Array.isArray(licence) ? licence : [licence], reason };
 }
 
 function shippablePackages() {
@@ -97,7 +128,15 @@ const offenders = [];
 for (const pkg of packages) {
   const license = pkg.license;
   if (license && ALLOWED.has(license)) continue;
-  if (Object.hasOwn(EXCEPTIONS, pkg.name)) continue;
+  const exception = EXCEPTIONS[pkg.name];
+  if (exception && exception.licences.includes(license ?? null)) continue;
+  if (exception) {
+    offenders.push(
+      `${pkg.name}@${pkg.version ?? "?"} :: relicensed to ${license ?? "no license field"}, ` +
+        `reviewed as ${exception.licences.map((l) => l ?? "no license field").join(" or ")}`,
+    );
+    continue;
+  }
   offenders.push(`${pkg.name}@${pkg.version ?? "?"} :: ${license ?? "no license field"}`);
 }
 equal(
@@ -115,7 +154,7 @@ ok(`copyleft packages are present and accounted for (${copyleft.length})`, copyl
 for (const pkg of copyleft) {
   ok(
     `${pkg.name} has a recorded reason`,
-    Object.hasOwn(EXCEPTIONS, pkg.name) && EXCEPTIONS[pkg.name].length > 40,
+    Object.hasOwn(EXCEPTIONS, pkg.name) && EXCEPTIONS[pkg.name].reason.length > 40,
   );
 }
 // The one that must never come back without a decision.
@@ -178,6 +217,13 @@ const dockerfile = readFileSync(join(ROOT, "Dockerfile"), "utf8");
 ok("the Docker image copies it", dockerfile.includes("THIRD-PARTY-NOTICES.md"));
 const seaBuild = readFileSync(join(ROOT, "scripts", "build-sea.mjs"), "utf8");
 ok("the SEA inlines it as an asset", seaBuild.includes("THIRD-PARTY-NOTICES.md"));
+// The APK was the one this check was written without, and it was the one
+// missing the file. Four artifacts means four.
+const androidStage = readFileSync(
+  join(ROOT, "android", "scripts", "stage-levix-app.sh"),
+  "utf8",
+);
+ok("the Android stage copies it", androidStage.includes("THIRD-PARTY-NOTICES.md"));
 
 section("an exception that no longer applies is removed");
 const names = new Set(packages.map((pkg) => pkg.name));

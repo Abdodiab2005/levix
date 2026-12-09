@@ -108,10 +108,14 @@ it with your own LGPL-compatible build of the same soname to relink.
 `npm` reports no usable licence string for these two. Read from the licence
 text in each package, they are:
 
-| package | `package.json` says | the LICENSE file is |
+Both use the **deprecated `licenses: [{ type }]` array** instead of a `license`
+string. npm's lockfile ignores that array, so `package-lock.json` records no
+licence at all for either one.
+
+| package | declares | the LICENSE file is |
 |---|---|---|
-| `parse-cache-control` 1.0.1 | no `license` field | **BSD-3-Clause** (Copyright 2012-2014 Walmart and other contributors; carries the "Neither the name … endorse or promote" clause) |
-| `qrcode-terminal` 0.12.0 | `"Apache 2.0"`, not an SPDX id | **Apache-2.0** (the full Apache License, Version 2.0, January 2004) |
+| `parse-cache-control` 1.0.1 | `licenses: [{ type: "BSD" }]`, no `license` field | **BSD-3-Clause** (Copyright 2012-2014 Walmart and other contributors; carries the "Neither the name … endorse or promote" clause) |
+| `qrcode-terminal` 0.12.0 | `licenses: [{ type: "Apache 2.0" }]`, no `license` field | **Apache-2.0** (the full Apache License, Version 2.0, January 2004) |
 
 Both are permissive and neither needs a source offer. They are listed because
 an automated licence scan reports them as unknown, and "unknown" in a

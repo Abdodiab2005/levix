@@ -64,6 +64,20 @@ function isByteArray(value) {
   return true;
 }
 
+// A Uint8Array that has been through JSON is an object with consecutive
+// integer keys, {"0":246,"1":137,...}, not a view. Pino serializes before the
+// debug stream sanitizes, so this is the shape that reaches a log file.
+function isSerializedByteView(value) {
+  const keys = Object.keys(value);
+  if (keys.length < BYTE_ARRAY_MIN) return false;
+  for (let i = 0; i < keys.length; i += 1) {
+    if (keys[i] !== String(i)) return false;
+    const item = value[keys[i]];
+    if (!Number.isInteger(item) || item < 0 || item > 255) return false;
+  }
+  return true;
+}
+
 function shape(value, depth = 0, key = "") {
   if (value == null || typeof value === "number" || typeof value === "boolean") return value;
   if (typeof value === "string") {
@@ -87,6 +101,7 @@ function shape(value, depth = 0, key = "") {
     if (value.length > MAX_ITEMS) items.push(`[+${value.length - MAX_ITEMS} more]`);
     return items;
   }
+  if (isSerializedByteView(value)) return `[${Object.keys(value).length} bytes]`;
   const out = {};
   for (const [k, v] of Object.entries(value)) out[k] = shape(v, depth + 1, k);
   return out;

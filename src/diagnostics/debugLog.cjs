@@ -123,6 +123,22 @@ function isByteArray(value) {
   return true;
 }
 
+// Pino serializes a record before this stream parses and sanitizes it, so a
+// Uint8Array never arrives as one: it arrives as {"0":246,"1":137,...}, every
+// byte of a key in order under a consecutive integer key. Recognising the live
+// view is therefore not enough, and this is the shape that actually reaches
+// the file. Keys are compared as strings because that is what JSON gives back.
+function isSerializedByteView(value) {
+  const keys = Object.keys(value);
+  if (keys.length < BYTE_ARRAY_MIN) return false;
+  for (let i = 0; i < keys.length; i += 1) {
+    if (keys[i] !== String(i)) return false;
+    const item = value[keys[i]];
+    if (!Number.isInteger(item) || item < 0 || item > 255) return false;
+  }
+  return true;
+}
+
 function sanitizeValue(value, depth, seen) {
   if (value === null) return null;
   const type = typeof value;
@@ -155,6 +171,8 @@ function sanitizeValue(value, depth, seen) {
       return cleaned === undefined ? null : cleaned;
     });
   }
+
+  if (isSerializedByteView(value)) return `[bytes ${Object.keys(value).length}]`;
 
   const out = {};
   for (const [key, item] of Object.entries(value)) {

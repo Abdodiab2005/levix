@@ -63,7 +63,11 @@ done
 copy_tree "$ROOT/bin" "$STAGE/bin"
 copy_tree "$ROOT/src" "$STAGE/src"
 copy_tree "$ROOT/public" "$STAGE/public"
-cp -a "$ROOT/app.cjs" "$ROOT/scheduler.cjs" "$ROOT/package.json" "$ROOT/LICENSE" "$STAGE/"
+# THIRD-PARTY-NOTICES.md travels with the app because the APK bundles an
+# LGPL-2.1 ffmpeg, and the obligation is to deliver the notice with the
+# distribution. tests/dependency-licences.test.mjs fails if this line loses it.
+cp -a "$ROOT/app.cjs" "$ROOT/scheduler.cjs" "$ROOT/package.json" "$ROOT/LICENSE" \
+  "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/"
 cp -a "$ROOT/android/host-boot.mjs" "$STAGE/boot.mjs"
 
 if [ -n "${LEVIX_EXTENSIONS_DIR:-}" ]; then

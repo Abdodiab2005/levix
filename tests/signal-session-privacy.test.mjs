@@ -257,4 +257,50 @@ for (const key of baileysLog.SHAPED_KEYS) {
   }
 }
 
+// ---------------------------------------------------------------------------
+
+section("the shape that actually reaches the file, after serialization");
+
+// Found by an adversarial review of this branch, and it is the shape the
+// branch claimed to have closed. Pino serializes a record before the debug
+// stream parses and sanitizes it, so a Uint8Array never arrives as a view: it
+// arrives as {"0":246,"1":137,...}, every byte under a consecutive integer
+// key. Checking ArrayBuffer.isView therefore defends a path that does not
+// exist in production, and the one that does was wide open.
+{
+  const serialized = JSON.parse(JSON.stringify(new Uint8Array(rawBytes)));
+  ok(
+    "the premise: JSON turns a typed array into numeric keys",
+    !Array.isArray(serialized) && serialized["0"] === rawBytes[0],
+  );
+
+  const viaDebug = JSON.stringify(sanitizeRecord({ level: 20, msg: "signal", blob: serialized }));
+  ok(`the debug stream reduces it (${viaDebug.slice(0, 48)})`, !carriesByteRun(viaDebug));
+  ok("and says how many bytes it was", viaDebug.includes(`[bytes ${rawBytes.length}]`));
+
+  const viaBaileys = JSON.stringify(baileysLog.shape({ blob: serialized }, 0, "blob"));
+  ok("the Baileys reducer does too", !carriesByteRun(viaBaileys));
+
+  // Nested, because a session record is never at the top level.
+  const nested = { err: { session: { currentRatchet: { rootKey: serialized } } } };
+  ok(
+    "nested three deep as well",
+    !carriesByteRun(JSON.stringify(sanitizeRecord({ level: 20, ...nested }))),
+  );
+
+  // An ordinary small object with numeric keys is data, not a key, and must
+  // survive. Sixteen bytes is the floor, so fifteen stays readable.
+  const short = JSON.parse(JSON.stringify(new Uint8Array(rawBytes.slice(0, 8))));
+  const kept = JSON.stringify(sanitizeRecord({ level: 20, counts: short }));
+  ok(`a short run is left alone (${kept.slice(0, 60)})`, kept.includes('"0":'));
+  const sparse = JSON.stringify(sanitizeRecord({ level: 20, map: { 0: 1, 2: 3 } }));
+  ok("and a gap in the keys is not a byte view", sparse.includes('"2":'));
+  const outOfRange = {};
+  for (let i = 0; i < 20; i += 1) outOfRange[String(i)] = 1000 + i;
+  ok(
+    "nor is a run of values above 255",
+    JSON.stringify(sanitizeRecord({ level: 20, sizes: outOfRange })).includes("1000"),
+  );
+}
+
 finish();
