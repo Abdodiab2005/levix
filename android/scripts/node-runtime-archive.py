@@ -1019,6 +1019,48 @@ def extract_tree(dest, arch, manifest, members):
         shutil.rmtree(temp, ignore_errors=True)
 
 
+def extract_licenses_tree(dest, manifest, members):
+    """Stage licenses/ in a private temp dir, then rename it onto dest.
+
+    Requires licenses/README.md and every manifest licence entry as regular
+    single-segment files directly under licenses/. Never uses extractall.
+    """
+    dest = Path(dest)
+    parent = dest.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(dest):
+        die(f"refusing to replace {dest}")
+    readme = members.get("licenses/README.md")
+    if readme is None or readme["type"] != "file":
+        die("archive is missing licenses/README.md")
+    wanted = [("README.md", readme["data"])]
+    seen = {"README.md"}
+    for entry in manifest["licenses"]:
+        path = entry.get("path")
+        if not isinstance(path, str) or not canonical_path(path) or not path.startswith("licenses/"):
+            die(f"refusing to extract licence path {path}")
+        name = path[len("licenses/") :]
+        if "/" in name or name in seen:
+            die(f"refusing to extract licence path {path}")
+        member = members.get(path)
+        if member is None or member["type"] != "file":
+            die(f"manifest licence {path} is missing from the archive")
+        seen.add(name)
+        wanted.append((name, member["data"]))
+    temp = Path(tempfile.mkdtemp(prefix=".levix-extract-", dir=parent))
+    try:
+        staged = temp / "licenses"
+        os.mkdir(staged, 0o755)
+        for name, data in wanted:
+            write_file(staged / name, data, 0o644)
+        if os.path.lexists(dest):
+            die(f"refusing to replace {dest}")
+        os.rename(staged, dest)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return len(wanted)
+
+
 def count_entries(manifest, arches):
     """Return (regular files, symlinks) for the given arches."""
     files = [entry for entry in manifest["files"] if entry.get("arch") in arches]
@@ -1190,6 +1232,18 @@ def cmd_extract(args):
     )
 
 
+def cmd_extract_licenses(args):
+    """Verify the archive and extract licenses/ into --dest."""
+    rows, problems = parse_lock(args.lock)
+    manifest, members, load_problems = load_archive(args.archive)
+    problems.extend(load_problems)
+    if manifest is not None:
+        problems.extend(check_archive(manifest, members, rows, ARCHES, True))
+    finish(problems)
+    count = extract_licenses_tree(args.dest, manifest, members)
+    print(f"Runtime licences verified: {count} files, Node {manifest['node']}")
+
+
 def cmd_verify(args):
     """Run the extract checks for both arches and the licence files. Extract nothing."""
     rows, problems = parse_lock(args.lock)
@@ -1233,6 +1287,13 @@ def main(argv=None):
     extract.add_argument("--archive", required=True)
     extract.add_argument("--arch", required=True, choices=ARCHES)
     extract.add_argument("--dest", required=True, help="Directory that receives usr/.")
+    extract_lic = sub.add_parser(
+        "extract-licenses",
+        help="Verify the archive and extract licenses/ into --dest.",
+    )
+    extract_lic.add_argument("--lock", required=True)
+    extract_lic.add_argument("--archive", required=True)
+    extract_lic.add_argument("--dest", required=True, help="Directory that receives the licence files.")
     verify = sub.add_parser("verify", help="Verify both arches and the licence files.")
     verify.add_argument("--lock", required=True)
     verify.add_argument("--archive", required=True)
@@ -1241,6 +1302,8 @@ def main(argv=None):
         cmd_build(args)
     elif args.command == "extract":
         cmd_extract(args)
+    elif args.command == "extract-licenses":
+        cmd_extract_licenses(args)
     elif args.command == "verify":
         cmd_verify(args)
     else:

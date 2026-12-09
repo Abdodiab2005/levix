@@ -43,3 +43,5 @@ android/.cxx/
 *.apk
 *.aab
 android/app/src/main/assets/levix-app.zip
+android/app/src/main/assets/THIRD-PARTY-NOTICES.md
+android/app/src/main/assets/native-licenses/

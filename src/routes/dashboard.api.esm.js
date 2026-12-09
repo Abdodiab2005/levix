@@ -88,7 +88,8 @@ const {
 } = require("../panel/feedback.cjs");
 const { stampPanelSession } = require("../panel/session-auth.cjs");
 const recoveryEmail = require("../panel/recovery-email.cjs");
-const { DATA_DIR } = require("../config/paths.cjs");
+const { DATA_DIR, assetPath } = require("../config/paths.cjs");
+const { NATIVE_LICENSE_ENTRIES } = require("../config/native-licenses.cjs");
 const crashReports = require("../diagnostics/crashReports.cjs");
 const {
   PERSONA_FILE,
@@ -1839,6 +1840,58 @@ router.get(
   asyncRoute(async (req, res) => {
     const requestedLocale = typeof req.query.locale === "string" ? req.query.locale : null;
     res.json({ success: true, ...legalTermsResponse(requestedLocale) });
+  }),
+);
+
+router.get(
+  "/legal/notices",
+  asyncRoute(async (_req, res) => {
+    try {
+      const content = await fs.promises.readFile(assetPath("THIRD-PARTY-NOTICES.md"), "utf8");
+      res.json({ success: true, content });
+    } catch (error) {
+      if (error?.code === "ENOENT") {
+        return res.status(404).json({ success: false, error: "Third-party notices not found" });
+      }
+      throw error;
+    }
+  }),
+);
+
+router.get(
+  "/legal/native-licenses",
+  asyncRoute(async (_req, res) => {
+    const dir = assetPath("native-licenses");
+    try {
+      const stat = await fs.promises.stat(dir);
+      if (!stat.isDirectory()) {
+        return res.json({ success: true, available: false, files: [] });
+      }
+    } catch (error) {
+      if (error?.code === "ENOENT") {
+        return res.json({ success: true, available: false, files: [] });
+      }
+      throw error;
+    }
+    const files = [];
+    for (const entry of NATIVE_LICENSE_ENTRIES) {
+      try {
+        const content = await fs.promises.readFile(
+          assetPath("native-licenses", entry.file),
+          "utf8",
+        );
+        files.push({ id: entry.id, label: entry.label, file: entry.file, content });
+      } catch (error) {
+        if (error?.code === "ENOENT") {
+          return res.status(404).json({
+            success: false,
+            error: `Native runtime licence missing: ${entry.file}`,
+          });
+        }
+        throw error;
+      }
+    }
+    res.json({ success: true, available: true, files });
   }),
 );
 

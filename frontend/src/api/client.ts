@@ -206,6 +206,13 @@ export const api = {
     ),
   getLegalTerms: (locale: string) =>
     api.get<LegalTermsResponse>(`/legal/terms?locale=${encodeURIComponent(locale)}`),
+  getLegalNotices: () => api.get<{ success: boolean; content: string }>("/legal/notices"),
+  getLegalNativeLicenses: () =>
+    api.get<{
+      success: boolean;
+      available: boolean;
+      files: { id: string; label: string; file: string; content: string }[];
+    }>("/legal/native-licenses"),
   acceptLegalTerms: (body: { version: string; sha256: string; locale: string }) =>
     api.post<{ success: true; session: import("../types").SessionStatus }>("/legal/accept", body),
   startSession: (body?: { method?: "qr" | "pairing"; phone?: string }) =>

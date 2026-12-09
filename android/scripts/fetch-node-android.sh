@@ -4,6 +4,7 @@
 # Stages one directory per ABI under $CACHE/node-runtime:
 #   arm64-v8a/     from the aarch64 half of the runtime archive
 #   armeabi-v7a/   from the arm half of the runtime archive
+# and the upstream native licence texts under $CACHE/node-runtime-licenses/.
 #
 # Termux is not required on the phone — only the ELF files are packaged into
 # the APK. The default path downloads the one archive pinned in
@@ -42,6 +43,16 @@ PATCHELF_URL="https://github.com/NixOS/patchelf/releases/download/0.18.0/patchel
 # Everything Node links against; must cover every DT_NEEDED of the node
 # binary (verified below) apart from Bionic's own libc/libm/libdl.
 PACKAGES_NEED=(nodejs-lts libc++ openssl c-ares libicu libsqlite zlib)
+NATIVE_LICENSE_FILES=(
+  README.md
+  c-ares-1.34.9-LICENSE.md
+  icu-78.3-LICENSE
+  libcxx-llvm-9f872551-LICENSE.TXT
+  nodejs-24.22.1-LICENSE
+  openssl-3.6.5-LICENSE.txt
+  sqlite-3.54.1-LICENSE.md
+  zlib-1.3.2-LICENSE
+)
 PIN_FILE="$SCRIPTS/termux-packages.lock"
 SUPPORTED_NODE_MAJOR=24
 
@@ -567,6 +578,22 @@ run_patchelf() {
 }
 
 ensure_patchelf
+
+# Stage the 8 verified native licence texts from the same pinned archive so
+# stage-levix-app.sh copies them into assets/native-licenses/ and levix-app.zip.
+LICENSES_DIR="$CACHE/node-runtime-licenses"
+echo "==> staging native runtime licences into $LICENSES_DIR"
+rm -rf "$LICENSES_DIR"
+python3 "$SCRIPTS/node-runtime-archive.py" extract-licenses \
+  --lock "$PIN_FILE" \
+  --archive "$ARCHIVE" \
+  --dest "$LICENSES_DIR"
+for license_file in "${NATIVE_LICENSE_FILES[@]}"; do
+  if [ ! -f "$LICENSES_DIR/$license_file" ] || [ -L "$LICENSES_DIR/$license_file" ] || [ ! -s "$LICENSES_DIR/$license_file" ]; then
+    echo "ERROR: missing native runtime licence $LICENSES_DIR/$license_file" >&2
+    exit 1
+  fi
+done
 
 # Which library files each Termux package contributes. Globbed per arch so a
 # soname bump upstream (libicu .so.78 -> .so.79, openssl .so.3 -> .so.4 ...)

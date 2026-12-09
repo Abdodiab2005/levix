@@ -8,6 +8,17 @@ plugins {
 val repoRoot = rootProject.projectDir.parentFile
 val cacheDir = System.getenv("LEVIX_NODE_CACHE") ?: "${System.getProperty("user.home")}/.cache/levix-android"
 val nodeRuntimeRoot = file("$cacheDir/node-runtime")
+val nodeRuntimeLicenses = file("$cacheDir/node-runtime-licenses")
+val requiredNativeLicenseFiles = listOf(
+    "README.md",
+    "c-ares-1.34.9-LICENSE.md",
+    "icu-78.3-LICENSE",
+    "libcxx-llvm-9f872551-LICENSE.TXT",
+    "nodejs-24.22.1-LICENSE",
+    "openssl-3.6.5-LICENSE.txt",
+    "sqlite-3.54.1-LICENSE.md",
+    "zlib-1.3.2-LICENSE",
+)
 
 // ABIs to package, shared with the fetch script through LEVIX_ANDROID_ABIS
 // (default: both). arm64-v8a covers every modern phone; armeabi-v7a covers
@@ -145,6 +156,18 @@ levixAbis.forEach { abi ->
                 "Re-stage it from the repository root:\n  $refresh",
         )
     }
+}
+
+val missingNativeLicenses = requiredNativeLicenseFiles.filter { name ->
+    val file = File(nodeRuntimeLicenses, name)
+    !file.isFile || file.length() == 0L
+}
+if (missingNativeLicenses.isNotEmpty()) {
+    throw GradleException(
+        "Missing native runtime licence file(s) at $nodeRuntimeLicenses: " +
+            "${missingNativeLicenses.joinToString(", ")}. " +
+            "Re-stage from the repository root:\n  bash android/scripts/fetch-node-android.sh",
+    )
 }
 
 // Release signing: the upload keystore from the environment when provided
@@ -316,12 +339,16 @@ tasks.register<Exec>("stageLevixApp") {
     inputs.file(File(repoRoot, "package.json"))
     inputs.file(File(repoRoot, "package-lock.json"))
     inputs.file(File(repoRoot, "LICENSE"))
+    inputs.file(File(repoRoot, "THIRD-PARTY-NOTICES.md"))
     inputs.file(File(repoRoot, "scripts/build-frontend.mjs"))
     inputs.file(File(repoRoot, "android/scripts/stage-levix-app.sh"))
     inputs.file(File(repoRoot, "android/scripts/zip-tree.mjs"))
     inputs.file(File(repoRoot, "android/scripts/check-stage-deps.mjs"))
     inputs.file(File(repoRoot, "android/host-boot.mjs"))
+    inputs.dir(nodeRuntimeLicenses)
     outputs.file(file("src/main/assets/levix-app.zip"))
+    outputs.file(file("src/main/assets/THIRD-PARTY-NOTICES.md"))
+    outputs.dir(file("src/main/assets/native-licenses"))
 }
 
 // Creates the debug keystore on demand so the release signing config always

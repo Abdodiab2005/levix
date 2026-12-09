@@ -43,7 +43,7 @@ described in `## The migration bug the crash was hiding` below.
 | `validate:sea` | PASS, 51 checks | local |
 | Key store contract | PASS | `tests/auth-keystore-contract.test.mjs` |
 | Signal session privacy | PASS, 262 checks | `tests/signal-session-privacy.test.mjs` |
-| Licence gate | PASS, 67 checks | `tests/dependency-licences.test.mjs` |
+| Licence gate | PASS, 68 checks | `tests/dependency-licences.test.mjs` |
 | ffmpeg distribution and version | PASS, 12 + 52 checks | two test files |
 
 ## The migration bug the crash was hiding
