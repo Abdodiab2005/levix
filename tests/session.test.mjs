@@ -2373,4 +2373,50 @@ section("the unlink route returns 503 when manual unlink could not start");
   }
 }
 
+// ---------------------------------------------------------------------------
+
+section("one start announces itself once");
+
+// A paired install reached `starting` twice per attempt: once before the
+// socket was created and once after, the second carrying only a detail
+// string. Six weeks of a real device's host.log shows every reconnect as a
+// doubled line about 30 ms apart. The panel's state feed had the same pair.
+{
+  const h = makeHarness({ paired: true });
+  await h.session.start();
+
+  const starting = h.events.filter(
+    (entry) => entry.event === "session" && entry.payload.state === SESSION_STATES.STARTING,
+  );
+  equal("a paired start emits one starting", starting.length, 1);
+  equal(
+    "and it carries the detail",
+    starting[0]?.payload?.detail,
+    "Connecting to WhatsApp",
+  );
+
+  const statusStarting = h.events.filter(
+    (entry) => entry.event === "status_update" && entry.payload.state === SESSION_STATES.STARTING,
+  );
+  equal("status_update agrees", statusStarting.length, 1);
+  await h.session.stop();
+}
+
+// An unpaired install does change state after the socket exists, so it still
+// reports both: `starting`, then `waiting_for_qr`.
+{
+  const h = makeHarness({ paired: false });
+  await h.session.start();
+
+  const states = h.events
+    .filter((entry) => entry.event === "session")
+    .map((entry) => entry.payload.state);
+  equal("starting once", states.filter((state) => state === SESSION_STATES.STARTING).length, 1);
+  ok(
+    "then waiting_for_qr",
+    states.indexOf(SESSION_STATES.WAITING_FOR_QR) > states.indexOf(SESSION_STATES.STARTING),
+  );
+  await h.session.stop();
+}
+
 finish();
