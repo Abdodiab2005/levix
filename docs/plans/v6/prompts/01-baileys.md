@@ -1,0 +1,11 @@
+# Codex prompt — Phase 01: upstream Baileys, no patches
+
+Repository: `Abdodiab2005/levix`. Prerequisite: approved Phase 00. Read AGENTS.md, the v5.1 architecture, roadmap and gates. Work in a dedicated review branch/PR; no version bump or release. First write a short source-grounded plan and then implement only this phase.
+
+- Verify the exact latest stable `@whiskeysockets/baileys` release and registry provenance (`npm view @whiskeysockets/baileys dist-tags --json`, inspect the target metadata and upstream releases/migration guide). Reviewed main is 7.0.2 with old patch script absent; latest observed 7.1.0 on 2026-12-06. Re-check rather than assume. Pin exact verified release and regenerate lockfile using repo Node/npm policy. Review transitive dependency changes including libsignal; no blanket npm update.
+- Search source, scripts, Docker, SEA, Android staging and release/installer workflows for residual patch-package, custom fork, version rewrite, postinstall mutation, stale artifacts and documentation. Remove only obsolete patch-related machinery; if absent, record proof instead of adding churn. No edits to installed dependency source. Keep legitimate 405 classification, retry/backoff and auth-preservation behavior in Levix; keep signal log redaction and session safety.
+- Review upstream API/ESM changes, bundling and native compatibility. Adapt application code minimally when needed. Do not replace the library with an unverified tarball/fork. Validate installed version and build artifact dependency resolution.
+- Run focused compatibility tests (405 without auth wipe, true logout, QR/pairing/reconnect, PN/LID, inbound/outbound/media, reactions), then required repository CI and supported build checks. Use fixtures for automated tests and dedicated authorized accounts for real-device tests. Verify old session upgrade on a copy; no destructive pairing reset to hide a regression.
+- If latest upstream breaks a required gate, report reproducible failure and upstream issue; do not ship, reintroduce a local patch or silently downgrade. Propose verified unpatched rollback for owner decision.
+
+Deliver small PR, dependency/lock diff, upstream change summary, patch absence audit, compatibility matrix, rollback steps, `evidence/phase-01.md`. Report PASS/FAIL/NOT RUN/BLOCKED. Stop for approval before Phase 02.
