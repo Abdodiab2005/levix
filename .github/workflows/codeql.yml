@@ -1,0 +1,144 @@
+# CodeQL, with the build mode stated per language.
+#
+# GitHub's default setup ran `autobuild` for java-kotlin, which tries to build
+# the Android app. That build needs the pinned native artifacts the Gradle
+# scripts stage (libnode.so from android/scripts/termux-packages.lock, and the
+# ffmpeg built by android/scripts/build-ffmpeg-android.sh), so autobuild fails
+# before it compiles anything:
+#
+#   A fatal error occurred: Exit status 1 from command:
+#   [.../codeql/java/tools/autobuild.sh]
+#
+# `build-mode: none` analyses sources without compiling them, and that is what
+# every language here uses except java-kotlin.
+#
+# java-kotlin cannot use it. `none` builds a database from Java sources and
+# **leaves Kotlin out of it**, and this repository's Android code is entirely
+# Kotlin, so the database came out empty and `database finalize` exited 32:
+#
+#   ERROR: CodeQL could not process any code written in Java/Kotlin.
+#
+# So the Kotlin scan is its own job, weekly and on demand, in `build-mode:
+# manual` with the real Gradle build in between. It needs the same staging as
+# the `android apk builds` job in ci.yml (Android SDK 36, the NDK, the pinned
+# Node runtime, ffmpeg built from source for two ABIs), which takes roughly
+# twenty minutes and large downloads. Running that on every push and pull
+# request to scan a handful of host files is not a trade worth making; running
+# it weekly is.
+#
+# Replacing GitHub's default setup with this file needs code scanning's default
+# setup turned off once, in Settings -> Code security -> Code scanning.
+# Both cannot run at the same time.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Monday 04:17 UTC, so a new query release is picked up without a push.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  # Kotlin needs a real build, so it runs weekly rather than per push. See the
+  # note at the top of this file for why `build-mode: none` cannot do it.
+  analyze-android:
+    name: Analyze (java-kotlin)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Cache Android build cache & Node runtime
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/levix-android
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-${{ runner.os }}-v2-${{ hashFiles('android/scripts/fetch-node-android.sh', 'android/scripts/build-ffmpeg-android.sh', 'android/scripts/termux-packages.lock', 'android/scripts/node-runtime.lock', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+          restore-keys: |
+            android-${{ runner.os }}-v2-
+      - name: Set up Android SDK (API 36) + NDK
+        run: |
+          set -e
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          NDK_VERSION="$(sed -n 's/^NDK_VERSION="\(.*\)"$/\1/p' android/scripts/build-ffmpeg-android.sh)"
+          PACKAGES=()
+          [ -d "$ANDROID_HOME/platforms/android-36" ] || PACKAGES+=("platforms;android-36")
+          [ -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties" ] || PACKAGES+=("ndk;$NDK_VERSION")
+          if [ "${#PACKAGES[@]}" -gt 0 ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "${PACKAGES[@]}" > /dev/null
+          fi
+          command -v pkg-config > /dev/null || sudo apt-get install -y pkg-config
+      - name: Fetch Node runtimes + build FFmpeg (arm64 + armv7)
+        run: bash android/scripts/fetch-node-android.sh
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+          build-mode: manual
+
+      - name: Build the Android app
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:java-kotlin"

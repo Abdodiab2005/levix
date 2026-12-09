@@ -748,4 +748,38 @@ section("in-flight send resolving after clearRecentMessages or session.logout is
   );
 }
 
+// Baileys 7.2.0 asks getMessage for the messageSecret of a message it has no
+// record of, and such a key can carry fromMe: false (a poll someone else
+// created). Every entry here is a message Levix itself sent, so a fromMe:
+// false key must come back empty rather than with another message's content.
+section("a fromMe: false key is never answered from the outbound cache");
+{
+  const sent = { conversation: "levix said this" };
+  equal(
+    "the message is cached",
+    recentCache.rememberMessage(GROUP_A, "frommedirection-1", sent),
+    true,
+  );
+  equal(
+    "a key with no fromMe still reads (a retry receipt)",
+    await getMessageFromRecent({ remoteJid: GROUP_A, id: "frommedirection-1" }),
+    sent,
+  );
+  equal(
+    "fromMe: true reads",
+    await getMessageFromRecent({ remoteJid: GROUP_A, id: "frommedirection-1", fromMe: true }),
+    sent,
+  );
+  equal(
+    "fromMe: false does not",
+    await getMessageFromRecent({ remoteJid: GROUP_A, id: "frommedirection-1", fromMe: false }),
+    undefined,
+  );
+  equal(
+    "the socket config refuses it too",
+    await config.getMessage({ remoteJid: GROUP_A, id: "frommedirection-1", fromMe: false }),
+    undefined,
+  );
+}
+
 finish();

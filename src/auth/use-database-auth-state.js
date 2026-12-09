@@ -8,6 +8,59 @@ const logger = require("../utils/logger.cjs");
 
 export const AUTH_STORE_FENCED = "AUTH_STORE_FENCED";
 
+// Baileys' `SignalDataTypeMap` names every typed record a SignalKeyStore
+// holds. It is a TypeScript type with no runtime export, so the list lives
+// here; `tests/auth-keystore-contract.test.mjs` parses it back out of the
+// installed Baileys `lib/Types/Auth.d.ts` and fails on any drift, which is
+// how a new type announces itself instead of arriving as a silent gap.
+// `message-secret` is new in 7.2.0 and a custom store must accept it.
+export const SIGNAL_DATA_TYPES = Object.freeze([
+  "app-state-sync-key",
+  "app-state-sync-version",
+  "device-list",
+  "identity-key",
+  "lid-mapping",
+  "message-secret",
+  "pre-key",
+  "sender-key",
+  "sender-key-memory",
+  "session",
+  "tctoken",
+]);
+
+// One row holds one record under the flat key `${type}-${id}`, so a type that
+// is the prefix of another type shares its rows: every
+// `sender-key-memory-<id>` row also reads as a `sender-key` row whose id
+// begins with `memory-`. Listing a type skips the ids a longer type owns.
+// Derived rather than written out, so a future nested type is covered the
+// moment it joins the list above.
+const NESTED_ID_PREFIXES = new Map(
+  SIGNAL_DATA_TYPES.map((type) => [
+    type,
+    Object.freeze(
+      SIGNAL_DATA_TYPES.filter((other) => other !== type && other.startsWith(`${type}-`)).map(
+        (other) => `${other.slice(type.length + 1)}-`,
+      ),
+    ),
+  ]),
+);
+
+const unknownTypesSeen = new Set();
+
+// An unknown type still lists by prefix, because that is the right answer for
+// a type with no nested type under it, and refusing would break a Baileys
+// release that adds one. It warns once so the gap is visible in the log as
+// well as in the test.
+function nestedIdPrefixes(type) {
+  const known = NESTED_ID_PREFIXES.get(type);
+  if (known) return known;
+  if (!unknownTypesSeen.has(type)) {
+    unknownTypesSeen.add(type);
+    logger.warn({ type }, "[Auth] Listing an unknown Baileys key type; update SIGNAL_DATA_TYPES");
+  }
+  return [];
+}
+
 function fencedError() {
   const err = new Error("Auth store is fenced");
   err.code = AUTH_STORE_FENCED;
@@ -116,6 +169,39 @@ export async function useDatabaseAuthState(storageType = null) {
       if (entries.length === 0) return;
       if (fenced) throw fencedError();
       await storage.apply(entries);
+    },
+
+    // Baileys 7.1.0 added these three to SignalKeyStore. 7.2.0 needs
+    // `listIds`: it writes one `message-secret` record per message with a
+    // secret, and without a way to enumerate them the records of a cleared or
+    // deleted chat are never removed.
+    //
+    // `list` and `listIds` are async iterables by contract. Both page through
+    // the rows, so the caller may delete while it walks.
+    clear: async () => {
+      if (fenced) throw fencedError();
+      await storage.clearKeys();
+    },
+
+    list: async function* (type) {
+      if (fenced) throw fencedError();
+      const skip = nestedIdPrefixes(type);
+      for await (const [id, value] of storage.listPrefix(`${type}-`)) {
+        if (fenced) throw fencedError();
+        if (skip.some((prefix) => id.startsWith(prefix))) continue;
+        if (value === null || value === undefined) continue;
+        yield [id, value];
+      }
+    },
+
+    listIds: async function* (type) {
+      if (fenced) throw fencedError();
+      const skip = nestedIdPrefixes(type);
+      for await (const id of storage.listPrefix(`${type}-`, { values: false })) {
+        if (fenced) throw fencedError();
+        if (skip.some((prefix) => id.startsWith(prefix))) continue;
+        yield id;
+      }
     },
   };
 

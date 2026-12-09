@@ -12,6 +12,12 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+  workflow_dispatch:
+    inputs:
+      qa_apk:
+        description: "Also build the isolated QA APK for device testing"
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -202,6 +208,26 @@ jobs:
             android/app/build/outputs/mapping/release/mapping.txt
       - name: Scan the Android levix-app.zip
         run: node scripts/scan-public-artifacts.mjs android/app/src/main/assets/levix-app.zip
+
+      # A build that installs BESIDE a working Levix instead of replacing it.
+      # `levixIsolatedDebug` gives it the application id net.leviro.levix.dev
+      # and the name "Levix QA", so its data directory, its pairing and the
+      # real app's are separate files on the device. That is what makes a
+      # device test on somebody's own phone non-destructive: no uninstall, no
+      # data wipe, no lost pairing, and no need for the release signing key,
+      # since a different application id is not an update of anything.
+      - name: Build the isolated QA APK
+        if: github.event_name == 'workflow_dispatch' && inputs.qa_apk
+        working-directory: android
+        run: ./gradlew :app:assembleDebug -PlevixIsolatedDebug=true --stacktrace
+      - name: Upload the isolated QA APK
+        if: github.event_name == 'workflow_dispatch' && inputs.qa_apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: levix-qa-apk
+          retention-days: 7
+          if-no-files-found: error
+          path: android/app/build/outputs/apk/debug/*.apk
       # Q-16 evidence, produced before choosing whether channel flavors help.
       # Baseline is the actual PR base, with the same Node/SDK/runtime and key.
       - name: Check out Phase 09 comparison baseline

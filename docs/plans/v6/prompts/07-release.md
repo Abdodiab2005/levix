@@ -1,0 +1,11 @@
+# Codex prompt — Phase 07: integrated QA and release candidate
+
+Work in Levix after Phases 01–06 approved. Read AGENTS.md, v5.1 plan, all evidence, current CI/release policies. This prompt authorizes preparation of a release candidate for review only, not merging/tagging/publishing/deploying or Play rollout.
+
+- Reconcile all phase PRs and supported hotfixes against current main. Review integrated diff, migrations, privacy, auth, localization, docs and public/private artifact boundaries. Confirm no campaigns, public API/webhooks/Telegram, future P1/P2 features or unrelated rewrites entered scope.
+- Re-run QUALITY-GATES.md end-to-end, using Node 24, supported build matrix, npm/SEA/Docker/Android, and Plus contract checks where authorized. Validate exact unpatched upstream dependency and reproducible clean install. Check relevant advisory/dependency results, release artifact contents, signatures/checksums where existing pipeline supports them. Do not relax gates to get green CI.
+- Test upgrade from supported v5 with backed-up test data, pairing preservation, settings/reactions/schedules/Plus, version-specific consent, migrations/recovery and rollback. No live side effects in automated tests. Real device: QR/code, sync labels, session reconnect and 405, old/new reactions, progress echoes and cleanup, output/error, UI, energy and latency under realistic workloads. Record missing manual evidence as blocker.
+- Compare battery/network/resource baseline and final integrated candidate, report actual figures only. Verify no security, reliability or privacy regressions. Prepare changelog, user-facing docs, release notes, localized store notes and release checklist. Propose exact version/build code according to current repo rules; apply only approved candidate metadata, not production publishing.
+- Prepare rollout plan (internal, closed testing, RC, staged production), monitoring signals, rollback triggers and verified rollback artifact/restore steps. Distinguish test channel approval from production approval. No promises of future WhatsApp compatibility.
+
+Deliver `PHASE-07-RELEASE-READINESS.md` and `evidence/phase-07.md`, build/test matrix, blocker list, rollback and explicit GO/NO-GO recommendation. Do not release. Ask owner to approve next step only after reporting evidence.

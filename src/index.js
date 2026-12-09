@@ -27,6 +27,12 @@ const { release: releaseLock } = require("./config/lock.cjs");
 const { close: closeDatabase } = require("./db/db.cjs");
 const { attach } = require("./bootstrap/events.cjs");
 const { openBrowser } = require("./utils/openBrowser.cjs");
+const { guardStdio, isBrokenPipe, lastStdioError, stdioBroken } = require("./utils/stdio.cjs");
+
+// Before the first write. A closed stdout is a dead console, never a crash:
+// see src/utils/stdio.cjs. The Android entry installs the same guard earlier,
+// and the call is idempotent.
+guardStdio();
 
 const line = (text = "") => console.log(text);
 
@@ -291,19 +297,58 @@ export function installShutdownHandlers() {
   // a half-written auth row). Log and exit rather than keep working on top of
   // it. Run the bot under a supervisor (systemd / pm2 / docker restart) so it
   // comes back on its own — without one, this exit means the bot is down.
+  //
+  // The handler answers at most once. Before 2026-12-07 it did not: on Android
+  // the host closes stdout and then sends SIGTERM, the losing write raised
+  // EPIPE, and `console.error` below wrote to that same closed pipe — so the
+  // handler re-entered itself 130 times and filed 130 crash reports for one
+  // lost log line. Hence the three guards here: `dying`, the stdio check
+  // around the console copy, and the closed-pipe exemption from the report.
+  let dying = false;
   const fatal = (error, label) => {
+    if (dying) return;
+    dying = true;
+
+    // A closed pipe is the host shutting Levix down, not a defect, and there
+    // is nothing for the operator to act on in a report about it.
+    const closedPipe = isBrokenPipe(error);
+
     // One last local crash report, written synchronously before we die. It is
     // never sent from here — the operator sends it from the panel later. The
     // write is wrapped again here so a store failure cannot turn one fatal
     // error into two.
+    if (!closedPipe) {
+      try {
+        const category = label.startsWith("Unhandled Rejection")
+          ? "node-rejection"
+          : "node-uncaught";
+        require("./diagnostics/crashReports.cjs").captureNodeFatal(category, error);
+      } catch {}
+    }
+
+    // The file log is the record. It is wrapped because a transport that has
+    // already lost its worker must not be the reason this handler throws.
     try {
-      const category = label.startsWith("Unhandled Rejection") ? "node-rejection" : "node-uncaught";
-      require("./diagnostics/crashReports.cjs").captureNodeFatal(category, error);
+      const stdio = lastStdioError();
+      logger.error(
+        stdio && stdio !== error ? { err: error, stdio: stdio.code || stdio.message } : error,
+        `${label} exiting — restart is up to the supervisor`,
+      );
     } catch {}
-    logger.error(error, `${label} exiting — restart is up to the supervisor`);
-    console.error(label, error);
-    // Half a second so pino can drain its worker before we die.
-    setTimeout(() => process.exit(1), 500).unref();
+
+    // The console copy is for a person watching a terminal. Best-effort, and
+    // skipped outright once a stdio write has already failed.
+    if (!stdioBroken()) {
+      try {
+        console.error(label, error);
+      } catch {}
+    }
+
+    // Half a second so pino can drain its worker before we die. Deliberately
+    // not unref'd: with nothing else holding the loop open, an unref'd timer
+    // lets the process fall out with code 0 and report a fatal error as a
+    // clean stop.
+    setTimeout(() => process.exit(1), 500);
   };
 
   process.on("uncaughtException", (error) => fatal(error, "Uncaught Exception:"));

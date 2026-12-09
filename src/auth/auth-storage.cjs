@@ -70,6 +70,26 @@ function memoryFactory() {
         throw error;
       }
     },
+    // A snapshot of the key list, taken before the first yield: the caller
+    // deletes rows while it walks them.
+    async *listPrefix(prefix, { values = true } = {}) {
+      const keys = [...map.keys()].filter((key) => key.startsWith(prefix)).sort();
+      for (const key of keys) {
+        if (!map.has(key)) continue;
+        const id = key.slice(prefix.length);
+        if (!values) {
+          yield id;
+          continue;
+        }
+        const text = map.get(key);
+        yield [id, text == null ? null : deserialize(text)];
+      }
+    },
+    async clearKeys() {
+      for (const key of [...map.keys()]) {
+        if (key !== "creds") map.delete(key);
+      }
+    },
     async clearAll() {
       map.clear();
     },
@@ -102,6 +122,19 @@ function sqliteFactory() {
           return op.delete ? { key: op.key, value: null } : { key: op.key, value: op.text };
         }),
       );
+    },
+    async *listPrefix(prefix, { values = true } = {}) {
+      for (const item of store.authListPrefix(prefix, { values })) {
+        if (!values) {
+          yield item;
+          continue;
+        }
+        const [id, text] = item;
+        yield [id, text == null ? null : deserialize(text)];
+      }
+    },
+    async clearKeys() {
+      store.authClearKeys();
     },
     async clearAll() {
       store.authClearAll();

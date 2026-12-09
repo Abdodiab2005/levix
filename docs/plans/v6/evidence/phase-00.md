@@ -1,0 +1,105 @@
+# Phase 00 evidence
+
+- **Base SHA / head SHA:** base `009bbd9c508505b73da689b304944e62f15862b5`
+  (`main`, 2026-12-06); Phase 00 audit commits `ca12c2d` and `4a3e1fc` on
+  branch `claude/hopeful-pascal-d0659b`.
+- **Date / platforms / device and WA versions (redacted):** 2026-12-09 / Linux
+  workstation, Node `v24.19.0` (`.node-version` pins `24.22.2`), host npm
+  `9.2.0` plus scratchpad npm `11.21.3`. No dedicated Android QA device and no
+  authorized test WhatsApp account during Phase 00; owner's personal OPPO
+  `RMX3636` remained unread under Phase 00 constraints (`PHASE-00-PLAN.md §4,
+  §10.3`).
+- **Scope and exclusions:** Consolidation of four Phase 00 read-only audit
+  streams (`phase-00-A-baseline-deps.md`, `phase-00-B-session-state.md`,
+  `phase-00-C-reaction-status.md`, `phase-00-D-power-ui.md`), adversarial
+  review (`phase-00-REVIEW-codex.md`), and the post-install `7.0.2` baseline
+  suite (`PHASE-00-PLAN.md §3`). No source, dependency, lockfile, or Android
+  code edited in Phase 00.
+- **Confirmed root cause vs hypotheses:**
+  - **CONFIRMED:** Baileys patch script and repo install hooks are absent
+    (`phase-00-A-baseline-deps.md §2`); 405 is terminal and preserves auth
+    (`phase-00-A-baseline-deps.md §4.1`); `QUALITY-GATES.md:13` contradicted
+    code (`PHASE-00-PLAN.md §11.1`).
+  - **CONFIRMED:** Pairing-code QR label bug spans 6 layers ignoring
+    `pairingMethod`/`hasPairingCode` (`phase-00-B-session-state.md §3.1`);
+    `S.CONNECTED` fires before `handleConnectionOpen()` (`§3.2`);
+    `#requestPairingCode` and `#onOpen` lack post-await generation fences
+    `phase-00-REVIEW-codex.md:25`).
+  - **CONFIRMED:** Unregistered `fromMe: true` notify reactions dispatch as
+    owner (`phase-00-C-reaction-status.md §1.4`); `#generation` is not checked
+    before reaction effects (`§1.2`); 17 `createStatus` + 4 AI `update` sites
+    exist, 6 of which cannot become emoji-only (`§2.1-2.2`).
+  - **CONFIRMED:** One lifetime `PARTIAL_WAKE_LOCK`, 30 s heartbeat reposting
+    notifications, 5 idle repeaters (7 with socket), 4 ADR-06 UI deviations, 0
+    missing i18n keys (`phase-00-D-power-ui.md §1-§2`).
+  - **HYPOTHESIS:** Server echo ID parity for reactions, reaction-command
+    synthetic key behavior, hidden-ledger slot skew, and Doze wake-lock freeze
+    (`phase-00-C-reaction-status.md §1.4`, `phase-00-REVIEW-codex.md:27`,
+    `phase-00-D-power-ui.md §1.1`).
+- **Files changed and why:** Planning and evidence documents under
+  `docs/plans/v6/` only (`PHASE-00-PLAN.md`, `DECISIONS.md`, `PHASE-PLANS.md`,
+  `RESOURCE-GATES.md`, `QUALITY-GATES.md`, `evidence/phase-00*.md`).
+- **Compatibility / privacy / permissions / migration impact:** None in Phase
+  00. No secrets, JIDs, phone numbers, or message text recorded.
+- **Rollback procedure and proof:** Delete added files under `docs/plans/v6/`
+  and revert `QUALITY-GATES.md`; zero runtime change.
+
+## Stream consolidation
+
+| Stream | Source file | Key confirmed findings |
+|---|---|---|
+| A: Baseline and deps | `evidence/phase-00-A-baseline-deps.md` | 584 `baileys` hits (§1); patch script and repo install hooks gone (§2); no WA Web version override (§3); 405 terminal + auth preserved (§4.1); npm/SEA/Docker/Android gates mapped (§5); npm `9.2.0` strips 60 lockfile lines (`PHASE-00-PLAN.md §10.1`); `ws@8.21.3` `GHSA-37g9-w4hg-h9qr` (`PHASE-00-PLAN.md §3.1`) |
+| B: Session state | `evidence/phase-00-B-session-state.md` | 12 `SESSION_STATES`, 23 `#transition()` sites, 24 snapshot fields (§1); 20+ raw-state consumers (§2.2); 6-layer QR-label root cause (§3.1); `S.CONNECTED` emitted before `handleConnectionOpen()` (§3.2); 6 stale-attempt/QR-pinning paths (§6.3); additive Phase 02 contract (§7) |
+| C: Reactions and status | `evidence/phase-00-C-reaction-status.md` | 22-stage ingress trace (§1.1); 30 min / 500 items / 8 MiB / 64 KiB bounds verified (§1.2); 2 gaps: missing `#generation` re-check and non-linked history reaction (§1.2-1.3); outbound-ID registration prevents progress loop while blanket `fromMe` breaks owner (§1.4); 17 `createStatus` + 4 AI `update` sites, 6 non-emoji-only (§2.1-2.2) |
+| D: Power and UI | `evidence/phase-00-D-power-ui.md` | Lifetime `PARTIAL_WAKE_LOCK` `net.leviro.levix:host` (§1.1); 30 s heartbeat + overlapping 2 s/1.5 s panel polls (§1.2); 5 idle repeaters, 7 with socket (§1.3); uncapped `host.log`/`combined.log` (§1.5); FFmpeg concurrency 2 (§1.6); 4 ADR-06 deviations (§2.1); 0 missing keys across 4 locales (§2.3); 928-shot matrix (§2.5) |
+| Codex review | `evidence/phase-00-REVIEW-codex.md` | 1 BLOCKER (02a stale-open race + swallowed `onOpen` errors), 5 MAJOR (`receivedPendingNotifications` semantics, synthetic key/ledger risks, `@google/genai` `ws` path, advisory NOT APPLIED, lockfile reconciliation), 3 MINOR; all accepted in `PHASE-00-PLAN.md §11` |
+
+## Gate results
+
+Every result lists command, platform, commit, and date (`AGENTS.md`).
+
+| Gate | Command or manual scenario | Result | Evidence / counts / artifact |
+|---|---|---|---|
+| Offline package checks | `node tests/package.test.mjs`, `public-artifact-scan.test.mjs`, `zip-tree.test.mjs` (Linux, Node `v24.19.0`, `009bbd9`, 2026-12-09) | PASS | 62, 45, 139 checks; 0 failed (`phase-00-A-baseline-deps.md §5.2, §6`) |
+| Offline repo checks | `node scripts/i18n.mjs check`; `build-ai-docs.mjs check`; `scan-public-artifacts.mjs public` (Linux, Node `v24.19.0`, `009bbd9` and `ca12c2d`, 2026-12-09) | PASS | Exit 0 on all three; 6 review sha256 warnings (`phase-00-A §6`, `phase-00-D §2.3`) |
+| Pre-install test suite | `node tests/run.mjs` without `node_modules` (Linux, Node `v24.19.0`, `009bbd9`, 2026-12-09) | BLOCKED | Exit 1, `Cannot find module 'pino'`; 182 files (`phase-00-A §6`) |
+| Post-install baseline suite | `npm test` (`node tests/run.mjs`) at Baileys `7.0.2` (Linux, Node `v24.19.0`, `ca12c2d`, 2026-12-09) | PASS | 182 files, 72072 checks, 0 failed, 0 crashed, 529.2 s, exit 0 (`PHASE-00-PLAN.md §3`) |
+| Lint baseline | `npm run lint` (Linux, Node `v24.19.0`, `ca12c2d`, 2026-12-09) | PASS | 0 errors, 250 warnings, 126 infos, 613 files (`PHASE-00-PLAN.md §3`) |
+| Security advisory check | `npm audit --package-lock-only` (Linux, npm `11.21.3`, `ca12c2d`, 2026-12-09) | FAIL | 2 high (`GHSA-37g9-w4hg-h9qr`, `ws@8.21.3`); isolated fix tested, NOT APPLIED in Phase 00 (`PHASE-00-PLAN.md §3.1`) |
+| Packaging and CI gates | `validate:tarball`, `validate:sea`, `validate:docker`, Android Gradle, `shellcheck` (Linux, `ca12c2d`, 2026-12-09) | NOT RUN | Missing built artifacts, Docker daemon check, staged `libnode.so`, `shellcheck` (`phase-00-A §5`) |
+| Power 8 h / 24 h & live WA | `phase-00-D-power-ui.md §1.7` device protocol; live QR/code/reaction/405 (2026-12-09) | BLOCKED | No dedicated QA Android device or authorized test WhatsApp account (`PHASE-00-PLAN.md §4, §7`) |
+
+## Metrics (if applicable)
+
+| Metric | Baseline | Candidate | Conditions | Interpretation |
+|---|---|---|---|---|
+| Automated checks (`7.0.2`) | 72072 (182 files, 0 failed) | — | Linux, Node `v24.19.0`, `ca12c2d`, 2026-12-09 | Phase 01 comparison floor (`PHASE-00-PLAN.md §3`) |
+| High advisories (`7.0.2`) | 2 (`GHSA-37g9-w4hg-h9qr`) | — | npm `11.21.3`, `ca12c2d`, 2026-12-09 | Release blocker until lockfile updated (`PHASE-00-PLAN.md §3.1`) |
+| Production `createStatus` sites | 17 (+4 AI `update`, 6 non-emoji-only) | — | Source read, `009bbd9` | Phase 04 migration scope (`phase-00-C §2.1-2.2`) |
+| Idle repeating timers | 5 no-socket / 7 with socket | — | Source read, `ca12c2d` | Phase 05 static inventory (`phase-00-D §1.3`) |
+| Missing i18n keys (4 locales) | 0 (87 panel + 107 Android) | — | `i18n.mjs check`, `ca12c2d` | Parity intact (`phase-00-D §2.3`) |
+| Controlled idle energy (8 h/24 h) | BLOCKED | — | No dedicated QA phone | Later package-scoped 5.0.4 sample recorded in `evidence/phase-01-device-baseline.md` |
+
+## Visual evidence (if applicable)
+
+None captured in Phase 00 (read-only audit, no browser/device session). The
+928-shot matrix (608 panel + 320 native, plus large-text/dialog/notification
+additions) is specified in `evidence/phase-00-D-power-ui.md §2.5`.
+
+## Remaining risks / blockers
+
+- Missing dedicated Android QA handset blocks 8 h / 24 h controlled idle energy
+  gates and native device screenshots (`PHASE-00-PLAN.md §4, §7`).
+- Missing authorized dedicated WhatsApp test account blocks live pairing, 405,
+  reconnect, and reaction-echo verification (`PHASE-00-PLAN.md §7`).
+- Pending GitHub PR list could not be queried offline (`phase-00-A §7`);
+  `origin/fix/android-r8-release-optimization` has 2 unmerged commits.
+- Local workstation runs Node `v24.19.0` / npm `9.2.0` vs `.node-version`
+  `24.22.2`; final packaging gates must run on Node `24.22.2` in CI.
+
+## Next phase recommendation (do not start without owner approval)
+
+Phase 00 audit and planning deliverables are complete (`PHASE-00-PLAN.md`,
+`DECISIONS.md`, `PHASE-PLANS.md`, `RESOURCE-GATES.md`, `QUALITY-GATES.md`, and
+this report). Obtain explicit owner approval before starting Phase 01,
+following the revised phase order in `PHASE-00-PLAN.md §5`.

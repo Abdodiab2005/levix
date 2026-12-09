@@ -53,6 +53,31 @@ const MAX_DEPTH = 4;
 const MAX_ITEMS = 8;
 
 /** Structure without personal text. */
+// 16 is the shortest key material Signal holds.
+const BYTE_ARRAY_MIN = 16;
+
+function isByteArray(value) {
+  if (value.length < BYTE_ARRAY_MIN) return false;
+  for (const item of value) {
+    if (!Number.isInteger(item) || item < 0 || item > 255) return false;
+  }
+  return true;
+}
+
+// A Uint8Array that has been through JSON is an object with consecutive
+// integer keys, {"0":246,"1":137,...}, not a view. Pino serializes before the
+// debug stream sanitizes, so this is the shape that reaches a log file.
+function isSerializedByteView(value) {
+  const keys = Object.keys(value);
+  if (keys.length < BYTE_ARRAY_MIN) return false;
+  for (let i = 0; i < keys.length; i += 1) {
+    if (keys[i] !== String(i)) return false;
+    const item = value[keys[i]];
+    if (!Number.isInteger(item) || item < 0 || item > 255) return false;
+  }
+  return true;
+}
+
 function shape(value, depth = 0, key = "") {
   if (value == null || typeof value === "number" || typeof value === "boolean") return value;
   if (typeof value === "string") {
@@ -62,14 +87,21 @@ function shape(value, depth = 0, key = "") {
     return tag ? `<${tag[1]}> [${value.length} chars]` : `[${value.length} chars]`;
   }
   if (typeof value === "bigint") return `[bigint]`;
-  if (Buffer.isBuffer(value) || value instanceof Uint8Array) return `[${value.length} bytes]`;
+  // Every typed-array view: Baileys 7.2.0 hands out plain Uint8Array where
+  // 6.x used Buffer, and the other views serialize their bytes just as
+  // readably.
+  if (ArrayBuffer.isView(value)) return `[${value.byteLength} bytes]`;
+  if (value instanceof ArrayBuffer) return `[${value.byteLength} bytes]`;
   if (typeof value !== "object") return `[${typeof value}]`;
   if (depth >= MAX_DEPTH) return "[…]";
   if (Array.isArray(value)) {
+    // Key material that went through Array.from or a JSON round trip.
+    if (isByteArray(value)) return `[${value.length} bytes]`;
     const items = value.slice(0, MAX_ITEMS).map((item) => shape(item, depth + 1));
     if (value.length > MAX_ITEMS) items.push(`[+${value.length - MAX_ITEMS} more]`);
     return items;
   }
+  if (isSerializedByteView(value)) return `[${Object.keys(value).length} bytes]`;
   const out = {};
   for (const [k, v] of Object.entries(value)) out[k] = shape(v, depth + 1, k);
   return out;

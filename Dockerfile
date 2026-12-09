@@ -1,7 +1,19 @@
 # Levix — one container, one volume, nothing else.
 #
-# Debian slim rather than Alpine on purpose: ffmpeg-static ships a glibc binary
-# and would not run on musl, so the thumbnails would silently stop working.
+# Debian slim rather than Alpine on purpose: the glibc base is what the npm
+# tree expects, and Debian keeps a patched ffmpeg in its own archive.
+#
+# ffmpeg does NOT come from the `ffmpeg-static` npm package. That package's
+# 5.3.0 carries ffmpeg 7.0.2, built in August 2024, so every fix since is
+# missing from it. ffmpeg decodes media any group member can send
+# (`!sticker`, outbound thumbnails), which is why the image bakes a
+# checksum-pinned 8.1.4 static build instead (the `ffmpeg` stage above) and
+# points FFMPEG_PATH at it. The npm package's binary is replaced by a symlink
+# to the same file, so `require("ffmpeg-static")` and `ffmpegBin()` in
+# src/utils/thumbnail.cjs agree on one executable. A pinned build is patched
+# by bumping the two lines in the `ffmpeg` stage; `ffmpegInfo()` reports the
+# running version so a stale one is visible rather than silent. THIRD-PARTY-
+# NOTICES.md carries its GPL obligations.
 
 # Official images run the Node patch pinned in .node-version (ADR-001);
 # tests/node-version-policy.test.mjs keeps the two equal.
@@ -50,6 +62,9 @@ COPY src ./src
 COPY public ./public
 COPY --from=frontend-builder /app/public/dashboard ./public/dashboard
 COPY app.cjs scheduler.cjs ./
+# The LGPL and GPL notices for libvips and the bundled ffmpeg 8.1.4, which
+# this image distributes. The obligation is to deliver them with it.
+COPY LICENSE THIRD-PARTY-NOTICES.md ./
 
 # The database, the WhatsApp session, the memory files, the logs.
 RUN mkdir -p /data && chown -R node:node /data

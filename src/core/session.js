@@ -777,7 +777,10 @@ export class WhatsAppSession {
 
     // Whatever code was on offer belonged to the previous attempt.
     this.#clearQr();
-    this.#transition(S.STARTING, { reason });
+    // The detail belongs here rather than after the socket exists. A paired
+    // install is already `starting` by then, so announcing it twice put two
+    // identical transitions ~30 ms apart into the log and the panel's feed.
+    this.#transition(S.STARTING, { reason, detail: "Connecting to WhatsApp" });
 
     // Stop and shutdown bump the generation before they wait. Offline does too.
     // Logout does not: it adopts this socket, then tears it down. Creating a
@@ -868,15 +871,16 @@ export class WhatsAppSession {
     });
     if (typeof disposeListeners === "function") this.#listenerDisposers.set(sock, disposeListeners);
 
-    const waitingForCode = this.#pairing && this.#pairingIntent.method === "pairing";
-    this.#transition(this.#pairing ? S.WAITING_FOR_QR : S.STARTING, {
-      reason,
-      detail: this.#pairing
-        ? waitingForCode
-          ? "Waiting for a pairing code…"
-          : "Waiting for a QR code"
-        : "Connecting to WhatsApp",
-    });
+    // Only the unpaired case changes state here: the socket exists and a code
+    // is about to be offered. A paired install stays `starting` with the same
+    // detail it was given above, so it gets no second event.
+    if (this.#pairing) {
+      const waitingForCode = this.#pairingIntent.method === "pairing";
+      this.#transition(S.WAITING_FOR_QR, {
+        reason,
+        detail: waitingForCode ? "Waiting for a pairing code…" : "Waiting for a QR code",
+      });
+    }
 
     this.log.info("[Session] WhatsApp socket created");
   }

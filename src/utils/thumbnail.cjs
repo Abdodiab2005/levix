@@ -42,20 +42,81 @@ const ffmpegStatic = (() => {
 // Read at call time so the dashboard can point at another binary without a
 // restart; ffmpeg-static is what ships with the bot on desktop/docker.
 // On Android, check LEVIX_FFMPEG_PATH or libffmpeg.so in nativeLibraryDir (LD_LIBRARY_PATH).
-function ffmpegBin() {
+// Order is fixed (6181e58): setting, env, Android, system, bundled, bare name.
+function ffmpegResolution() {
   const configured = settings.get("ffmpeg_path");
-  if (configured) return configured;
+  if (configured) return { path: configured, source: "setting" };
   if (process.env.LEVIX_FFMPEG_PATH && fs.existsSync(process.env.LEVIX_FFMPEG_PATH)) {
-    return process.env.LEVIX_FFMPEG_PATH;
+    return { path: process.env.LEVIX_FFMPEG_PATH, source: "env" };
   }
   if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) {
-    return process.env.FFMPEG_PATH;
+    return { path: process.env.FFMPEG_PATH, source: "env" };
   }
   if (process.env.LEVIX_ANDROID === "1" && process.env.LD_LIBRARY_PATH) {
     const androidBin = path.join(process.env.LD_LIBRARY_PATH, "libffmpeg.so");
-    if (fs.existsSync(androidBin)) return androidBin;
+    if (fs.existsSync(androidBin)) return { path: androidBin, source: "android" };
   }
-  return ffmpegStatic || "ffmpeg";
+  // A system ffmpeg beats the bundled one. ffmpeg-static 5.3.0 carries
+  // ffmpeg 7.0.2 from August 2024 and has shipped no newer binary, while a
+  // distro package tracks its own security backports. ffmpeg decodes whatever
+  // a group member sends, so the patched copy is the one to prefer.
+  // A system binary only wins while it can do the job. checkFfmpeg() clears
+  // this when the banner shows no libwebp and a bundled binary is available.
+  const system = systemRejected ? null : systemFfmpeg();
+  if (system) return { path: system, source: "system" };
+  const bundled = bundledBinary();
+  if (bundled) return { path: bundled, source: "bundled" };
+  return { path: "ffmpeg", source: "unknown" };
+}
+
+function ffmpegBin() {
+  return ffmpegResolution().path;
+}
+
+// Resolved once: ffmpegBin() runs on the per-message thumbnail path, and a
+// PATH walk per message would be absurd. `null` means "looked and found
+// none", which is why the cache holds a sentinel rather than undefined.
+let systemFfmpegCache;
+function systemFfmpeg() {
+  if (systemFfmpegCache !== undefined) return systemFfmpegCache;
+  systemFfmpegCache = null;
+  const names = process.platform === "win32" ? ["ffmpeg.exe"] : ["ffmpeg"];
+  const dirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try {
+        // X_OK is what matters: a directory or an unreadable entry named
+        // ffmpeg is not a binary we can spawn.
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (!fs.statSync(candidate).isFile()) continue;
+        systemFfmpegCache = candidate;
+        return systemFfmpegCache;
+      } catch {
+        // next
+      }
+    }
+  }
+  return systemFfmpegCache;
+}
+
+// Tests pass `{ bundled: null }` to pretend ffmpeg-static is not installed.
+// `undefined` means the real package. Any other value is that binary.
+let bundledOverride;
+
+// Set once by checkFfmpeg() when the system binary cannot encode WebP.
+let systemRejected = false;
+
+function bundledBinary() {
+  if (bundledOverride !== undefined) return bundledOverride;
+  return ffmpegStatic;
+}
+
+/** Tests only: forget the PATH lookup so a changed PATH is seen. */
+function resetFfmpegLookup(options) {
+  systemFfmpegCache = undefined;
+  systemRejected = false;
+  if (options && Object.hasOwn(options, "bundled")) bundledOverride = options.bundled;
 }
 const FFMPEG_TIMEOUT_MS = 20000;
 
@@ -89,6 +150,18 @@ const RAW_JPEG_FALLBACK_BYTES = 100 * 1024;
 // don't pay a failed spawn on every single media message.
 let ffmpegAvailable = true;
 let warnedAboutFfmpeg = false;
+let warnedAboutStaleFfmpeg = false;
+let loggedUnknownFfmpeg = false;
+let recordedVersion = null;
+let recordedVersionLine = null;
+let recordedStale = false;
+let ffmpegVersionProbe = null;
+let probedFfmpegPath = null;
+
+// Below this, an unpatched decoder is the exposure. Equal to the floor is current.
+// An unparseable banner is not stale.
+const FFMPEG_FLOOR = [7, 1, 0];
+const FFMPEG_VERSION_RE = /ffmpeg version\s+[A-Za-z]*(\d+)\.(\d+)(?:\.(\d+))?/;
 
 function warnMissingFfmpeg(reason) {
   if (warnedAboutFfmpeg) return;
@@ -183,19 +256,186 @@ function runFfmpeg(args) {
 }
 
 /**
+ * `major.minor.patch` from an `ffmpeg -version` banner.
+ * Tolerates `n8.1.3`, `7.0.2-static`, `8.1.3-1ubuntu1`, `7.1.2-1+deb13u1`,
+ * and a missing patch (`6.1` → `6.1.0`). Anything else is null.
+ *
+ * @param {string} line
+ * @returns {string|null}
+ */
+function parseFfmpegVersion(line) {
+  const match = FFMPEG_VERSION_RE.exec(String(line ?? ""));
+  if (!match) return null;
+  const patch = match[3] === undefined ? 0 : Number(match[3]);
+  return `${Number(match[1])}.${Number(match[2])}.${patch}`;
+}
+
+/** True only when `version` parses and is below 7.1.0. */
+function ffmpegIsStale(version) {
+  const text = String(version ?? "").trim();
+  if (!text) return false;
+  const parsed = parseFfmpegVersion(
+    text.startsWith("ffmpeg version") ? text : `ffmpeg version ${text}`,
+  );
+  if (!parsed) return false;
+  const got = parsed.split(".").map((part) => Number(part));
+  for (let index = 0; index < FFMPEG_FLOOR.length; index += 1) {
+    if (got[index] > FFMPEG_FLOOR[index]) return false;
+    if (got[index] < FFMPEG_FLOOR[index]) return true;
+  }
+  return false;
+}
+
+function warnStaleFfmpeg() {
+  if (warnedAboutStaleFfmpeg) return;
+  warnedAboutStaleFfmpeg = true;
+  const bin = ffmpegBin();
+  logger.warn(
+    { ffmpeg: bin, version: recordedVersion },
+    "[thumbnail] ffmpeg " +
+      recordedVersion +
+      " at " +
+      bin +
+      " is below 7.1.0 — an unpatched decoder handles every sticker and preview. " +
+      "Install a current ffmpeg, or point Settings -> Media -> ffmpeg path at one.",
+  );
+}
+
+function logUnknownFfmpeg(bin) {
+  if (loggedUnknownFfmpeg) return;
+  loggedUnknownFfmpeg = true;
+  logger.info(
+    { ffmpeg: bin, versionLine: recordedVersionLine },
+    "[thumbnail] ffmpeg at " +
+      bin +
+      " reported an unknown version, so its age was not judged.",
+  );
+}
+
+/**
+ * Remember one banner line. A stale binary warns once per process.
+ * An unparseable line is not stale; it is logged once at info.
+ *
+ * @param {string} versionLine
+ */
+function noteFfmpegVersion(versionLine) {
+  const line = String(versionLine ?? "").trim().slice(0, 200);
+  const version = parseFfmpegVersion(line);
+  recordedVersionLine = line || null;
+  recordedVersion = version;
+  recordedStale = version ? ffmpegIsStale(version) : false;
+  if (!version) {
+    logUnknownFfmpeg(ffmpegBin());
+    return;
+  }
+  if (recordedStale) warnStaleFfmpeg();
+}
+
+// `-version` prints the configure line, so the encoders Levix needs are
+// visible without a second spawn. libwebp is the one that matters: no other
+// encoder produces a WhatsApp sticker.
+const REQUIRED_FFMPEG_FLAG = "--enable-libwebp";
+
+/**
+ * Drop a system ffmpeg that cannot encode WebP, when something else can.
+ * Returns true when the resolution changed.
+ *
+ * @param {string} banner full `ffmpeg -version` stdout
+ * @returns {boolean}
+ */
+function demoteSystemFfmpeg(banner) {
+  if (ffmpegResolution().source !== "system") return false;
+  if (String(banner).includes(REQUIRED_FFMPEG_FLAG)) return false;
+  const rejected = ffmpegBin();
+  if (!bundledBinary()) {
+    // Nothing to fall back to. Say so once rather than failing silently on
+    // the first sticker.
+    logger.warn(
+      { ffmpeg: rejected },
+      `ffmpeg at ${rejected} was built without ${REQUIRED_FFMPEG_FLAG}, so stickers will fail. ` +
+        "Install an ffmpeg with libwebp, or set the ffmpeg path in Settings > Media.",
+    );
+    return false;
+  }
+  systemRejected = true;
+  logger.warn(
+    { ffmpeg: rejected, using: ffmpegBin() },
+    `ffmpeg at ${rejected} was built without ${REQUIRED_FFMPEG_FLAG}; using the bundled binary instead.`,
+  );
+  return true;
+}
+
+/** Tests only: allow the once-per-process version logs to fire again. */
+function resetFfmpegVersionNotice() {
+  warnedAboutStaleFfmpeg = false;
+  loggedUnknownFfmpeg = false;
+}
+
+/**
+ * Parsed banner plus the rung `ffmpegBin()` just won.
+ * `version` stays null until a probe records a banner.
+ *
+ * @returns {{path: string, version: string|null, versionLine: string|null, stale: boolean, source: string}}
+ */
+function ffmpegInfo() {
+  const resolved = ffmpegResolution();
+  return {
+    path: resolved.path,
+    version: recordedVersion,
+    versionLine: recordedVersionLine,
+    stale: recordedStale,
+    source: resolved.source,
+  };
+}
+
+/**
  * Is the ffmpeg binary actually runnable here? Used by `!status` so a missing
  * or unusable binary is visible instead of silently costing every preview.
+ * A successful run also records the version for `ffmpegInfo()`.
  *
  * @returns {Promise<{ok: boolean, path: string, version?: string, error?: string}>}
  */
 async function checkFfmpeg() {
+  const pathAtStart = ffmpegBin();
   const result = await runFfmpeg(["-version"]);
+  // A newer probe owns the record when the resolved binary changed mid-run.
+  const stillCurrent = ffmpegBin() === pathAtStart;
   if (result.ok) {
     ffmpegAvailable = true;
     const version = (result.stdout.split("\n")[0] || "").trim();
-    return { ok: true, path: ffmpegBin(), version };
+    if (stillCurrent) {
+      noteFfmpegVersion(version);
+      // Preferring a patched system ffmpeg is only an improvement while that
+      // binary can still encode what Levix sends. A build without libwebp
+      // breaks `!sticker` and every outbound sticker, and a distro ffmpeg
+      // compiled without it would otherwise displace a bundled binary that
+      // works. The banner already carries the configure line, so this costs
+      // no extra spawn. Demote rather than fail: the bundled binary is the
+      // one this project tests against.
+      if (demoteSystemFfmpeg(result.stdout)) {
+        return { ok: true, path: ffmpegBin(), version, demotedSystem: true };
+      }
+    }
+    return { ok: true, path: pathAtStart, version };
   }
-  return { ok: false, path: ffmpegBin(), error: result.stderr.slice(0, 200) };
+  return { ok: false, path: pathAtStart, error: result.stderr.slice(0, 200) };
+}
+
+/**
+ * One version probe for the current resolved path. Command load requires this
+ * module at startup, which is when a stale binary has to be named. A later
+ * call for the same path reuses that probe.
+ */
+function probeFfmpegVersion() {
+  const pathNow = ffmpegBin();
+  if (ffmpegVersionProbe && pathNow === probedFfmpegPath) return ffmpegVersionProbe;
+  probedFfmpegPath = pathNow;
+  ffmpegVersionProbe = Promise.resolve()
+    .then(checkFfmpeg)
+    .catch((err) => {
+      logger.debug({ err: err?.message }, "[thumbnail] ffmpeg version probe failed");
+    });
+  return ffmpegVersionProbe;
 }
 
 /** Pull `1920x1080` / `Duration: 00:01:23.45` out of ffmpeg's stderr header. */
@@ -579,4 +819,20 @@ module.exports = {
   checkFfmpeg,
   isFfmpegAvailable: () => ffmpegAvailable,
   ffmpegPath: () => ffmpegBin(),
+  ffmpegInfo,
+  parseFfmpegVersion,
+  ffmpegIsStale,
+  noteFfmpegVersion,
+  probeFfmpegVersion,
+  resetFfmpegVersionNotice,
+  resetFfmpegLookup,
 };
+
+// No probe at module scope. It reads the `ffmpeg_path` setting, which opens
+// the database on first access, and the lazy store path migrates without the
+// instance lock and without the verified pre-migration copy that
+// prepareDatabase() writes. tests/v49-upgrade.test.mjs caught exactly that: a
+// 4.9 database reached schema 12 with no backup on disk, because requiring
+// this module was enough to migrate it. The probe runs when something asks:
+// `!status` calls checkFfmpeg(), and GET /dashboard/api/stats calls
+// probeFfmpegVersion(), both long after the lock is held.

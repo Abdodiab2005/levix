@@ -43,7 +43,7 @@ const FILE_PATTERN = /^debug-\d{4}-\d{2}-\d{2}\.log$/;
 // deliberately absent: `err.code`, `statusCode` and friends are diagnostic
 // value, not a credential. A bare `code` is handled by the digit rule below.
 const SECRET_KEY_PATTERN =
-  /pass(word)?|secret|token|api[_-]?key|authorization|cookie|session|creds?|private|noise|signed|identity|entitlement|obfuscated|installation|purchase/i;
+  /pass(word)?|secret|token|api[_-]?key|authorization|cookie|session|creds?|private|noise|signed|identity|entitlement|obfuscated|installation|purchase|privkey|rootkey|chainkey|ratchet/i;
 
 // Exactly these names are secrets; a substring rule would swallow `otpTimeout`
 // and the like without cause.
@@ -111,6 +111,34 @@ const CONTENT_MARKER = /^\[redacted \d+ chars\]$/;
  * @param {WeakSet<object>} seen
  * @returns {unknown}
  */
+// 16 is the shortest key material Signal holds; a shorter run of small
+// integers is more likely to be counters or dimensions worth keeping.
+const BYTE_ARRAY_MIN = 16;
+
+function isByteArray(value) {
+  if (value.length < BYTE_ARRAY_MIN) return false;
+  for (const item of value) {
+    if (!Number.isInteger(item) || item < 0 || item > 255) return false;
+  }
+  return true;
+}
+
+// Pino serializes a record before this stream parses and sanitizes it, so a
+// Uint8Array never arrives as one: it arrives as {"0":246,"1":137,...}, every
+// byte of a key in order under a consecutive integer key. Recognising the live
+// view is therefore not enough, and this is the shape that actually reaches
+// the file. Keys are compared as strings because that is what JSON gives back.
+function isSerializedByteView(value) {
+  const keys = Object.keys(value);
+  if (keys.length < BYTE_ARRAY_MIN) return false;
+  for (let i = 0; i < keys.length; i += 1) {
+    if (keys[i] !== String(i)) return false;
+    const item = value[keys[i]];
+    if (!Number.isInteger(item) || item < 0 || item > 255) return false;
+  }
+  return true;
+}
+
 function sanitizeValue(value, depth, seen) {
   if (value === null) return null;
   const type = typeof value;
@@ -122,16 +150,29 @@ function sanitizeValue(value, depth, seen) {
   if (seen.has(value)) return "[circular]";
   seen.add(value);
 
-  if (Buffer.isBuffer(value)) {
-    return `[buffer ${value.length} bytes]`;
+  // Every typed-array view, not Buffer alone. Baileys 7.2.0 and libsignal 7
+  // hand out plain Uint8Array where 6.x used Buffer, and a Uint8Array
+  // serializes to {"0":73,"1":148,...}: every byte of a key, in order, under
+  // whatever name the caller gave it. ArrayBuffer and DataView go the same
+  // way.
+  if (ArrayBuffer.isView(value)) {
+    return `[buffer ${value.byteLength} bytes]`;
+  }
+  if (value instanceof ArrayBuffer) {
+    return `[buffer ${value.byteLength} bytes]`;
   }
 
   if (Array.isArray(value)) {
+    // Array.from(key) and a JSON round trip both turn key material into an
+    // array of byte values, which no string or key-name rule can see.
+    if (isByteArray(value)) return `[bytes ${value.length}]`;
     return value.map((item) => {
       const cleaned = sanitizeValue(item, depth + 1, seen);
       return cleaned === undefined ? null : cleaned;
     });
   }
+
+  if (isSerializedByteView(value)) return `[bytes ${Object.keys(value).length}]`;
 
   const out = {};
   for (const [key, item] of Object.entries(value)) {

@@ -823,7 +823,17 @@ const TOOLS = {
         properties: {
           timezone: {
             type: T.STRING,
-            description: `IANA timezone, default ${settings.get("bot_timezone")}.`,
+            // A getter, because TOOLS is built while this module is being
+            // required. A plain template string read the setting then, which
+            // opened the database on the lazy store path: that path migrates
+            // without the instance lock and without the verified
+            // pre-migration copy prepareDatabase() writes, so requiring this
+            // module was enough to upgrade a 4.9 database with nothing to
+            // roll back to. Reading on access also means a changed timezone
+            // applies without a restart (gotcha 15).
+            get description() {
+              return `IANA timezone, default ${settings.get("bot_timezone")}.`;
+            },
           },
         },
       },

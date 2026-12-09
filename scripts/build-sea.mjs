@@ -154,6 +154,24 @@ collect(path.join(ROOT, "public"), "public", assets);
 assets["src/config/ai-persona.md"] = fs
   .readFileSync(path.join(ROOT, "src", "config", "ai-persona.md"))
   .toString("base64");
+// The LGPL and GPL notices travel with the binary, because the obligation is
+// to deliver them with the distribution and an executable has no README.
+assets["THIRD-PARTY-NOTICES.md"] = fs
+  .readFileSync(path.join(ROOT, "THIRD-PARTY-NOTICES.md"))
+  .toString("base64");
+
+// baileys-core runs the Signal protocol in WebAssembly and reads the module
+// off the filesystem the moment it is imported. There is no node_modules in
+// an executable, so the bytes travel in the asset bundle and the plugin below
+// points the package at where the entry unpacks them.
+const CORE_WASM = ["simd.wasm", "nosimd.wasm"];
+for (const name of CORE_WASM) {
+  const from = path.join(ROOT, "node_modules", "baileys-core", "dist", "wasm", name);
+  if (!fs.existsSync(from)) {
+    throw new Error(`baileys-core is missing ${name}; the executable cannot start without it`);
+  }
+  assets[`baileys-core/wasm/${name}`] = fs.readFileSync(from).toString("base64");
+}
 
 const assetBytes = Object.values(assets).reduce(
   (total, base64) => total + Math.floor((base64.length * 3) / 4),
@@ -204,6 +222,10 @@ if ((command == null || command === "headless") &&
     }
   }
   paths.setAssetRoot(root);
+  // Read by baileys-core, whose wasm paths the SEA build rewrites. A global
+  // rather than an environment variable: it is a build-internal handshake,
+  // not something an operator sets (see AGENTS.md gotcha 20).
+  globalThis.__levixWasmDir = path.join(root, "baileys-core", "wasm");
 }
 
 // The CLI, not the bot: the executable supports every subcommand
@@ -245,6 +267,39 @@ const stubFfmpegStatic = {
   },
 };
 
+// baileys-core resolves its two wasm modules against its own directory, and
+// does it at import time rather than on first use: `new URL("./wasm/simd.wasm",
+// import.meta.url)` in the ESM entry, `resolve(__dirname, "wasm/simd.wasm")`
+// in the CJS one. Inside a bundle both land somewhere that does not exist, so
+// importing Baileys threw `WasmAssetReadError` before the CLI printed a line.
+// String concatenation on purpose: the replacement has to compile in an ESM
+// input and a CJS one, so it can use no import and no require.
+const rehomeBaileysCoreWasm = {
+  name: "rehome-baileys-core-wasm",
+  setup(build) {
+    build.onLoad({ filter: /baileys-core[\\/]dist[\\/]index\.(c?js)$/ }, async (args) => {
+      const source = await fs.promises.readFile(args.path, "utf8");
+      const block = /var wasmLocations = \{[\s\S]*?\n\};/;
+      if (!block.test(source)) {
+        throw new Error(
+          `baileys-core's wasm path block is gone from ${path.basename(args.path)}; ` +
+            "re-read dist/index.js before shipping an executable",
+        );
+      }
+      return {
+        contents: source.replace(
+          block,
+          "var wasmLocations = {\n" +
+            '  simd: globalThis.__levixWasmDir + "/simd.wasm",\n' +
+            '  nosimd: globalThis.__levixWasmDir + "/nosimd.wasm"\n' +
+            "};",
+        ),
+        loader: "js",
+      };
+    });
+  },
+};
+
 const unwrapCreateRequire = {
   name: "unwrap-create-require",
   setup(build) {
@@ -269,7 +324,7 @@ await esbuild.build({
   target: "node24",
   format: "cjs",
   outfile: bundleFile,
-  plugins: [unwrapCreateRequire, stubFfmpegStatic],
+  plugins: [unwrapCreateRequire, stubFfmpegStatic, rehomeBaileysCoreWasm],
   // Whatever is left of import.meta after the plugin (a __dirname derivation
   // or two) points at the bundle itself.
   define: { "import.meta.url": "__levixBundleUrl" },

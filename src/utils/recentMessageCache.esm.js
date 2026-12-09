@@ -320,6 +320,14 @@ function resolveDirectChatAliases(chatJid, rawRemoteJid) {
 export async function getMessageFromRecent(key) {
   if (!key || typeof key.id !== "string" || !key.id) return undefined;
   if (typeof key.remoteJid !== "string" || !key.remoteJid) return undefined;
+  // Baileys 7.2.0 also asks here for the messageSecret of a message it has no
+  // record of, and that key can carry `fromMe: false`: a poll or an event
+  // someone else created. Every entry in this cache is a message Levix itself
+  // sent, so a `fromMe: false` key can never be answered from it. Baileys'
+  // contract is that a store returns a message only when its own `fromMe`
+  // matches the key, and answering the wrong direction would hand Baileys
+  // another message's secret.
+  if (key.fromMe === false) return undefined;
 
   const chatJid = normalizeChatJid(key.remoteJid);
   if (!chatJid) return undefined;

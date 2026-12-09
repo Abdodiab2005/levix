@@ -2050,6 +2050,73 @@ function authRemove(key) {
   q("DELETE FROM baileys_auth WHERE key = ?").run(key);
 }
 
+// Listing rows by key prefix, which is what Baileys' `list` and `listIds`
+// need. Baileys 7.1.0 added them to SignalKeyStore and 7.2.0 relies on them:
+// without `listIds` the `message-secret` record of a cleared or deleted chat
+// is never removed, and the table grows by about 100 bytes per message for
+// good.
+//
+// Paged with a keyset cursor rather than one open cursor. `q()` hands out
+// shared cached statements, and the caller deletes rows while it walks the
+// ids, so a statement held open across a yield would be reading the table
+// that the same loop is writing.
+const AUTH_LIST_PAGE = 500;
+
+const AUTH_LIST_IDS_SQL = `SELECT key FROM baileys_auth
+   WHERE key >= ? AND key < ? AND key > ?
+   ORDER BY key LIMIT ${AUTH_LIST_PAGE}`;
+
+const AUTH_LIST_ROWS_SQL = `SELECT key, value FROM baileys_auth
+   WHERE key >= ? AND key < ? AND key > ?
+   ORDER BY key LIMIT ${AUTH_LIST_PAGE}`;
+
+// The exclusive end of a prefix range, so the scan is an index range on the
+// primary key instead of a LIKE whose index use depends on collation.
+function authPrefixEnd(prefix) {
+  if (typeof prefix !== "string" || prefix.length === 0) {
+    throw new TypeError("auth key prefix must be a non-empty string");
+  }
+  const last = prefix.charCodeAt(prefix.length - 1);
+  if (last >= 0xd7ff) {
+    throw new RangeError("auth key prefix must end below the surrogate range");
+  }
+  return prefix.slice(0, -1) + String.fromCharCode(last + 1);
+}
+
+/**
+ * Yield `[id, serializedValue]` for every row whose key starts with `prefix`,
+ * id being the key with the prefix removed. With `values: false` yield the id
+ * alone and never read or unseal a value.
+ */
+function* authListPrefix(prefix, { values = true } = {}) {
+  const end = authPrefixEnd(prefix);
+  const sql = values ? AUTH_LIST_ROWS_SQL : AUTH_LIST_IDS_SQL;
+  let after = "";
+  for (;;) {
+    const rows = q(sql).all(prefix, end, after);
+    if (rows.length === 0) return;
+    for (const row of rows) {
+      const id = row.key.slice(prefix.length);
+      if (!values) {
+        yield id;
+        continue;
+      }
+      const vault = require("../config/vault.cjs");
+      yield [id, vault.open(row.value)];
+    }
+    after = rows[rows.length - 1].key;
+  }
+}
+
+// Baileys' `keys.clear()`: every typed record goes, the credentials stay.
+// `creds` is not part of the key store (it is the other half of
+// AuthenticationState), so unlink still goes through authClearAll.
+function authClearKeys() {
+  return withImmediateTransaction(() => {
+    q("DELETE FROM baileys_auth WHERE key <> 'creds'").run();
+  });
+}
+
 // One transaction. SQLITE_FULL / SQLITE_BUSY throw and the delete rolls back,
 // so the rows stay. The session writes `auth:unlink-pending` before calling
 // this; that row is outside this transaction and survives the rollback.
@@ -3054,6 +3121,8 @@ module.exports = {
   authRead,
   authWrite,
   authRemove,
+  authListPrefix,
+  authClearKeys,
   authClearAll,
   authApply,
   UNLINK_PENDING_KEY,

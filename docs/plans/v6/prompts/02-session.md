@@ -1,0 +1,12 @@
+# Codex prompt — Phase 02: QR / Pair Code / sync state correctness
+
+Work in `Abdodiab2005/levix` after approved Phase 01. Read AGENTS.md and v5.1 plan/gates. Implement only session status correctness and its necessary UI rendering. No release or unrelated refactoring.
+
+Reported bug: pairing with a phone code still shows waiting for QR; after link it can continue showing QR while Levix is initializing/synchronizing. Baseline `src/core/session.js` has `pairingMethod`, but both methods transition to `waiting_for_qr`; `frontend/src/views/ConnectionView.tsx` and native `HomePresentation.kt` consume the state. Trace current code and reproduce using tests before fixing.
+
+1. Identify authoritative connection events and Levix initialization milestones for the installed Baileys version. Model method and stage independently; use additive compatible snapshot fields where practical. Stages: requesting code, awaiting code, awaiting QR, linking, synchronizing/initializing, ready, reconnecting, stopped, error/logged-out. Never claim full history sync or fake progress. If sync is not observable, use truthful initialization label.
+2. Transition from waiting-for-code/QR once pairing is accepted, remove stale artifacts, distinguish transport open from runtime ready, and handle delayed/missing signals and timeout. Use attempt generation to ignore stale callbacks after cancel, method switch, reconnect or unlink. Keep consent and reconnect/auth policies, including 405.
+3. Propagate contract across session snapshot/legacy consumers, routes/types, web panel and Android home/notifications. Prefer server authoritative state over duplicate UI logic. Label `Waiting for pairing code` / `Waiting for QR scan` / `Linked — synchronizing` (only if observed) accurately. Test ar/en/es-419/pt-BR, RTL and accessibility. No secret code/QR/phone logging.
+4. Add deterministic tests for both methods, QR event during code flow, code received/accepted, socket open with initialization pending, ready, linked reconnect without pairing, invalid code, cancel, stale event, consent, 405 and unlink. Exercise native and web mapping; capture actual screenshots and authorized device evidence or mark unavailable.
+
+Deliver root cause with lines, state transition table, compatibility analysis, focused PR, regression evidence and `evidence/phase-02.md`. Do not claim this enables history sync. Stop after approval request.

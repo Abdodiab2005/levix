@@ -7,6 +7,9 @@ build
 .github
 *.md
 !README.md
+# The image COPYs this, so the build context has to carry it. Without the
+# exception `*.md` hides it and the COPY fails with "not found".
+!THIRD-PARTY-NOTICES.md
 Dockerfile
 docker-compose.yml
 .dockerignore

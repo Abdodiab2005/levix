@@ -168,7 +168,12 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        versionCode = 86
+        // 88 clears the 87 installed on the owner's device, which is what a
+        // test build has to do: Android refuses an install whose versionCode
+        // is lower. versionName stays at the released 5.0.4 because
+        // QUALITY-GATES.md keeps version metadata changes inside an approved
+        // release phase, and this is not one.
+        versionCode = 88
         versionName = "5.0.4"
         buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
