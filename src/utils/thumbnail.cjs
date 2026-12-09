@@ -828,10 +828,11 @@ module.exports = {
   resetFfmpegLookup,
 };
 
-// Command load requires this module at startup. One probe names a stale binary
-// then; a later call for the same path reuses it.
-try {
-  probeFfmpegVersion();
-} catch (err) {
-  logger.debug({ err: err?.message }, "[thumbnail] ffmpeg version probe failed");
-}
+// No probe at module scope. It reads the `ffmpeg_path` setting, which opens
+// the database on first access, and the lazy store path migrates without the
+// instance lock and without the verified pre-migration copy that
+// prepareDatabase() writes. tests/v49-upgrade.test.mjs caught exactly that: a
+// 4.9 database reached schema 12 with no backup on disk, because requiring
+// this module was enough to migrate it. The probe runs when something asks:
+// `!status` calls checkFfmpeg(), and GET /dashboard/api/stats calls
+// probeFfmpegVersion(), both long after the lock is held.
