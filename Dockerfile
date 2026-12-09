@@ -7,12 +7,25 @@
 # tests/node-version-policy.test.mjs keeps the two equal.
 ARG NODE_VERSION=24.22.2
 
+# Local ops patch (2026-12-09): FFmpeg security update. The ffmpeg-static npm
+# package pins the johnvansickle 7.0.2 build, so bake a checksum-pinned BtbN
+# FFmpeg 8.1.4 static build instead and point the bot at it (FFMPEG_PATH).
+FROM node:${NODE_VERSION}-slim AS ffmpeg
+ADD --checksum=sha256:b979d3dc0e574da03186e30704e220a12118ea631adb5cdaf5f26704c9c3a019 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1.tar.xz /tmp/ffmpeg.tar.xz
+RUN apt-get update && apt-get install -y --no-install-recommends xz-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir /tmp/ff && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ff --strip-components=1 \
+ && install -m 0755 /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /usr/local/bin/ \
+ && /usr/local/bin/ffmpeg -hide_banner -version | head -1
+
 FROM node:${NODE_VERSION}-slim AS deps
 WORKDIR /app
 
 # Only the manifests first, so a code change doesn't re-download the tree.
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
+# Local ops patch: drop the bundled 7.0.2 binary; the 8.1.4 one is linked in below.
+RUN rm -f node_modules/ffmpeg-static/ffmpeg && ln -s /usr/local/bin/ffmpeg node_modules/ffmpeg-static/ffmpeg
 
 FROM node:${NODE_VERSION}-slim AS frontend-builder
 WORKDIR /app
@@ -29,6 +42,8 @@ ENV NODE_ENV=production
 ENV LEVIX_DATA_DIR=/data
 
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=ffmpeg /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/
+ENV FFMPEG_PATH=/usr/local/bin/ffmpeg
 COPY package.json ./
 COPY bin ./bin
 COPY src ./src
