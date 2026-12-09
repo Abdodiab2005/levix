@@ -28,6 +28,7 @@ const { WhatsAppSession, SESSION_STATES, parseStartOptions, normalizePairingPhon
 const { accountEpoch } = await import("../src/utils/storage.esm.js");
 const { RETRY_SCHEDULE_MS, MAX_RETRIES } = await import("../src/config/constants.js");
 const { classifyDisconnect, CONNECTION_FAILURE_405 } = await import("../src/core/connection.js");
+const { getErrorCodeFromStreamError } = await import("@whiskeysockets/baileys");
 const { DisconnectReason } = await import("@whiskeysockets/baileys");
 
 const S = SESSION_STATES;
@@ -49,7 +50,13 @@ const silent = { info() {}, warn() {}, error() {}, debug() {}, trace() {} };
  * `harness.push(update)` delivers a connection.update to the CURRENT socket, so
  * a test can also aim one at an old socket on purpose.
  */
-function makeHarness({ paired = false, retryDelaysMs, clearAll, isLinked, realClear = false } = {}) {
+function makeHarness({
+  paired = false,
+  retryDelaysMs,
+  clearAll,
+  isLinked,
+  realClear = false,
+} = {}) {
   const sockets = [];
   const events = [];
 
@@ -100,9 +107,11 @@ function makeHarness({ paired = false, retryDelaysMs, clearAll, isLinked, realCl
     log: silent,
     pairingCodeDelayMs: 0,
     isLinked: isLinked ?? (() => paired),
-    clearDirectory: realClear ? undefined : () => {
-      events.push({ event: "directory_cleared", payload: null });
-    },
+    clearDirectory: realClear
+      ? undefined
+      : () => {
+          events.push({ event: "directory_cleared", payload: null });
+        },
   });
 
   return {
@@ -636,6 +645,69 @@ section("classifying a close");
   }
 }
 
+// What a `<stream:error>` node turns into, which is what decides whether a
+// working pairing survives. Baileys 7.2.0 rewrote this mapping to follow
+// WhatsApp Web: a `<conflict>` whose type is not `replaced`, and a stream
+// error with `code="516"`, are device removal and now report 401, so Levix
+// clears the credentials on both. In 7.0.2 the first reported 440 and the
+// second fell through as unmapped, and neither wiped anything. A code-less
+// stream error reported 500 then and reports 408 now; both are retried.
+//
+// Driven through Baileys' own mapper, so a later change to it fails here
+// rather than on someone's phone.
+section("a stream error decides whether the pairing survives");
+
+{
+  const streamError = (attrs, children = []) => ({
+    tag: "stream:error",
+    attrs,
+    content: children.map((child) => ({ tag: child, attrs: {}, content: undefined })),
+  });
+  const conflict = (type) => ({
+    tag: "stream:error",
+    attrs: {},
+    content: [{ tag: "conflict", attrs: type ? { type } : {}, content: undefined }],
+  });
+
+  const expected = [
+    ["a replaced conflict", conflict("replaced"), 440, { terminal: false, wipes: false }],
+    ["a device_removed conflict", conflict("device_removed"), 401, { terminal: true, wipes: true }],
+    ["a conflict with no type", conflict(null), 401, { terminal: true, wipes: true }],
+    [
+      "code 516",
+      streamError({ code: "516" }, ["not-authorized"]),
+      401,
+      { terminal: true, wipes: true },
+    ],
+    ["code 515", streamError({ code: "515" }), 515, { terminal: false, wipes: false }],
+    ["code 500", streamError({ code: "500" }), 500, { terminal: false, wipes: false }],
+    ["no code with an ack child", streamError({}, ["ack"]), 408, { terminal: false, wipes: false }],
+    ["no code and no child", streamError({}), 408, { terminal: false, wipes: false }],
+  ];
+
+  for (const [label, node, code, effect] of expected) {
+    const mapped = getErrorCodeFromStreamError(node);
+    equal(`${label} maps to ${code}`, mapped.statusCode, code);
+    const verdict = classifyDisconnect(mapped.statusCode);
+    equal(
+      `${label} is ${effect.terminal ? "terminal" : "retried"}`,
+      verdict.terminal,
+      effect.terminal,
+    );
+    equal(
+      `${label} ${effect.wipes ? "clears" : "keeps"} the credentials`,
+      verdict.loggedOut,
+      effect.wipes,
+    );
+  }
+
+  // 440 is deliberately on the recoverable side even though Baileys 7.2.0
+  // says not to reconnect: the ladder stops at five attempts, so the two ends
+  // stop fighting inside about 75 seconds, and a network blip WhatsApp happens
+  // to report as 440 does not need a person to press Start.
+  equal("440 keeps the credentials", classifyDisconnect(440).loggedOut, false);
+}
+
 section("unlinking from the panel");
 
 {
@@ -979,9 +1051,15 @@ for (const [label, setup, expected] of [
   const h = makeHarness({ paired: true, retryDelaysMs: [10] });
   await h.session.start();
   await h.push({ connection: "open" });
-  await h.push({ connection: "close", lastDisconnect: closedWith(DisconnectReason.connectionLost) });
+  await h.push({
+    connection: "close",
+    lastDisconnect: closedWith(DisconnectReason.connectionLost),
+  });
   await sleep(40);
-  await h.push({ connection: "close", lastDisconnect: closedWith(DisconnectReason.connectionLost) });
+  await h.push({
+    connection: "close",
+    lastDisconnect: closedWith(DisconnectReason.connectionLost),
+  });
   equal("retries exhausted", h.session.state, S.RETRY_EXHAUSTED);
   const sockets = h.sockets.length;
   await h.session.setInternetOnline(false);
@@ -1739,11 +1817,7 @@ section("a failed credential wipe is not a successful unlink");
       setCode = error?.code;
     }
     equal("fenced auth state rejects keys.set", setCode, AUTH_STORE_FENCED);
-    equal(
-      "the late key was not written",
-      store.authRead("session-late-after-failed-wipe"),
-      null,
-    );
+    equal("the late key was not written", store.authRead("session-late-after-failed-wipe"), null);
 
     const started = await session.start();
     equal("start stays in unlink_incomplete", started.state, S.ERROR);
@@ -2092,7 +2166,11 @@ section("a marker write failure leaves manual unlink unstarted across restart");
     equal("the old role stays intact", store.getUserMetadata(jid)?.isOwner, true);
 
     await h.session.shutdown();
-    equal("restart has no unlink to recover", await restarted.session.recoverPendingUnlink(), false);
+    equal(
+      "restart has no unlink to recover",
+      await restarted.session.recoverPendingUnlink(),
+      false,
+    );
     const { hasPairedCredentials, sessionStartupPolicy } = await import(
       "../src/bootstrap/session-startup-policy.js"
     );
@@ -2233,7 +2311,11 @@ section("a marker write failure after a WhatsApp 401 is retried after restart");
     equal("the repeated failure stays ERROR", restarted.session.state, S.ERROR);
     equal("no wipe bypassed the failed marker", wipes, 0);
     store.markUnlinkPending = original;
-    equal("a healthy retry completes unlink", (await restarted.session.logout()).state, S.LOGGED_OUT);
+    equal(
+      "a healthy retry completes unlink",
+      (await restarted.session.logout()).state,
+      S.LOGGED_OUT,
+    );
     equal("the rejected credentials are gone", store.authRead("creds"), null);
   } finally {
     store.markUnlinkPending = original;

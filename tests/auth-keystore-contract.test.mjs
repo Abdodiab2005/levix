@@ -6,7 +6,12 @@
 // down (socket build, and the creds.update listener in src/core/events.js).
 
 import fs from "node:fs";
-import { addTransactionCapability, BufferJSON } from "@whiskeysockets/baileys";
+import {
+  addTransactionCapability,
+  BufferJSON,
+  getMessageSecretKeyId,
+} from "@whiskeysockets/baileys";
+import { createAddress, senderKeyId } from "libsignal";
 import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";
 
 useTempDataDir("levix-auth-keystore");
@@ -654,7 +659,8 @@ function declaredSignalTypes(dts) {
     const line = raw.trim();
     if (depth === 0 && line === "};") break;
     if (depth === 0) {
-      const match = line.match(/^'([^']+)'\s*\??\s*:/) || line.match(/^([A-Za-z_$][\w$]*)\s*\??\s*:/);
+      const match =
+        line.match(/^'([^']+)'\s*\??\s*:/) || line.match(/^([A-Za-z_$][\w$]*)\s*\??\s*:/);
       if (match) out.push(match[1]);
     }
     depth += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
@@ -669,12 +675,17 @@ section("SIGNAL_DATA_TYPES covers every type the installed Baileys declares");
   const declared = declaredSignalTypes(dts);
   ok("the installed Auth.d.ts declares a type map", declared.length >= 10);
   const missing = declared.filter((type) => !SIGNAL_DATA_TYPES.includes(type));
-  equal(`no declared type is missing from SIGNAL_DATA_TYPES (${missing.join(", ")})`, missing.length, 0);
-  ok(
-    "message-secret is listed ahead of the pin",
-    SIGNAL_DATA_TYPES.includes("message-secret"),
+  equal(
+    `no declared type is missing from SIGNAL_DATA_TYPES (${missing.join(", ")})`,
+    missing.length,
+    0,
   );
-  equal("the list is sorted and unique", SIGNAL_DATA_TYPES.join(","), [...new Set(SIGNAL_DATA_TYPES)].sort().join(","));
+  ok("message-secret is listed ahead of the pin", SIGNAL_DATA_TYPES.includes("message-secret"));
+  equal(
+    "the list is sorted and unique",
+    SIGNAL_DATA_TYPES.join(","),
+    [...new Set(SIGNAL_DATA_TYPES)].sort().join(","),
+  );
 }
 
 section("message-secret round trips and lists");
@@ -682,7 +693,11 @@ section("message-secret round trips and lists");
   store.authClearAll();
   const auth = await useDatabaseAuthState();
   const { keys } = auth.state;
-  const secret = { secret: Buffer.from([1, 2, 3, 4]), timestampS: 1760000000, expiresAtS: 1760086400 };
+  const secret = {
+    secret: Buffer.from([1, 2, 3, 4]),
+    timestampS: 1760000000,
+    expiresAtS: 1760086400,
+  };
   await keys.set({ "message-secret": { "chat-a:me:MSG1": secret, "chat-b:them:MSG2": secret } });
 
   const read = await keys.get("message-secret", ["chat-a:me:MSG1"]);
@@ -709,7 +724,9 @@ section("listing one type never returns a longer type's rows");
     "sender-key": { "group-1@g.us::1": senderKeyValue },
     "sender-key-memory": { "group-1@g.us": memoryValue },
     "app-state-sync-key": { AAAA: appStateValue },
-    "app-state-sync-version": { critical_block: { version: 3, hash: Buffer.from([1]), indexValueMap: {} } },
+    "app-state-sync-version": {
+      critical_block: { version: 3, hash: Buffer.from([1]), indexValueMap: {} },
+    },
   });
 
   const senderKeys = await collect(keys.listIds("sender-key"));
@@ -782,7 +799,11 @@ section("keys.clear() drops the records and keeps the credentials");
   // Still usable afterwards: clear is an ordinary operation, not a fence.
   await keys.set({ session: { "after-clear@s.whatsapp.net": sessionValue } });
   const back = await keys.get("session", ["after-clear@s.whatsapp.net"]);
-  sameValue("the store still writes after a clear", back["after-clear@s.whatsapp.net"], sessionValue);
+  sameValue(
+    "the store still writes after a clear",
+    back["after-clear@s.whatsapp.net"],
+    sessionValue,
+  );
 }
 
 section("an unknown type still lists by its own prefix");
@@ -832,9 +853,93 @@ section("memory backend offers the same surface");
   equal("memory keeps the nested type apart", senderKeys.join("|"), "sk-1");
 
   await keys.clear();
-  equal("memory clear empties the records", (await collect(keys.listIds("message-secret"))).length, 0);
+  equal(
+    "memory clear empties the records",
+    (await collect(keys.listIds("message-secret"))).length,
+    0,
+  );
   const memCreds = await keys.get("session", ["nothing"]);
   equal("memory get still works after clear", Object.keys(memCreds).length, 0);
+}
+
+// The ids Baileys and libsignal really produce, through the real store.
+//
+// A row key is the flat `${type}-${id}`, so `sender-key-memory-<id>` also
+// reads as a `sender-key` row whose id starts with `memory-`. The exclusion
+// that fixes it would be a bug of its own if a real `sender-key` id could
+// start with `memory-`, so the ids here come from the same functions that
+// make them in production, not from hand-written strings.
+section("listing separates the real id formats of every type");
+{
+  store.authClearAll();
+  const auth = await useDatabaseAuthState();
+  const { keys } = auth.state;
+
+  const group = "120363041234567890@g.us";
+  const legacyGroup = "201234567890-1577836800@g.us";
+  const pn = "201234567890@s.whatsapp.net";
+  const lid = "99887766554433@lid";
+
+  const ids = {
+    session: ["201234567890.0", "201234567890.5", "99887766554433.0"],
+    "identity-key": ["201234567890.0", "99887766554433.12"],
+    "pre-key": ["1", "31337", "812"],
+    "sender-key": [
+      senderKeyId(group, createAddress("201234567890", 0)),
+      senderKeyId(legacyGroup, createAddress("99887766554433", 7)),
+    ],
+    "sender-key-memory": [group, legacyGroup],
+    "app-state-sync-key": ["AAAAAFxC", "ChAIARAB"],
+    "app-state-sync-version": ["critical_block", "critical_unblock_low", "regular_high", "regular"],
+    "lid-mapping": ["201234567890", "99887766554433"],
+    "device-list": [pn, lid],
+    tctoken: [pn, lid],
+    "message-secret": [
+      getMessageSecretKeyId(
+        { id: "3EB0ABCDEF123456", remoteJid: group, participant: pn, fromMe: false },
+        pn,
+      ),
+      getMessageSecretKeyId({ id: "3EB0ABCDEF123457", remoteJid: pn, fromMe: true }, pn),
+      getMessageSecretKeyId({ id: "BAE5-weird_id.with-chars", remoteJid: lid, fromMe: true }, lid),
+    ],
+  };
+
+  for (const [type, list] of Object.entries(ids)) {
+    for (const id of list) {
+      ok(`${type} produced a usable id (${String(id)})`, typeof id === "string" && id.length > 0);
+    }
+  }
+  ok(
+    "a sender-key id starts with the group, so it can never start with memory-",
+    ids["sender-key"].every((id) => !id.startsWith("memory-")),
+  );
+
+  // One write, every type at once, the way a busy socket does it.
+  const payload = {};
+  for (const [type, list] of Object.entries(ids)) {
+    payload[type] = Object.fromEntries(
+      list.map((id, index) => [id, { marker: `${type}#${index}` }]),
+    );
+  }
+  await keys.set(payload);
+
+  for (const [type, list] of Object.entries(ids)) {
+    const listed = (await collect(keys.listIds(type))).sort();
+    equal(`${type} lists exactly its own ids`, listed.join("|"), [...list].sort().join("|"));
+    const entries = await collect(keys.list(type));
+    equal(`${type} lists the same count with values`, entries.length, list.length);
+    const got = await keys.get(type, list);
+    equal(`${type} reads every id back`, Object.keys(got).length, list.length);
+  }
+
+  // The collision itself, stated as a fact about the row keys.
+  const memoryRow = `sender-key-memory-${group}`;
+  ok("the memory row exists under the flat key", store.authRead(memoryRow) !== null);
+  ok(
+    "and it would read as a sender-key id without the exclusion",
+    memoryRow.startsWith("sender-key-") &&
+      memoryRow.slice("sender-key-".length).startsWith("memory-"),
+  );
 }
 
 finish();
