@@ -80,6 +80,12 @@ function ensureDir() {
 }
 
 function reportFile(id) {
+  // Defence in depth for CodeQL js/path-injection. Every current caller
+  // generates or validates the id before reaching here, so refusing a bad id
+  // at the path join keeps a future caller from escaping CRASH_DIR by accident.
+  if (typeof id !== "string" || !ID_PATTERN.test(id)) {
+    throw new Error("Invalid crash report id");
+  }
   return path.join(CRASH_DIR, `${id}.json`);
 }
 
@@ -514,4 +520,7 @@ module.exports = {
   crashReportRetryAfter,
   recordCrashReportAttempt,
   resetCrashReportThrottle,
+  // Test seams.
+  reportFile,
+  writeReport,
 };

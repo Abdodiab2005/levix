@@ -17,7 +17,12 @@ const attempts = new Map();
 const pins = new Map();
 const pendingDelete = new Set();
 let receiving = 0;
+let reservedBytes = 0;
 const activeParts = new Set();
+
+function reservedUploadBytes() {
+  return reservedBytes;
+}
 
 function sweepUploads(all = false) {
   const now = Date.now();
@@ -95,9 +100,15 @@ async function receiveUpload(req) {
   if (fs.readdirSync(root()).filter((name) => /^[0-9a-f]{32}\.levixbak$/.test(name)).length + receiving >= 2)
     throw new BackupError("BUSY", "Too many uploads");
   const space = fs.statfsSync(root());
-  if (Number(space.bavail) * Number(space.bsize) < length + 64 * 1024 ** 2)
+  const free = Number(space.bavail) * Number(space.bsize) - reservedBytes;
+  if (free < length + 64 * 1024 ** 2)
     throw new BackupError("NO_SPACE", "Insufficient storage");
   receiving += 1;
+  // Reserve the full promised length, not the bytes written so far. statfsSync
+  // already includes the .part file, so this over-reserves by that amount.
+  // Over-reserving is deliberate: the next upload must see the space this one
+  // has claimed, including bytes that have not reached disk yet.
+  reservedBytes += length;
   const id = crypto.randomBytes(16).toString("hex");
   const part = path.join(root(), `${id}.levixbak.part`);
   activeParts.add(part);
@@ -140,7 +151,12 @@ async function receiveUpload(req) {
   } finally {
     activeParts.delete(part);
     receiving -= 1;
+    reservedBytes -= length;
   }
 }
 
-module.exports = { receiveUpload, getUpload, pinUpload, removeUpload, wrongPassword, lockedOut, sweepUploads, idRe };
+module.exports = {
+  receiveUpload, getUpload, pinUpload, removeUpload, wrongPassword, lockedOut, sweepUploads, idRe,
+  // Test seam. Production never reads this; tests only read the in-flight total.
+  reservedUploadBytes,
+};

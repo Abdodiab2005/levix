@@ -561,6 +561,159 @@ uploads.sweepUploads();
 ok("expired upload removed", !uploads.getUpload(firstUpload.uploadId));
 uploads.removeUpload(secondUpload.uploadId);
 
+section("upload space reservation");
+{
+  const fs = require("node:fs");
+  const originalStatfsSync = fs.statfsSync;
+  const uploadLength = 1024;
+  const headroom = 64 * 1024 ** 2;
+  // One full reservation fits; a second full reservation does not. Reserving
+  // only the one byte already written would still let the second upload in.
+  const oneBudget = 2 * uploadLength + headroom - 1;
+  const bothBudget = 2 * uploadLength + headroom;
+  let freeBytes = oneBudget;
+  const samples = [];
+  const note = () => {
+    const value = uploads.reservedUploadBytes();
+    samples.push(value);
+    return value;
+  };
+  const present = new Set(readdirSync(uploadDir));
+  const open = [];
+  function heldUpload(total, first) {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    let markReady;
+    const ready = new Promise((resolve) => { markReady = resolve; });
+    let started = false;
+    const stream = new Readable({
+      read() {
+        if (started) return;
+        started = true;
+        this.push(first);
+        markReady();
+        gate.then((action) => {
+          if (action === "error") {
+            this.destroy(new Error("disconnected"));
+            return;
+          }
+          if (action === "rest" && first.length < total) this.push(Buffer.alloc(total - first.length));
+          this.push(null);
+        });
+      },
+    });
+    return {
+      stream: Object.assign(stream, { headers: { "content-length": String(total) } }),
+      ready,
+      finish: () => release("rest"),
+      stopShort: () => release("short"),
+      crash: () => release("error"),
+    };
+  }
+  function discardFresh() {
+    for (const name of readdirSync(uploadDir)) {
+      if (present.has(name)) continue;
+      if (/^[0-9a-f]{32}\.levixbak$/.test(name)) uploads.removeUpload(name.slice(0, -9));
+      else rmSync(join(uploadDir, name), { force: true });
+    }
+  }
+  async function releases(label, held, expected, action, code) {
+    await rejects(label, async () => {
+      let error = null;
+      try { await action(); }
+      catch (caught) { error = caught; }
+      const now = uploads.reservedUploadBytes();
+      if (held !== expected || now !== 0 || error?.code !== code) {
+        throw Object.assign(new Error(`reservation ${held}->${now} ${error?.code}`), {
+          code: `RESERVATION ${held}->${now} ${error?.code}`,
+        });
+      }
+      throw error;
+    }, code);
+  }
+  try {
+    fs.statfsSync = () => ({ bavail: freeBytes, bsize: 1 });
+    try {
+      const first = heldUpload(uploadLength, Buffer.alloc(1));
+      const pendingFirst = uploads.receiveUpload(first.stream);
+      open.push({ finish: first.finish, pending: pendingFirst });
+      await first.ready;
+      equal("in-flight upload reserves its full length", uploads.reservedUploadBytes(), uploadLength);
+      await rejects("two concurrent uploads cannot exceed the reserved budget", () => uploads.receiveUpload(
+        incoming(Buffer.alloc(uploadLength), { "content-length": String(uploadLength) })), "NO_SPACE");
+      first.finish();
+      const savedFirst = await pendingFirst;
+      uploads.removeUpload(savedFirst.uploadId);
+      discardFresh();
+
+      freeBytes = bothBudget;
+      const left = heldUpload(uploadLength, Buffer.alloc(1));
+      const right = heldUpload(uploadLength, Buffer.alloc(1));
+      const pendingLeft = uploads.receiveUpload(left.stream);
+      open.push({ finish: left.finish, pending: pendingLeft });
+      await left.ready;
+      const pendingRight = uploads.receiveUpload(right.stream);
+      open.push({ finish: right.finish, pending: pendingRight });
+      await right.ready;
+      const bothHeld = uploads.reservedUploadBytes();
+      left.finish();
+      right.finish();
+      const [savedLeft, savedRight] = await Promise.all([pendingLeft, pendingRight]);
+      equal("both uploads succeed when free space covers both reservations",
+        `${bothHeld}:${savedLeft.size}:${savedRight.size}:${uploads.reservedUploadBytes()}`,
+        `${uploadLength * 2}:${uploadLength}:${uploadLength}:0`);
+      uploads.removeUpload(savedLeft.uploadId);
+      uploads.removeUpload(savedRight.uploadId);
+      discardFresh();
+
+      freeBytes = oneBudget;
+      const succeeded = heldUpload(uploadLength, Buffer.alloc(1));
+      const pendingSucceeded = uploads.receiveUpload(succeeded.stream);
+      open.push({ finish: succeeded.finish, pending: pendingSucceeded });
+      await succeeded.ready;
+      const succeededHeld = note();
+      succeeded.finish();
+      const savedSucceeded = await pendingSucceeded;
+      uploads.removeUpload(savedSucceeded.uploadId);
+      equal("reservation returns to 0 after a successful upload", `${succeededHeld}->${note()}`,
+        `${uploadLength}->0`);
+      discardFresh();
+
+      const mismatch = heldUpload(4, Buffer.from("abc"));
+      const pendingMismatch = uploads.receiveUpload(mismatch.stream);
+      open.push({ finish: mismatch.finish, pending: pendingMismatch });
+      await mismatch.ready;
+      const mismatchHeld = note();
+      mismatch.stopShort();
+      await releases("reservation returns to 0 after a failed upload", mismatchHeld, 4,
+        () => pendingMismatch, "BAD_LENGTH");
+      note();
+      discardFresh();
+
+      const broken = heldUpload(uploadLength, Buffer.alloc(1));
+      const pendingBroken = uploads.receiveUpload(broken.stream);
+      open.push({ finish: broken.finish, pending: pendingBroken });
+      await broken.ready;
+      const brokenHeld = note();
+      broken.crash();
+      await releases("reservation returns to 0 after a stream error", brokenHeld, uploadLength,
+        () => pendingBroken, "BAD_LENGTH");
+      note();
+      discardFresh();
+
+      equal("reservation never goes negative and returns to 0",
+        `${Math.min(...samples)}:${Math.max(...samples) > 0}:${uploads.reservedUploadBytes()}`,
+        "0:true:0");
+    } finally {
+      for (const item of open) item.finish();
+      await Promise.allSettled(open.map((item) => item.pending));
+      discardFresh();
+    }
+  } finally {
+    fs.statfsSync = originalStatfsSync;
+  }
+}
+
 section("pending API requires the target panel password");
 const { default: backupRouter, jsonUnlessBackupUpload } = await import("../src/routes/backup.api.esm.js");
 const app = express();

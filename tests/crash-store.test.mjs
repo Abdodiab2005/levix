@@ -4,9 +4,10 @@
 // writes, the upload object (no local-only keys), and the last-20 send record.
 
 import fs from "node:fs";
-import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";
+import path from "node:path";
+import { equal, finish, ok, require, section, throws, useTempDataDir } from "./harness.mjs";
 
-useTempDataDir("levix-crash-store");
+const dataDir = useTempDataDir("levix-crash-store");
 
 const crash = require("./src/diagnostics/crashReports.cjs");
 const { dataPath } = require("./src/config/paths.cjs");
@@ -161,5 +162,86 @@ ok(
   "a non-Error reason still produces a report",
   !!crash.captureNodeFatal("node-rejection", undefined),
 );
+
+section("reportFile refuses invalid ids before joining a path");
+
+const sentinelPath = path.join(dataDir, "levix.json");
+const sentinelBody = JSON.stringify({ sentinel: true });
+fs.writeFileSync(sentinelPath, sentinelBody);
+
+const crashDirBefore = fs.readdirSync(crashDir).sort().join(",");
+const dataDirBefore = fs.readdirSync(dataDir).sort().join(",");
+const nestedTraversal = `../../${path.basename(dataDir)}/escaped`;
+
+throws("reportFile refuses a traversal id", () => crash.reportFile("../../levix"));
+throws("writeReport refuses a parent traversal id", () =>
+  crash.writeReport({ id: "../levix", schema: 1 }),
+);
+throws("writeReport refuses a double-traversal id", () =>
+  crash.writeReport({ id: nestedTraversal, schema: 1 }),
+);
+throws("reportFile refuses a short id", () => crash.reportFile("0123456789abcde"));
+throws("reportFile refuses a long id", () => crash.reportFile("0123456789abcdef0"));
+throws("reportFile refuses a non-hex id", () => crash.reportFile("0123456789abcdeg"));
+throws("reportFile refuses uppercase hex", () => crash.reportFile("0123456789ABCDEF"));
+throws("writeReport refuses a wrong-length id", () =>
+  crash.writeReport({ id: "0123456789abcde", schema: 1 }),
+);
+throws("writeReport refuses a non-hex id", () =>
+  crash.writeReport({ id: "0123456789abcdeg", schema: 1 }),
+);
+
+equal(
+  "crash directory contents are unchanged after refused ids",
+  fs.readdirSync(crashDir).sort().join(","),
+  crashDirBefore,
+);
+equal(
+  "parent data directory contents are unchanged after refused ids",
+  fs.readdirSync(dataDir).sort().join(","),
+  dataDirBefore,
+);
+equal(
+  "sentinel outside crash directory is untouched",
+  fs.readFileSync(sentinelPath, "utf8"),
+  sentinelBody,
+);
+
+equal("readReport returns null for a traversal id", crash.readReport("../levix"), null);
+equal("readReport returns null for a double-traversal id", crash.readReport("../../levix"), null);
+equal("readReport returns null for a wrong-length id", crash.readReport("0123456789abcde"), null);
+equal("readReport returns null for a non-hex id", crash.readReport("0123456789abcdeg"), null);
+equal("deleteReport returns false for a traversal id", crash.deleteReport("../levix"), false);
+equal(
+  "deleteReport returns false for a double-traversal id",
+  crash.deleteReport("../../levix"),
+  false,
+);
+equal(
+  "deleteReport returns false for a wrong-length id",
+  crash.deleteReport("0123456789abcde"),
+  false,
+);
+equal("deleteReport returns false for a non-hex id", crash.deleteReport("0123456789abcdeg"), false);
+ok(
+  "sentinel outside crash directory still exists after read and delete",
+  fs.existsSync(sentinelPath),
+);
+
+const validId = "0123456789abcdef";
+equal(
+  "reportFile resolves a valid 16-hex id inside crash-reports",
+  crash.reportFile(validId),
+  fileFor(validId),
+);
+crash.writeReport({
+  schema: 1,
+  id: validId,
+  category: "web-error",
+  error: { type: "Error", message: "round-trip", stack: [] },
+});
+const roundTripped = crash.readReport(validId);
+equal("a valid 16-hex id round-trips through write and read", roundTripped?.id, validId);
+equal("the round-tripped report keeps its payload", roundTripped?.error?.message, "round-trip");
 
 finish();
