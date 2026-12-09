@@ -154,6 +154,11 @@ collect(path.join(ROOT, "public"), "public", assets);
 assets["src/config/ai-persona.md"] = fs
   .readFileSync(path.join(ROOT, "src", "config", "ai-persona.md"))
   .toString("base64");
+// The LGPL and GPL notices travel with the binary, because the obligation is
+// to deliver them with the distribution and an executable has no README.
+assets["THIRD-PARTY-NOTICES.md"] = fs
+  .readFileSync(path.join(ROOT, "THIRD-PARTY-NOTICES.md"))
+  .toString("base64");
 
 // baileys-core runs the Signal protocol in WebAssembly and reads the module
 // off the filesystem the moment it is imported. There is no node_modules in

@@ -135,6 +135,50 @@ ok(
   Number.parseInt(String(libsignal[0].version), 10) >= 7,
 );
 
+section("THIRD-PARTY-NOTICES.md names every copyleft package");
+// The notices file is the LGPL's and GPL's "give them a notice" obligation.
+// A copyleft package that enters the tree without an entry there is a
+// distribution problem, not a paperwork one, so it fails here.
+const notices = readFileSync(join(ROOT, "THIRD-PARTY-NOTICES.md"), "utf8");
+for (const pkg of copyleft) {
+  // Platform variants are named by their shared prefix, which is how anyone
+  // reading the file would write it.
+  const stem = pkg.name.replace(/-(darwin|linux|linuxmusl|win32|wasm32)[-\w]*$/, "");
+  ok(`${pkg.name} is covered (as ${stem})`, notices.includes(stem));
+}
+// And the obligations themselves, not just the names.
+for (const phrase of ["LGPL", "GPL-3.0-or-later", "GPL-2.0-or-later", "Source"]) {
+  ok(`the notices state ${phrase}`, notices.includes(phrase));
+}
+ok(
+  "and they point somewhere a source request can be answered",
+  notices.includes("github.com/libvips/libvips") && notices.includes("git.ffmpeg.org"),
+);
+
+section("packages with no SPDX identifier are written down");
+// npm reports these as unknown. An automated scan cannot classify them, so
+// the notices carry what the licence text actually says.
+for (const pkg of packages.filter((entry) => !entry.license)) {
+  ok(`${pkg.name} has its licence recorded in the notices`, notices.includes(pkg.name));
+}
+ok(
+  "qrcode-terminal's non-SPDX string is recorded too",
+  notices.includes("qrcode-terminal"),
+);
+
+section("every artifact delivers the notices");
+// A notice nobody receives satisfies nothing. Each packaging path has to
+// carry the file, and each is checked where that path is defined.
+const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+ok(
+  "the npm tarball lists it in files[]",
+  (manifest.files ?? []).includes("THIRD-PARTY-NOTICES.md"),
+);
+const dockerfile = readFileSync(join(ROOT, "Dockerfile"), "utf8");
+ok("the Docker image copies it", dockerfile.includes("THIRD-PARTY-NOTICES.md"));
+const seaBuild = readFileSync(join(ROOT, "scripts", "build-sea.mjs"), "utf8");
+ok("the SEA inlines it as an asset", seaBuild.includes("THIRD-PARTY-NOTICES.md"));
+
 section("an exception that no longer applies is removed");
 const names = new Set(packages.map((pkg) => pkg.name));
 for (const name of Object.keys(EXCEPTIONS)) {

@@ -99,6 +99,7 @@
     "scheduler.cjs",
     "README.md",
     "SETUP.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
   ]
 }

@@ -59,6 +59,9 @@ COPY src ./src
 COPY public ./public
 COPY --from=frontend-builder /app/public/dashboard ./public/dashboard
 COPY app.cjs scheduler.cjs ./
+# The LGPL and GPL notices for libvips and Debian's ffmpeg, which this image
+# distributes. The obligation is to deliver them with the distribution.
+COPY LICENSE THIRD-PARTY-NOTICES.md ./
 
 # The database, the WhatsApp session, the memory files, the logs.
 RUN mkdir -p /data && chown -R node:node /data
