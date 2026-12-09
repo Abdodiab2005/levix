@@ -103,7 +103,8 @@ to all v5 work and add to the rules below; they remove none of them.
 
 - **Core**: Node.js 24 with ES Modules (`"type": "module"`); a newer major
   starts with an unsupported-version warning
-- **WhatsApp**: `@whiskeysockets/baileys@7.0.2` (ESM)
+- **WhatsApp**: `@whiskeysockets/baileys@7.2.0` (ESM), on `libsignal@7` and
+  the Rust/WebAssembly `baileys-core`
 - **Database**: SQLite through **`node:sqlite`** — Node's own module, so the
   datastore costs zero dependencies and there is no server to install
 - **AI**: `@google/genai` (the Gemini path), plus hand-rolled `fetch` clients
@@ -565,7 +566,7 @@ module.exports = {
 
 ### Baileys v7 (IMPORTANT)
 
-This project uses **Baileys v7.0.2** which has breaking changes from v6:
+This project uses **Baileys v7.2.0**, which has breaking changes from v6:
 
 1. **LID System**: WhatsApp now uses LIDs (Local Identifiers) for privacy
    - Database: `lid_mapping` table stores LID ↔ Phone Number mappings
@@ -581,6 +582,33 @@ This project uses **Baileys v7.0.2** which has breaking changes from v6:
    - LID: `lid-abc123...@s.whatsapp.net`
    - Group: `120363...@g.us`
    - Always use `normalizeJid()` for safe handling
+
+And these from 7.0.2, which 5.1.0 moved onto:
+
+5. **libsignal 7 is a different library.** `SessionRecord`, `SessionCipher`,
+   `SessionBuilder` and `ProtocolAddress` are gone; what is left is plain
+   async functions over a small store, on the Rust/WebAssembly `baileys-core`.
+   It is MIT where 6.0.1 was GPL-3.0, which is why the upgrade matters to an
+   MIT project that distributes its tree. `sessionFormat` defaults to
+   `legacy`, so a written session row keeps the 6.x JSON shape and a rollback
+   can read it. libsignal 7 logs nothing to the console and passes only
+   `{address, err}` to the injected logger, so Levix's own sanitizer is the
+   whole defence for session material; `tests/signal-session-privacy.test.mjs`
+   pins both halves.
+6. **`getMessage` must match `fromMe`.** Baileys asks it for the
+   `messageSecret` of a message it has no record of, and that key can carry
+   `fromMe: false` (a poll someone else created). `recentMessageCache` holds
+   only messages Levix sent, so it refuses a `fromMe: false` key rather than
+   answer with another message's content.
+7. **The `<stream:error>` mapping follows WhatsApp Web.** A `<conflict>` whose
+   type is not `replaced`, and a stream error with `code="516"`, now report
+   401 and so clear the credentials; a code-less stream error reports 408
+   instead of 500. `classifyDisconnect()` needed no change, and the mapping is
+   driven through Baileys' own `getErrorCodeFromStreamError` in
+   `tests/session.test.mjs` because it decides whether a pairing survives.
+8. **`reconnect` is ignored unless `autoConnect: false`.** Levix does not set
+   `autoConnect`, so `src/core/session.js` remains the only owner of the retry
+   ladder. Do not set one without removing the other.
 
 ## Database (SQLite)
 

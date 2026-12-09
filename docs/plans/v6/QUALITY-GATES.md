@@ -10,7 +10,7 @@ Record commands, exit codes, date, SHA, OS, build flavor and test counts. Report
 
 | Area | Required cases |
 |---|---|
-| Baileys | exact version/lockfile; clean install; unmodified dependency; QR + code + existing session; retryable 405 preserves auth; upstream breaking changes; send/receive/media, LID/PN, reactions, reconnect and logout |
+| Baileys | exact version/lockfile; clean install; unmodified dependency; QR + code + existing session; 405 is terminal and preserves auth; stream-error mapping, including the two closes that now clear credentials (a `<conflict>` other than `replaced`, and `code="516"`); upstream breaking changes; send/receive/media, LID/PN, reactions, reconnect and logout |
 | Session | method switching, code generation, actual link/sync milestones, delayed/missing events, cancel, stale callbacks, consent, restart, existing linked account, invalid code, 405, true unlink, native/web consistent labels |
 | Reaction | owner vs unauthorized sender, linked account on/off, bot self-generated targets/events, aliases, duplicate/out-of-order events, notify/append/history, cache misses/expiry, deletion/edit, removal/replacement, reconnect, storm bounds, rule changes and failed effects |
 | Progress | thinking/calc/STT/conversion, correct trigger key, no text progress by default, hide-progress/Plus rules, final text/media/error preserved, cleanup on timeout/cancel, same target concurrency, reaction echo before send resolves, reconnect, no unintended command invocation |
