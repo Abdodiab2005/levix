@@ -104,10 +104,11 @@ function asyncRoute(handler) {
       if (!(error instanceof StickerError)) {
         logger.error({ err: error }, `[Stickers] ${req.method} ${req.path} failed`);
       }
-      res.status(httpStatus(error)).json(toResponseBody(error));
       if (error instanceof StickerError && error.code === "TOO_LARGE") {
-        res.on("finish", () => req.destroy());
+        // destroy() resets the socket and drops this 413 when the loop is busy.
+        res.setHeader("Connection", "close");
       }
+      res.status(httpStatus(error)).json(toResponseBody(error));
     });
   };
 }
