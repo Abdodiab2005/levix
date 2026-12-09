@@ -55,6 +55,17 @@ const FIELD_LIST = [
 
 function assignPath(patch, path, value) {
   const parts = path.split(".");
+  // CodeQL js/prototype-pollution-utility. `cursor[part] ||= {}` follows
+  // inherited keys. Paths come from INTS today, so a message cannot reach
+  // this. Still reject __proto__, constructor, or prototype so a later caller
+  // cannot walk them. The reproduced crash is the field lookup:
+  // `!group policy set __proto__ 5` threw
+  // TypeError: ENUMS[field].find is not a function.
+  if (
+    parts.some((part) => part === "__proto__" || part === "constructor" || part === "prototype")
+  ) {
+    throw new Error("Refusing a prototype path");
+  }
   let cursor = patch;
   for (let i = 0; i < parts.length - 1; i += 1) {
     cursor[parts[i]] ||= {};
@@ -91,7 +102,11 @@ function policyErrorReply(sock, groupId, error) {
 }
 
 function parsePatch(field, raw) {
-  if (ENUMS[field]) {
+  // CodeQL js/prototype-pollution-utility. ENUMS["__proto__"] is
+  // Object.prototype and ENUMS["constructor"] is Object. Both are truthy, so
+  // `!group policy set __proto__ 5` threw
+  // TypeError: ENUMS[field].find is not a function. Own keys only.
+  if (Object.hasOwn(ENUMS, field)) {
     const canon = ENUMS[field].find((item) => item.toLowerCase() === raw.toLowerCase());
     if (!canon) return { error: "enum", allowed: ENUMS[field] };
     if (field === "preset") return { preset: canon.toLowerCase() };
@@ -106,7 +121,11 @@ function parsePatch(field, raw) {
     }
     return { patch: { [field]: canon.toLowerCase() } };
   }
-  if (INTS[field]) {
+  // CodeQL js/prototype-pollution-utility, same as ENUMS. INTS["constructor"]
+  // is Object, so the branch would destructure a non-array.
+  // `!group policy set constructor 5` must stay the unknown-field reply.
+  // Own keys only.
+  if (Object.hasOwn(INTS, field)) {
     const [path, min, max] = INTS[field];
     if (!/^-?\d+$/.test(raw)) return { error: "range", min, max };
     const value = Number(raw);
@@ -191,4 +210,7 @@ module.exports = {
       text: t("bot.moderation.policy.isNow", { field, raw }),
     });
   },
+
+  // Test seam. The loader reads name, chat, and execute, not this.
+  assignPath,
 };

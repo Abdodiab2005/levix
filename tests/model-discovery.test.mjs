@@ -580,4 +580,40 @@ section("capability guards: vision and STT are independent");
   );
 }
 
+section("cache key trailing slashes are linear");
+
+{
+  const bare = computeCacheKey("openai", "sk-test", "https://api.example.com/v1");
+  equal(
+    "one trailing slash does not change the cache key",
+    computeCacheKey("openai", "sk-test", "https://api.example.com/v1/"),
+    bare,
+  );
+  equal(
+    "several trailing slashes do not change the cache key",
+    computeCacheKey("openai", "sk-test", "https://api.example.com/v1///"),
+    bare,
+  );
+  equal(
+    "empty base url matches a missing one",
+    computeCacheKey("openai", "sk-test", ""),
+    computeCacheKey("openai", "sk-test", undefined),
+  );
+  equal(
+    "null base url matches empty",
+    computeCacheKey("openai", "sk-test", null),
+    computeCacheKey("openai", "sk-test", ""),
+  );
+  const pathological = `https://api.example.com/${"/".repeat(80000)}x`;
+  const started = Date.now();
+  const longKey = computeCacheKey("openai", "sk-test", pathological);
+  const elapsed = Date.now() - started;
+  equal(
+    "a pathological slash run is left unchanged",
+    longKey.slice(-pathological.length),
+    pathological,
+  );
+  ok("a long slash run stays under a second", elapsed < 1000, `${elapsed} ms`);
+}
+
 finish();
