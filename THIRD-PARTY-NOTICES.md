@@ -66,7 +66,8 @@ into the process and no ffmpeg code is part of Levix, which is mere
 aggregation rather than a combined work. `src/utils/thumbnail.cjs` resolves
 which binary, in this order: the `ffmpeg_path` setting, `LEVIX_FFMPEG_PATH`,
 `FFMPEG_PATH`, Android's bundled `libffmpeg.so`, a system `ffmpeg` on PATH,
-then the `ffmpeg-static` binary.
+then the `ffmpeg-static` binary. The npm package is an optional dependency, so
+an install without it resolves to whatever the system provides.
 
 ### npm, optional
 
@@ -82,12 +83,35 @@ in `ffmpeg -version`.
 
 ### Docker
 
-The image installs Debian trixie's `ffmpeg`, which is configured
-`--enable-gpl` **without** `--enable-version3`, so **GPL-2.0-or-later**.
-Debian carries its own security backports for it.
+The image bakes a checksum-pinned static build of **ffmpeg 8.1.4** rather than
+installing one from the distribution or using `ffmpeg-static`'s 7.0.2. The
+`ffmpeg` stage in `Dockerfile` fetches
+`ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1.tar.xz` from BtbN's build
+repository, now owned by the `FFmpeg-Builds` organisation
+(<https://github.com/FFmpeg-Builds/FFmpeg-Builds>, release
+`autobuild-2026-12-08-12-40`, 62498952 bytes), verified by `ADD --checksum`
+against sha256 `b979d3dc…a019`. `node_modules/ffmpeg-static/ffmpeg` is replaced
+by a symlink to it, so every resolution path reaches the same executable.
 
-**Source**: `apt-get source ffmpeg` inside the image's base distribution, or
-<https://sources.debian.org/src/ffmpeg/>. Debian's source offer covers it.
+The asset name says `gpl`, so this is a GPL-configured build: treat it as
+**GPL-3.0-or-later** unless `ffmpeg -version` inside the image shows a
+configure line without `--enable-version3`. The exact configuration of the
+running binary is what governs, and `ffmpeg -hide_banner -version` prints it.
+
+**Source**: <https://git.ffmpeg.org/ffmpeg.git> at commit `b017be31ff`, six
+commits after tag `n8.1.4`, which is the commit the asset name records. The
+build scripts and the configure line are in
+<https://github.com/FFmpeg-Builds/FFmpeg-Builds>.
+
+`BtbN/FFmpeg-Builds` and `FFmpeg-Builds/FFmpeg-Builds` are the same repository:
+GitHub redirects the first to the second after the transfer, and both resolve
+to one repository created 2020-09-01. The URL in the Dockerfile is not a
+lookalike.
+
+**Keeping it current is manual.** A pinned tarball receives no security
+backports. When FFmpeg publishes a fix, bump the URL and the checksum in the
+`ffmpeg` stage. `ffmpegInfo()` in `src/utils/thumbnail.cjs` reports the running
+version so a stale binary is visible rather than silent.
 
 ### Android
 

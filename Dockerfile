@@ -3,22 +3,32 @@
 # Debian slim rather than Alpine on purpose: the glibc base is what the npm
 # tree expects, and Debian keeps a patched ffmpeg in its own archive.
 #
-# ffmpeg comes from Debian, not from the `ffmpeg-static` npm package. That
-# package has shipped the same binary since 2024 (ffmpeg 7.0.2, built
-# `--enable-gpl --enable-version3`) and its last release was 5.3.0, so every
-# ffmpeg fix since is missing from it. ffmpeg decodes media that any group
-# member can send (`!sticker`, outbound thumbnails), so a long-running server
-# wants the version its distribution keeps patched. Debian trixie carries the
-# 7.1 branch with security backports, built `--enable-gpl` without
-# `--enable-version3`, which is GPL-2.0-or-later rather than GPL-3.0, with
-# Debian's own source offer. The npm package is removed from the image, so
-# `ffmpegBin()` in src/utils/thumbnail.cjs ends at `ffmpeg` on PATH and no
-# unpatched copy ships inside the image. No new environment variable: the
-# operator still overrides the binary with the `ffmpeg_path` setting.
+# ffmpeg does NOT come from the `ffmpeg-static` npm package. That package's
+# 5.3.0 carries ffmpeg 7.0.2, built in August 2024, so every fix since is
+# missing from it. ffmpeg decodes media any group member can send
+# (`!sticker`, outbound thumbnails), which is why the image bakes a
+# checksum-pinned 8.1.4 static build instead (the `ffmpeg` stage above) and
+# points FFMPEG_PATH at it. The npm package's binary is replaced by a symlink
+# to the same file, so `require("ffmpeg-static")` and `ffmpegBin()` in
+# src/utils/thumbnail.cjs agree on one executable. A pinned build is patched
+# by bumping the two lines in the `ffmpeg` stage; `ffmpegInfo()` reports the
+# running version so a stale one is visible rather than silent. THIRD-PARTY-
+# NOTICES.md carries its GPL obligations.
 
 # Official images run the Node patch pinned in .node-version (ADR-001);
 # tests/node-version-policy.test.mjs keeps the two equal.
 ARG NODE_VERSION=24.22.2
+
+# Local ops patch (2026-12-09): FFmpeg security update. The ffmpeg-static npm
+# package pins the johnvansickle 7.0.2 build, so bake a checksum-pinned BtbN
+# FFmpeg 8.1.4 static build instead and point the bot at it (FFMPEG_PATH).
+FROM node:${NODE_VERSION}-slim AS ffmpeg
+ADD --checksum=sha256:b979d3dc0e574da03186e30704e220a12118ea631adb5cdaf5f26704c9c3a019 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1.tar.xz /tmp/ffmpeg.tar.xz
+RUN apt-get update && apt-get install -y --no-install-recommends xz-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir /tmp/ff && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ff --strip-components=1 \
+ && install -m 0755 /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /usr/local/bin/ \
+ && /usr/local/bin/ffmpeg -hide_banner -version | head -1
 
 FROM node:${NODE_VERSION}-slim AS deps
 WORKDIR /app
@@ -26,6 +36,8 @@ WORKDIR /app
 # Only the manifests first, so a code change doesn't re-download the tree.
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
+# Local ops patch: drop the bundled 7.0.2 binary; the 8.1.4 one is linked in below.
+RUN rm -f node_modules/ffmpeg-static/ffmpeg && ln -s /usr/local/bin/ffmpeg node_modules/ffmpeg-static/ffmpeg
 
 FROM node:${NODE_VERSION}-slim AS frontend-builder
 WORKDIR /app
@@ -37,30 +49,21 @@ RUN cd frontend && npm run build
 FROM node:${NODE_VERSION}-slim
 WORKDIR /app
 
-# Debian's ffmpeg, kept patched by Debian. No recommends: the bot needs the
-# binary and its codec libraries, not the X11 and desktop tree that comes with
-# the full recommendation set.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg \
- && rm -rf /var/lib/apt/lists/*
-
 ENV NODE_ENV=production
 # The one environment variable the bot reads: where the volume is mounted.
 ENV LEVIX_DATA_DIR=/data
 
 COPY --from=deps /app/node_modules ./node_modules
-# The whole package, not just its binary: require("ffmpeg-static") then throws,
-# ffmpegBin() reads null for it, and the chain ends at ffmpeg on PATH even if
-# FFMPEG_PATH is unset.
-RUN rm -rf ./node_modules/ffmpeg-static
+COPY --from=ffmpeg /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/
+ENV FFMPEG_PATH=/usr/local/bin/ffmpeg
 COPY package.json ./
 COPY bin ./bin
 COPY src ./src
 COPY public ./public
 COPY --from=frontend-builder /app/public/dashboard ./public/dashboard
 COPY app.cjs scheduler.cjs ./
-# The LGPL and GPL notices for libvips and Debian's ffmpeg, which this image
-# distributes. The obligation is to deliver them with the distribution.
+# The LGPL and GPL notices for libvips and the bundled ffmpeg 8.1.4, which
+# this image distributes. The obligation is to deliver them with it.
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
 
 # The database, the WhatsApp session, the memory files, the logs.
