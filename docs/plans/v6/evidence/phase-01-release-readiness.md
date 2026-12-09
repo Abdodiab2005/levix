@@ -3,9 +3,16 @@
 Branch `claude/hopeful-pascal-d0659b`, PR 203 (draft), 18 commits ahead of
 `main`, reviewed 2026-12-09.
 
-**Verdict: not ready to merge.** Three gates are open, none of them a defect in
-the candidate's code. The migration itself is done and every automated gate
-that can run has passed.
+**Verdict: every code gate passes; device evidence is still owed.** The two
+open items need a connected phone and the owner's release keystore. Neither is
+a defect in this code.
+
+An earlier draft of this document recorded the full suite as passing at
+commit 3cc30ef. It was not: `tests/run.mjs` printed
+`72394 checks, 0 failed, 1 file(s) crashed` and exited 1, because
+`v49-upgrade.test.mjs` crashed. A wrapper's exit code was read as the suite's.
+CI failed that commit for the same reason. The cause is fixed in `aba4c12` and
+described in `## The migration bug the crash was hiding` below.
 
 ## What the branch does
 
@@ -25,11 +32,12 @@ that can run has passed.
 
 | Gate | Result | Where |
 |---|---|---|
-| Full suite | PASS, 493 s | linux x64, Node v24.22.2 |
+| Full suite | PASS, 72608 checks, 0 failed, 0 crashed, 513 s | linux x64, Node v24.22.2, commit 377b088 |
 | `tests` | PASS | CI, merge commit |
 | `package installs and boots` | PASS | CI |
 | `executable runs` ubuntu / macos / windows | PASS | CI |
 | `android apk builds` | PASS | CI |
+| `container persists its volume` | PASS | CI, after the `.dockerignore` fix |
 | CodeQL `javascript-typescript`, `actions` | PASS, uploaded | CI, after default setup off |
 | `validate:sea` | PASS, 51 checks | local |
 | Key store contract | PASS | `tests/auth-keystore-contract.test.mjs` |
@@ -37,9 +45,33 @@ that can run has passed.
 | Licence gate | PASS, 67 checks | `tests/dependency-licences.test.mjs` |
 | ffmpeg distribution and version | PASS, 12 + 52 checks | two test files |
 
-## Open gate 1: the Docker image build
+## The migration bug the crash was hiding
 
-`container persists its volume` failed on the merge commit:
+`src/db/db.cjs` migrates on first access through `activeDatabase()`. That path
+holds no instance lock and writes no pre-migration copy. `prepareDatabase()`
+is the only entry point that does both, and it refuses to run without the lock.
+
+So a module that reads a setting while it is being *required* upgrades the
+database with nothing to roll back to, which is what Phase 02 forbids. Two
+modules did:
+
+| module | the read | origin |
+|---|---|---|
+| `src/utils/thumbnail.cjs` | a module-scope `probeFfmpegVersion()` reading `ffmpeg_path` | this branch, 3cc30ef |
+| `src/services/aiTools.cjs` | `settings.get("bot_timezone")` inside the `TOOLS` object | `main`, reached by 6 modules |
+
+The command loader requires every command at startup, so on a real 4.9 install
+the database was migrated before anything took the lock. The seeded schema-10
+fixture reached schema 12 with no `backups/pre-migration` directory, and the
+test crashed reading that directory rather than reporting the cause.
+
+`tests/no-import-time-migration.test.mjs` now requires all 178 CommonJS
+modules under `src/`, one child process each against its own seeded schema-10
+database, and fails naming any module whose require changed the schema.
+
+## Closed: the Docker image build
+
+`container persists its volume` failed on the first merge commit:
 `"/THIRD-PARTY-NOTICES.md": not found`. `.dockerignore` excludes `*.md` with
 an exception only for `README.md`, so the `COPY` added for the licence notices
 could not see the file and the image did not build.
@@ -47,13 +79,13 @@ could not see the file and the image did not build.
 Fixed by an exception for `THIRD-PARTY-NOTICES.md`, with a check in
 `tests/dependency-licences.test.mjs` that a `COPY` alone does not satisfy the
 obligation while `.dockerignore` hides the file. Removing the exception fails
-that check by name.
+that check by name. Green on 377b088.
 
-Needs one green CI run to close. Docker cannot be built on this workstation:
-the user is not in the `docker` group, and adding them is a change to their
-machine that was not asked for.
+Docker still cannot be built on this workstation: the user is not in the
+`docker` group, and adding them is a change to their machine that was not
+asked for. CI is the only place this gate runs.
 
-## Open gate 2: no device evidence for the candidate
+## Open gate 1: no device evidence for the candidate
 
 `adb devices` lists nothing since the baseline was taken earlier on
 2026-12-09, so the candidate has never run on an Android device.
@@ -68,7 +100,7 @@ and reconnect frequency measured on the new build.
 as the isolated `net.leviro.levix.dev` build and not as an in-place upgrade of
 the owner's live app.
 
-## Open gate 3: the signed production artifact
+## Open gate 2: the signed production artifact
 
 `versionCode` is now 88, above the installed 87. The release keystore is not on
 this machine, so every build here is signed with Android's debug key and
@@ -102,12 +134,20 @@ this branch, and the reasoning is in ADR-04. If WhatsApp retires the bundled
 Web version, pairing waits for a Baileys update rather than clearing
 credentials.
 
-## What a merge needs
+## What is left
 
-1. One green `container persists its volume` run on the `.dockerignore` fix.
-2. The isolated QA build run on a device, with the eight metrics compared
+Both remaining items need hardware that is not attached:
+
+1. The isolated QA build run on a device, with the eight metrics compared
    against `RESOURCE-GATES.md`.
-3. The owner's signed build, if an in-place production upgrade is wanted before
-   release rather than after.
+2. The owner's signed build, if an in-place production upgrade is wanted
+   before release rather than after.
 
-Items 2 and 3 are device evidence. Item 1 is the only code gate left.
+Every code gate passes. Seven of seven CI jobs are green on 377b088, CodeQL
+included, and the local suite is 72608 checks with nothing failed or crashed.
+No code gate remains open.
+
+The owner directed the merge to `main` with those two items outstanding. That
+is recorded here rather than argued: a merge to `main` is not a release, no
+tag is pushed, nothing is uploaded to Google Play, and the device comparison
+is owed before any release built from this code.
