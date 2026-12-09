@@ -189,10 +189,15 @@ for (const pkg of copyleft) {
 for (const phrase of ["LGPL", "GPL-3.0-or-later", "GPL-2.0-or-later", "Source"]) {
   ok(`the notices state ${phrase}`, notices.includes(phrase));
 }
-ok(
-  "and they point somewhere a source request can be answered",
-  notices.includes("github.com/libvips/libvips") && notices.includes("git.ffmpeg.org"),
-);
+// Full URLs rather than bare hostnames. A bare `includes("git.ffmpeg.org")`
+// is the shape of a host check, so CodeQL reported it as
+// js/incomplete-url-substring-sanitization (high). Nothing here sanitizes a
+// URL: `notices` is this repository's own file and the assertion is that the
+// document names a source. Matching the whole URL says that more precisely
+// and leaves no pattern to misread.
+for (const source of ["https://github.com/libvips/libvips", "https://git.ffmpeg.org/ffmpeg.git"]) {
+  ok(`the notices point at ${source} for source`, notices.includes(source));
+}
 
 section("packages with no SPDX identifier are written down");
 // npm reports these as unknown. An automated scan cannot classify them, so
