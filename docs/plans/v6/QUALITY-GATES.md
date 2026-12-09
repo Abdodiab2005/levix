@@ -30,3 +30,41 @@ Measure WhatsApp alone as reference, then WhatsApp+Levix baseline and candidate:
 ## Release decision
 
 Block release for unresolved relevant critical/high security issue, auth loss/405 regression, duplicate/unauthorized execution, data loss, misleading readiness, progress self-trigger, serious energy or reliability regression, broken supported build, missing required device evidence. Owner may defer a noncritical change with explicit rationale; never silently waive a security gate. A rollback artifact and verified restore steps are mandatory. Stage internal -> closed testing -> RC -> production only with separate explicit approval. Version/build metadata changes only in approved release phase.
+
+## Rollback artifact and verified restore gate
+
+No SQLite schema migration may run until Levix holds the single-instance lock
+(`levix.lock.db`) and `makePreMigrationCopy()` (`src/db/db.cjs:820-888`) has
+written and verified a secret-free pre-migration copy under
+`<data>/backups/pre-migration/levix-v<from>-<stamp>.db` (`PRAGMA
+integrity_check`, `user_version`, row counts, secret-row exclusion, fsync,
+atomic rename from `.part`). All pending migrations run inside one `BEGIN
+IMMEDIATE` transaction so a failed step rolls back without manual recovery.
+
+Before any candidate advances past RC, a last-known-good rollback artifact must
+exist for every supported shipping target, its integrity checksum must be
+recorded, and a restore drill on an isolated copy must pass (or be recorded as
+`BLOCKED` with owner disposition where Android refuses an in-place downgrade).
+For Baileys `7.2.0`, `SignalOptions.sessionFormat` stays `"legacy"`, keeping
+`baileys_auth` readable on rollback to `7.0.2`
+(`evidence/phase-01-migration-report.md:91-95`).
+
+| Target | Rollback artifact | Where it is kept | Restore verification |
+|---|---|---|---|
+| npm | Exact prior published `levix-bot@<version>` (current baseline: `levix-bot@5.0.4`, `.github/workflows/release.yml:98-109`) | npm registry (`https://registry.npmjs.org/levix-bot`) and pinned installer `/install/v<version>.sh` | Install `levix-bot@<version>` into a clean prefix on Node 24; copy pre-upgrade `<data>` (or pre-migration copy with `levix.db-wal` and `levix.db-shm` removed) into an isolated dir; boot `levix`; verify `/dashboard/api/health` returns 200 and settings/session load |
+| SEA binary | Platform executables `levix-linux-x64`, `levix-macos-arm64`, `levix-windows-x64.exe` plus `SHA256SUMS.txt` (`.github/workflows/release.yml:155-163,307`) | Prior tagged GitHub Release on `Abdodiab2005/levix` | Run `sha256sum -c SHA256SUMS.txt`; stop Levix, swap binary, point at isolated restored `<data>` copy, run `levix where` and a clean boot check with no source tree (`validate:sea` equivalent) |
+| Docker | Immutable version tag `ghcr.io/abdodiab2005/levix:v<version>` (current baseline: `v5.0.4`, `.github/workflows/release.yml:119-138`) | GitHub Container Registry (`ghcr.io/abdodiab2005/levix`) | Pin `docker-compose.yml` to `:v<version>` (never `:latest`); confirm image digest; mount isolated pre-upgrade `/data` volume copy; start container and verify `/dashboard/api/health` 200 and intact settings/pairing |
+| Android | Signed per-ABI APKs (`levix-android-arm64.apk`, `levix-android-armv7.apk`) with `SHA256SUMS.txt` and prior `versionCode` (baseline: `versionName 5.0.4`, `versionCode 86` in repo / `87` on owner device; Play AAB is built in private `levix-plus`, `.github/workflows/release.yml:16-18`) | Prior tagged GitHub Release (APKs) and Google Play Console release library (AAB) | Android refuses in-place `versionCode` downgrades without uninstall, which wipes `<data>` and WhatsApp pairing (`evidence/phase-01-device-baseline.md:164-166`). Verify rollback by: (1) halting Play staged rollout; (2) exporting an encrypted Levix backup (`src/backup/create.cjs`) pre-upgrade and verifying restore into the prior signed APK on a clean QA profile; and (3) confirming a forward-fixed `versionCode + 1` revert build is ready if production needs rollback |
+
+## Staged release approvals
+
+Advance `internal -> closed testing -> RC -> production` only with a separate
+explicit owner approval per stage (`AGENTS.md`, `ROADMAP.md`). Leave cells
+blank until the owner records approval against a tested commit SHA.
+
+| Stage | Approved by | Date (UTC) | Commit SHA | Notes / gate reference |
+|---|---|---|---|---|
+| Internal | | | | |
+| Closed testing | | | | |
+| RC | | | | |
+| Production | | | | |
