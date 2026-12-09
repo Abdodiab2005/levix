@@ -2419,4 +2419,67 @@ section("one start announces itself once");
   await h.session.stop();
 }
 
+// A close that never reaches `open` used to stay on `#lastDisconnect` until
+// the next success. The panel and the Android host then printed that 408 on
+// the following `starting` and `waiting_for_qr`, which had not failed.
+section("a new attempt drops the failure from the previous one");
+
+{
+  const dns = "WebSocket Error (getaddrinfo ENOTFOUND web.whatsapp.com)";
+  const h = makeHarness({ paired: false });
+  await h.session.start();
+  await h.push({ qr: "QR-OFFLINE" });
+  equal("the first code carries no failure", h.session.getState().lastDisconnect, null);
+
+  await h.push({ connection: "close", lastDisconnect: closedWith(408, dns) });
+  equal("the pairing attempt ends disconnected", h.session.state, S.DISCONNECTED);
+  const failed = h.session.getState().lastDisconnect;
+  equal("the failure stays visible while disconnected", failed?.statusCode, 408);
+  equal("and it keeps the DNS reason", failed?.reason, dns);
+
+  const marked = h.events.length;
+  await h.session.start();
+  const starting = h.events
+    .slice(marked)
+    .find((entry) => entry.event === "session" && entry.payload.state === S.STARTING);
+  equal("the second attempt emits starting", starting?.payload.state, S.STARTING);
+  equal("starting carries no lastDisconnect", starting?.payload.lastDisconnect, null);
+
+  await h.push({ qr: "QR-AGAIN" });
+  equal("it is waiting for a code", h.session.state, S.WAITING_FOR_QR);
+  equal("waiting_for_qr carries no lastDisconnect", h.session.getState().lastDisconnect, null);
+  await h.session.stop();
+}
+
+section("an automatic retry drops the failure when the next attempt starts");
+
+{
+  const dns = "WebSocket Error (getaddrinfo ENOTFOUND web.whatsapp.com)";
+  const h = makeHarness({ paired: true, retryDelaysMs: [30] });
+  await h.session.start();
+  h.latest().user = { id: "1@s.whatsapp.net" };
+  await h.push({ connection: "open" });
+  await h.push({ connection: "close", lastDisconnect: closedWith(408, dns) });
+
+  equal("it waits in reconnecting", h.session.state, S.RECONNECTING);
+  equal(
+    "the failure stays visible until the retry starts",
+    h.session.getState().lastDisconnect?.statusCode,
+    408,
+  );
+
+  const marked = h.events.length;
+  await sleep(80);
+  const starting = h.events
+    .slice(marked)
+    .filter((entry) => entry.event === "session" && entry.payload.state === S.STARTING);
+  equal("the retry opened a new attempt", starting.length, 1);
+  equal(
+    "the retry's starting carries no lastDisconnect",
+    starting[0]?.payload.lastDisconnect,
+    null,
+  );
+  await h.session.stop();
+}
+
 finish();
