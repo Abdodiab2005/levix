@@ -70,6 +70,7 @@ const {
 } = require("../utils/moderationAction.cjs");
 const runtimeConfig = require("../config/runtime-config.cjs");
 const settings = require("../config/settings.cjs");
+const { ffmpegInfo, probeFfmpegVersion } = require("../utils/thumbnail.cjs");
 const memory = require("../utils/memory.cjs");
 const secrets = require("../config/secrets.cjs");
 const { clientAddress } = require("../utils/requestOrigin.cjs");
@@ -261,43 +262,55 @@ router.post(
   }),
 );
 
-router.get("/stats", (req, res) => {
-  try {
-    const connection = sessionState();
-    const sock = currentSocket();
-    res.json({
-      success: true,
-      stats: {
-        connection,
-        totalGroups: knownGroupIds().size,
-        totalWarnings: countWarnings(),
-        totalTodos: countTodos(),
-        totalNotes: countNotes(),
-        totalDebts: countDebts(false),
-        totalSettledDebts: countDebts(true),
-        totalSchedules: countSchedules(),
+router.get(
+  "/stats",
+  asyncRoute(async (_req, res) => {
+    try {
+      await probeFfmpegVersion();
+      const ffmpeg = ffmpegInfo();
+      const connection = sessionState();
+      const sock = currentSocket();
+      res.json({
+        success: true,
+        stats: {
+          connection,
+          totalGroups: knownGroupIds().size,
+          totalWarnings: countWarnings(),
+          totalTodos: countTodos(),
+          totalNotes: countNotes(),
+          totalDebts: countDebts(false),
+          totalSettledDebts: countDebts(true),
+          totalSchedules: countSchedules(),
 
-        isConnected: connection.connected && !!sock?.user,
-        botNumber: sock?.user?.id || null,
-        botName: sock?.user?.name || null,
+          isConnected: connection.connected && !!sock?.user,
+          botNumber: sock?.user?.id || null,
+          botName: sock?.user?.name || null,
 
-        prefix: runtimeConfig.getPrefix(),
-        commandCount: getCommandCatalog().length,
-        // The active provider's key — "AI key: Not set" must mean what the
-        // bot will actually use, not whatever gemini_api_key happens to hold.
-        aiConfigured: !!settings.get(activeProviderKeySetting()),
+          prefix: runtimeConfig.getPrefix(),
+          commandCount: getCommandCatalog().length,
+          // The active provider's key — "AI key: Not set" must mean what the
+          // bot will actually use, not whatever gemini_api_key happens to hold.
+          aiConfigured: !!settings.get(activeProviderKeySetting()),
 
-        uptime: process.uptime(),
-        memory: process.memoryUsage(),
-        nodeVersion: process.version,
-        dataDir: DATA_DIR,
-        database: true,
-      },
-    });
-  } catch (error) {
-    fail(res, error, "Error fetching stats");
-  }
-});
+          uptime: process.uptime(),
+          memory: process.memoryUsage(),
+          nodeVersion: process.version,
+          // Resolved binary the process is running. No new screen copy: the
+          // panel already fetches this object and can render the fields later.
+          ffmpeg: {
+            version: ffmpeg.version,
+            source: ffmpeg.source,
+            stale: ffmpeg.stale,
+          },
+          dataDir: DATA_DIR,
+          database: true,
+        },
+      });
+    } catch (error) {
+      fail(res, error, "Error fetching stats");
+    }
+  }),
+);
 
 router.get("/logs", (_req, res) => {
   try {

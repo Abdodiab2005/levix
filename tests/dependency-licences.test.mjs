@@ -215,6 +215,17 @@ ok(
 );
 const dockerfile = readFileSync(join(ROOT, "Dockerfile"), "utf8");
 ok("the Docker image copies it", dockerfile.includes("THIRD-PARTY-NOTICES.md"));
+// A COPY is not enough: `.dockerignore` excludes `*.md`, so without an
+// explicit exception the file is absent from the build context and the image
+// fails to build at all. That is how CI found this, and the check is here so
+// the next notice-carrying COPY does not repeat it.
+const dockerignore = readFileSync(join(ROOT, ".dockerignore"), "utf8")
+  .split("\n")
+  .map((line) => line.trim());
+ok(
+  "and the build context is allowed to carry it",
+  dockerignore.includes("!THIRD-PARTY-NOTICES.md"),
+);
 const seaBuild = readFileSync(join(ROOT, "scripts", "build-sea.mjs"), "utf8");
 ok("the SEA inlines it as an asset", seaBuild.includes("THIRD-PARTY-NOTICES.md"));
 // The APK was the one this check was written without, and it was the one
