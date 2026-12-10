@@ -283,6 +283,10 @@
     <string name="home_start_timeout">Startup is taking longer than expected. Review diagnostics before trying again.</string>
     <string name="home_pairing">Engine ready · Connect WhatsApp</string>
     <string name="home_pairing_body">Next, open Connection in the control panel. Start the WhatsApp session and choose a pairing code for this phone, or scan a QR from another screen.</string>
+    <string name="home_requesting_code">Asking WhatsApp for a code</string>
+    <string name="home_requesting_code_body">Levix is asking WhatsApp for a pairing code for this number. The code appears in the control panel.</string>
+    <string name="home_waiting_code">Enter the pairing code</string>
+    <string name="home_waiting_code_body">Open WhatsApp, then Linked devices, then Link with phone number, and enter the code shown in the control panel.</string>
     <string name="home_connect">Connect WhatsApp</string>
     <string name="home_ready">Your assistant is ready</string>
     <string name="home_ready_body">The engine is ready and WhatsApp is connected. Manage commands, AI and groups in the control panel.</string>

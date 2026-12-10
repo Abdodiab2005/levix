@@ -42,8 +42,8 @@ internal data class HomePresentation(
                 // busy drives a one-shot redraw deadline, so it is only true
                 // inside the wait window; a stuck initialization must not spin.
                 "initializing" -> view(State.STARTING, R.string.home_initializing, R.string.home_initializing_body, Action.NONE, R.string.home_initializing, 2, s.whatsAppSinceMs > 0L && now - s.whatsAppSinceMs < WAIT_MS)
-                "requesting_code" -> view(State.PAIRING, R.string.status_requesting_code, R.string.home_pairing_body, Action.CONNECTION, R.string.home_connect, 2)
-                "awaiting_code" -> view(State.PAIRING, R.string.status_waiting_code, R.string.home_pairing_body, Action.CONNECTION, R.string.home_connect, 2)
+                "requesting_code" -> view(State.PAIRING, R.string.home_requesting_code, R.string.home_requesting_code_body, Action.CONNECTION, R.string.home_connect, 2)
+                "awaiting_code" -> view(State.PAIRING, R.string.home_waiting_code, R.string.home_waiting_code_body, Action.CONNECTION, R.string.home_connect, 2)
                 "idle", "waiting_for_qr", "awaiting_qr" -> view(State.PAIRING, R.string.home_pairing, R.string.home_pairing_body, Action.CONNECTION, R.string.home_connect, 2)
                 "reconnecting" -> view(State.RECONNECTING, R.string.status_reconnecting, R.string.home_reconnecting_body, Action.CONNECTION, R.string.home_connection_details, 2)
                 "paused" -> view(State.PAUSED, R.string.status_paused, R.string.home_paused_body, Action.CONNECTION, R.string.home_connection_details, 2)

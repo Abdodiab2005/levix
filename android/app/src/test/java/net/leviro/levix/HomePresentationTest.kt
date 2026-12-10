@@ -77,11 +77,18 @@ class HomePresentationTest {
         assertEquals(State.PAIRING, requesting.state)
         assertEquals(State.PAIRING, waiting.state)
         assertEquals(State.PAIRING, qr.state)
-        assertEquals(R.string.status_requesting_code, requesting.title)
-        assertEquals(R.string.status_waiting_code, waiting.title)
-        assertEquals(R.string.status_pairing, qr.title)
+        assertEquals(R.string.home_requesting_code, requesting.title)
+        assertEquals(R.string.home_waiting_code, waiting.title)
+        assertEquals(R.string.home_pairing, qr.title)
         assertNotEquals(requesting.title, waiting.title)
+        assertNotEquals(requesting.title, qr.title)
         assertNotEquals(waiting.title, qr.title)
+        assertEquals(R.string.home_requesting_code_body, requesting.body)
+        assertEquals(R.string.home_waiting_code_body, waiting.body)
+        assertEquals(R.string.home_pairing_body, qr.body)
+        assertNotEquals(requesting.body, waiting.body)
+        assertNotEquals(requesting.body, qr.body)
+        assertNotEquals(waiting.body, qr.body)
     }
     @Test fun nullStageKeepsTodaysPresentation() {
         val expected = listOf<Pair<String?, Pair<State, Action>>>(
