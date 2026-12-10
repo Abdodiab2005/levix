@@ -63,7 +63,7 @@
 
 import { DisconnectReason } from "@whiskeysockets/baileys";
 import { createRequire } from "module";
-import { RETRY_SCHEDULE_MS } from "../config/constants.js";
+import { PAIRING_CODE_REQUEST_TIMEOUT_MS, RETRY_SCHEDULE_MS } from "../config/constants.js";
 import { bootstrapAdmins, bootstrapOwners } from "../utils/permissions.esm.js";
 import { clearRecentMessages } from "../utils/recentMessageCache.esm.js";
 import {
@@ -164,8 +164,54 @@ function withTimeout(promise, ms) {
   ]);
 }
 
+const PAIRING_CODE_DEADLINE = Symbol("pairing-code-deadline");
+
+/**
+ * Race a pairing-code RPC against its own deadline. `withTimeout()` cannot be
+ * reused: it resolves `undefined` on expiry, which would be stored as an empty
+ * pairing code. Baileys attaches no timeout to this call, so without this the
+ * promise can stay pending forever. A late settle is consumed here, so it
+ * cannot surface as an unhandled rejection.
+ */
+function beforePairingCodeDeadline(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(PAIRING_CODE_DEADLINE), ms);
+    timer.unref?.();
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 const ARABIC_INDIC = /[\u0660-\u0669]/g;
 const EASTERN_ARABIC = /[\u06F0-\u06F9]/g;
+
+/**
+ * The safe shape of a provider error. Its message is not safe: a provider may
+ * echo the pairing code, and the debug sanitizer only knows secret-shaped keys
+ * and 4-to-10 digit `code` values, not an arbitrary alphanumeric token inside a
+ * message string. A status code or an error name is enough to diagnose it.
+ */
+function pairingErrorShape(error) {
+  const shape = {};
+  if (typeof error?.name === "string" && error.name) shape.name = error.name;
+  // Only a status: a provider `code` is free-form and could carry a code.
+  // Baileys throws Boom errors, which keep it at `output.statusCode`; a plain
+  // error may carry it at `statusCode`. Prefer the plain field when both exist.
+  if (Number.isFinite(error?.statusCode)) {
+    shape.statusCode = error.statusCode;
+  } else if (Number.isFinite(error?.output?.statusCode)) {
+    shape.statusCode = error.output.statusCode;
+  }
+  return shape;
+}
 
 /** Digits-only international number for Baileys `requestPairingCode`. */
 export function normalizePairingPhone(input) {
@@ -328,6 +374,11 @@ export class WhatsAppSession {
   #qr = null;
   #pairingCode = null;
   #pairingIntent = { method: "qr", phone: null };
+  // Bumped whenever the pairing intent changes. A request captures it, so a
+  // phone switch makes the in-flight request stale even if the phone later
+  // returns to the same number. Request identity, not phone equality, is the
+  // fence.
+  #pairingRequestEpoch = 0;
   #pairingCodeRequest = null;
   #reason = null;
   #detail = null;
@@ -606,7 +657,7 @@ export class WhatsAppSession {
     ) {
       const nextIntent = parseStartOptions({ method, phone });
       if (nextIntent.phone === this.#pairingIntent.phone) return this.getState();
-      this.#pairingIntent = nextIntent;
+      this.#setPairingIntent(nextIntent);
       this.#clearQr();
       this.#transition(S.WAITING_FOR_QR, {
         reason,
@@ -618,11 +669,11 @@ export class WhatsAppSession {
 
     // A known pairing reuses the stored session. Do not request a pairing code.
     if (this.isLinked()) {
-      this.#pairingIntent = { method: "qr", phone: null };
+      this.#resetPairingIntent();
     } else if (this.#state !== S.CONSENT_REQUIRED || method != null) {
       // A Start pressed while waiting for consent must not replace an earlier
       // pairing-code request with the default QR choice.
-      this.#pairingIntent = parseStartOptions({ method, phone });
+      this.#setPairingIntent(parseStartOptions({ method, phone }));
     }
 
     // A manual start clears whatever the last failure left behind.
@@ -1246,12 +1297,11 @@ export class WhatsAppSession {
     const phone = this.#pairingIntent.method === "pairing" ? this.#pairingIntent.phone : null;
     if (!phone) return;
     if (this.#pairingCode) return;
-    if (
-      this.#pairingCodeRequest?.generation === generation &&
-      this.#pairingCodeRequest?.phone === phone
-    ) {
-      return;
-    }
+    // One request per generation, whatever the phone intent is doing. A new
+    // intent supersedes the pending request (its epoch moves); starting a
+    // second RPC here would ask WhatsApp twice for one attempt. The follow-up
+    // below asks for the current phone once the socket is free.
+    if (this.#pairingCodeRequest?.generation === generation) return;
     if (typeof sock?.requestPairingCode !== "function") {
       this.log.error("[Session] this socket cannot request a pairing code");
       this.#pairing = false;
@@ -1263,14 +1313,24 @@ export class WhatsAppSession {
       return;
     }
 
+    const entry = {
+      generation,
+      phone,
+      epoch: this.#pairingRequestEpoch,
+      promise: null,
+    };
     const isCurrentPairingRequest = () =>
+      this.#pairingCodeRequest === entry &&
+      entry.epoch === this.#pairingRequestEpoch &&
       this.#isCurrentWork(generation, sock) &&
       this.#pairing &&
-      this.#pairingIntent.method === "pairing" &&
-      this.#pairingIntent.phone === phone;
+      this.#pairingIntent.method === "pairing";
 
-    const entry = { generation, phone, promise: null };
+    // Published before the worker starts: its first fence runs synchronously,
+    // before the first await, and must see itself as the current entry.
+    this.#pairingCodeRequest = entry;
     entry.promise = (async () => {
+      let timedOut = false;
       try {
         if (this.pairingCodeDelayMs > 0) {
           await new Promise((resolve) => setTimeout(resolve, this.pairingCodeDelayMs));
@@ -1279,10 +1339,19 @@ export class WhatsAppSession {
           this.log.debug("[Session] dropping stale pairing-code request before ask");
           return;
         }
-        const raw = await sock.requestPairingCode(phone);
+        const raw = await beforePairingCodeDeadline(
+          sock.requestPairingCode(phone),
+          PAIRING_CODE_REQUEST_TIMEOUT_MS,
+        );
         if (!isCurrentPairingRequest()) {
           this.log.debug("[Session] dropping stale pairing-code response");
           return;
+        }
+        if (raw === PAIRING_CODE_DEADLINE) {
+          timedOut = true;
+          const error = new Error("pairing code request timed out");
+          error.name = "PairingCodeTimeout";
+          throw error;
         }
         this.#pairingCode = String(raw || "").replace(/\s|-/g, "");
         this.#transition(S.WAITING_FOR_QR, {
@@ -1294,19 +1363,26 @@ export class WhatsAppSession {
           phone,
         });
       } catch (error) {
+        // Never log the provider's text or the phone number: either may carry
+        // the pairing code, which must not reach diagnostics.
         if (!isCurrentPairingRequest()) {
           this.log.debug(
-            { err: error?.message },
-            "[Session] ignoring pairing-code error from a stale attempt",
+            { err: pairingErrorShape(error) },
+            "[Session] ignored a superseded pairing-code request",
           );
           return;
         }
-        this.log.error({ err: error?.message }, "[Session] pairing code request failed");
+        this.log.error(
+          { err: pairingErrorShape(error) },
+          "[Session] pairing code request failed",
+        );
         this.#pairing = false;
         this.#resetPairingIntent();
         this.#transition(S.ERROR, {
           reason: "pairing_failed",
-          detail: "Could not get a pairing code. Check the number and try again.",
+          detail: timedOut
+            ? "Could not get a pairing code. The request timed out. Try again."
+            : "Could not get a pairing code. Check the number and try again.",
         });
       } finally {
         if (this.#pairingCodeRequest === entry) {
@@ -1315,8 +1391,24 @@ export class WhatsAppSession {
       }
     })();
 
-    this.#pairingCodeRequest = entry;
     await entry.promise;
+
+    // A phone change cannot cancel the Baileys RPC, so it supersedes the
+    // request instead. Ask for the current phone as soon as that RPC settles,
+    // or the operator is left with no code. Deliberately not awaited: the
+    // superseded stanza must not wait for the new phone's code. A different
+    // generation gets its own request from its own QR stanza.
+    if (
+      entry.generation === this.#generation &&
+      entry.epoch !== this.#pairingRequestEpoch &&
+      this.#pairingCodeRequest === null
+    ) {
+      // No caller awaits this follow-up: production already resolved the
+      // superseded stanza above. Swallow its failure because it can only be a
+      // throwing listener inside a request whose own errors are handled, and an
+      // unhandled rejection would take the process down.
+      this.#requestPairingCode(entry.generation, sock).catch(() => {});
+    }
   }
 
   async #onOpen(generation) {
@@ -1778,8 +1870,13 @@ export class WhatsAppSession {
   // bookkeeping
   // -------------------------------------------------------------------------
 
+  #setPairingIntent(intent) {
+    this.#pairingIntent = intent;
+    this.#pairingRequestEpoch += 1;
+  }
+
   #resetPairingIntent() {
-    this.#pairingIntent = { method: "qr", phone: null };
+    this.#setPairingIntent({ method: "qr", phone: null });
   }
 
   /**
