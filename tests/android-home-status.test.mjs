@@ -1,9 +1,16 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { finish, ok } from "./harness.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { equal, finish, ok, section } from "./harness.mjs";
 
 // Exercise the real Android entry point with a fresh, isolated account. An
 // idle session emits no transition, but the home screen still needs its state.
@@ -26,6 +33,8 @@ try {
     });
     child.stdout.on("data", (chunk) => {
       output += chunk;
+      // A backend without the stage still prints the same prefix; tokens 4
+      // and 5 are simply empty.
       if (output.includes("whatsapp session idle|")) {
         clearTimeout(timer);
         resolve(true);
@@ -46,4 +55,94 @@ try {
   clearTimeout(killTimer);
   rmSync(data, { recursive: true, force: true });
 }
+
+// --- the line format -------------------------------------------------------
+//
+// host-boot.mjs starts Levix as soon as it is imported, so its one formatter is
+// lifted out of the source into a throwaway module. That keeps the check on the
+// code that actually prints the line instead of a copy of it.
+
+section("the session line carries the stage without moving the first three tokens");
+
+const source = readFileSync(
+  fileURLToPath(new URL("../android/host-boot.mjs", import.meta.url)),
+  "utf8",
+);
+const formatter = /function sessionLine\(payload\) \{[\s\S]*?\n\}/.exec(source)?.[0];
+ok("host-boot.mjs exposes the one line formatter", Boolean(formatter));
+
+const helperDir = mkdtempSync(join(tmpdir(), "levix-session-line-"));
+let sessionLine = () => "";
+try {
+  if (formatter) {
+    const helper = join(helperDir, "session-line.mjs");
+    writeFileSync(helper, `${formatter}\nexport { sessionLine };\n`);
+    ({ sessionLine } = await import(pathToFileURL(helper).href));
+  }
+
+  // Transcribed from NodeRuntime.kt: split("|", limit = 5); state and reason
+  // keep today's reading, stage and pairing method are trimmed and blank is null.
+  function parse(line) {
+    const data = line.replace(/^whatsapp session /, "");
+    const parts = data.split("|", 5);
+    const today = (value) => (value == null || value.trim() === "" ? null : value);
+    const optional = (value) => (value == null || value.trim() === "" ? null : value.trim());
+    return {
+      tokens: parts,
+      state: today(parts[0]),
+      code: parts[1] == null || parts[1].trim() === "" ? null : Number.parseInt(parts[1], 10),
+      reason: today(parts[2]),
+      stage: optional(parts[3]),
+      pairingMethod: optional(parts[4]),
+    };
+  }
+
+  const five = parse(
+    sessionLine({
+      state: "waiting_for_qr",
+      lastDisconnect: { statusCode: 515, reason: "restart required" },
+      stage: "awaiting_code",
+      pairingMethod: "pairing",
+    }),
+  );
+  equal("5-token line keeps the state", five.state, "waiting_for_qr");
+  equal("5-token line keeps the numeric disconnect code", five.code, 515);
+  equal("5-token line keeps the reason", five.reason, "restart required");
+  equal("5-token line names the stage", five.stage, "awaiting_code");
+  equal("5-token line names the pairing method", five.pairingMethod, "pairing");
+  equal("5-token line has exactly five tokens", five.tokens.length, 5);
+
+  const legacy = parse("whatsapp session idle|440|refused");
+  equal("3-token line keeps the state", legacy.state, "idle");
+  equal("3-token line keeps the code", legacy.code, 440);
+  equal("3-token line keeps the reason", legacy.reason, "refused");
+  equal("3-token line has no stage", legacy.stage, null);
+  equal("3-token line has no pairing method", legacy.pairingMethod, null);
+
+  const absent = parse(sessionLine({ state: "idle" }));
+  equal("a payload without a stage prints an empty token", absent.tokens[3], "");
+  equal("an absent stage is null", absent.stage, null);
+  equal("an absent pairing method is null", absent.pairingMethod, null);
+
+  const piped = parse(
+    sessionLine({
+      state: "disconnected",
+      lastDisconnect: { statusCode: 500, reason: "closed|by|peer" },
+      stage: "reconnecting",
+      pairingMethod: "qr",
+    }),
+  );
+  ok("the printed reason holds no field separator", !piped.tokens[2].includes("|"));
+  equal("a literal pipe in the reason cannot become a stage", piped.stage, "reconnecting");
+  equal("the reason text survives with its pipes flattened", piped.reason, "closed by peer");
+
+  const empty = parse(sessionLine({ state: "idle", stage: "", pairingMethod: "" }));
+  equal("an empty stage prints an empty token", empty.tokens[3], "");
+  equal("an empty stage is null, not the empty string", empty.stage, null);
+  ok("the stage is never the empty string", empty.stage !== "");
+  equal("an empty pairing method is null", empty.pairingMethod, null);
+} finally {
+  rmSync(helperDir, { recursive: true, force: true });
+}
+
 finish();

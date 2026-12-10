@@ -246,12 +246,19 @@ object NodeRuntime {
             }
             line.startsWith("whatsapp session ") -> {
                 val data = line.removePrefix("whatsapp session ").trim()
-                val parts = data.split("|", limit = 3)
+                // Five tokens since Phase 02b: state|code|reason|stage|pairingMethod.
+                // A line from a host that has not been rebuilt has three, so the
+                // last two are nullable rather than required.
+                val parts = data.split("|", limit = 5)
                 val state = parts.getOrNull(0)
                 val code = parts.getOrNull(1)?.toIntOrNull()
                 val reason = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
-                HostLog.event("node whatsapp: state=$state code=$code reason=$reason")
-                mainHandler.post { HostState.setWhatsAppStatus(state, code, reason) }
+                val stage = parts.getOrNull(3)?.trim()?.takeIf { it.isNotBlank() }
+                val pairingMethod = parts.getOrNull(4)?.trim()?.takeIf { it.isNotBlank() }
+                HostLog.event("node whatsapp: state=$state code=$code reason=$reason stage=$stage")
+                mainHandler.post {
+                    HostState.setWhatsAppStatus(state, code, reason, stage, pairingMethod)
+                }
             }
             line.startsWith("pid ") -> HostLog.event("node $line")
             else -> {

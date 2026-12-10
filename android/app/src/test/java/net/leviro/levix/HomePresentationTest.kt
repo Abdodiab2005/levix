@@ -7,10 +7,10 @@ import net.leviro.levix.HomePresentation.State
 
 class HomePresentationTest {
     private val now = 500_000L
-    private fun ready(wa: String? = "idle") = HostState.Snapshot(
+    private fun ready(wa: String? = "idle", stage: String? = null) = HostState.Snapshot(
         running = true, startedAtMs = now - 1_000, nodeAlive = true,
         levixReady = true, panelUrl = "http://127.0.0.1:3001/", whatsAppState = wa,
-        whatsAppSinceMs = now - 1_000,
+        whatsAppStage = stage, whatsAppSinceMs = now - 1_000,
     )
     private fun check(s: HostState.Snapshot, state: State, action: Action) {
         val home = HomePresentation.from(s, now)
@@ -60,6 +60,74 @@ class HomePresentationTest {
         check(ready("linking"), State.STARTING, Action.CONNECTION)
         check(ready("linking").copy(whatsAppSinceMs = now - HomePresentation.WAIT_MS), State.UNKNOWN, Action.CONNECTION)
     }
+    @Test fun initializingIsNeverReady() {
+        val home = HomePresentation.from(ready("starting", "initializing"), now)
+        assertNotEquals(State.READY, home.state)
+        assertEquals(State.STARTING, home.state)
+        assertEquals(R.string.home_initializing, home.title)
+        assertEquals(R.string.home_initializing_body, home.body)
+        assertTrue(home.busy)
+        // The stage wins over a state that would otherwise read as READY.
+        assertNotEquals(State.READY, HomePresentation.from(ready("connected", "initializing"), now).state)
+    }
+    @Test fun pairingCodeAndQrDoNotShareCopy() {
+        val requesting = HomePresentation.from(ready("waiting_for_qr", "requesting_code"), now)
+        val waiting = HomePresentation.from(ready("waiting_for_qr", "awaiting_code"), now)
+        val qr = HomePresentation.from(ready("waiting_for_qr", "awaiting_qr"), now)
+        assertEquals(State.PAIRING, requesting.state)
+        assertEquals(State.PAIRING, waiting.state)
+        assertEquals(State.PAIRING, qr.state)
+        assertEquals(R.string.status_requesting_code, requesting.title)
+        assertEquals(R.string.status_waiting_code, waiting.title)
+        assertEquals(R.string.status_pairing, qr.title)
+        assertNotEquals(requesting.title, waiting.title)
+        assertNotEquals(waiting.title, qr.title)
+    }
+    @Test fun nullStageKeepsTodaysPresentation() {
+        val expected = listOf<Pair<String?, Pair<State, Action>>>(
+            null to (State.UNKNOWN to Action.CONNECTION),
+            "" to (State.UNKNOWN to Action.CONNECTION),
+            "idle" to (State.PAIRING to Action.CONNECTION),
+            "waiting_for_qr" to (State.PAIRING to Action.CONNECTION),
+            "starting" to (State.STARTING to Action.CONNECTION),
+            "linking" to (State.STARTING to Action.CONNECTION),
+            "connected" to (State.READY to Action.PANEL),
+            "reconnecting" to (State.RECONNECTING to Action.CONNECTION),
+            "paused" to (State.PAUSED to Action.CONNECTION),
+            "consent_required" to (State.ATTENTION to Action.CONNECTION),
+            "logged_out" to (State.EXPIRED to Action.CONNECTION),
+            "disconnected" to (State.FAILED to Action.CONNECTION),
+            "retry_exhausted" to (State.FAILED to Action.CONNECTION),
+            "error" to (State.FAILED to Action.CONNECTION),
+            "future_state" to (State.UNKNOWN to Action.CONNECTION),
+        )
+        for ((wa, want) in expected) {
+            val home = HomePresentation.from(ready(wa, null), now)
+            assertEquals(want.first, home.state)
+            assertEquals(want.second, home.action)
+        }
+    }
+    @Test fun stageChangeKeepsTheStateClock() {
+        try {
+            HostState.markStarted()
+            HostState.setWhatsAppStatus("waiting_for_qr", null, null, "requesting_code", "pairing")
+            val first = HostState.snapshot.whatsAppSinceMs
+            Thread.sleep(5)
+            HostState.setWhatsAppStatus("waiting_for_qr", null, null, "awaiting_code", "pairing")
+            assertEquals(first, HostState.snapshot.whatsAppSinceMs)
+            assertEquals("awaiting_code", HostState.snapshot.whatsAppStage)
+            assertEquals("pairing", HostState.snapshot.whatsAppPairingMethod)
+        } finally { HostState.markStopped() }
+    }
+    @Test fun blankStageIsNullOnTheSnapshot() {
+        try {
+            HostState.markStarted()
+            HostState.setWhatsAppStatus("idle", null, null, "", "")
+            assertEquals("idle", HostState.snapshot.whatsAppState)
+            assertNull(HostState.snapshot.whatsAppStage)
+            assertNull(HostState.snapshot.whatsAppPairingMethod)
+        } finally { HostState.markStopped() }
+    }
     @Test fun staleConnectionAfterStopCannotWin() = check(ready("connected").copy(running = false), State.STOPPED, Action.START)
     @Test fun stateSequenceRecovers() {
         listOf(ready(), ready("connected"), ready("paused"), ready("reconnecting"), ready("connected"), HostState.Snapshot())
@@ -71,15 +139,18 @@ class HomePresentationTest {
             HostState.markStarted()
             HostState.markPanelListening("http://127.0.0.1:3001/")
             HostState.markLevixReady()
-            HostState.setWhatsAppStatus("connected", null, null)
-            HostState.setWhatsAppStatus("error", 405, "refused")
+            HostState.setWhatsAppStatus("connected", null, null, "ready", "qr")
+            HostState.setWhatsAppStatus("error", 405, "refused", "error", null)
             HostState.markNodeError("exit")
             assertFalse(HostState.snapshot.levixReady)
             assertNull(HostState.snapshot.whatsAppState)
             assertNull(HostState.snapshot.whatsAppCode)
             assertNull(HostState.snapshot.whatsAppReason)
+            assertNull(HostState.snapshot.whatsAppStage)
+            assertNull(HostState.snapshot.whatsAppPairingMethod)
             HostState.markNodeStarting()
             assertNull(HostState.snapshot.panelUrl)
+            assertNull(HostState.snapshot.whatsAppStage)
             HostState.markStopped()
             HostState.markLevixReady()
             HostState.markPanelListening("http://127.0.0.1:3001/")

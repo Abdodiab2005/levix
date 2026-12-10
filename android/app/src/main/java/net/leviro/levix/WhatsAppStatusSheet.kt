@@ -89,12 +89,18 @@ object WhatsAppStatusSheet {
             context.getString(visual.title),
         )
 
-        val stateLabel = when (snapshot.whatsAppState) {
+        // The stage names what the connection is doing; a host without one
+        // still answers with the state it already sends.
+        val phase = snapshot.whatsAppStage?.takeIf { it.isNotBlank() } ?: snapshot.whatsAppState
+        val stateLabel = when (phase) {
             "idle" -> R.string.status_stopped
+            "initializing" -> R.string.status_initializing
+            "requesting_code" -> R.string.status_requesting_code
+            "awaiting_code" -> R.string.status_waiting_code
             "starting" -> R.string.status_starting
-            "waiting_for_qr" -> R.string.status_pairing
+            "waiting_for_qr", "awaiting_qr" -> R.string.status_pairing
             "linking" -> R.string.notif_starting
-            "connected" -> R.string.status_connected
+            "ready", "connected" -> R.string.status_connected
             "reconnecting" -> R.string.status_reconnecting
             "disconnected" -> R.string.status_offline
             "retry_exhausted" -> R.string.status_failed
@@ -105,7 +111,7 @@ object WhatsAppStatusSheet {
             else -> null
         }
         views.state.text = stateLabel?.let(context::getString)
-            ?: snapshot.whatsAppState
+            ?: phase
             ?: context.getString(R.string.wa_detail_unknown)
         views.state.setTextColor(ContextCompat.getColor(context, visual.color))
 
