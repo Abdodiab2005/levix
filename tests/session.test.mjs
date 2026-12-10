@@ -25,9 +25,15 @@ useTempDataDir("levix-session");
 const { WhatsAppSession, SESSION_STATES, parseStartOptions, normalizePairingPhone } = await import(
   "../src/core/session.js"
 );
-const { accountEpoch } = await import("../src/utils/storage.esm.js");
+const { accountEpoch, advanceAccountEpoch } = await import("../src/utils/storage.esm.js");
 const { RETRY_SCHEDULE_MS, MAX_RETRIES } = await import("../src/config/constants.js");
-const { classifyDisconnect, CONNECTION_FAILURE_405 } = await import("../src/core/connection.js");
+const {
+  classifyDisconnect,
+  CONNECTION_FAILURE_405,
+  RUNTIME_READY,
+  runConnectionBarrier,
+  warmGroupMetadata,
+} = await import("../src/core/connection.js");
 const { getErrorCodeFromStreamError } = await import("@whiskeysockets/baileys");
 const { DisconnectReason } = await import("@whiskeysockets/baileys");
 
@@ -2480,6 +2486,735 @@ section("an automatic retry drops the failure when the next attempt starts");
     null,
   );
   await h.session.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Phase 02a: transport connectivity and runtime readiness are two facts.
+// `connected` is published only when the core barrier has finished for the
+// socket that is still current. Every barrier below is a promise the test
+// holds, so nothing here depends on a timer.
+
+const defer = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+/** One macrotask: every microtask already queued has run when this resolves. */
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+const sessionStates = (h) =>
+  h.events.filter((entry) => entry.event === "session").map((entry) => entry.payload.state);
+const statusStates = (h) =>
+  h.events.filter((entry) => entry.event === "status_update").map((entry) => entry.payload.state);
+const connectedCount = (h) => sessionStates(h).filter((state) => state === S.CONNECTED).length;
+const ME = { id: "201000000001:1@s.whatsapp.net" };
+
+section("readiness: the same Symbol.for key links the session, the socket and the handlers");
+
+ok("connection.js exports the key the handler reads", RUNTIME_READY === Symbol.for("levix.runtimeReady"));
+
+section("readiness: open is not connected until the core barrier resolves");
+
+{
+  const barrier = defer();
+  const h = makeHarness({ paired: true });
+  h.session.onOpen = () => barrier.promise;
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = ME;
+
+  const idle = h.session.getState();
+  equal("before open: transport is down", idle.transportConnected, false);
+  equal("before open: runtime is not ready", idle.runtimeReady, false);
+  equal("a freshly adopted socket is marked not ready", sock[RUNTIME_READY], false);
+
+  const opening = h.push({ connection: "open" });
+  await flush();
+
+  const mid = h.session.getState();
+  equal("open keeps the state it was in", mid.state, S.STARTING);
+  equal("the reason says initializing", mid.reason, "initializing");
+  equal("the transport is connected", mid.transportConnected, true);
+  equal("the runtime is not ready", mid.runtimeReady, false);
+  equal("connected stays false", mid.connected, false);
+  equal("the legacy status is not Connected", mid.status, "Connecting");
+  equal("the socket is still marked not ready", sock[RUNTIME_READY], false);
+  equal("no connected was emitted", connectedCount(h), 0);
+  ok(
+    "status_update never said connected either",
+    !statusStates(h).includes(S.CONNECTED),
+  );
+  ok("the detail is a short sentence", typeof mid.detail === "string" && mid.detail.length > 0);
+
+  barrier.resolve();
+  await opening;
+
+  const done = h.session.getState();
+  equal("then connected", done.state, S.CONNECTED);
+  equal("with the open reason", done.reason, "open");
+  equal("and no detail", done.detail, null);
+  equal("runtime is ready", done.runtimeReady, true);
+  equal("transport is still connected", done.transportConnected, true);
+  equal("connected is true", done.connected, true);
+  equal("the socket is marked ready", sock[RUNTIME_READY], true);
+  equal("connected was emitted exactly once", connectedCount(h), 1);
+
+  await h.session.stop();
+  const stopped = h.session.getState();
+  equal("stop clears transportConnected", stopped.transportConnected, false);
+  equal("stop clears runtimeReady", stopped.runtimeReady, false);
+  equal("and the stopped socket is marked not ready", sock[RUNTIME_READY], false);
+}
+
+{
+  // A pairing handshake: the state the session is in is linking, and it stays
+  // linking while the barrier runs.
+  const barrier = defer();
+  const h = makeHarness({ paired: false });
+  h.session.onOpen = () => barrier.promise;
+  await h.session.start();
+  await h.push({ qr: "QR-READY" });
+  await h.push({ isNewLogin: true });
+  equal("scanned: linking", h.session.state, S.LINKING);
+
+  const opening = h.push({ connection: "open" });
+  await flush();
+  const mid = h.session.getState();
+  equal("linking is kept while initializing", mid.state, S.LINKING);
+  equal("with the initializing reason", mid.reason, "initializing");
+  equal("runtime is not ready", mid.runtimeReady, false);
+  barrier.resolve();
+  await opening;
+  equal("then connected", h.session.state, S.CONNECTED);
+  await h.session.stop();
+}
+
+{
+  // A second open for the same socket is not published over a connected state.
+  const h = makeHarness({ paired: true });
+  await h.session.start();
+  await h.push({ connection: "open" });
+  const before = h.events.length;
+  await h.push({ connection: "open" });
+  equal("a repeated open emits nothing", h.events.length, before);
+  equal("and the session stays connected and ready", h.session.getState().runtimeReady, true);
+  await h.session.stop();
+}
+
+section("readiness: a close during the barrier decides the outcome, not the barrier");
+
+for (const [label, code, expectedState, expectedReason] of [
+  ["a recoverable close", DisconnectReason.connectionLost, S.RECONNECTING, "connection_closed"],
+  ["a 405", CONNECTION_FAILURE_405, S.DISCONNECTED, "connection_failure"],
+]) {
+  const barrier = defer();
+  const h = makeHarness({ paired: true, retryDelaysMs: [60_000] });
+  h.session.onOpen = () => barrier.promise;
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = ME;
+  const opening = h.push({ connection: "open" });
+  await flush();
+
+  await h.push({ connection: "close", lastDisconnect: closedWith(code) });
+  const verdict = h.session.getState();
+  equal(`${label}: the close's own verdict applies`, verdict.state, expectedState);
+  equal(`${label}: with its own reason`, verdict.reason, expectedReason);
+  equal(`${label}: transport is down`, verdict.transportConnected, false);
+
+  barrier.resolve();
+  await opening;
+  const after = h.session.getState();
+  equal(`${label}: the barrier changed nothing`, after.state, expectedState);
+  equal(`${label}: the reason is still the close's`, after.reason, expectedReason);
+  equal(`${label}: runtime stays not ready`, after.runtimeReady, false);
+  equal(`${label}: no late connected`, connectedCount(h), 0);
+  equal(`${label}: the dead socket is marked not ready`, sock[RUNTIME_READY], false);
+  equal(`${label}: no second socket`, h.sockets.length, 1);
+  await h.session.stop();
+}
+
+section("readiness: stop() during the barrier");
+
+for (const requested of [S.IDLE, S.ERROR]) {
+  const barrier = defer();
+  const h = makeHarness({ paired: true });
+  h.session.onOpen = () => barrier.promise;
+  await h.session.start();
+  h.latest().user = ME;
+  const opening = h.push({ connection: "open" });
+  await flush();
+
+  const stopping = h.session.stop({ reason: "test_stop", state: requested });
+  barrier.resolve();
+  await Promise.all([opening, stopping]);
+
+  const after = h.session.getState();
+  equal(`stop(${requested}): the state stop asked for`, after.state, requested);
+  equal(`stop(${requested}): its reason`, after.reason, "test_stop");
+  equal(`stop(${requested}): runtime not ready`, after.runtimeReady, false);
+  equal(`stop(${requested}): transport down`, after.transportConnected, false);
+  equal(`stop(${requested}): no late connected`, connectedCount(h), 0);
+  equal(`stop(${requested}): the socket was ended once`, h.sockets[0].ended, 1);
+}
+
+section("readiness: logout during the barrier");
+
+{
+  const barrier = defer();
+  let cleared = 0;
+  const h = makeHarness({
+    paired: true,
+    clearAll: async () => {
+      cleared += 1;
+    },
+  });
+  h.session.onOpen = () => barrier.promise;
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = ME;
+  const opening = h.push({ connection: "open" });
+  await flush();
+
+  const unlinking = h.session.logout();
+  await unlinking;
+  equal("unlinked", h.session.state, S.LOGGED_OUT);
+
+  barrier.resolve();
+  await opening;
+  const after = h.session.getState();
+  equal("the late barrier did not overwrite logged_out", after.state, S.LOGGED_OUT);
+  equal("runtime stays not ready", after.runtimeReady, false);
+  equal("transport stays down", after.transportConnected, false);
+  equal("no connected was ever emitted", connectedCount(h), 0);
+  equal("the credentials were wiped as always", cleared, 1);
+  equal("WhatsApp was asked to drop the device once", sock.loggedOut, 1);
+  equal("the socket is marked not ready", sock[RUNTIME_READY], false);
+}
+
+section("readiness: a second socket replaces the first during the barrier");
+
+{
+  const barriers = [defer(), defer()];
+  let calls = 0;
+  const h = makeHarness({ paired: true });
+  h.session.onOpen = () => barriers[calls++].promise;
+  await h.session.start();
+  const first = h.sockets[0];
+  first.user = ME;
+  const firstOpening = h.push({ connection: "open" });
+  await flush();
+
+  await h.session.stop();
+  await h.session.start();
+  const second = h.sockets[1];
+  second.user = ME;
+  const secondOpening = h.push({ connection: "open" });
+  await flush();
+  equal("two sockets exist", h.sockets.length, 2);
+  equal("the new one is initializing", h.session.getState().reason, "initializing");
+
+  barriers[0].resolve();
+  await firstOpening;
+  const mid = h.session.getState();
+  equal("the old continuation published nothing", connectedCount(h), 0);
+  equal("the new socket is still initializing", mid.reason, "initializing");
+  equal("runtime is not ready on the strength of the old one", mid.runtimeReady, false);
+  equal("the old socket is not ready", first[RUNTIME_READY], false);
+
+  barriers[1].resolve();
+  await secondOpening;
+  const done = h.session.getState();
+  equal("the new socket reaches connected", done.state, S.CONNECTED);
+  equal("and runtime ready", done.runtimeReady, true);
+  equal("exactly one connected in the sequence", connectedCount(h), 1);
+  equal("the new socket is ready", second[RUNTIME_READY], true);
+  equal("the old socket is still not ready", first[RUNTIME_READY], false);
+  await h.session.stop();
+}
+
+section("readiness: an update that waited on a pairing code is stale after a stop");
+
+{
+  const code = defer();
+  const h = makeHarness({ paired: false });
+  await h.session.start({ method: "pairing", phone: "201012345678" });
+  h.latest().requestPairingCode = () => code.promise;
+  h.latest().user = ME;
+
+  const update = h.push({ qr: "QR-PAIRING-MODE", connection: "open" });
+  await flush();
+  await h.session.stop();
+  equal("stopped while the code request was pending", h.session.state, S.IDLE);
+
+  code.resolve("ABCD1234");
+  await update;
+  equal("the stale update did not open anything", h.session.state, S.IDLE);
+  equal("no initializing snapshot was published", h.session.getState().reason !== "initializing", true);
+  equal("no connected was emitted", connectedCount(h), 0);
+  equal("runtime is not ready", h.session.getState().runtimeReady, false);
+}
+
+section("readiness: ACTIVATION_UNSAFE never publishes connected");
+
+{
+  let cleared = 0;
+  let storeCleared = 0;
+  const h = makeHarness({
+    paired: true,
+    retryDelaysMs: [30],
+    clearAll: async () => {
+      cleared += 1;
+    },
+  });
+  h.session.clearCredentials = async () => {
+    storeCleared += 1;
+  };
+  h.session.onOpen = async () => {
+    await flush();
+    throw Object.assign(new Error("rollback incomplete"), { code: "ACTIVATION_UNSAFE" });
+  };
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = ME;
+  await h.push({ connection: "open" });
+
+  const states = sessionStates(h);
+  ok("the sequence never contains connected", !states.includes(S.CONNECTED));
+  ok("nor does the status feed", !statusStates(h).includes(S.CONNECTED));
+  ok("it did publish initializing first", h.events.some((e) => e.event === "session" && e.payload.reason === "initializing"));
+  const after = h.session.getState();
+  equal("final state is error", after.state, S.ERROR);
+  equal("with the activation reason", after.reason, "activation_unsafe");
+  equal("runtime is not ready", after.runtimeReady, false);
+  equal("transport is down", after.transportConnected, false);
+  equal("the socket was ended", sock.ended, 1);
+  equal("credentials untouched (socket wipe)", cleared, 0);
+  equal("credentials untouched (store wipe)", storeCleared, 0);
+  ok("no directory was cleared", !h.events.some((e) => e.event === "directory_cleared"));
+  equal("no retry is armed", after.nextRetryAt, null);
+  equal("and no second socket appeared", h.sockets.length, 1);
+}
+
+{
+  // The same error arriving after the socket was stopped is not acted on: the
+  // fence runs before the ACTIVATION_UNSAFE stop.
+  const barrier = defer();
+  const h = makeHarness({ paired: true });
+  h.session.onOpen = () => barrier.promise;
+  await h.session.start();
+  h.latest().user = ME;
+  const opening = h.push({ connection: "open" });
+  await flush();
+  await h.session.stop({ reason: "manual", state: S.IDLE });
+  barrier.reject(Object.assign(new Error("late"), { code: "ACTIVATION_UNSAFE" }));
+  await opening;
+  equal("a stale ACTIVATION_UNSAFE does not stop again", h.session.getState().reason, "manual");
+  equal("the state is the one stop asked for", h.session.state, S.IDLE);
+  equal("the socket was ended once, not twice", h.sockets[0].ended, 1);
+}
+
+section("readiness: any other barrier failure is init_failed, with no retry");
+
+{
+  let cleared = 0;
+  let storeCleared = 0;
+  const h = makeHarness({
+    paired: true,
+    retryDelaysMs: [30],
+    clearAll: async () => {
+      cleared += 1;
+    },
+  });
+  h.session.clearCredentials = async () => {
+    storeCleared += 1;
+  };
+  h.session.onOpen = async () => {
+    throw new Error("SQLITE_IOERR: disk I/O error");
+  };
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = ME;
+  await h.push({ connection: "open" });
+
+  const after = h.session.getState();
+  equal("final state is error", after.state, S.ERROR);
+  equal("the reason is init_failed", after.reason, "init_failed");
+  ok("the detail is an operator sentence", typeof after.detail === "string" && after.detail.length > 0);
+  ok("and does not echo the raw error", !after.detail.includes("SQLITE"));
+  equal("no connected was emitted", connectedCount(h), 0);
+  equal("runtime is not ready", after.runtimeReady, false);
+  equal("transport is down", after.transportConnected, false);
+  equal("the socket was ended", sock.ended, 1);
+  equal("credentials untouched (socket wipe)", cleared, 0);
+  equal("credentials untouched (store wipe)", storeCleared, 0);
+  equal("the ladder was not engaged: no retry time", after.nextRetryAt, null);
+  equal("the ladder was not engaged: attempt 0", after.attempt, 0);
+  equal("only one socket was made", h.sockets.length, 1);
+  ok("Start is offered as the retry", after.canStart);
+  equal("the dead socket is marked not ready", sock[RUNTIME_READY], false);
+}
+
+section("readiness: the group warm-up is not part of it");
+
+{
+  // Rejecting, throwing, and never finishing all leave the session ready.
+  for (const [label, warmUp] of [
+    ["rejecting", async () => { throw new Error("groups unavailable"); }],
+    ["throwing at once", () => { throw new Error("groups unavailable"); }],
+    ["never settling", () => new Promise(() => {})],
+  ]) {
+    const warns = [];
+    const h = makeHarness({ paired: true });
+    h.session.log = { ...silent, warn: (...args) => warns.push(args) };
+    h.session.warmUp = warmUp;
+    await h.session.start();
+    h.latest().user = ME;
+    await h.push({ connection: "open" });
+    await flush();
+    const after = h.session.getState();
+    equal(`warm-up ${label}: the session is connected`, after.state, S.CONNECTED);
+    equal(`warm-up ${label}: and ready`, after.runtimeReady, true);
+    equal(`warm-up ${label}: connected once`, connectedCount(h), 1);
+    equal(
+      `warm-up ${label}: a failure is one warning`,
+      warns.length,
+      label === "never settling" ? 0 : 1,
+    );
+    await h.session.stop();
+  }
+}
+
+section("readiness: the warm-up is fenced on the generation and the account epoch");
+
+{
+  const fences = [];
+  const h = makeHarness({ paired: true });
+  h.session.warmUp = async (sock, { isCurrent }) => {
+    fences.push({ sock, isCurrent });
+  };
+  await h.session.start();
+  h.latest().user = ME;
+  await h.push({ connection: "open" });
+  await flush();
+  equal("the warm-up started once", fences.length, 1);
+  ok("it was handed the live socket", fences[0].sock === h.latest());
+  ok("it is current while the session is", fences[0].isCurrent() === true);
+
+  await h.push({ connection: "close", lastDisconnect: closedWith(DisconnectReason.connectionLost) });
+  ok("a close moves the generation: stale", fences[0].isCurrent() === false);
+  await h.session.stop();
+}
+
+{
+  const fences = [];
+  const h = makeHarness({ paired: true });
+  h.session.warmUp = async (sock, { isCurrent }) => {
+    fences.push(isCurrent);
+  };
+  await h.session.start();
+  h.latest().user = ME;
+  await h.push({ connection: "open" });
+  await flush();
+  ok("current before the account moves", fences[0]() === true);
+  advanceAccountEpoch();
+  ok("an unlink or activation moves the epoch: stale, though the socket is still live", fences[0]() === false);
+  equal("the session itself is unaffected", h.session.state, S.CONNECTED);
+  await h.session.stop();
+}
+
+{
+  const fences = [];
+  const h = makeHarness({ paired: true });
+  h.session.warmUp = async (sock, { isCurrent }) => {
+    fences.push(isCurrent);
+  };
+  await h.session.start();
+  h.latest().user = ME;
+  await h.push({ connection: "open" });
+  await flush();
+  await h.session.stop();
+  ok("stop moves the generation: stale", fences[0]() === false);
+}
+
+{
+  // The real warm-up, through the same seam: a late answer writes nothing.
+  const cache = harnessRequire("./src/utils/groupMetadataCache.cjs");
+  const dbStore = harnessRequire("./src/db/store.cjs");
+  const late = "120363000000009001@g.us";
+  const live = "120363000000009002@g.us";
+  const group = (id, subject) => ({
+    id,
+    subject,
+    participants: [{ id: "201000000002@s.whatsapp.net", admin: null }],
+  });
+
+  let current = true;
+  const gate = defer();
+  const pending = warmGroupMetadata(
+    { groupFetchAllParticipating: () => gate.promise },
+    { force: true, isCurrent: () => current },
+  );
+  await flush();
+  current = false;
+  gate.resolve({ [late]: group(late, "Previous account") });
+  await pending;
+  equal("a fetch that finished after the fence turned stale cached nothing", cache.getCached(late), undefined);
+  ok("and wrote no directory row", !dbStore.getGroupDirectory(late));
+
+  let fetches = 0;
+  await warmGroupMetadata(
+    { groupFetchAllParticipating: async () => { fetches += 1; return {}; } },
+    { force: true, isCurrent: () => false },
+  );
+  equal("a stale warm-up does not even ask WhatsApp", fetches, 0);
+
+  await warmGroupMetadata(
+    { groupFetchAllParticipating: async () => ({ [live]: group(live, "Current account") }) },
+    { force: true, isCurrent: () => true },
+  );
+  equal("control: a current warm-up caches", cache.getCached(live)?.subject, "Current account");
+  equal("control: and writes the directory row", dbStore.getGroupDirectory(live)?.subject, "Current account");
+}
+
+section("readiness: a saveBotOwnerMetadata failure fails the barrier (init_failed)");
+
+{
+  let cleared = 0;
+  let storeCleared = 0;
+  const h = makeHarness({
+    paired: true,
+    retryDelaysMs: [30],
+    clearAll: async () => { cleared += 1; },
+  });
+  h.session.clearCredentials = async () => { storeCleared += 1; };
+  // Real barrier, but a socket with no owner identity makes saveBotOwnerMetadata
+  // return false (no primaryJid) — the barrier must treat that as init_failed.
+  h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = {}; // no id/lid => owner cannot be recorded
+  await h.push({ connection: "open" });
+
+  const after = h.session.getState();
+  equal("final state is error", after.state, S.ERROR);
+  equal("reason is init_failed", after.reason, "init_failed");
+  ok("detail is operator-facing", typeof after.detail === "string" && after.detail.length > 0);
+  ok(
+    "detail does not leak internals",
+    typeof after.detail === "string" && !after.detail.includes("saveBotOwnerMetadata"),
+  );
+  equal("no connected emitted", connectedCount(h), 0);
+  equal("runtime not ready", after.runtimeReady, false);
+  equal("transport down", after.transportConnected, false);
+  equal("socket ended", sock.ended, 1);
+  equal("credentials untouched (socket wipe)", cleared, 0);
+  equal("credentials untouched (store wipe)", storeCleared, 0);
+  equal("no retry scheduled", after.nextRetryAt, null);
+  equal("attempt stays 0", after.attempt, 0);
+  equal("only one socket made", h.sockets.length, 1);
+  ok("Start offered as retry", after.canStart);
+  equal("dead socket marked not ready", sock[RUNTIME_READY], false);
+}
+
+section("readiness: a primePermissions failure fails the barrier (init_failed)");
+
+{
+  const perms = harnessRequire("./src/utils/permissions.cjs");
+  const realPrime = perms.primePermissions;
+  perms.primePermissions = async () => false;
+  try {
+    let cleared = 0;
+    const h = makeHarness({
+      paired: true,
+      retryDelaysMs: [30],
+      clearAll: async () => { cleared += 1; },
+    });
+    h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = ME;
+    await h.push({ connection: "open" });
+
+    const after = h.session.getState();
+    equal("final state is error", after.state, S.ERROR);
+    equal("reason is init_failed", after.reason, "init_failed");
+    ok("detail is operator-facing", typeof after.detail === "string" && after.detail.length > 0);
+    ok(
+      "detail does not leak internals",
+      typeof after.detail === "string" && !after.detail.includes("primePermissions"),
+    );
+    equal("no connected emitted", connectedCount(h), 0);
+    equal("runtime not ready", after.runtimeReady, false);
+    equal("transport down", after.transportConnected, false);
+    equal("socket ended", sock.ended, 1);
+    equal("credentials untouched", cleared, 0);
+    equal("no retry scheduled", after.nextRetryAt, null);
+    equal("attempt stays 0", after.attempt, 0);
+    ok("Start offered as retry", after.canStart);
+    equal("dead socket marked not ready", sock[RUNTIME_READY], false);
+  } finally {
+    perms.primePermissions = realPrime;
+  }
+}
+
+section("readiness: a barrier failure after the fence turns stale publishes nothing");
+
+{
+  const perms = harnessRequire("./src/utils/permissions.cjs");
+  const realPrime = perms.primePermissions;
+  try {
+    const h = makeHarness({ paired: true, retryDelaysMs: [30] });
+    h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = ME;
+
+    // primePermissions fails, but only after stop() has made the fence stale.
+    perms.primePermissions = async () => {
+      await h.session.stop({ reason: "manual", state: S.IDLE });
+      return false;
+    };
+
+    await h.push({ connection: "open" });
+    const after = h.session.getState();
+    equal("stale fence wins: state is the one stop asked for", after.state, S.IDLE);
+    equal("reason remains manual", after.reason, "manual");
+    equal("no connected emitted", connectedCount(h), 0);
+    equal("no retry scheduled", after.nextRetryAt, null);
+    equal("socket ended once by stop (not a second stop by init_failed)", sock.ended, 1);
+  } finally {
+    perms.primePermissions = realPrime;
+  }
+}
+
+section("readiness: control - both barrier steps succeed and connected publishes once");
+
+{
+  const perms = harnessRequire("./src/utils/permissions.cjs");
+  const realPrime = perms.primePermissions;
+  let primeCalls = 0;
+  // Deterministic success: proves the barrier treats `true` as success.
+  // saveBotOwnerMetadata runs real (ME has id/lid) and writes to the temp DB.
+  perms.primePermissions = async () => { primeCalls += 1; return true; };
+  try {
+    let jobs = 0;
+    const h = makeHarness({ paired: true });
+    h.session.onOpen = (sock, _init, opts) => runConnectionBarrier(sock, () => { jobs += 1; }, opts);
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = ME;
+    await h.push({ connection: "open" });
+
+    const after = h.session.getState();
+    equal("state connected", after.state, S.CONNECTED);
+    equal("reason open", after.reason, "open");
+    equal("runtime ready", after.runtimeReady, true);
+    equal("transport connected", after.transportConnected, true);
+    equal("connected emitted once", connectedCount(h), 1);
+    equal("jobs armed once", jobs, 1);
+    ok("primePermissions was called", primeCalls >= 1);
+  } finally {
+    perms.primePermissions = realPrime;
+  }
+}
+
+section("readiness: commands wait for it");
+
+{
+  const { processMessage } = await import("../src/handlers/message.handler.js");
+  const { getLoadedCommands, loadCommands } = await import("../src/handlers/command.handler.js");
+  const { host } = harnessRequire("./src/extensions/host.cjs");
+  if (getLoadedCommands().size === 0) await loadCommands();
+  const ping = getLoadedCommands().get("ping");
+  const realExecute = ping.execute;
+  const realDispatch = host.dispatchAutoReply;
+  let pings = 0;
+  let autoReplies = 0;
+  ping.execute = async () => {
+    pings += 1;
+  };
+  host.dispatchAutoReply = async () => {
+    autoReplies += 1;
+  };
+
+  try {
+    const barrier = defer();
+    const h = makeHarness({ paired: true });
+    h.session.onOpen = () => barrier.promise;
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = { id: "201999999999:7@s.whatsapp.net" };
+    sock.sendMessage = async (jid) => ({ key: { id: "sent", remoteJid: jid } });
+    sock.sendPresenceUpdate = async () => {};
+
+    const SENDER = "201222222223@s.whatsapp.net";
+    const dm = (id, text) => ({
+      key: { remoteJid: SENDER, fromMe: false, id },
+      pushName: "Tester",
+      messageTimestamp: 1,
+      message: { conversation: text },
+    });
+
+    await processMessage(sock, dm("ready-early", "!ping"), "!ping", accountEpoch());
+    equal("before readiness the command did not run", pings, 0);
+    equal("nor did an auto-reply answer it", autoReplies, 0);
+
+    const opening = h.push({ connection: "open" });
+    await flush();
+    await processMessage(sock, dm("ready-mid", "!ping"), "!ping", accountEpoch());
+    equal("still initializing: the command did not run", pings, 0);
+
+    barrier.resolve();
+    await opening;
+    equal("the session is ready", h.session.state, S.CONNECTED);
+    await processMessage(sock, dm("ready-late", "!ping"), "!ping", accountEpoch());
+    equal("after readiness the command runs", pings, 1);
+
+    await processMessage(sock, dm("ready-plain", "hello"), "hello", accountEpoch());
+    equal("an ordinary message reaches auto-reply once ready", autoReplies, 1);
+
+    await h.session.stop();
+    await processMessage(sock, dm("ready-after", "!ping"), "!ping", accountEpoch());
+    equal("a stopped socket can no longer run commands", pings, 1);
+  } finally {
+    ping.execute = realExecute;
+    host.dispatchAutoReply = realDispatch;
+  }
+}
+
+section("readiness: the core barrier returns stale before post-fence work (no jobs armed)");
+
+{
+  // saveBotOwnerMetadata() runs before the first fence check (by design: the
+  // production entry checks currentness before calling the barrier). This test
+  // proves only the post-fence contract: a stale fence stops before rosters,
+  // permission priming and scheduled jobs. It does not prove "no writes at all".
+  let jobs = 0;
+  const done = await runConnectionBarrier(
+    { user: { id: "201000000009:1@s.whatsapp.net" } },
+    () => {
+      jobs += 1;
+    },
+    { isCurrent: () => false },
+  );
+  equal("a stale barrier reports it did not finish", done, false);
+  equal("and armed no scheduled job", jobs, 0);
+
+  const finished = await runConnectionBarrier(
+    { user: { id: "201000000009:1@s.whatsapp.net" } },
+    () => {
+      jobs += 1;
+    },
+    { isCurrent: () => true },
+  );
+  equal("control: a current barrier finishes", finished, true);
+  equal("and arms the jobs once", jobs, 1);
 }
 
 finish();
