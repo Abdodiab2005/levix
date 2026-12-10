@@ -26,7 +26,9 @@ const { WhatsAppSession, SESSION_STATES, parseStartOptions, normalizePairingPhon
   "../src/core/session.js"
 );
 const { accountEpoch, advanceAccountEpoch } = await import("../src/utils/storage.esm.js");
-const { RETRY_SCHEDULE_MS, MAX_RETRIES } = await import("../src/config/constants.js");
+const { RETRY_SCHEDULE_MS, MAX_RETRIES, PAIRING_CODE_REQUEST_TIMEOUT_MS } = await import(
+  "../src/config/constants.js"
+);
 const {
   classifyDisconnect,
   CONNECTION_FAILURE_405,
@@ -3763,12 +3765,13 @@ section("pairing: a phone switch inside one generation drops the previous number
   // Current phone resolves: accepted.
   secondAsk.resolve("22222222");
   await secondUpdate;
+  await flush();
   equal("new phone's code is stored", h.session.pairingCode, "22222222");
   equal("still the same generation", h.session.getState().attemptId, gen);
   const codeEvents = h.events.filter((e) => e.event === "pairing_code");
   equal("one pairing_code event emitted", codeEvents.length, 1);
-  equal("event carries the new phone", codeEvents[0].payload.phone, "201022222222");
-  equal("event carries the new code", codeEvents[0].payload.code, "22222222");
+  equal("event carries the new phone", codeEvents[0]?.payload?.phone, "201022222222");
+  equal("event carries the new code", codeEvents[0]?.payload?.code, "22222222");
 
   // Switching phone again clears the previous phone's issued code.
   await h.session.start({ method: "pairing", phone: "201033333333" });
@@ -3777,10 +3780,13 @@ section("pairing: a phone switch inside one generation drops the previous number
   // Leave a request for that phone genuinely in flight: no code is stored, and
   // production is awaiting the promise through #onQr -> #requestPairingCode.
   const thirdAsk = defer();
+  const fourthAsk = defer();
   let thirdAskedPhone = null;
   sock.requestPairingCode = (phone) => {
     thirdAskedPhone = phone;
-    return thirdAsk.promise;
+    if (phone === "201033333333") return thirdAsk.promise;
+    if (phone === "201044444444") return fourthAsk.promise;
+    throw new Error(`unexpected phone ${phone}`);
   };
   const thirdUpdate = h.push({ qr: "SAME-GEN-3" });
   await flush();
@@ -3805,8 +3811,514 @@ section("pairing: a phone switch inside one generation drops the previous number
     !h.events.some((e) => e.event === "session" && e.payload.reason === "pairing_failed"),
   );
   equal("the published reason is not pairing_failed", h.session.getState().reason === "pairing_failed", false);
+  equal(
+    "the newest phone's request was issued after the stale reject",
+    thirdAskedPhone,
+    "201044444444",
+  );
+  fourthAsk.resolve("44444444");
+  await flush();
   await h.session.stop();
 }
+
+section("pairing: returning to an earlier phone cannot revive its abandoned request");
+
+{
+  const firstA = defer();
+  const h = makeHarness({ paired: false });
+  const calls = [];
+  let aCalls = 0;
+
+  await h.session.start({ method: "pairing", phone: "201011111111" });
+  const sock = h.latest();
+  sock.requestPairingCode = (phone) => {
+    calls.push(phone);
+    if (phone !== "201011111111") throw new Error(`unexpected phone ${phone}`);
+    aCalls += 1;
+    return aCalls === 1 ? firstA.promise : Promise.resolve("NEWAAAA2");
+  };
+
+  const firstUpdate = h.push({ qr: "RETURN-A1" });
+  await flush();
+  equal("A1 is in flight", calls.length, 1);
+  equal("A1 asked for the first phone", calls[0], "201011111111");
+  equal("no code is stored while A1 is in flight", h.session.pairingCode, null);
+
+  // Step 2: switch to B while A1 is still pending.
+  await h.session.start({ method: "pairing", phone: "201022222222" });
+  equal("the switch to B stored no code", h.session.pairingCode, null);
+  equal("the snapshot names B", h.session.getState().pairingPhone, "201022222222");
+  equal("the stage is requesting_code for B", h.session.getState().stage, "requesting_code");
+
+  // Step 3: a QR stanza for B must not start a second RPC while A1 is pending.
+  await h.push({ qr: "RETURN-B1" });
+  equal("B did not start a second RPC while A1 was pending", calls.length, 1);
+
+  // Step 4: back to A before A1 settles; A1 must not become current again.
+  await h.session.start({ method: "pairing", phone: "201011111111" });
+  equal("the switch back to A still has no code", h.session.pairingCode, null);
+
+  // Step 5: A1 settles. It was superseded twice and must publish nothing; the
+  // follow-up asks for A again and that fresh request supplies the code.
+  firstA.resolve("OLDAAAA");
+  await firstUpdate;
+  await flush();
+
+  equal("the abandoned A1 code was not stored", h.session.pairingCode === "OLDAAAA", false);
+  equal("the current A request supplied the code", h.session.pairingCode, "NEWAAAA2");
+  equal("A1 settling triggered a fresh request for A", calls.length, 2);
+  equal("the fresh request is for A", calls[1], "201011111111");
+  const codeEvents = h.events.filter((e) => e.event === "pairing_code");
+  equal("one pairing_code event was emitted", codeEvents.length, 1);
+  equal("no event carries the abandoned code", codeEvents.some((e) => e.payload.code === "OLDAAAA"), false);
+  equal("the event carries the fresh code", codeEvents[0]?.payload?.code, "NEWAAAA2");
+  equal("the event carries the current phone", codeEvents[0]?.payload?.phone, "201011111111");
+  await h.session.stop();
+}
+
+section("pairing: only one code request is in flight per generation");
+
+{
+  const askA = defer();
+  const askB = defer();
+  const h = makeHarness({ paired: false });
+  const calls = [];
+
+  await h.session.start({ method: "pairing", phone: "201011111111" });
+  const sock = h.latest();
+  sock.requestPairingCode = (phone) => {
+    calls.push(phone);
+    if (phone === "201011111111") return askA.promise;
+    if (phone === "201022222222") return askB.promise;
+    throw new Error(`unexpected phone ${phone}`);
+  };
+
+  const firstUpdate = h.push({ qr: "ONE-RPC-A" });
+  await flush();
+  equal("the first phone's request started", calls.length, 1);
+
+  await h.session.start({ method: "pairing", phone: "201022222222" });
+  await h.push({ qr: "ONE-RPC-B" });
+  equal("a second intent did not call requestPairingCode again", calls.length, 1);
+  equal("no code is stored while the first request is pending", h.session.pairingCode, null);
+  equal("the stage stays requesting_code", h.session.getState().stage, "requesting_code");
+
+  askA.resolve("OLDAAAA");
+  await firstUpdate;
+  await flush();
+  equal("the socket is asked again only after the first request settled", calls.length, 2);
+  equal("the second request is for the current phone", calls[1], "201022222222");
+  askB.resolve("BBBB2222");
+  await flush();
+  await h.session.stop();
+}
+
+section("pairing: a phone change with a request in flight still yields the new phone's code");
+
+{
+  const askA = defer();
+  const askB = defer();
+  const h = makeHarness({ paired: false });
+  const calls = [];
+
+  await h.session.start({ method: "pairing", phone: "201011111111" });
+  const sock = h.latest();
+  sock.requestPairingCode = (phone) => {
+    calls.push(phone);
+    if (phone === "201011111111") return askA.promise;
+    if (phone === "201022222222") return askB.promise;
+    throw new Error(`unexpected phone ${phone}`);
+  };
+
+  const firstUpdate = h.push({ qr: "NEW-PHONE-A" });
+  await flush();
+  await h.session.start({ method: "pairing", phone: "201022222222" });
+
+  askA.resolve("OLDAAAA");
+  await firstUpdate;
+  await flush();
+  equal("the superseded phone's code was not stored", h.session.pairingCode, null);
+  equal("the new phone's request started after the old one settled", calls.length, 2);
+
+  askB.resolve("BBBB2222");
+  await flush();
+  equal("the new phone's code is stored", h.session.pairingCode, "BBBB2222");
+  const codeEvents = h.events.filter((e) => e.event === "pairing_code");
+  equal("one pairing_code event was emitted", codeEvents.length, 1);
+  equal("the event carries the new phone", codeEvents[0]?.payload?.phone, "201022222222");
+  equal("the event carries the new phone's code", codeEvents[0]?.payload?.code, "BBBB2222");
+  equal("no event carries the abandoned code", codeEvents.some((e) => e.payload.code === "OLDAAAA"), false);
+  await h.session.stop();
+}
+
+section("pairing: a failed request logs no provider text, code or phone number");
+
+{
+  const secret = "ABCD1234";
+  const phoneA = "201011111111";
+  const phoneB = "201022222222";
+
+  // 1. A superseded request rejects: debug only, nothing published.
+  {
+    const askA = defer();
+    const askB = defer();
+    const logs = [];
+    const h = makeHarness({ paired: false });
+    h.session.log = {
+      ...silent,
+      error: (...args) => logs.push({ level: "error", args }),
+      debug: (...args) => logs.push({ level: "debug", args }),
+    };
+    const failure = new Error(`provider returned ${secret} for ${phoneA}`);
+    failure.name = "ProviderError";
+    failure.statusCode = 503;
+
+    await h.session.start({ method: "pairing", phone: phoneA });
+    const sock = h.latest();
+    sock.requestPairingCode = (phone) => {
+      if (phone === phoneA) return askA.promise;
+      if (phone === phoneB) return askB.promise;
+      throw new Error(`unexpected phone ${phone}`);
+    };
+
+    const update = h.push({ qr: "LOG-STALE-A" });
+    await flush();
+    await h.session.start({ method: "pairing", phone: phoneB });
+    askA.reject(failure);
+    await update;
+    await flush();
+
+    const text = JSON.stringify(logs);
+    equal("a superseded reject leaves the session waiting", h.session.state, S.WAITING_FOR_QR);
+    ok(
+      "a superseded reject published no pairing_failed reason",
+      !h.events.some((e) => e.event === "session" && e.payload.reason === "pairing_failed"),
+    );
+    ok(
+      "a superseded reject logged no provider code or phone number",
+      !text.includes(secret) && !text.includes(phoneA),
+    );
+    ok(
+      "a superseded reject logged no error message string",
+      logs.every((entry) =>
+        entry.args.every(
+          (arg) =>
+            typeof arg !== "object" ||
+            arg === null ||
+            (!("message" in arg) && !(arg.err && "message" in arg.err)),
+        ),
+      ),
+    );
+    ok(
+      "a superseded reject kept the safe error shape",
+      logs.some(
+        (entry) => entry.args[0]?.err?.name === "ProviderError" && entry.args[0]?.err?.statusCode === 503,
+      ),
+    );
+
+    askB.resolve("BBBB2222");
+    await flush();
+    await h.session.stop();
+  }
+
+  // 2. The current request rejects: S.ERROR, unchanged detail, same log rule.
+  {
+    const ask = defer();
+    const logs = [];
+    const h = makeHarness({ paired: false });
+    h.session.log = {
+      ...silent,
+      error: (...args) => logs.push({ level: "error", args }),
+      debug: (...args) => logs.push({ level: "debug", args }),
+    };
+    const failure = new Error(`provider returned ${secret} for ${phoneA}`);
+    failure.name = "ProviderError";
+    failure.statusCode = 500;
+
+    await h.session.start({ method: "pairing", phone: phoneA });
+    h.latest().requestPairingCode = () => ask.promise;
+    const update = h.push({ qr: "LOG-CURRENT-A" });
+    await flush();
+    ask.reject(failure);
+    await update;
+
+    const text = JSON.stringify(logs);
+    equal("a current reject is S.ERROR", h.session.state, S.ERROR);
+    equal("a current reject keeps the pairing_failed reason", h.session.getState().reason, "pairing_failed");
+    equal(
+      "the operator-facing detail is unchanged",
+      h.session.getState().detail,
+      "Could not get a pairing code. Check the number and try again.",
+    );
+    ok(
+      "a current reject logged no provider code or phone number",
+      !text.includes(secret) && !text.includes(phoneA),
+    );
+    ok(
+      "a current reject logged no error message string",
+      logs.every((entry) =>
+        entry.args.every(
+          (arg) =>
+            typeof arg !== "object" ||
+            arg === null ||
+            (!("message" in arg) && !(arg.err && "message" in arg.err)),
+        ),
+      ),
+    );
+    ok("a current reject is logged at error", logs.some((entry) => entry.level === "error"));
+    await h.session.stop();
+  }
+
+  // 3. Baileys throws Boom errors, which carry the status at output.statusCode.
+  {
+    const ask = defer();
+    const logs = [];
+    const h = makeHarness({ paired: false });
+    h.session.log = {
+      ...silent,
+      error: (...args) => logs.push({ level: "error", args }),
+      debug: (...args) => logs.push({ level: "debug", args }),
+    };
+    const failure = new Error(`provider returned ${secret} for ${phoneA}`);
+    failure.name = "Error";
+    failure.isBoom = true;
+    failure.output = { statusCode: 500, payload: { error: secret } };
+
+    await h.session.start({ method: "pairing", phone: phoneA });
+    h.latest().requestPairingCode = () => ask.promise;
+    const update = h.push({ qr: "LOG-BOOM-A" });
+    await flush();
+    ask.reject(failure);
+    await update;
+
+    const text = JSON.stringify(logs);
+    ok(
+      "a Boom-shaped reject logs its status and no text, code or phone number",
+      logs.some((entry) => entry.args[0]?.err?.statusCode === 500) &&
+        !text.includes(secret) &&
+        !text.includes(phoneA) &&
+        logs.every((entry) =>
+          entry.args.every(
+            (arg) =>
+              typeof arg !== "object" ||
+              arg === null ||
+              (!("message" in arg) && !(arg.err && "message" in arg.err)),
+          ),
+        ),
+    );
+    await h.session.stop();
+  }
+}
+
+section("pairing: a pairing-code RPC that never settles fails the attempt at the deadline");
+
+await withControlledTimeouts(
+  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS || RETRY_SCHEDULE_MS.includes(delay),
+  async (timers) => {
+    const hung = defer();
+    let wipes = 0;
+    const h = makeHarness({
+      paired: false,
+      clearAll: async () => {
+        wipes += 1;
+      },
+    });
+
+    await h.session.start({ method: "pairing", phone: "201011111111" });
+    const sock = h.latest();
+    let calls = 0;
+    sock.requestPairingCode = () => {
+      calls += 1;
+      return hung.promise;
+    };
+
+    const update = h.push({ qr: "HANG-CURRENT" });
+    await flush();
+    equal("one request is in flight", calls, 1);
+    equal("one deadline is parked", timers.length, 1);
+    equal("the deadline uses the configured value", timers[0]?.delay, PAIRING_CODE_REQUEST_TIMEOUT_MS);
+
+    if (timers.length !== 1) {
+      hung.resolve("LATE");
+      await h.session.stop();
+      return;
+    }
+    timers[0].fire();
+    await update;
+    await flush();
+
+    equal("a hung request ends in S.ERROR", h.session.state, S.ERROR);
+    equal("the reason is pairing_failed", h.session.getState().reason, "pairing_failed");
+    equal(
+      "the detail names the timeout",
+      h.session.getState().detail,
+      "Could not get a pairing code. The request timed out. Try again.",
+    );
+    equal("no code is stored", h.session.pairingCode, null);
+    equal(
+      "no pairing_code event was emitted",
+      h.events.some((e) => e.event === "pairing_code"),
+      false,
+    );
+    equal("the socket was asked once", calls, 1);
+    equal("no retry is scheduled", h.session.getState().nextRetryAt, null);
+    equal("no retry or deadline timer is still active", timers.every((t) => !t.isActive()), true);
+    equal("credentials were not cleared", wipes, 0);
+    equal("the socket was not logged out", sock.loggedOut, 0);
+    equal("the socket was not ended", sock.ended, 0);
+
+    hung.resolve("LATE");
+    await flush();
+    await h.session.stop();
+  },
+);
+
+section("pairing: a timed-out request releases its slot for the current phone");
+
+await withControlledTimeouts(
+  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS,
+  async (timers) => {
+    const askA = defer();
+    const askB = defer();
+    const h = makeHarness({ paired: false });
+    const calls = [];
+
+    await h.session.start({ method: "pairing", phone: "201011111111" });
+    const sock = h.latest();
+    sock.requestPairingCode = (phone) => {
+      calls.push(phone);
+      return phone === "201011111111" ? askA.promise : askB.promise;
+    };
+
+    const firstUpdate = h.push({ qr: "RELEASE-A" });
+    await flush();
+    equal("the first request is in flight", calls.length, 1);
+
+    await h.session.start({ method: "pairing", phone: "201022222222" });
+    await h.push({ qr: "RELEASE-B" });
+    equal("no second RPC while the first is still live", calls.length, 1);
+
+    if (timers.length !== 1) {
+      equal("one deadline is parked", timers.length, 1);
+      askA.resolve("OLDAAAA");
+      askB.resolve("BBBB2222");
+      await h.session.stop();
+      return;
+    }
+    timers[0].fire();
+    await firstUpdate;
+    await flush();
+
+    equal("the deadline released the slot", calls.length, 2);
+    equal("the second RPC is for the current phone", calls[1], "201022222222");
+
+    await h.push({ qr: "RELEASE-B2" });
+    equal("a QR stanza cannot ask again while the second request is live", calls.length, 2);
+
+    askB.resolve("BBBB2222");
+    await flush();
+    await h.session.stop();
+  },
+);
+
+section("pairing: a superseded timeout still yields the current phone's code");
+
+await withControlledTimeouts(
+  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS,
+  async (timers) => {
+    const askA = defer();
+    const askB = defer();
+    const h = makeHarness({ paired: false });
+    const calls = [];
+
+    await h.session.start({ method: "pairing", phone: "201011111111" });
+    const sock = h.latest();
+    sock.requestPairingCode = (phone) => {
+      calls.push(phone);
+      return phone === "201011111111" ? askA.promise : askB.promise;
+    };
+
+    const firstUpdate = h.push({ qr: "SUPERSEDED-A" });
+    await flush();
+    await h.session.start({ method: "pairing", phone: "201022222222" });
+
+    if (timers.length !== 1) {
+      equal("one deadline is parked", timers.length, 1);
+      askA.resolve("OLDAAAA");
+      askB.resolve("BBBB2222");
+      await h.session.stop();
+      return;
+    }
+    timers[0].fire();
+    await firstUpdate;
+    await flush();
+    equal("the superseded timeout stored no code", h.session.pairingCode, null);
+    if (calls.length !== 2) equal("two pairing code requests were made", calls.length, 2);
+    equal("the current phone was asked after the deadline", calls[1], "201022222222");
+
+    askB.resolve("BBBB2222");
+    await flush();
+    equal("the current phone's code is stored", h.session.pairingCode, "BBBB2222");
+    const codeEvents = h.events.filter((e) => e.event === "pairing_code");
+    equal("one pairing_code event was emitted", codeEvents.length, 1);
+    equal("the event carries the current phone", codeEvents[0]?.payload?.phone, "201022222222");
+
+    askA.resolve("OLDAAAA");
+    await flush();
+    equal("the abandoned request's late settle stored nothing", h.session.pairingCode, "BBBB2222");
+    equal(
+      "the abandoned request's late settle emitted nothing",
+      h.events.filter((e) => e.event === "pairing_code").length,
+      1,
+    );
+    await h.session.stop();
+  },
+);
+
+section("pairing: a hung RPC that settles after the deadline publishes nothing");
+
+await withControlledTimeouts(
+  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS,
+  async (timers) => {
+    const hung = defer();
+    const h = makeHarness({ paired: false });
+
+    await h.session.start({ method: "pairing", phone: "201011111111" });
+    const sock = h.latest();
+    sock.requestPairingCode = () => hung.promise;
+
+    const update = h.push({ qr: "LATE-HANG" });
+    await flush();
+    if (timers.length !== 1) {
+      equal("one deadline is parked", timers.length, 1);
+      hung.resolve("LATE");
+      await h.session.stop();
+      return;
+    }
+    timers[0].fire();
+    await update;
+    await flush();
+
+    const eventsBefore = h.events.length;
+    let unhandled = 0;
+    const onUnhandled = () => {
+      unhandled += 1;
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      hung.reject(new Error("late pairing failure"));
+      await flush();
+      await flush();
+      equal("a late settle raises no unhandled rejection", unhandled, 0);
+      equal("a late settle emits nothing", h.events.length, eventsBefore);
+      equal("a late settle keeps the failed state", h.session.state, S.ERROR);
+      equal("a late settle stores no code", h.session.pairingCode, null);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    await h.session.stop();
+  },
+);
 
 section("pairing: pause, offline close and ordinary retry each clear QR and pairing code");
 
