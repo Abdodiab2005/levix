@@ -3,6 +3,11 @@
 Prepared 2026-12-09 for the Baileys 7.2.0 / libsignal 7.0.1 branch
 (`claude/hopeful-pascal-d0659b`, `versionCode 88`).
 
+> Superseded for the v5.1.0 release by
+> [`release-5.1.0-rollback.md`](release-5.1.0-rollback.md), which pins the
+> rollback source to the v5.0.4 commit `e7aba0a` and recomputes the Android
+> `versionCode`. This document stays as the Phase 01 record.
+
 **Status: PREPARED, NOT EXECUTED.** Two independent blockers, both recorded
 below with what would clear them. Neither is a defect in the candidate.
 
