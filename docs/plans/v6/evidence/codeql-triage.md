@@ -242,4 +242,78 @@ All 58 non-vulnerability verdicts were re-reviewed directly against the source c
 
 ## Dismissal policy and re-triage triggers
 
-No alert is dismissed in the GitHub UI, and none will be dismissed until the owner decides. Dismissing an alert hides it from future readers, whereas this record explains each verdict openly. Any sink listed above requires fresh re-triage whenever a new caller feeds data into it. There are 2 areas that would flip verdict first if callers change without new protections. First, `stripHtml` in `src/utils/textDecode.cjs` becomes a real risk if its output ever reaches an HTML sink. Second, the path-injection sites in `src/backup/` and `src/diagnostics/crashReports.cjs` break if an unvalidated id ever arrives.
+No alert is dismissed in the GitHub UI, and none will be dismissed until the owner decides. Dismissing an alert hides it from future readers, whereas this record explains each verdict openly. Any sink listed above requires fresh re-triage whenever a new caller feeds data into it. The 2026-12-10 section below adds a 3rd trigger: either `__levixHostDone` callback widening from `JSONObject` to `String`. There are 2 areas that would flip verdict first if callers change without new protections. First, `stripHtml` in `src/utils/textDecode.cjs` becomes a real risk if its output ever reaches an HTML sink. Second, the path-injection sites in `src/backup/` and `src/diagnostics/crashReports.cjs` break if an unvalidated id ever arrives.
+
+## Re-check on 2026-12-10, after the v5.1.0 release
+
+The audit above counted 70 alerts across 13 rules. There are 62 open across 13 rules at
+`cef96967dcdb0a3222df3a85a16363298caf69a3`, the commit tagged `v5.1.0`. The sections above
+are left as they were written. This section records only what changed.
+
+| Change | Count | Effect |
+|---|---|---|
+| `js/incomplete-url-substring-sanitization` alert 38 closed as fixed | 1 | that rule drops from 14 to 13 |
+| `js/prototype-pollution-utility` alert 30 still open, fix is on main | 1 | counted open, verdict unchanged |
+| `java/xss` raised by the java-kotlin analysis | 3 | new, triaged below |
+| `java/zipslip` raised by the java-kotlin analysis | 1 | new, triaged below |
+
+57 of the original 58 non-vulnerability alerts remain open, alert 30 adds one, and the 4
+new alerts bring the total to 62. Alert 38 closed because
+`scripts/validate-sea.mjs:187` now compares the served bytes against the vendored
+`public/socket.io.min.js` instead of testing a URL substring. It was not dismissed.
+
+Alert 30 is recorded as Fixed above and the fix is on main: `assignPath` at
+`src/commands/group/policy.cjs:63` rejects `__proto__`, `constructor`, and `prototype`
+before any key is written. CodeQL does not model that `parts.some(...)` guard as a
+sanitizer for the later `cursor[parts[i]] ||= {}`, so the alert stays open with the fix in
+place. The verdict does not change.
+
+The 4 new alerts are the first java-kotlin results in this record. That analysis runs only
+on a schedule or a `workflow_dispatch`, and it was dispatched 4 times on 2026-12-10 during
+the Phase 02 gates. Neither file is Phase 02 code: Phase 02 touched
+`NodeRuntime.kt`, `HomePresentation.kt`, `HostState.kt`, `LevixHostService.kt`, and
+`WhatsAppStatusSheet.kt`.
+
+## java/zipslip
+
+- Rule ID: `java/zipslip`
+- Count: 1
+- Verdict: Not a vulnerability
+
+CodeQL flagged `unzipAsset` at `android/app/src/main/java/net/leviro/levix/LevixAppBundle.kt:61`,
+where a zip entry name becomes a destination file. Two independent reasons settle it.
+
+The guard is complete. The destination is resolved with `File(root, entry.name).canonicalFile`,
+so `..` segments collapse before the check, and `root` is `dest.canonicalFile`. The test is
+`!out.path.startsWith(root.path + File.separator) && out != root`, which throws
+`SecurityException`. Appending the separator is what blocks the sibling-prefix bypass, where
+`/data/levixEvil` would otherwise pass a bare `startsWith("/data/levix")`.
+
+The input is not attacker-controlled. The archive is `context.assets.open(ASSET_ZIP)`, a file
+inside the signed APK, so changing an entry name requires re-signing the application.
+
+CodeQL does not recognise a `canonicalFile` plus `startsWith` pair as a sanitizer, which is a
+known limitation of the query rather than a gap in the guard.
+
+## java/xss
+
+- Rule ID: `java/xss`
+- Count: 3
+- Verdict: Not a vulnerability
+
+All 3 alerts are `web.evaluateJavascript("window.__levixHostDone(...)", null)` calls at
+`android/app/src/main/java/net/leviro/levix/PanelActivity.kt:223`, `:265`, and `:276`. Each
+interpolates two values into the script, and both are safe by construction.
+
+The callback id goes through `JSONObject.quote()`, which emits an escaped JSON string literal.
+
+The result is typed. `StickerHost` declares `deliver: (String, JSONObject) -> Unit` at
+`StickerHost.kt:28`, and `PlayExperience.kt:44` declares the same shape, so `${result}` calls
+`JSONObject.toString()`. That serializer escapes quotes, backslashes, and control characters in
+every nested string, so no value inside it can close the literal or add a statement.
+`</script>` does not matter here because `evaluateJavascript` runs script text and parses no
+HTML.
+
+The 3 alerts are the first `java/xss` findings in this record and need re-triage if either
+callback type ever widens from `JSONObject` to `String`. A raw string interpolated at these
+3 call sites would be a real injection into the panel's own JavaScript context.
