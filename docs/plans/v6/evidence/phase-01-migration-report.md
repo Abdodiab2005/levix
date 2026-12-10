@@ -33,11 +33,13 @@ Two packages added, five removed.
 | sticker-api | **PASS** 273 checks | `node tests/sticker-api.test.mjs` |
 | legal-panel | **PASS** 87 checks | `node tests/legal-panel.test.mjs` |
 | real-device connection history | **PASS**, six weeks, five close codes | `evidence/phase-01-device-baseline.md` |
-| npm tarball install and boot | **NOT RUN** | CI job `package installs and boots` |
-| SEA executable | **NOT RUN** | CI job `executable runs` |
-| Docker image build and volume upgrade | **NOT RUN**, no docker daemon access for this user | CI job `container persists its volume` |
-| Android APK build | **NOT RUN**, `libnode.so` not staged | CI job `android apk builds` |
+| npm tarball install and boot | **PASS** (CI only; not run on the local workstation) | CI job `package installs and boots`, workflow run `48536367320` on `2d0613f`, 2026-12-10 |
+| SEA executable | **PASS** (CI only; not run on the local workstation) | CI jobs `executable runs (ubuntu-latest)`, `executable runs (macos-latest)`, `executable runs (windows-latest)`, workflow run `48536367320` on `2d0613f`, 2026-12-10 |
+| Docker image build and volume upgrade | **PASS** (CI only; no docker daemon access on the local workstation) | CI job `container persists its volume`, workflow run `48536367320` on `2d0613f`, 2026-12-10 |
+| Android APK build | **PASS** (CI only; `libnode.so` not staged on the local workstation) | CI job `android apk builds`, workflow run `48536367320` on `2d0613f`, 2026-12-10; gate includes the content check on the built APK: 8 native licence texts at `assets/native-licenses/` totalling 219622 bytes, with a second copy inside `assets/levix-app.zip` |
 | device pairing, upgrade, rollback | **BLOCKED**, needs the owner's hands | see Remaining risks |
+
+The 4 packaging gates above (npm tarball, SEA executable, Docker image and Android APK) run only in CI via `.github/workflows/ci.yml`; a local `npm test` does not cover them.
 
 Counts moved because `f319dec`, `2bc648f`, `b154aae`, `a4fe3b1` and `b666327` added tests for the 413 socket reset, the stale disconnect, the native licences and the legal routes.
 
