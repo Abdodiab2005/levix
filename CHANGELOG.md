@@ -5,6 +5,8 @@
 - Levix no longer runs a command in the seconds after a connection opens but before setup finishes. A command sent in that window used to see empty owner and admin lists, so it could be refused or run with the wrong permissions. It now waits, and the Connection screen says Levix is finishing setup.
 - The Connection screen and the Android home screen say which linking step is in progress: asking WhatsApp for a pairing code, waiting for you to enter it, or finishing setup after you link. One "connecting" used to cover all three.
 - A QR code or pairing code from a cancelled or paused attempt disappears instead of staying on screen. Cancelling a pairing-code attempt and starting a new one no longer leaves the new attempt without a code.
+- Levix stops with an error you can see when it cannot set up your account, instead of reporting a finished connection and then refusing your own commands. Your link is left intact.
+- Asking for a pairing code for one number and then another gives you the second number's code, never the first one's. A request WhatsApp never answers stops after a minute with a clear message, closes that connection cleanly and asks you to start again, so two pairing attempts never overlap.
 - Baileys 7.2.0 with libsignal 7 handles handshakes, media and session records. The new library is MIT licensed, so every Levix artifact ships under terms that match the project's own.
 - Sticker conversion checks FFmpeg before it starts: a system FFmpeg is used when it can encode WebP, the bundled one is a fallback, and a build that cannot make stickers says so instead of failing per sticker.
 - A sticker upload the panel refuses as too large no longer drops the connection with it.
