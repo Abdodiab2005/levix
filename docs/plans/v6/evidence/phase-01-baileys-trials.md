@@ -321,3 +321,41 @@ The upgrade is worth doing and is larger than a version bump.
 
 Until 3 to 6 are done, pinning any 7.1.x or 7.2.x is premature. The tree stays
 at `7.0.2`.
+
+---
+
+# Closing note, 2026-12-10
+
+The preconditions in "Revised recommendation" are met and the tree has moved.
+
+- Commit `04dac39` ("feat(deps): Baileys 7.2.0, libsignal 7, and the redaction
+  the new shapes need") removed the dependency the crash came from.
+  `src/diagnostics/signalSessionInspect.cjs` and
+  `tests/signal-session-inspect.test.mjs` are both gone from the tree, so
+  `libsignal@7.0.1` not exporting `SessionRecord` no longer crashes a test file
+  at load.
+- The tree is pinned at `@whiskeysockets/baileys` `7.2.0` with `libsignal`
+  `7.0.1` installed.
+- `node tests/run.mjs` on `2d0613f` reports 72807 checks, 0 failed, 0 crashed,
+  against the 72063 with 1 crashed that every candidate produced in this log.
+- `npm audit --omit=dev` reports `found 0 vulnerabilities`, against the 2 high
+  in every row of the candidate table. `ws` is `8.23.1`.
+- Preconditions 3 to 6 are verified in the tree:
+  - 3 (`message-secret` and auth store): `message-secret` appears 3 times in
+    `src/auth/use-database-auth-state.js`, and
+    `tests/auth-keystore-contract.test.mjs` passes 195 checks.
+  - 4 (`getMessage` `fromMe` guard): `fromMe` appears 4 times in
+    `src/utils/recentMessageCache.esm.js`.
+  - 5 (`classifyDisconnect()`): the 405 policy is intact with 6 occurrences of
+    `405` in `src/core/connection.js`, and `tests/session.test.mjs` passes 447
+    checks.
+  - 6 (reconnect owner): `autoConnect` appears 0 times in
+    `src/config/baileys.config.js`, so `src/core/session.js` remains the only
+    owner of the retry ladder.
+- CI run `48536367320` on `2d0613f` succeeded with all 7 jobs, covering the npm
+  tarball, SEA executable, Docker image and Android APK gates this log could not
+  run on a workstation.
+
+The closing paragraph above ("the tree stays at 7.0.2") and the line 15 finding
+("No candidate passes. Phase 01 is BLOCKED on one upstream change.") are the
+record of 2026-12-09 and are superseded by this note.

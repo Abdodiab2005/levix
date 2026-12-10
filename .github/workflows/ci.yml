@@ -7,6 +7,11 @@
 
 name: ci
 
+# Explicit read-only floor so jobs do not inherit a repository default that
+# could later be widened to write (CodeQL: actions/missing-workflow-permissions).
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]

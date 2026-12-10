@@ -182,10 +182,12 @@ let panelUrl = null;
 
   const socketClient = await fetch(`${base}/socket.io.min.js`);
   ok("the vendored socket.io client is served", socketClient.status === 200);
+  const expectedSocketClient = readFileSync(join(ROOT, "public", "socket.io.min.js"));
+  const servedSocketClient = Buffer.from(await socketClient.arrayBuffer());
   ok(
-    "…and is the real library",
-    (await socketClient.text()).includes("socket.io"),
-    "the file served does not look like socket.io",
+    "…and matches the vendored public/socket.io.min.js bytes",
+    expectedSocketClient.length > 0 && servedSocketClient.equals(expectedSocketClient),
+    `served ${servedSocketClient.length} bytes, expected ${expectedSocketClient.length} bytes`,
   );
 
   const logo = await fetch(`${base}/brand/wordmark.png`);

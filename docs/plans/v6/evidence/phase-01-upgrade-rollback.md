@@ -113,9 +113,12 @@ Keep it as an artifact with its commit SHA recorded. `main` moves.
 
 A downgrade that drops `versionCode`, a data-wipe test, a pairing-loss test and
 an `INSTALL_FAILED_UPDATE_INCOMPATIBLE` recovery all require uninstall. None
-may run on this phone. They stay `BLOCKED` until a dedicated QA handset exists,
-which is the same blocker as the 8 h and 24 h idle energy gates in
-`RESOURCE-GATES.md`.
+may run on this phone. They stay `BLOCKED`, even though a dedicated QA handset
+now exists and the 8 h idle energy gate passed on Redmi 9: these tests have not
+run because they need an uninstall and a data wipe, which the owner has not
+authorized, and a production upgrade path needs the owner's release keystore.
+Per the owner's instruction on 2026-12-10, production upgrade and rollback stay
+separate release gates.
 
 ## What to measure after the QA build has run
 

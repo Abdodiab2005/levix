@@ -777,6 +777,11 @@ export class WhatsAppSession {
 
     // Whatever code was on offer belonged to the previous attempt.
     this.#clearQr();
+    // The previous close stays visible while the session sits in disconnected,
+    // retry_exhausted, logged_out or error, and through the reconnecting wait.
+    // This attempt has not failed. The retry timer calls #open() directly, so
+    // the ladder drops the stale failure here too. #onOpen() clears it again.
+    this.#lastDisconnect = null;
     // The detail belongs here rather than after the socket exists. A paired
     // install is already `starting` by then, so announcing it twice put two
     // identical transitions ~30 ms apart into the log and the panel's feed.

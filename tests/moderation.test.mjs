@@ -2,7 +2,7 @@
 // gating, rule notices, and the shared Active-moderation summary.
 
 import { readFileSync } from "node:fs";
-import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";
+import { equal, finish, ok, require, section, throws, useTempDataDir } from "./harness.mjs";
 
 useTempDataDir("levix-moderation");
 
@@ -1936,6 +1936,82 @@ section("A-6 kick identities");
   equal("same-digit LID can be removed", removed.kicked, true);
   equal("remove call targets exact LID", kicks[0]?.users[0], lid);
   await permissions.revokeRole(pn, "owner");
+}
+
+section("prototype keys are an unknown field, not a lookup crash");
+{
+  const groupId = "120363-policy-proto@g.us";
+  store.saveGroupSettings(groupId, { rules: "keep-proto" });
+  const { sock, sent } = makeSock();
+  const replyFor = async (field) => {
+    sent.length = 0;
+    try {
+      await withLang("en", () =>
+        policyCommand.execute(sock, commandMsg(groupId), ["set", field, "5"]),
+      );
+    } catch (error) {
+      return `THREW ${error.name}: ${error.message}`;
+    }
+    return texts(sent).join("\n");
+  };
+  const unknown = await replyFor("nonsense");
+  equal(
+    "!group policy set __proto__ matches an unknown field",
+    await replyFor("__proto__"),
+    unknown,
+  );
+  equal(
+    "!group policy set constructor matches an unknown field",
+    await replyFor("constructor"),
+    unknown,
+  );
+  equal(
+    "!group policy set toString matches an unknown field",
+    await replyFor("toString"),
+    unknown,
+  );
+  ok("the unknown-field reply is the existing catalog line", unknown.includes("Unknown field"));
+  equal(
+    "prototype fields write no policy",
+    store.getGroupSettings(groupId).moderationPolicy,
+    undefined,
+  );
+  equal("prototype fields leave other settings", store.getGroupSettings(groupId).rules, "keep-proto");
+
+  const marker = "levixPolicyProtoPolluted";
+  delete Object.prototype[marker];
+  try {
+    const protoError = throws("assignPath rejects a __proto__ segment", () => {
+      policyCommand.assignPath({}, `__proto__.${marker}`, 1);
+    });
+    equal(
+      "the __proto__ rejection names the guard",
+      protoError?.message,
+      "Refusing a prototype path",
+    );
+    const constructorError = throws("assignPath rejects a constructor segment", () => {
+      policyCommand.assignPath({}, `constructor.prototype.${marker}`, 1);
+    });
+    equal(
+      "the constructor rejection names the guard",
+      constructorError?.message,
+      "Refusing a prototype path",
+    );
+    const prototypeError = throws("assignPath rejects a prototype segment", () => {
+      policyCommand.assignPath({}, `flag.prototype.${marker}`, 1);
+    });
+    equal(
+      "the prototype rejection names the guard",
+      prototypeError?.message,
+      "Refusing a prototype path",
+    );
+    ok("assignPath did not pollute Object.prototype", Object.prototype[marker] === undefined);
+    const nested = {};
+    policyCommand.assignPath(nested, "decay.days", 12);
+    equal("assignPath still writes an INTS path", nested.decay.days, 12);
+  } finally {
+    delete Object.prototype[marker];
+  }
 }
 
 finish();

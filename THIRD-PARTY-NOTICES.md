@@ -127,6 +127,54 @@ reproducible from the tree.
 **Relinking**: the APK ships `libffmpeg.so` per ABI under `lib/<abi>/`. Replace
 it with your own LGPL-compatible build of the same soname to relink.
 
+## Android native runtime
+
+Beside `libffmpeg.so` above, the Android APK and AAB ship 10 native shared
+libraries for the embedded Node.js runtime and its dynamic dependencies:
+`libc++_shared.so`, `libcares.so`, `libcrypto_3.so`, `libicudata_78.so`,
+`libicui18n_78.so`, `libicuuc_78.so`, `libnode.so`, `libsqlite3.so`,
+`libssl_3.so`, and `libz_1.so`. These arrive as prebuilt Termux packages pinned
+by version and SHA-256 in `android/scripts/termux-packages.lock`. All 7
+packages are permissive or public domain; none is copyleft.
+
+The full upstream licence texts and `README.md` for all 7 packages ship in the
+Android APK and AAB under `assets/native-licenses/` (and inside
+`assets/levix-app.zip` under `native-licenses/`), and are readable in the
+control panel under About → Native runtime licenses.
+
+**c-ares** (`c-ares` 1.34.9, `libcares.so`): MIT License (**MIT**). Upstream
+source: <https://github.com/c-ares/c-ares>.
+
+**libc++** (`libc++` 30, `libc++_shared.so`): Apache License 2.0 with LLVM
+Exception (**Apache-2.0 WITH LLVM-exception**). Packaged by Termux from the
+Android NDK build of LLVM's `libcxx`. Upstream source:
+<https://github.com/llvm/llvm-project>.
+
+**ICU** (`libicu` 78.3, `libicudata_78.so`, `libicui18n_78.so`,
+`libicuuc_78.so`): Unicode License v3 (**Unicode-3.0**). Upstream source:
+<https://github.com/unicode-org/icu>.
+
+**SQLite** (`libsqlite` 3.54.1, `libsqlite3.so`): dedicated to the public
+domain with the SQLite Blessing (**blessing**), as stated at
+<https://www.sqlite.org/copyright.html>. Upstream source:
+<https://sqlite.org/src> (official Git mirror at
+<https://github.com/sqlite/sqlite>).
+
+**Node.js** (`nodejs-lts` 24.22.1, `libnode.so`): MIT License (**MIT**) for
+Node.js core. Upstream source: <https://github.com/nodejs/node> at tag
+`v24.22.1`. Node.js bundles additional third-party components (including V8,
+libuv, llhttp, Brotli, and undici); their complete licences and copyright
+notices are in Node.js's upstream `LICENSE` file at
+<https://github.com/nodejs/node/blob/v24.22.1/LICENSE>.
+
+**OpenSSL** (`openssl` 1:3.6.5, `libcrypto_3.so`, `libssl_3.so`): Apache
+License 2.0 (**Apache-2.0**), which governs OpenSSL from 3.0 onward (replacing
+the earlier dual OpenSSL and SSLeay licence). Upstream source:
+<https://github.com/openssl/openssl>.
+
+**zlib** (`zlib` 1.3.2, `libz_1.so`): zlib License (**Zlib**). Upstream source:
+<https://github.com/madler/zlib> (and <https://zlib.net/>).
+
 ## Two packages whose metadata has no SPDX identifier
 
 `npm` reports no usable licence string for these two. Read from the licence

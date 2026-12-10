@@ -5,10 +5,49 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+CACHE="${LEVIX_NODE_CACHE:-$HOME/.cache/levix-android}"
 ASSETS="$ROOT/android/app/src/main/assets"
 OUT="$ASSETS/levix-app.zip"
-STAGE="${LEVIX_NODE_CACHE:-$HOME/.cache/levix-android}/levix-app-stage"
-PROD="${LEVIX_NODE_CACHE:-$HOME/.cache/levix-android}/levix-app-prod"
+STAGE="$CACHE/levix-app-stage"
+PROD="$CACHE/levix-app-prod"
+NATIVE_LICENSES="$CACHE/node-runtime-licenses"
+
+# Keep identical to src/config/native-licenses.cjs, fetch-node-android.sh,
+# and android/app/build.gradle.kts.
+NATIVE_LICENSE_FILES=(
+  README.md
+  c-ares-1.34.9-LICENSE.md
+  icu-78.3-LICENSE
+  libcxx-llvm-9f872551-LICENSE.TXT
+  nodejs-24.22.1-LICENSE
+  openssl-3.6.5-LICENSE.txt
+  sqlite-3.54.1-LICENSE.md
+  zlib-1.3.2-LICENSE
+)
+
+verify_native_licenses() {
+  local assets_dir="$1"
+  local zip_listing="$2"
+  local license_file
+  for license_file in "${NATIVE_LICENSE_FILES[@]}"; do
+    if ! grep -qxF "native-licenses/$license_file" <<<"$zip_listing"; then
+      echo "levix-app.zip is missing native-licenses/$license_file" >&2
+      return 1
+    fi
+    if [ ! -f "$assets_dir/native-licenses/$license_file" ] || [ -L "$assets_dir/native-licenses/$license_file" ] || [ ! -s "$assets_dir/native-licenses/$license_file" ]; then
+      echo "$assets_dir/native-licenses/$license_file is missing" >&2
+      return 1
+    fi
+  done
+}
+
+if [ "${1:-}" = "--check-native-licenses" ]; then
+  check_assets="${2:?usage: stage-levix-app.sh --check-native-licenses <assets-dir> <zip-file>}"
+  check_zip="${3:?usage: stage-levix-app.sh --check-native-licenses <assets-dir> <zip-file>}"
+  check_listing="$(zip -sf "$check_zip" | sed 's/^[[:space:]]*//')"
+  verify_native_licenses "$check_assets" "$check_listing"
+  exit 0
+fi
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE" "$ASSETS"
@@ -63,11 +102,25 @@ done
 copy_tree "$ROOT/bin" "$STAGE/bin"
 copy_tree "$ROOT/src" "$STAGE/src"
 copy_tree "$ROOT/public" "$STAGE/public"
-# THIRD-PARTY-NOTICES.md travels with the app because the APK bundles an
-# LGPL-2.1 ffmpeg, and the obligation is to deliver the notice with the
-# distribution. tests/dependency-licences.test.mjs fails if this line loses it.
+# THIRD-PARTY-NOTICES.md travels in levix-app.zip for the panel and directly
+# under assets/ so the APK carries the notice at top level alongside IBM-Plex-OFL.txt.
+# tests/dependency-licences.test.mjs fails if this script loses it.
 cp -a "$ROOT/app.cjs" "$ROOT/scheduler.cjs" "$ROOT/package.json" "$ROOT/LICENSE" \
   "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/"
+cp -a "$ROOT/THIRD-PARTY-NOTICES.md" "$ASSETS/THIRD-PARTY-NOTICES.md"
+# Native runtime licence texts extracted by fetch-node-android.sh travel both
+# directly under assets/native-licenses/ and inside levix-app.zip for the panel.
+rm -rf "$ASSETS/native-licenses"
+mkdir -p "$STAGE/native-licenses" "$ASSETS/native-licenses"
+for license_file in "${NATIVE_LICENSE_FILES[@]}"; do
+  src_license="$NATIVE_LICENSES/$license_file"
+  if [ ! -f "$src_license" ] || [ -L "$src_license" ] || [ ! -s "$src_license" ]; then
+    echo "missing native runtime licence $src_license — run bash android/scripts/fetch-node-android.sh first" >&2
+    exit 1
+  fi
+  cp -a "$src_license" "$STAGE/native-licenses/$license_file"
+  cp -a "$src_license" "$ASSETS/native-licenses/$license_file"
+done
 cp -a "$ROOT/android/host-boot.mjs" "$STAGE/boot.mjs"
 
 if [ -n "${LEVIX_EXTENSIONS_DIR:-}" ]; then
@@ -153,6 +206,15 @@ if ! grep -qxF "levix-build.json" <<<"$listing"; then
   echo "$OUT is missing levix-build.json" >&2
   exit 1
 fi
+if ! grep -qxF "THIRD-PARTY-NOTICES.md" <<<"$listing"; then
+  echo "$OUT is missing THIRD-PARTY-NOTICES.md" >&2
+  exit 1
+fi
+if [ ! -f "$ASSETS/THIRD-PARTY-NOTICES.md" ]; then
+  echo "$ASSETS/THIRD-PARTY-NOTICES.md is missing" >&2
+  exit 1
+fi
+verify_native_licenses "$ASSETS" "$listing"
 
 ls -lh "$OUT"
 echo "Wrote $OUT ($(dashboard_assets | wc -l) dashboard assets verified inside)"

@@ -89,6 +89,7 @@ const {
 const { stampPanelSession } = require("../panel/session-auth.cjs");
 const recoveryEmail = require("../panel/recovery-email.cjs");
 const { DATA_DIR } = require("../config/paths.cjs");
+const legalAssets = require("../panel/legal-assets.cjs");
 const crashReports = require("../diagnostics/crashReports.cjs");
 const {
   PERSONA_FILE,
@@ -1841,6 +1842,17 @@ router.get(
     res.json({ success: true, ...legalTermsResponse(requestedLocale) });
   }),
 );
+
+router.get("/legal/notices", (_req, res) => {
+  res.status(legalAssets.notices.status).type("application/json").send(legalAssets.notices.body);
+});
+
+router.get("/legal/native-licenses", (_req, res) => {
+  res
+    .status(legalAssets.nativeLicenses.status)
+    .type("application/json")
+    .send(legalAssets.nativeLicenses.body);
+});
 
 router.post(
   "/legal/accept",

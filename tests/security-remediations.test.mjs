@@ -15,7 +15,11 @@ const store = require("./src/db/store.cjs");
 const memory = require("./src/utils/memory.cjs");
 const secrets = require("./src/config/secrets.cjs");
 const { isPanelSessionValid, stampPanelSession } = require("./src/panel/session-auth.cjs");
-const { assertProviderBaseUrl, isForbiddenIp } = require("./src/utils/providerUrl.cjs");
+const {
+  assertProviderBaseUrl,
+  isForbiddenIp,
+  stripTrailingSlashes,
+} = require("./src/utils/providerUrl.cjs");
 const { runTool } = require("./src/services/aiTools.cjs");
 const permissions = require("./src/utils/permissions.cjs");
 
@@ -59,6 +63,35 @@ for (const url of [
   result = await runTool("fetch_url", { url }, {});
   ok(`fetch_url rejects transitioned or link-local address ${url}`, Boolean(result.error));
 }
+
+section("trailing slash strip is linear");
+
+equal(
+  "one trailing slash",
+  stripTrailingSlashes("https://api.example.com/v1/"),
+  "https://api.example.com/v1",
+);
+equal(
+  "several trailing slashes",
+  stripTrailingSlashes("https://api.example.com/v1///"),
+  "https://api.example.com/v1",
+);
+equal(
+  "no trailing slash",
+  stripTrailingSlashes("https://api.example.com/v1"),
+  "https://api.example.com/v1",
+);
+equal("empty string", stripTrailingSlashes(""), "");
+equal("null", stripTrailingSlashes(null), "");
+equal("undefined", stripTrailingSlashes(undefined), "");
+equal("only slashes", stripTrailingSlashes("///"), "");
+
+const slashUrl = `https://api.example.com/${"/".repeat(80000)}x`;
+const slashStarted = Date.now();
+const slashStripped = assertProviderBaseUrl(slashUrl);
+const slashElapsed = Date.now() - slashStarted;
+equal("a pathological slash run is left unchanged", slashStripped, slashUrl);
+ok("a long slash run stays under a second", slashElapsed < 1000, `${slashElapsed} ms`);
 
 section("AI privileges distinguish bot admins from WhatsApp group admins");
 

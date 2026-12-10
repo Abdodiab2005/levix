@@ -32,6 +32,12 @@
 
 name: CodeQL
 
+# Explicit read-only floor so future jobs do not inherit a repository default
+# that could later be widened to write (CodeQL: actions/missing-workflow-permissions).
+# Job-level permissions below override this block where write access is needed.
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]

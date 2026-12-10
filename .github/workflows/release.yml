@@ -23,6 +23,13 @@
 
 name: release
 
+# Explicit read-only floor for jobs without their own permissions block, so they
+# cannot inherit a repository default widened to write
+# (CodeQL: actions/missing-workflow-permissions). Job-level blocks below
+# override this floor for npm, image and publish-release.
+permissions:
+  contents: read
+
 on:
   push:
     tags: ["v*"]

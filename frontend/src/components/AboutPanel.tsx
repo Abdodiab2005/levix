@@ -1,4 +1,4 @@
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../context/I18nContext";
@@ -12,7 +12,18 @@ import {
   type PlayUpdateStatus,
 } from "../utils/hostBridge";
 import { officialLinks, openOfficialLink, safeOfficialUrl } from "../utils/officialLinks";
-import { Button, Card, CardHeader, IconButton, Toggle, UserText } from "./ui";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Dialog,
+  Field,
+  IconButton,
+  Select,
+  Spinner,
+  Toggle,
+  UserText,
+} from "./ui";
 
 type Update = {
   channel: "play" | "github";
@@ -31,6 +42,8 @@ export function AboutPanel() {
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState(reviewPromptsEnabled);
   const [linkError, setLinkError] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const [nativeLicensesOpen, setNativeLicensesOpen] = useState(false);
   const mounted = useRef(true);
   const requestId = useRef(0);
   const checking = useRef(false);
@@ -167,6 +180,22 @@ export function AboutPanel() {
               />
             </div>
           ))}
+          <div className="flex items-center justify-between gap-3">
+            <span>{t("legalNoticesTitle")}</span>
+            <IconButton
+              label={t("legalNoticesTitle")}
+              icon={<FileText size={18} />}
+              onClick={() => setNoticesOpen(true)}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span>{t("legalNativeLicensesTitle")}</span>
+            <IconButton
+              label={t("legalNativeLicensesTitle")}
+              icon={<FileText size={18} />}
+              onClick={() => setNativeLicensesOpen(true)}
+            />
+          </div>
         </div>
         {linkError && (
           <p role="alert" className="text-sm text-danger">
@@ -239,6 +268,186 @@ export function AboutPanel() {
           />
         )}
       </Card>
+      <NoticesViewerDialog isOpen={noticesOpen} onClose={() => setNoticesOpen(false)} />
+      <NativeLicensesViewerDialog
+        isOpen={nativeLicensesOpen}
+        onClose={() => setNativeLicensesOpen(false)}
+      />
     </div>
+  );
+}
+
+function NoticesViewerDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const [content, setContent] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  const loadNotices = useCallback(() => {
+    const request = ++requestId.current;
+    setError(null);
+    setLoading(true);
+    api
+      .getLegalNotices()
+      .then((result) => {
+        if (request === requestId.current) setContent(result.content);
+      })
+      .catch(() => {
+        if (request === requestId.current) setError(t("legalNoticesLoadError"));
+      })
+      .finally(() => {
+        if (request === requestId.current) setLoading(false);
+      });
+  }, [t]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    loadNotices();
+    return () => {
+      requestId.current += 1;
+    };
+  }, [isOpen, loadNotices]);
+
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t("legalNoticesTitle")}
+      maxWidth="44rem"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          {t("close")}
+        </Button>
+      }
+    >
+      {loading ? <Spinner label={t("loading")} /> : null}
+      {!loading && content === null && error && (
+        <div className="space-y-3">
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+          <Button variant="secondary" icon={<RefreshCw size={16} />} onClick={loadNotices}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+      {!loading && content !== null && (
+        <div
+          lang="en"
+          dir="ltr"
+          className="max-h-[60dvh] overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
+        >
+          <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-text-main">
+            {content}
+          </pre>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+type NativeLicenseFile = {
+  id: string;
+  label: string;
+  file: string;
+  content: string;
+};
+
+function NativeLicensesViewerDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [files, setFiles] = useState<NativeLicenseFile[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  const loadLicenses = useCallback(() => {
+    const request = ++requestId.current;
+    setError(null);
+    setLoading(true);
+    api
+      .getLegalNativeLicenses()
+      .then((result) => {
+        if (request !== requestId.current) return;
+        setAvailable(result.available);
+        setFiles(result.files);
+        setSelectedId((prev) =>
+          result.files.some((item) => item.id === prev) ? prev : (result.files[0]?.id ?? ""),
+        );
+      })
+      .catch(() => {
+        if (request === requestId.current) setError(t("legalNativeLicensesLoadError"));
+      })
+      .finally(() => {
+        if (request === requestId.current) setLoading(false);
+      });
+  }, [t]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    loadLicenses();
+    return () => {
+      requestId.current += 1;
+    };
+  }, [isOpen, loadLicenses]);
+
+  const active = files.find((item) => item.id === selectedId) ?? files[0] ?? null;
+
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t("legalNativeLicensesTitle")}
+      maxWidth="44rem"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          {t("close")}
+        </Button>
+      }
+    >
+      {loading ? <Spinner label={t("loading")} /> : null}
+      {!loading && available === null && error && (
+        <div className="space-y-3">
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+          <Button variant="secondary" icon={<RefreshCw size={16} />} onClick={loadLicenses}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+      {!loading && available === false && (
+        <p className="text-sm text-muted">{t("legalNativeLicensesUnavailable")}</p>
+      )}
+      {!loading && available === true && active && (
+        <div className="flex flex-col gap-3">
+          <Field label={t("legalNativeLicensesSelect")} htmlFor="native-license-select">
+            <Select
+              id="native-license-select"
+              dir="ltr"
+              value={active.id}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              {files.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div
+            lang="en"
+            dir="ltr"
+            className="max-h-[55dvh] overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
+          >
+            <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-text-main">
+              {active.content}
+            </pre>
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }

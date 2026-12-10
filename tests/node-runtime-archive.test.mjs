@@ -191,6 +191,11 @@ def tamper(blobs):
     blobs["aarch64/usr/bin/node"] = b"tampered\\n"
 
 pack(root / "good.tar.xz", manifest)
+pack(
+    root / "good-with-readme.tar.xz",
+    manifest,
+    extra=[{"data": b"readme text\\n", "mode": 0o644, "name": "licenses/README.md", "type": "file"}],
+)
 pack(root / "bad-bytes.tar.xz", manifest, mutate=tamper)
 pack(
     root / "bad-escape.tar.xz",
@@ -318,6 +323,60 @@ if (python.status !== 0) {
 
       checkTree("aarch64", "node-aarch64\n", "lib-aarch64\n");
       checkTree("arm", "node-arm\n", "lib-arm\n");
+
+      const licDest = join(root, "out-licenses");
+      const withReadme = join(root, "good-with-readme.tar.xz");
+      const licRun = cli([
+        "extract-licenses",
+        "--lock",
+        lock,
+        "--archive",
+        withReadme,
+        "--dest",
+        licDest,
+      ]);
+      ok(
+        "extract-licenses exits 0 when README.md and manifest licences exist",
+        licRun.status === 0,
+        licRun.stderr,
+      );
+      equal(
+        "extract-licenses writes README.md and the manifest licence",
+        readdirSync(licDest).sort().join(" "),
+        "README.md zlib-1.3.2-LICENSE",
+      );
+      ok(
+        "extract-licenses README bytes match",
+        readFileSync(join(licDest, "README.md")).equals(Buffer.from("readme text\n")),
+      );
+      ok(
+        "extract-licenses licence bytes match",
+        readFileSync(join(licDest, "zlib-1.3.2-LICENSE")).equals(Buffer.from("zlib licence\n")),
+      );
+      const licOccupied = cli([
+        "extract-licenses",
+        "--lock",
+        lock,
+        "--archive",
+        withReadme,
+        "--dest",
+        licDest,
+      ]);
+      ok("extract-licenses refuses existing dest", licOccupied.status === 1, licOccupied.stderr);
+      const licNoReadme = cli([
+        "extract-licenses",
+        "--lock",
+        lock,
+        "--archive",
+        good,
+        "--dest",
+        join(root, "out-licenses-missing-readme"),
+      ]);
+      ok(
+        "extract-licenses fails when licenses/README.md is missing",
+        licNoReadme.status === 1 && licNoReadme.stderr.includes("licenses/README.md"),
+        licNoReadme.stderr,
+      );
 
       const badCases = [
         ["bad-bytes", "bad-bytes.tar.xz"],

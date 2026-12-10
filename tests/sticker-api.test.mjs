@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { request as rawRequest } from "node:http";
+import { Agent, request as rawRequest } from "node:http";
 import {
   equal,
   finish,
@@ -254,12 +254,18 @@ installFinalHandlers();
 const { base } = await listen(server);
 const http = httpClient(base);
 let rawCookie = "";
+// One socket per request. A 413 closes the connection, and the abort below
+// destroys its own; neither may be reused by the next call.
+const rawAgent = new Agent({ keepAlive: false });
+// One pooled socket. The request after a 413 must still succeed on it.
+const keepAliveAgent = new Agent({ keepAlive: true, maxSockets: 1 });
 
 function rawUpload(chunks, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = rawRequest(
       `${base}/dashboard/api/stickers/uploads`,
       {
+        agent: rawAgent,
         method: "POST",
         headers: {
           "content-type": "application/octet-stream",
@@ -278,6 +284,87 @@ function rawUpload(chunks, headers = {}) {
     req.on("error", reject);
     for (const chunk of chunks) req.write(chunk);
     req.end();
+  });
+}
+
+function keepAliveCall(method, path, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = rawRequest(
+      `${base}${path}`,
+      {
+        agent: keepAliveAgent,
+        method,
+        headers: {
+          ...(rawCookie ? { cookie: rawCookie } : {}),
+          ...headers,
+        },
+      },
+      (res) => {
+        const parts = [];
+        res.on("data", (part) => parts.push(part));
+        res.on("end", () => {
+          const text = Buffer.concat(parts).toString();
+          let body = null;
+          if (text) {
+            try {
+              body = JSON.parse(text);
+            } catch {
+              body = text;
+            }
+          }
+          resolve({ status: res.statusCode, body });
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+// Content-length stays unsatisfied. Cut once the bytes are flushed and this
+// process's server has emitted the request, then wait for the socket close.
+function abortPartialUpload(bytes, contentLength) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let flushed = false;
+    let sawRequest = false;
+    const req = rawRequest(`${base}/dashboard/api/stickers/uploads`, {
+      agent: rawAgent,
+      method: "POST",
+      headers: {
+        cookie: rawCookie,
+        "content-length": String(contentLength),
+        "content-type": "application/octet-stream",
+      },
+    });
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      server.off("request", onRequest);
+      if (error) reject(error);
+      else resolve();
+    };
+    const maybeCut = () => {
+      if (flushed && sawRequest) req.destroy();
+    };
+    function onRequest(incoming) {
+      const path = (incoming.url || "").split("?")[0];
+      if (incoming.method !== "POST" || !path.endsWith("/stickers/uploads")) return;
+      server.off("request", onRequest);
+      sawRequest = true;
+      maybeCut();
+    }
+    req.on("error", () => {});
+    req.on("close", () => {
+      if (!sawRequest) finish(new Error("aborted upload never reached the handler"));
+      else finish();
+    });
+    server.on("request", onRequest);
+    req.write(bytes, () => {
+      if (settled) return;
+      flushed = true;
+      maybeCut();
+    });
   });
 }
 
@@ -417,6 +504,27 @@ try {
   equal("oversized code", body.code, "TOO_LARGE");
   equal("the limit is named", body.limitBytes, UPLOAD_MAX_BYTES);
 
+  // Declared content-length. The route refuses before any body byte, so the
+  // 413 is the whole response and the next call is what reuses the socket.
+  let limited;
+  try {
+    limited = await keepAliveCall("POST", "/dashboard/api/stickers/uploads", {
+      "content-type": "application/octet-stream",
+      "content-length": String(UPLOAD_MAX_BYTES + 1),
+    });
+  } catch {
+    limited = { status: 0, body: null };
+  }
+  equal("keep-alive declared over limit is 413", limited.status, 413);
+  equal("keep-alive declared over limit code", limited.body?.code, "TOO_LARGE");
+  let followed;
+  try {
+    followed = await keepAliveCall("GET", "/dashboard/api/stickers/capabilities");
+  } catch {
+    followed = { status: 0, body: null };
+  }
+  equal("a 413 does not poison the next request on the same connection", followed.status, 200);
+
   section("raw chunked upload streaming and disconnect cleanup");
   const sample = makeJpeg();
   const normal = await upload(sample);
@@ -439,22 +547,7 @@ try {
   equal("declared over limit returns 413 before body", declared.status, 413);
   equal("declared over limit has code", declared.body.code, "TOO_LARGE");
   equal("declared over limit leaves no file", uploadFiles().length, beforeRefusal);
-  await new Promise((resolve) => {
-    const req = rawRequest(`${base}/dashboard/api/stickers/uploads`, {
-      method: "POST",
-      headers: {
-        cookie: rawCookie,
-        "content-length": "1000",
-        "content-type": "application/octet-stream",
-      },
-    });
-    req.on("error", () => resolve());
-    req.write(sample);
-    setTimeout(() => {
-      req.destroy();
-      resolve();
-    }, 30);
-  });
+  await abortPartialUpload(sample, 1000);
   // Cleanup runs on the server's own schedule once it notices the socket closed.
   for (let i = 0; i < 100 && uploadFiles().length !== beforeRefusal; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1153,6 +1246,8 @@ try {
 } catch (error) {
   ok("the api test ran", false, error?.stack || String(error));
 } finally {
+  rawAgent.destroy();
+  keepAliveAgent.destroy();
   server.closeAllConnections?.();
   io.close();
   server.close();
