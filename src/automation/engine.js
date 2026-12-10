@@ -26,6 +26,8 @@ const fail = (code) => {
 };
 const same = (a, b) => a === b || verifiedIdentityAliases(a).includes(canonicalJid(b));
 const actorOf = (key) => key.author || key.participant || key.remoteJid;
+const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+const holdsCommands = (sock) => sock?.[RUNTIME_READY] === false;
 // Across socket generations too: an ignored cancellation must not free a slot.
 const inFlight = new Set();
 const OUTCOMES = new Set([
@@ -166,6 +168,10 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
   }
   function available(job) {
     job.controller.signal.throwIfAborted();
+    if (holdsCommands(sock)) {
+      logger.debug("[Reactions] command dispatch skipped: the session is not ready yet");
+      fail("REACTION_CANCELLED");
+    }
     if (
       closed ||
       store.getBotSetting("reaction:enabled", false) !== true ||
@@ -680,7 +686,15 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
     if (spec.destructive && event.type !== "add") return "REACTION_COMMAND_UNSUPPORTED";
     const canonical = spec.destructive ? canonicalTarget(event) : "";
     if (spec.destructive && !canonical) return "REACTION_IDENTITY_INVALID";
+    if (holdsCommands(sock)) {
+      logger.debug("[Reactions] command dispatch skipped: the session is not ready yet");
+      return "REACTION_CANCELLED";
+    }
     const api = await commands();
+    if (holdsCommands(sock)) {
+      logger.debug("[Reactions] command dispatch skipped: the session is not ready yet");
+      return "REACTION_CANCELLED";
+    }
     const command = loadCommand(key, api);
     const invocation = invocationFor(job, command, api);
     if (spec.destructive)
@@ -729,6 +743,11 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
     }
     if (!candidates.length) {
       outcome("NO_MATCH");
+      return;
+    }
+    if (holdsCommands(sock)) {
+      logger.debug("[Reactions] command dispatch skipped: the session is not ready yet");
+      outcome("REACTION_CANCELLED");
       return;
     }
     if (
