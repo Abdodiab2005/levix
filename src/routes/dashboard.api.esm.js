@@ -88,8 +88,8 @@ const {
 } = require("../panel/feedback.cjs");
 const { stampPanelSession } = require("../panel/session-auth.cjs");
 const recoveryEmail = require("../panel/recovery-email.cjs");
-const { DATA_DIR, assetPath } = require("../config/paths.cjs");
-const { NATIVE_LICENSE_ENTRIES } = require("../config/native-licenses.cjs");
+const { DATA_DIR } = require("../config/paths.cjs");
+const legalAssets = require("../panel/legal-assets.cjs");
 const crashReports = require("../diagnostics/crashReports.cjs");
 const {
   PERSONA_FILE,
@@ -1843,71 +1843,16 @@ router.get(
   }),
 );
 
-// Read-only asset responses cached after the first successful load.
-let cachedNoticesJson = null;
-let cachedNativeLicensesJson = null;
+router.get("/legal/notices", (_req, res) => {
+  res.status(legalAssets.notices.status).type("application/json").send(legalAssets.notices.body);
+});
 
-router.get(
-  "/legal/notices",
-  asyncRoute(async (_req, res) => {
-    if (cachedNoticesJson !== null) {
-      return res.type("application/json").send(cachedNoticesJson);
-    }
-    try {
-      const content = await fs.promises.readFile(assetPath("THIRD-PARTY-NOTICES.md"), "utf8");
-      cachedNoticesJson = JSON.stringify({ success: true, content });
-      res.type("application/json").send(cachedNoticesJson);
-    } catch (error) {
-      if (error?.code === "ENOENT") {
-        return res.status(404).json({ success: false, error: "Third-party notices not found" });
-      }
-      throw error;
-    }
-  }),
-);
-
-router.get(
-  "/legal/native-licenses",
-  asyncRoute(async (_req, res) => {
-    if (cachedNativeLicensesJson !== null) {
-      return res.type("application/json").send(cachedNativeLicensesJson);
-    }
-    const dir = assetPath("native-licenses");
-    try {
-      const stat = await fs.promises.stat(dir);
-      if (!stat.isDirectory()) {
-        cachedNativeLicensesJson = JSON.stringify({ success: true, available: false, files: [] });
-        return res.type("application/json").send(cachedNativeLicensesJson);
-      }
-    } catch (error) {
-      if (error?.code === "ENOENT") {
-        cachedNativeLicensesJson = JSON.stringify({ success: true, available: false, files: [] });
-        return res.type("application/json").send(cachedNativeLicensesJson);
-      }
-      throw error;
-    }
-    const files = [];
-    for (const entry of NATIVE_LICENSE_ENTRIES) {
-      try {
-        const content = await fs.promises.readFile(
-          assetPath("native-licenses", entry.file),
-          "utf8",
-        );
-        files.push({ id: entry.id, label: entry.label, file: entry.file, content });
-      } catch (error) {
-        if (error?.code === "ENOENT") {
-          return res.status(404).json({
-            success: false,
-            error: `Native runtime licence missing: ${entry.file}`,
-          });
-        }
-        throw error;
-      }
-    }
-    cachedNativeLicensesJson = JSON.stringify({ success: true, available: true, files });
-    res.type("application/json").send(cachedNativeLicensesJson);
-  }),
-);
+router.get("/legal/native-licenses", (_req, res) => {
+  res
+    .status(legalAssets.nativeLicenses.status)
+    .type("application/json")
+    .send(legalAssets.nativeLicenses.body);
+});
 
 router.post(
   "/legal/accept",
