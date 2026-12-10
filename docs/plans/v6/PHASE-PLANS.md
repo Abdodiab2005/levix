@@ -177,13 +177,15 @@ packaging jobs and `scan:public` PASS, `evidence/phase-01-migration-report.md`
 ### Affected files
 
 - **02a (readiness barrier):** `src/core/session.js`, `src/core/connection.js`,
-  `src/core/events.js`, `tests/session.test.mjs`
+  `src/handlers/message.handler.js`, `src/routes/dashboard.api.esm.js`,
+  `tests/session.test.mjs`. `src/core/events.js` was listed here while planning
+  and needed no change: the barrier reads the open event it already forwards.
 - **02b (presentation contract):** `src/core/session.js`,
-  `src/routes/dashboard.api.esm.js`, `frontend/src/types/index.ts`,
+  `src/automation/engine.js`, `src/routes/dashboard.api.esm.js`,
+  `frontend/src/types/index.ts`,
   `frontend/src/hooks/useSocket.ts`, `frontend/src/App.tsx`,
   `frontend/src/utils/accountCardState.ts`,
-  `frontend/src/views/ConnectionView.tsx`, `android/host-boot.mjs`,
-  `android/host-boot.mjs`, and under
+  `frontend/src/views/ConnectionView.tsx`, `android/host-boot.mjs`, and under
   `android/app/src/main/java/net/leviro/levix/`: `NodeRuntime.kt`,
   `HostState.kt`, `HomePresentation.kt`, `LevixHostService.kt`,
   `WhatsAppStatusSheet.kt`, plus
@@ -250,8 +252,9 @@ tables or stored credentials.
 
 02a fence and failure policy pass tests; 02b renders accurate QR vs pairing-code
 and initializing vs ready labels across backend, web, Android, and all 4
-locales with zero leaked secrets; `evidence/phase-02.md` is complete; owner
-approves Phase 03.
+locales with zero leaked secrets; `evidence/phase-02.md` is complete; v5.1.0 is
+released. Phase 03 is deferred (2026-12-10, owner), so no Phase 03 approval
+gates this phase.
 
 ## Phase 03 — Reaction pipeline
 
