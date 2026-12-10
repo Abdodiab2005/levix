@@ -5,22 +5,24 @@
 - **Scope and exclusions:** Backend portion of `PHASE-02B-CONTRACT.md` (§2, §3, §7), stale pairing-code and QR/intent race closures in `src/core/session.js`, fallback snapshot parity in `src/routes/dashboard.api.esm.js`, and per-socket readiness gating for reaction-triggered commands in `src/automation/engine.js`. Excludes `frontend/`, `android/`, `i18n/`, migrations, settings, environment variables, and `PHASE-02B-CONTRACT.md`.
 - **Confirmed root cause vs hypotheses:** Confirmed from the tree at `9ce2e7c`.
   1. `getState()` published `pairingMethod`, `hasQr`, `hasPairingCode`, `transportConnected`, and `runtimeReady`, but derived no unified `stage` or `attemptId`, omitted `receivedPendingNotifications`, and `legacyStatus()` ignored `pairingMethod`/`hasPairingCode`.
-  2. `#requestPairingCode()` checked only `#pairing` and `#shuttingDown`, with an unkeyed `#pairingCodeRequest` singleton, allowing a cancelled attempt's delay or RPC to block a new attempt, overwrite `#pairingCode`, or force the new attempt into `S.ERROR` (`pairing_failed`).
+  2. `#requestPairingCode()` checked `#isCurrentWork()` (shutdown, generation and socket) and `#pairing`, deduplicated on generation + phone, and fenced continuations on phone equality. A cancelled attempt's delay or RPC could therefore block a new attempt, overwrite `#pairingCode`, or force the new attempt into `S.ERROR` (`pairing_failed`). Inside one generation, a phone switch issued a second concurrent `sock.requestPairingCode` RPC (Baileys cannot cancel the first), and returning to an earlier number made the abandoned request current again, so its late code or error could be published.
   3. `#clearQr()` was missing on `setInternetOnline(false)`, `#onClose()`'s offline branch, and `#scheduleRetry()`'s ordinary retry and offline branches, and ran at the end of `#runLogout()` after up to 10s of socket teardown timeouts.
   4. `#pairingIntent` was never reset when an attempt ended (`stop()`, `#runLogout()`, `#handleLoggedOut()`, `#failUnlink()`, `shutdown()`, `#onOpen()`, terminal/cancelled `#onClose()`, exhausted retries, start/pairing errors), leaking the previous `pairingPhone` into non-pairing snapshots.
   5. `src/automation/engine.js` dispatched reaction-triggered commands without checking `sock[Symbol.for("levix.runtimeReady")]`, allowing reaction rules to run commands against unprimed permission rosters during the `initializing` barrier window.
+  6. `sock.requestPairingCode()` had no deadline and Baileys gives it none: `sendCompanionHello()` calls `query({...})` with no timeout (`@whiskeysockets/baileys@7.2.0` `lib/Socket/socket.js:1087`), `query()` forwards `undefined` (`socket.js:179`), and `promiseTimeout()` returns a bare promise when `ms` is falsy (`lib/Utils/generics.js:113`). An `iq` reply that never arrives held `#pairingCodeRequest` forever, which then dropped every later QR stanza in the generation and left `stage: "requesting_code"` with no code and no error.
 - **Files changed and why:**
-  - `src/core/session.js` — `#deriveStage()`, `attemptId`, `receivedPendingNotifications`, `legacyStatus()` pairing-code branches, `#requestPairingCode()` generation/socket/phone fence and generation+phone request key, in-place phone switch on an active pairing-code `waiting_for_qr` generation, `#clearQr()` additions and early unlink placement, `#resetPairingIntent()` across all attempt-ending paths.
+  - `src/core/session.js` — `#deriveStage()`, `attemptId`, `receivedPendingNotifications`, `legacyStatus()` pairing-code branches, `#requestPairingCode()` generation/socket fence with a monotonic request epoch (one RPC per generation, superseded results dropped, follow-up ask after a superseded request settles), a bounded `sock.requestPairingCode()` RPC through `beforePairingCodeDeadline()` (current expiry takes the existing `pairing_failed` path with a timeout detail; superseded expiry only releases the slot), a message-free `pairingErrorShape()` for failure logs (status read from `statusCode` or Boom's `output.statusCode`), in-place phone switch on an active pairing-code `waiting_for_qr` generation, `#clearQr()` additions and early unlink placement, `#resetPairingIntent()` across all attempt-ending paths.
+  - `src/config/constants.js` — `PAIRING_CODE_REQUEST_TIMEOUT_MS = 60000`, with the three Baileys line references that explain why the deadline must exist.
   - `src/routes/dashboard.api.esm.js` — `stage: "idle"`, `attemptId: "0"`, and `receivedPendingNotifications: false` added to `sessionState()`'s no-session fallback object.
   - `src/automation/engine.js` — `sock?.[Symbol.for("levix.runtimeReady")] === false` gate holding reaction command execution until the session barrier completes, recording `REACTION_CANCELLED` via `status.cjs`.
-  - `tests/session.test.mjs` — deterministic `stage:`, `pairing:`, and reaction `readiness:` test sections appended without weakening or altering existing assertions.
+  - `tests/session.test.mjs` — deterministic `stage:` and `pairing:` sections added (including four pairing-code deadline cases and a Boom-shaped log check), one existing `pairing:` section extended with new assertions, and reaction `readiness:` coverage appended; no existing assertion weakened or removed.
   - `docs/plans/v6/evidence/phase-02b-core.md` — this implementation report.
-- **Compatibility / privacy / permissions / migration impact:** No new `SESSION_STATES` value (stays 12), no schema migration, no setting, no environment variable. All existing `getState()` fields keep their names, types, and meanings (`connected` remains `this.#state === S.CONNECTED`). `attemptId` and `receivedPendingNotifications` carry no secrets, QR payloads, codes, or phone numbers. Resetting `#pairingIntent` removes stale phone numbers from ended-attempt snapshots. Permissions do not widen: reaction commands arriving before `runtimeReady` fail closed (`REACTION_CANCELLED`).
+- **Compatibility / privacy / permissions / migration impact:** No new `SESSION_STATES` value (stays 12), no schema migration, no setting, no environment variable. The pairing-code deadline is a build-time constant (`src/config/constants.js`), not an operator setting. All existing `getState()` fields keep their names, types, and meanings (`connected` remains `this.#state === S.CONNECTED`). `attemptId` and `receivedPendingNotifications` carry no secrets, QR payloads, codes, or phone numbers. Resetting `#pairingIntent` removes stale phone numbers from ended-attempt snapshots. Permissions do not widen: reaction commands arriving before `runtimeReady` fail closed (`REACTION_CANCELLED`).
 - **Rollback procedure and proof:** `git revert` of the Phase 02b core commit restores the Phase 02a snapshot shape, pairing flow, and reaction engine. No persistent data format changes. Proof: `NOT RUN`.
 
 ## Stage derivation helper and table
 
-Helper: `#deriveStage(pairingMethod, hasQr, hasPairingCode)` at `src/core/session.js:433-443`, called exclusively by `getState()` at `src/core/session.js:455`. `legacyStatus(state, pairingMethod, hasQr, hasPairingCode)` is at `src/core/session.js:243-256` and called exclusively at `src/core/session.js:456`.
+Helper: `#deriveStage(pairingMethod, hasQr, hasPairingCode)` at `src/core/session.js:484-494`, called exclusively by `getState()` at `src/core/session.js:506`. `legacyStatus(state, pairingMethod, hasQr, hasPairingCode)` is at `src/core/session.js:289-302` and called exclusively at `src/core/session.js:507`.
 
 | Order | Condition | `stage` | `legacyStatus()` |
 |---|---|---|---|
@@ -45,56 +47,60 @@ Fallback snapshot in `src/routes/dashboard.api.esm.js:159-161`: `stage: "idle"`,
 
 ## `receivedPendingNotifications` lifecycle
 
-- **Field initialization:** `#receivedPendingNotifications = false` at `src/core/session.js:315`.
-- **Published in snapshot:** `getState()` at `src/core/session.js:487`.
-- **Read site:** `#onConnectionUpdate(generation, update)` at `src/core/session.js:1191-1196` — sets `#receivedPendingNotifications = true` only when `receivedPendingNotifications === true && this.#isCurrentWork(generation, this.#socket)`. Absence or `false` leaves the current generation's boolean unchanged; repeated `true` stanzas are idempotent and emit no transition.
-- **Reset site:** `#markNotReady(sock = null)` at `src/core/session.js:1052-1057` sets `this.#receivedPendingNotifications = false` on every socket adoption and teardown:
-  - `setInternetOnline(false)` (`src/core/session.js:547`)
-  - `stop()` (`src/core/session.js:662`)
-  - `#runLogout()` (`src/core/session.js:761` and `:811`)
-  - `shutdown()` (`src/core/session.js:844`)
-  - `#open()` on new socket adoption (`src/core/session.js:972`)
-  - `#destroySocket()` (`src/core/session.js:1133` and `:1140`)
-  - `#onClose()` (`src/core/session.js:1416`)
+- **Field initialization:** `#receivedPendingNotifications = false` at `src/core/session.js:361`.
+- **Published in snapshot:** `getState()` at `src/core/session.js:538`.
+- **Read site:** `#onConnectionUpdate(generation, update)` at `src/core/session.js:1245-1247` — sets `#receivedPendingNotifications = true` only when `receivedPendingNotifications === true && this.#isCurrentWork(generation, this.#socket)`. Absence or `false` leaves the current generation's boolean unchanged; repeated `true` stanzas are idempotent and emit no transition.
+- **Reset site:** `#markNotReady(sock = null)` at `src/core/session.js:1103-1108` sets `this.#receivedPendingNotifications = false` on every socket adoption and teardown:
+  - `setInternetOnline(false)` (`src/core/session.js:598`)
+  - `stop()` (`src/core/session.js:713`)
+  - `#runLogout()` (`src/core/session.js:812` and `:862`)
+  - `shutdown()` (`src/core/session.js:895`)
+  - `#open()` on new socket adoption (`src/core/session.js:1023`)
+  - `#destroySocket()` (`src/core/session.js:1184` and `:1191`)
+  - `#onClose()` (`src/core/session.js:1508`)
 
-## Pairing-code fence and generation key
+## Pairing-code fence and request identity
 
-- **Entry guard (`src/core/session.js:1244-1254`):** `#requestPairingCode(generation = this.#generation, sock = this.#socket)` verifies `this.#isCurrentWork(generation, sock) && this.#pairing`, reads `phone` from `#pairingIntent`, returns if `this.#pairingCode` is already populated, and deduplicates only when `this.#pairingCodeRequest?.generation === generation && this.#pairingCodeRequest?.phone === phone`.
-- **In-flight key (`src/core/session.js:1272,1312-1318`):** `#pairingCodeRequest` holds `entry = { generation, phone, promise }`. An abandoned generation (or an abandoned phone within the same generation) never blocks a new request, and `finally` clears `#pairingCodeRequest` only when `this.#pairingCodeRequest === entry`.
-- **Continuation fence (`src/core/session.js:1266-1270`):**
-  `isCurrentPairingRequest()` requires `this.#isCurrentWork(generation, sock) && this.#pairing && this.#pairingIntent.method === "pairing" && this.#pairingIntent.phone === phone`.
-  - Checked at `src/core/session.js:1278` after `pairingCodeDelayMs` sleep.
-  - Checked at `src/core/session.js:1283` after `await sock.requestPairingCode(phone)`, before writing `#pairingCode`, transitioning, or emitting `pairing_code`.
-  - Checked at `src/core/session.js:1297` in `catch`, before logging an error or transitioning to `S.ERROR`. Fenced-out resolves and rejects log at `debug` without phone numbers or codes and make no state change.
-- **Same-generation phone switch (`src/core/session.js:599-616`):** Calling `start({ method: "pairing", phone })` with a different valid phone while already in an unpaired pairing-code `S.WAITING_FOR_QR` attempt updates `#pairingIntent`, calls `#clearQr()`, and transitions `S.WAITING_FOR_QR` in place without creating a second socket.
+- **Entry guard (`src/core/session.js:1263-1272`):** `#requestPairingCode(generation = this.#generation, sock = this.#socket)` verifies `this.#isCurrentWork(generation, sock) && this.#pairing`, reads `phone` from `#pairingIntent`, returns if `this.#pairingCode` is already populated, and returns if *any* request is still pending for this generation (`this.#pairingCodeRequest?.generation === generation`). At most one `sock.requestPairingCode` RPC runs per generation, whatever the phone intent does.
+- **Request identity (`src/core/session.js:344-349,1284-1289`):** every request captures `epoch: this.#pairingRequestEpoch`. `#pairingRequestEpoch` is bumped only by `#setPairingIntent()` (`src/core/session.js:1829-1832`), which every intent change goes through (`start()` in-place switch at `:628`, `start()` initial choice at `:644`, and `#resetPairingIntent()` at `:1834-1836`). A phone switch therefore makes the in-flight request stale even if the phone later returns to the same number; phone equality is no longer the fence.
+- **In-flight key (`src/core/session.js:1284-1289,1343-1347`):** `#pairingCodeRequest` holds `entry = { generation, phone, epoch, promise }`, published at `:1299` before the worker starts so its first synchronous fence sees itself as current. `finally` clears `#pairingCodeRequest` only when `this.#pairingCodeRequest === entry`, so a superseded request cannot clear a newer entry.
+- **Continuation fence (`src/core/session.js:1290-1295`):**
+  `isCurrentPairingRequest()` requires `this.#pairingCodeRequest === entry && entry.epoch === this.#pairingRequestEpoch && this.#isCurrentWork(generation, sock) && this.#pairing && this.#pairingIntent.method === "pairing"`.
+  - Checked at `src/core/session.js:1305` after `pairingCodeDelayMs` sleep.
+  - Checked at `src/core/session.js:1310` after `await sock.requestPairingCode(phone)`, before writing `#pairingCode`, transitioning, or emitting `pairing_code`.
+  - Checked at `src/core/session.js:1326` in `catch`, before logging an error or transitioning to `S.ERROR`.
+  - A superseded resolve or reject writes nothing, transitions nothing, emits nothing, and logs one fixed `debug` line. The current failure logs a fixed `error` line.
+- **Failure logging (`src/core/session.js:170-182,1328,1334`):** `pairingErrorShape(error)` copies only `name` and a finite `statusCode`; `error.code` is deliberately excluded because a provider code is free-form. Neither log call passes `error.message` or the phone number, because a provider may echo the pairing code in a message the debug sanitizer does not strip. The operator-facing `detail` is unchanged.
+- **Follow-up ask (`src/core/session.js:1352-1367`):** after `await entry.promise`, if the entry is still the live generation and its epoch moved (the operator changed phone) and no newer request exists, `#requestPairingCode()` is called again for the current phone, not awaited (the superseded stanza must not wait), with an explained `.catch()` because no caller owns that promise. A new generation is never blocked by an abandoned generation's request.
+- **Same-generation phone switch (`src/core/session.js:618-635`):** Calling `start({ method: "pairing", phone })` with a different valid phone while already in an unpaired pairing-code `S.WAITING_FOR_QR` attempt updates `#pairingIntent` through `#setPairingIntent()` (bumping the epoch), calls `#clearQr()`, and transitions `S.WAITING_FOR_QR` in place without creating a second socket. The outstanding RPC finishes for the old phone and its result is dropped; the follow-up then asks for the new phone.
 
 ## `#clearQr()` and `#pairingIntent` reset sites added
 
 ### `#clearQr()` sites added / moved
 
-- `src/core/session.js:537` — `setInternetOnline(false)` pause branch, before `await this.#destroySocket()` and `S.PAUSED` transition.
-- `src/core/session.js:610` — `start()` in-place phone switch within an active pairing-code `waiting_for_qr` generation.
-- `src/core/session.js:768` — `#runLogout()` at the start of teardown (after `store.markUnlinkPending()` succeeds and `#generation` increments, before `sock.logout()` and `sock.end()` timeouts). **Late `#clearQr()` at the end of `#runLogout()` was removed:** once `#loggingOut` is set, `#starting` has settled (`:751`), `#cancelRetry()` has run (`:766`), and `#generation` has been bumped (`:765`) with `#requestPairingCode()` fenced, no code path can write `#qr`, `#pairingCode`, or the `qr_codes` table during teardown, so the late call only issued a duplicate SQLite delete.
-- `src/core/session.js:1454` — `#onClose()` offline (`!this.#isOnline`) branch, before `S.PAUSED` transition.
-- `src/core/session.js:1510` — `#handleLoggedOut()` moved ahead of `await this.#wipeCredentials(clearAll)` so codes do not survive a slow wipe.
-- `src/core/session.js:1702` — `#scheduleRetry()` offline (`!this.#isOnline`) branch.
-- `src/core/session.js:1712` — `#scheduleRetry()` before both `RETRY_EXHAUSTED` and ordinary `RECONNECTING` transitions (replaces the exhaustion-only call).
+- `src/core/session.js:556` — `setInternetOnline(false)` pause branch, before `await this.#destroySocket()` and `S.PAUSED` transition.
+- `src/core/session.js:629` — `start()` in-place phone switch within an active pairing-code `waiting_for_qr` generation.
+- `src/core/session.js:787` — `#runLogout()` at the start of teardown (after `store.markUnlinkPending()` succeeds and `#generation` increments, before `sock.logout()` and `sock.end()` timeouts). **Late `#clearQr()` at the end of `#runLogout()` was removed:** once `#loggingOut` is set, `#starting` has settled, `#cancelRetry()` has run, and `#generation` has been bumped with `#requestPairingCode()` fenced, no code path can write `#qr`, `#pairingCode`, or the `qr_codes` table during teardown, so the late call only issued a duplicate SQLite delete.
+- `src/core/session.js:1502` — `#onClose()` offline (`!this.#isOnline`) branch, before `S.PAUSED` transition.
+- `src/core/session.js:1558` — `#handleLoggedOut()` moved ahead of `await this.#wipeCredentials(clearAll)` so codes do not survive a slow wipe.
+- `src/core/session.js:1750` — `#scheduleRetry()` offline (`!this.#isOnline`) branch.
+- `src/core/session.js:1760` — `#scheduleRetry()` before both `RETRY_EXHAUSTED` and ordinary `RECONNECTING` transitions (replaces the exhaustion-only call).
 
-### `#pairingIntent` reset sites added (`#resetPairingIntent()` at `src/core/session.js:1781-1783`)
+### `#pairingIntent` reset sites added (`#resetPairingIntent()` at `src/core/session.js:1834-1836`)
 
-- `src/core/session.js:665` — `stop()` (manual stop, `reconnect()` teardown, and `#onOpen` barrier failure stops).
-- `src/core/session.js:760` and `:810` — `#runLogout()` (manual unlink teardown start and completion).
-- `src/core/session.js:846` — `shutdown()`.
-- `src/core/session.js:906` — `#open()` on `proxy_invalid` (`S.ERROR`).
-- `src/core/session.js:949` — `#open()` on `socket_failed` (`S.ERROR`).
-- `src/core/session.js:1258` — `#requestPairingCode()` on `pairing_unsupported` (`S.ERROR`).
-- `src/core/session.js:1306` — `#requestPairingCode()` on `pairing_failed` (`S.ERROR`).
-- `src/core/session.js:1333` — `#onOpen()` once transport opens for the generation (pairing is complete).
-- `src/core/session.js:1465` — `#onClose()` on `verdict.terminal` (405 / 403 -> `S.DISCONNECTED`).
-- `src/core/session.js:1479` — `#onClose()` on `pairing_cancelled` (`S.DISCONNECTED`).
-- `src/core/session.js:1509` — `#handleLoggedOut()` on remote 401 (`DisconnectReason.loggedOut`).
-- `src/core/session.js:1550` — `#failUnlink()` on `unlink_incomplete` (`S.ERROR`).
-- `src/core/session.js:1719` — `#scheduleRetry()` on `retry_exhausted` (`S.RETRY_EXHAUSTED`).
+- `src/core/session.js:684` — `stop()` (manual stop, `reconnect()` teardown, and `#onOpen` barrier failure stops).
+- `src/core/session.js:779` and `:829` — `#runLogout()` (manual unlink teardown start and completion).
+- `src/core/session.js:865` — `shutdown()`.
+- `src/core/session.js:925` — `#open()` on `proxy_invalid` (`S.ERROR`).
+- `src/core/session.js:968` — `#open()` on `socket_failed` (`S.ERROR`).
+- `src/core/session.js:1276` — `#requestPairingCode()` on `pairing_unsupported` (`S.ERROR`).
+- `src/core/session.js:1338` — `#requestPairingCode()` on `pairing_failed` (`S.ERROR`).
+- `src/core/session.js:1381` — `#onOpen()` once transport opens for the generation (pairing is complete).
+- `src/core/session.js:1513` — `#onClose()` on `verdict.terminal` (405 / 403 -> `S.DISCONNECTED`).
+- `src/core/session.js:1527` — `#onClose()` on `pairing_cancelled` (`S.DISCONNECTED`).
+- `src/core/session.js:1557` — `#handleLoggedOut()` on remote 401 (`DisconnectReason.loggedOut`).
+- `src/core/session.js:1598` — `#failUnlink()` on `unlink_incomplete` (`S.ERROR`).
+- `src/core/session.js:1767` — `#scheduleRetry()` on `retry_exhausted` (`S.RETRY_EXHAUSTED`).
 
 (`#consentAllows()` intentionally preserves `#pairingIntent` so `recheckConsent()` resumes with the operator's chosen method and phone after Terms acceptance.)
 
@@ -106,19 +112,23 @@ Fallback snapshot in `src/routes/dashboard.api.esm.js:159-161`: `stage: "idle"`,
 
 ## Tests added (`tests/session.test.mjs`)
 
-Existing assertions modified: **none**. Phase 02a `readiness:` sections were left untouched.
+Existing assertions weakened or removed: **none**. Phase 02a `readiness:` sections were left untouched.
 
 1. **`stage: all 15 presentation values are derived from driven transitions` (`tests/session.test.mjs:3138`)** — Without it, a missing or misordered branch in `#deriveStage()` can mislabel `initializing` as `ready`, collapse `waiting_for_qr` sub-states, or omit one of the 15 contract stages.
 2. **`stage: attemptId tracks the socket generation` (`tests/session.test.mjs:3298`)** — Without it, `attemptId` could drift within one socket's lifecycle or stay constant across socket replacements so consumers cannot drop stale snapshots.
 3. **`stage: receivedPendingNotifications is per generation and diagnostic only` (`tests/session.test.mjs:3334`, includes `dashboard.api.esm.js` fallback check)** — Without it, the flag could leak across reconnects, trigger extra transitions on repeated `offline` stanzas, or be missing from the no-session fallback snapshot.
 4. **`stage: legacyStatus distinguishes pairing-code states and leaves QR unchanged` (`tests/session.test.mjs:3425`)** — Without it, `status` keeps reporting `"Connecting"` during pairing-code entry or regresses QR status strings.
 5. **`pairing: stop and a new attempt during the pairing-code delay or RPC cannot cross attempts` (`tests/session.test.mjs:3470`)** — Without it, an abandoned attempt's delay or RPC blocks the next attempt, overwrites `#pairingCode` over a live QR/code attempt, or pushes the new attempt into `S.ERROR`.
-6. **`pairing: a phone switch inside one generation drops the previous number's code and error` (`tests/session.test.mjs:3579`)** — The stale reject is now driven while the previous phone's request is genuinely in flight and `#pairingCode` is null, so production awaits that promise. Asserts the rejection is swallowed, the state stays `S.WAITING_FOR_QR`, the stage stays `requesting_code`, no code is stored, and no `pairing_failed` reason is published. Without it, a late response or rejection from the previous phone number overwrites or fails the current phone's pairing request in the same generation.
-7. **`pairing: pause, offline close and ordinary retry each clear QR and pairing code` (`tests/session.test.mjs:3640`)** — Without it, `GET /bot/session` and `GET /qr` continue serving a dead QR or pairing code throughout an offline pause or 5–25s retry backoff.
-8. **`pairing: unlink clears QR and pairing code before socket teardown awaits` (`tests/session.test.mjs:3750`)** — Without it, a dead QR or pairing code remains readable for up to 10s while `sock.logout()` and `sock.end()` await timeouts.
-9. **`pairing: stop, unlink and every attempt-ending path reset pairingMethod and pairingPhone` (`tests/session.test.mjs:3841`)** — Without it, `getState()` continues exposing `pairingMethod: "pairing"` and `pairingPhone` in `idle`, `logged_out`, `disconnected`, `error`, or `connected` snapshots after the attempt ended.
-10. **Phase 02a `readiness:` suite (`tests/session.test.mjs:2517-3072`, untouched)** — Without it, regressions in the readiness barrier, generation fence, `ACTIVATION_UNSAFE` / `init_failed` handling, warm-up isolation, or `processMessage` command gating go undetected.
-11. **`readiness: reaction-triggered commands wait for it` (`tests/session.test.mjs:3918`)** — Without it, reaction rules firing after `connection: "open"` but before `runConnectionBarrier` finishes still execute commands against empty owner/admin rosters.
+6. **`pairing: a phone switch inside one generation drops the previous number's code and error` (`tests/session.test.mjs:3579`)** — The stale reject is driven while the previous phone's request is genuinely in flight and `#pairingCode` is null, so production awaits that promise. Asserts the rejection is swallowed, the state stays `S.WAITING_FOR_QR`, the stage stays `requesting_code`, no code is stored, no `pairing_failed` reason is published, and the newest phone's request is issued once the stale one settles. Without it, a late response or rejection from the previous phone number overwrites or fails the current phone's pairing request in the same generation.
+7. **`pairing: returning to an earlier phone cannot revive its abandoned request` (`tests/session.test.mjs:3676`)** — Drives A → B → A while A1 is pending. Without it, the epoch fence could fall back to phone equality and A1's abandoned code would be published when the operator returns to A.
+8. **`pairing: only one code request is in flight per generation` (`tests/session.test.mjs:3731`)** — Without it, a second intent during a pending RPC could issue a second `sock.requestPairingCode` call for one WhatsApp attempt.
+9. **`pairing: a phone change with a request in flight still yields the new phone's code` (`tests/session.test.mjs:3768`)** — Without it, superseding a pending request could leave the operator waiting with no code for the new phone.
+10. **`pairing: a failed request logs no provider text, code or phone number` (`tests/session.test.mjs:3806`)** — Covers both the superseded reject (debug, safe shape) and the current reject (`S.ERROR`, unchanged `detail`). Without it, `error.message` from a provider could carry the pairing code or phone number into the debug log.
+11. **`pairing: pause, offline close and ordinary retry each clear QR and pairing code` (`tests/session.test.mjs:3925`)** — Without it, `GET /bot/session` and `GET /qr` continue serving a dead QR or pairing code throughout an offline pause or 5–25s retry backoff.
+12. **`pairing: unlink clears QR and pairing code before socket teardown awaits` (`tests/session.test.mjs:4035`)** — Without it, a dead QR or pairing code remains readable for up to 10s while `sock.logout()` and `sock.end()` await timeouts.
+13. **`pairing: stop, unlink and every attempt-ending path reset pairingMethod and pairingPhone` (`tests/session.test.mjs:4126`)** — Without it, `getState()` continues exposing `pairingMethod: "pairing"` and `pairingPhone` in `idle`, `logged_out`, `disconnected`, `error`, or `connected` snapshots after the attempt ended.
+14. **Phase 02a `readiness:` suite (`tests/session.test.mjs:2517-3072`, untouched)** — Without it, regressions in the readiness barrier, generation fence, `ACTIVATION_UNSAFE` / `init_failed` handling, warm-up isolation, or `processMessage` command gating go undetected.
+15. **`readiness: reaction-triggered commands wait for it` (`tests/session.test.mjs:4203`)** — Without it, reaction rules firing after `connection: "open"` but before `runConnectionBarrier` finishes still execute commands against empty owner/admin rosters.
 
 ## Gates
 
@@ -141,7 +151,8 @@ N/A — backend-only branch (`frontend/`, `android/`, and `i18n/` belong to sibl
 ## Remaining risks / blockers
 
 - **Sibling surface branches required for UI rendering:** Backend now publishes `stage`, `attemptId`, `receivedPendingNotifications`, and updated `legacyStatus()`, and clears stale codes/phones, but panel (`frontend/`) and Android (`android/`) branches must merge alongside this branch for user-facing labels to switch onto `stage`.
-- **In-place phone switch initiation:** Calling `start({ method: "pairing", phone })` with a new phone during an active pairing-code `waiting_for_qr` generation updates `#pairingIntent`, clears the old code, and awaits the next Baileys `qr` stanza on that socket rather than starting a timer inside `start()`. Today's panel always calls `stop()` before starting a new phone attempt (`ConnectionView.tsx:184`), which rotates the generation immediately.
+- **In-place phone switch initiation:** Calling `start({ method: "pairing", phone })` with a new phone during an active pairing-code `waiting_for_qr` generation updates `#pairingIntent` (bumping the request epoch), clears the old code, and awaits the outstanding Baileys RPC rather than starting a second one. When it settles, the follow-up asks for the current phone; the operator gets the new code without a new socket. Today's panel always calls `stop()` before starting a new phone attempt (`ConnectionView.tsx:184`), which rotates the generation immediately.
+- **Superseded RPC latency:** the new phone's code waits for the old phone's `requestPairingCode` RPC to settle, because Baileys exposes no cancellation for it. The RPC's own timeout bounds the wait; aborting was rejected as it would have meant a second concurrent RPC on the same socket, which is the defect being fixed.
 
 ## Next phase recommendation (do not start without owner approval)
 
