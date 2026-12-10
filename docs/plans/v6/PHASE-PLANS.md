@@ -5,7 +5,10 @@ impact, tests, migrations, rollback, and done-when criteria owed by
 `prompts/00-planning.md:14` and `PHASE-00-PLAN.md §11.2`. Phase order follows
 `ROADMAP.md` as amended in `PHASE-00-PLAN.md §5` (Phase 02 split into 02a and
 02b; Phase 05 downgraded until a dedicated QA device exists). One phase runs at
-a time; each phase stops for explicit owner approval before the next begins.
+a time; each phase stops for explicit owner approval before the next begins. On
+2026-12-10, the owner authorized Phase 02a and Phase 02b in one session with no
+approval stop between them, and confirmed that Phases 03 to 07 are not
+authorized implementation scope for 5.1.0.
 
 Cloud readiness boundaries (design boundary only; zero Cloud implementation in
 v5.1.0, per `ROADMAP.md:32-34` and `ARCHITECTURE.md:86`): keep Core headless
