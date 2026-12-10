@@ -13,6 +13,19 @@ const { visibleText } = require("../utils/messageContent.cjs");
 const { detectLang, withLang } = require("../utils/i18n.cjs");
 const autoDelete = require("../services/autoDelete.cjs");
 
+// A session marks the socket it hands to the handlers: `false` from the moment
+// it adopts the socket until the core barrier has primed the permission rosters,
+// `true` while the socket is ready, `false` again once it stops being current.
+// Same key as `RUNTIME_READY` in src/core/connection.js, read here without
+// importing the session. Only an explicit `false` holds commands back: a socket
+// no session ever marked (a test double) is not blocked, and every production
+// socket is marked at adoption.
+const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+
+function holdsCommands(sock) {
+  return sock?.[RUNTIME_READY] === false;
+}
+
 // Envelopes that carry no user-visible content: message revokes and edits
 // (protocolMessage), reactions, poll votes, the undecrypted edit envelope, and
 // the sibling keys WhatsApp ships alongside a real message.
@@ -133,20 +146,30 @@ export async function processMessage(sock, msg, body, epoch) {
 
   // Try to handle as command
   let allowAutoReply = true;
-  try {
-    const wasCommand = await handleCommand(sock, msg, body, epoch);
-    if (wasCommand) {
-      const text = typeof body === "string" ? body : "";
-      const command = text.trim().split(/\s+/, 1)[0] || "";
-      logger.info(
-        { command, chat: isGroup ? "group" : "private", bodyLength: text.length },
-        "[Message] Handled as command",
-      );
-      return;
-    }
-  } catch (error) {
-    logger.error({ err: error }, "Error handling command");
+  if (holdsCommands(sock)) {
+    // The rosters are not primed yet, so a real admin would be told no. The
+    // window is the core barrier, one to three seconds; the message is dropped
+    // for command purposes, not queued. Moderation below still sees it. An
+    // auto-reply is held back with it: it must not answer a command the bot
+    // refused to read.
+    logger.debug("[Message] command dispatch skipped: the session is not ready yet");
     allowAutoReply = false;
+  } else {
+    try {
+      const wasCommand = await handleCommand(sock, msg, body, epoch);
+      if (wasCommand) {
+        const text = typeof body === "string" ? body : "";
+        const command = text.trim().split(/\s+/, 1)[0] || "";
+        logger.info(
+          { command, chat: isGroup ? "group" : "private", bodyLength: text.length },
+          "[Message] Handled as command",
+        );
+        return;
+      }
+    } catch (error) {
+      logger.error({ err: error }, "Error handling command");
+      allowAutoReply = false;
+    }
   }
 
   // Handle regular group messages (moderation)

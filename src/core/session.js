@@ -25,7 +25,8 @@
 //   starting          a socket is being created right now.
 //   waiting_for_qr    unpaired: a QR is out and we are waiting for a phone.
 //   linking           the QR was scanned; WhatsApp wants the socket restarted.
-//   connected         open.
+//   connected         open AND ready: the socket is up and the initialization
+//                     that makes the account usable has finished (see below).
 //   reconnecting      a recoverable close; a retry is scheduled.
 //   disconnected      closed and not retrying. Startable again by hand.
 //   retry_exhausted   the retry schedule ran out. Levix keeps running.
@@ -42,6 +43,19 @@
 // floor, which is what stops a late close from scheduling a reconnect on top
 // of a live connection.
 //
+// READINESS
+// ---------
+// A transport that is open and an account that is usable are two facts.
+// `connection: "open"` only proves the first. The session publishes `connected`
+// once the core barrier (src/core/connection.js runConnectionBarrier: backup
+// activation, owner record, rosters, primed permissions, scheduled jobs) has
+// finished for the socket that is still current. Until then the state stays
+// what it was (starting, linking or reconnecting) with reason `initializing`,
+// and getState() says `transportConnected: true, runtimeReady: false`. The
+// group-metadata fetch is a warm-up that starts after readiness and can never
+// change the state. Every continuation after an await re-checks
+// #isCurrentWork(): a stale one publishes nothing.
+//
 // A pairing attempt (unpaired install, QR on screen) that closes before it ever
 // opened is NOT retried. The QR is deleted and the session goes back to idle.
 // Regenerating one forever is how the old code burned a socket a minute on
@@ -53,6 +67,7 @@ import { RETRY_SCHEDULE_MS } from "../config/constants.js";
 import { bootstrapAdmins, bootstrapOwners } from "../utils/permissions.esm.js";
 import { clearRecentMessages } from "../utils/recentMessageCache.esm.js";
 import {
+  accountEpoch,
   clearAutoDeleteOnUnlink,
   clearWhatsAppDirectory,
   deleteAllChatHistories,
@@ -62,7 +77,13 @@ import {
   pauseAllSchedules,
   saveQrCode,
 } from "../utils/storage.esm.js";
-import { classifyDisconnect, describeCloseError, handleConnectionOpen } from "./connection.js";
+import {
+  classifyDisconnect,
+  describeCloseError,
+  markRuntimeReady,
+  runConnectionBarrier,
+  warmGroupMetadata,
+} from "./connection.js";
 import { setupEventListeners } from "./events.js";
 import { disposeReactionIntake } from "../automation/reactions.js";
 import {
@@ -82,6 +103,9 @@ const consent = require("../legal/consent.cjs");
 const UNLINK_INCOMPLETE_DETAIL =
   "Unlink did not finish: the stored WhatsApp credentials could not be deleted. " +
   "Press Unlink again to retry.";
+
+const INIT_FAILED_DETAIL =
+  "Levix could not finish setting up this connection. Check the logs, then press Start to try again.";
 
 /**
  * How often a session waiting for the Terms re-reads the acceptance record.
@@ -278,6 +302,16 @@ export class WhatsAppSession {
 
   #shuttingDown = false;
 
+  // Two facts about the current socket. The transport is open once WhatsApp has
+  // said so; the runtime is ready once the core barrier has finished. Both are
+  // false whenever there is no current socket.
+  #transportConnected = false;
+  #runtimeReady = false;
+
+  // The generation whose `open` has been accepted. A second `open` for the
+  // same socket is ignored rather than published over a connected state.
+  #openedGeneration = 0;
+
   // The proxy the live socket was actually built with, and how it reads. The
   // fingerprint contains the password, so it stays here — only the boolean
   // "would a reconnect change anything" reaches a browser.
@@ -303,7 +337,13 @@ export class WhatsAppSession {
   constructor({
     createSocket = createWhatsAppSocket,
     attachListeners = setupEventListeners,
-    onOpen = handleConnectionOpen,
+    // The core barrier: awaited, required. A throw keeps the session from ever
+    // reaching `connected`. Defaults to runConnectionBarrier.
+    onOpen,
+    // The group-metadata warm-up, started after readiness. When a caller
+    // injects its own `onOpen` it owns its warm-up too, so this defaults to
+    // none; the default `onOpen` brings the real one.
+    warmUp,
     // The wipe of last resort. A socket hands us its own clearAll(), but a
     // session that is disconnected — 403, 405, retries exhausted, or simply
     // restarted — has no socket to ask, and that is exactly when an operator
@@ -333,7 +373,8 @@ export class WhatsAppSession {
   } = {}) {
     this.createSocket = createSocket;
     this.attachListeners = attachListeners;
-    this.onOpen = onOpen;
+    this.onOpen = onOpen ?? runConnectionBarrier;
+    this.warmUp = warmUp !== undefined ? warmUp : onOpen ? null : warmGroupMetadata;
     this.initializeScheduledJobs = initializeScheduledJobs;
     this.stopScheduledJobs = stopScheduledJobs;
     this.isLinked = isLinked;
@@ -415,6 +456,10 @@ export class WhatsAppSession {
       // answer crosses the wire, never the fingerprint it was computed from.
       proxyChanged: this.#proxyIsStale(),
       connected: this.#state === S.CONNECTED,
+      // Transport and readiness are separate facts. `connected` follows the
+      // state, which is published only once the runtime is ready.
+      transportConnected: this.#transportConnected,
+      runtimeReady: this.#runtimeReady,
       consentRequired: this.#state === S.CONSENT_REQUIRED,
       isOnline: this.#isOnline,
       terminal,
@@ -473,6 +518,7 @@ export class WhatsAppSession {
       } else {
         this.#generation += 1;
       }
+      this.#markNotReady();
       this.#transition(S.PAUSED, {
         reason: "offline",
         detail: "Device is offline. Connection and retries are paused until internet is restored.",
@@ -569,6 +615,7 @@ export class WhatsAppSession {
     this.#attempt = 0;
 
     await this.#destroySocket();
+    this.#markNotReady();
     this.#clearQr();
     this.#pairing = false;
     // A failed unlink stays in ERROR. Idle would look startable while the
@@ -665,6 +712,7 @@ export class WhatsAppSession {
     this.#clearAll = null;
     this.#fenceAuth = null;
     this.#pairing = false;
+    this.#markNotReady(sock);
 
     // Stale from here on: whatever the socket emits while logging out is not
     // allowed to schedule anything.
@@ -712,6 +760,7 @@ export class WhatsAppSession {
     this.#clearAll = null;
     this.#fenceAuth = null;
     this.#pairing = false;
+    this.#markNotReady();
     this.#clearQr();
     this.#stopJobs();
     if (!wiped) return this.#failUnlink();
@@ -745,6 +794,7 @@ export class WhatsAppSession {
     if (this.#loggingOut) await this.#loggingOut.catch(() => {});
     this.#cancelRetry();
     await this.#destroySocket();
+    this.#markNotReady();
     // A code left in the database would be served by GET /qr on the next boot,
     // long after the socket that issued it died.
     this.#clearQr();
@@ -866,6 +916,9 @@ export class WhatsAppSession {
     // An install with no pairing yet is on a pairing attempt: its closes are
     // terminal until a phone has actually scanned the code.
     this.#pairing = !isPaired;
+    // Nothing is ready until this socket has been through the barrier. Marked
+    // before the listeners exist, so no message can reach a handler first.
+    this.#markNotReady(sock);
 
     const disposeListeners = this.attachListeners(sock, {
       generation,
@@ -921,6 +974,34 @@ export class WhatsAppSession {
     const error = new Error(detail);
     error.output = { statusCode: status || 500, payload: { error: detail } };
     Promise.resolve(sock?.end?.(error)).catch(() => {});
+  }
+
+  /**
+   * Is the work a continuation started still the current work?
+   *
+   * True only when the generation it captured is still current, the socket it
+   * captured is still the live one, and the process is not shutting down.
+   * Every close, stop, unlink, pause and replacement moves at least one of the
+   * three. Asked after every await in the open path: a continuation that fails
+   * it returns without transitioning, emitting or writing session fields.
+   */
+  #isCurrentWork(generation, sock) {
+    return (
+      !this.#shuttingDown &&
+      sock != null &&
+      this.#generation === generation &&
+      this.#socket === sock
+    );
+  }
+
+  /**
+   * The socket (when given) and the session stop counting as ready. Idempotent;
+   * called wherever a socket stops being the current one.
+   */
+  #markNotReady(sock = null) {
+    this.#transportConnected = false;
+    this.#runtimeReady = false;
+    if (sock) markRuntimeReady(sock, false);
   }
 
   /** Close the auth-store fence for a socket we are tearing down or unlinking. */
@@ -996,11 +1077,15 @@ export class WhatsAppSession {
   async #destroySocket() {
     this.#fence();
     const sock = this.#socket;
-    if (!sock) return;
+    if (!sock) {
+      this.#markNotReady();
+      return;
+    }
 
     this.#generation += 1;
     this.#socket = null;
     this.#clearAll = null;
+    this.#markNotReady(sock);
 
     this.#detach(sock);
     try {
@@ -1053,7 +1138,12 @@ export class WhatsAppSession {
 
     const { connection, lastDisconnect, qr, isNewLogin } = update || {};
 
-    if (qr) await this.#onQr(qr);
+    if (qr) {
+      await this.#onQr(qr);
+      // The code may have waited on a pairing-code request. A close, stop,
+      // unlink or replacement during that wait made this update stale.
+      if (generation !== this.#generation) return;
+    }
 
     // The phone scanned the code. Pairing succeeded even though the connection
     // is about to be torn down and restarted — this is WhatsApp's own login
@@ -1067,7 +1157,7 @@ export class WhatsAppSession {
       });
     }
 
-    if (connection === "open") await this.#onOpen();
+    if (connection === "open") await this.#onOpen(generation);
     else if (connection === "close") await this.#onClose(lastDisconnect);
   }
 
@@ -1138,25 +1228,87 @@ export class WhatsAppSession {
     await this.#pairingCodeRequest;
   }
 
-  async #onOpen() {
+  async #onOpen(generation) {
+    const sock = this.#socket;
+    if (!this.#isCurrentWork(generation, sock)) return;
+    // One open per socket. Baileys does not repeat it; a repeat must not
+    // publish "initializing" over a state that is already connected.
+    if (this.#openedGeneration === generation) return;
+    this.#openedGeneration = generation;
+
     this.#attempt = 0;
     this.#nextRetryAt = null;
     this.#pairing = false;
     this.#clearQr();
     this.#lastDisconnect = null;
-    this.#transition(S.CONNECTED, { reason: "open", detail: null });
 
+    // The transport is up. The account is not usable yet: the permission
+    // rosters are empty until the barrier below has run. Publish the state the
+    // session is already in, so nothing says `connected` early.
+    this.#transportConnected = true;
+    this.#runtimeReady = false;
+    const holding =
+      this.#state === S.LINKING || this.#state === S.RECONNECTING ? this.#state : S.STARTING;
+    this.#transition(holding, {
+      reason: "initializing",
+      detail: "Connected to WhatsApp. Finishing setup before commands run.",
+    });
+
+    const isCurrent = () => this.#isCurrentWork(generation, sock);
+    let failure = null;
     try {
-      await this.onOpen(this.#socket, this.initializeScheduledJobs);
+      await this.onOpen(sock, this.initializeScheduledJobs, { isCurrent });
     } catch (error) {
-      if (error?.code === "ACTIVATION_UNSAFE") {
+      failure = error;
+    }
+
+    // After the barrier, for success and failure alike. A close, stop, unlink,
+    // pause or replacement while it ran already decided what happens; this
+    // continuation must not stop, publish or write anything on top of that.
+    if (!isCurrent()) return;
+
+    if (failure) {
+      if (failure?.code === "ACTIVATION_UNSAFE") {
         this.log.error("[Session] Account activation rollback incomplete; stopping WhatsApp until recovery succeeds");
         await this.stop({ reason: "activation_unsafe", state: S.ERROR,
           detail: "Account recovery is incomplete. Restart Levix before connecting." });
         return;
       }
-      this.log.error({ err: error }, "[Session] post-connect setup failed");
+      // Local work (SQLite and rosters) failed. Reconnecting does not repair
+      // that, so no retry is scheduled: the operator's Start is the retry.
+      // Credentials stay as they are.
+      this.log.error({ err: failure }, "[Session] initialization failed; stopping WhatsApp");
+      await this.stop({ reason: "init_failed", state: S.ERROR, detail: INIT_FAILED_DETAIL });
+      return;
     }
+
+    this.#runtimeReady = true;
+    markRuntimeReady(sock, true);
+    this.#transition(S.CONNECTED, { reason: "open", detail: null });
+
+    this.#startWarmUp(generation, sock);
+  }
+
+  /**
+   * The group-metadata warm-up. Starts after readiness is published and is
+   * never awaited by it. A failure is a warning and nothing else. The fence
+   * also covers the account epoch, sampled here after the barrier: backup
+   * activation advances it inside the barrier, and a late write after an unlink
+   * would repopulate the previous account's group directory.
+   */
+  #startWarmUp(generation, sock) {
+    if (typeof this.warmUp !== "function") return;
+    const epoch = accountEpoch();
+    const isCurrent = () => this.#isCurrentWork(generation, sock) && accountEpoch() === epoch;
+    let run;
+    try {
+      run = Promise.resolve(this.warmUp(sock, { isCurrent }));
+    } catch (error) {
+      run = Promise.reject(error);
+    }
+    run.catch((error) =>
+      this.log.warn({ err: error }, "[Session] group metadata warm-up failed; the session stays ready"),
+    );
   }
 
   async #onClose(lastDisconnect) {
@@ -1169,6 +1321,7 @@ export class WhatsAppSession {
     this.#lastDisconnect = { statusCode: statusCode ?? null, reason: reasonText, at: Date.now() };
     const closedSocket = this.#socket;
     this.#socket = null;
+    this.#markNotReady(closedSocket);
     // This socket is finished. Bump past it here rather than waiting for
     // #destroySocket(), which no-ops once #socket is null — otherwise a manual
     // stop from `reconnecting` would leave the dead socket's generation current

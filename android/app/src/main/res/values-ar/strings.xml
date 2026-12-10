@@ -79,8 +79,11 @@
     <string name="status_connected">متصل</string>
     <string name="status_running">قيد التشغيل</string>
     <string name="status_starting">جاري البدء…</string>
+    <string name="status_initializing">جارٍ التهيئة</string>
     <string name="status_stopped">متوقف</string>
     <string name="status_pairing">يلزم الربط</string>
+    <string name="status_requesting_code">جارٍ طلب الرمز</string>
+    <string name="status_waiting_code">بانتظار الرمز</string>
     <string name="status_paused">متوقف مؤقتاً</string>
     <string name="status_terms">الشروط مطلوبة</string>
     <string name="status_reconnecting">إعادة الاتصال…</string>
@@ -317,6 +320,8 @@
     <string name="home_review_terms">مراجعة الشروط</string>
     <string name="home_linking">جارٍ الاتصال بواتساب…</string>
     <string name="home_linking_body">المحرك جاهز. ننتظر تأكيد الاتصال من واتساب.</string>
+    <string name="home_initializing">جارٍ إعداد حسابك</string>
+    <string name="home_initializing_body">تم الاتصال بواتساب. يُنهي Levix الإعداد.</string>
     <string name="home_step_start">الخطوة ١ من ٣ · تشغيل Levix</string>
     <string name="home_step_connect">الخطوة ٢ من ٣ · ربط واتساب · المحرك جاهز</string>
     <string name="home_start_rejected">تعذّر على أندرويد تشغيل الخدمة. حاول مجددًا والتطبيق مفتوح، أو راجع التشخيصات.</string>
