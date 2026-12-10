@@ -1343,6 +1343,30 @@ export class WhatsAppSession {
           sock.requestPairingCode(phone),
           PAIRING_CODE_REQUEST_TIMEOUT_MS,
         );
+        // A deadline does not cancel Baileys' RPC. A superseded hello may still
+        // be registered: socket.js:1137 and auth-utils.js:447 share one key
+        // pair; socket.js:1067 overwrites the one pairing code;
+        // messages-recv.js:1284 and messages-recv.js:1151 then derive and use
+        // a wrong shared key without an error.
+        // Retire this socket instead of overlapping handshakes. A superseded
+        // RPC that actually resolves or rejects can still use the follow-up.
+        if (
+          raw === PAIRING_CODE_DEADLINE &&
+          this.#pairingCodeRequest === entry &&
+          entry.epoch !== this.#pairingRequestEpoch &&
+          this.#isCurrentWork(generation, sock) &&
+          this.#pairing
+        ) {
+          this.#pairing = false;
+          this.#resetPairingIntent();
+          const teardown = this.#destroySocket();
+          this.#transition(S.ERROR, {
+            reason: "pairing_failed",
+            detail: "Could not get a pairing code. The request timed out. Press Start to try again.",
+          });
+          await teardown;
+          return;
+        }
         if (!isCurrentPairingRequest()) {
           this.log.debug("[Session] dropping stale pairing-code response");
           return;
