@@ -191,13 +191,13 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        // 88 clears the 87 installed on the owner's device, which is what a
-        // test build has to do: Android refuses an install whose versionCode
-        // is lower. versionName stays at the released 5.0.4 because
-        // QUALITY-GATES.md keeps version metadata changes inside an approved
-        // release phase, and this is not one.
-        versionCode = 88
-        versionName = "5.0.4"
+        // 90 is above every code that exists: 79 is the highest published on
+        // Google Play, 88 was the Phase 01 test build and 89 is reserved for the
+        // forward-versioned rollback build in
+        // docs/plans/v6/evidence/phase-01-upgrade-rollback.md. Android refuses an
+        // install whose versionCode is lower, and a rollback has to be installable.
+        versionCode = 90
+        versionName = "5.1.0"
         buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
 

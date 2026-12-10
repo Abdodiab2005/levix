@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.1.0
+
+- Levix no longer runs a command in the seconds after a connection opens but before setup finishes. A command sent in that window used to see empty owner and admin lists, so it could be refused or run with the wrong permissions. It now waits, and the Connection screen says Levix is finishing setup.
+- The Connection screen and the Android home screen say which linking step is in progress: asking WhatsApp for a pairing code, waiting for you to enter it, or finishing setup after you link. One "connecting" used to cover all three.
+- A QR code or pairing code from a cancelled or paused attempt disappears instead of staying on screen. Cancelling a pairing-code attempt and starting a new one no longer leaves the new attempt without a code.
+- Baileys 7.2.0 with libsignal 7 handles handshakes, media and session records. The new library is MIT licensed, so every Levix artifact ships under terms that match the project's own.
+- Sticker conversion checks FFmpeg before it starts: a system FFmpeg is used when it can encode WebP, the bundled one is a fallback, and a build that cannot make stickers says so instead of failing per sticker.
+- A sticker upload the panel refuses as too large no longer drops the connection with it.
+- A restart of a failed connection reports what is happening now, not the previous attempt's error.
+- Settings and About on Android list the licences of the native components the app ships.
+- The panel serves the Terms and Privacy pages from memory instead of reading them from disk on every request.
+- Two defects a security scan found are fixed, and the crash-report path no longer trusts a size a caller promised.
+
 ## 5.0.4
 
 - Baileys 7.0.2 and libsignal 6.0.1 harden WhatsApp handshakes, media downloads, retry receipts, and session logging. Baileys also acknowledges status updates so queued messages can keep arriving.
