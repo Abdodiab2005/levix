@@ -240,9 +240,14 @@ const BUSY_STATES = new Set([
 const NETWORK_RESUME_STATES = new Set([...BUSY_STATES, S.CONSENT_REQUIRED, S.RETRY_EXHAUSTED]);
 
 /** What the dashboard's status pill has always been told. Kept stable. */
-function legacyStatus(state, hasQr) {
+function legacyStatus(state, pairingMethod, hasQr, hasPairingCode) {
   if (state === S.CONNECTED) return "Connected";
-  if (state === S.WAITING_FOR_QR) return hasQr ? "QR Code Received" : "Connecting";
+  if (state === S.WAITING_FOR_QR) {
+    if (pairingMethod === "pairing") {
+      return hasPairingCode ? "Pairing Code Received" : "Requesting Pairing Code";
+    }
+    return hasQr ? "QR Code Received" : "Connecting";
+  }
   if (state === S.STARTING) return "Connecting";
   if (state === S.LINKING) return "Linking";
   if (state === S.RECONNECTING) return "Reconnecting";
@@ -307,6 +312,7 @@ export class WhatsAppSession {
   // false whenever there is no current socket.
   #transportConnected = false;
   #runtimeReady = false;
+  #receivedPendingNotifications = false;
 
   // The generation whose `open` has been accepted. A second `open` for the
   // same socket is ignored rather than published over a connected state.
@@ -423,14 +429,32 @@ export class WhatsAppSession {
     return this.#pairingCode;
   }
 
+  /** The one presentation value every surface renders from (PHASE-02B-CONTRACT §3). */
+  #deriveStage(pairingMethod, hasQr, hasPairingCode) {
+    if (this.#state === S.CONNECTED) return "ready";
+    if (this.#transportConnected && !this.#runtimeReady) return "initializing";
+    if (this.#state === S.WAITING_FOR_QR && pairingMethod === "pairing") {
+      return hasPairingCode ? "awaiting_code" : "requesting_code";
+    }
+    if (this.#state === S.WAITING_FOR_QR && pairingMethod === "qr") {
+      return hasQr ? "awaiting_qr" : "starting";
+    }
+    return this.#state;
+  }
+
   /** Everything the dashboard needs to render the Connection screen. */
   getState() {
     const terminal =
       this.#state === S.LOGGED_OUT || this.#state === S.RETRY_EXHAUSTED || this.#state === S.ERROR;
+    const hasQr = !!this.#qr;
+    const hasPairingCode = !!this.#pairingCode;
+    const pairingMethod = this.#pairingIntent?.method === "pairing" ? "pairing" : "qr";
 
     return {
       state: this.#state,
-      status: legacyStatus(this.#state, !!this.#qr),
+      stage: this.#deriveStage(pairingMethod, hasQr, hasPairingCode),
+      status: legacyStatus(this.#state, pairingMethod, hasQr, hasPairingCode),
+      attemptId: String(this.#generation),
       since: this.#since,
       attempt: this.#attempt,
       maxAttempts: this.retryDelaysMs.length,
@@ -460,13 +484,14 @@ export class WhatsAppSession {
       // state, which is published only once the runtime is ready.
       transportConnected: this.#transportConnected,
       runtimeReady: this.#runtimeReady,
+      receivedPendingNotifications: this.#receivedPendingNotifications,
       consentRequired: this.#state === S.CONSENT_REQUIRED,
       isOnline: this.#isOnline,
       terminal,
-      hasQr: !!this.#qr,
-      hasPairingCode: !!this.#pairingCode,
-      pairingMethod: this.#pairingIntent?.method || "qr",
-      pairingPhone: this.#pairingIntent?.method === "pairing" ? this.#pairingIntent.phone : null,
+      hasQr,
+      hasPairingCode,
+      pairingMethod,
+      pairingPhone: pairingMethod === "pairing" ? this.#pairingIntent.phone : null,
       reason: this.#reason,
       detail: this.#detail,
       lastDisconnect: this.#lastDisconnect,
@@ -509,6 +534,7 @@ export class WhatsAppSession {
       this.log.warn("[Session] Device is offline — pausing WhatsApp connection and retries");
       this.#wasActiveBeforeOffline = BUSY_STATES.has(this.#state) || this.#state === S.PAUSED;
       this.#cancelRetry();
+      this.#clearQr();
 
       // #destroySocket() bumps the generation only when a socket exists.
       // createSocket can still be in flight with #socket null; that attempt
@@ -570,6 +596,24 @@ export class WhatsAppSession {
         return this.getState();
       }
     }
+    if (
+      !resume &&
+      this.#state === S.WAITING_FOR_QR &&
+      this.#pairing &&
+      !this.isLinked() &&
+      this.#pairingIntent.method === "pairing" &&
+      method === "pairing"
+    ) {
+      const nextIntent = parseStartOptions({ method, phone });
+      if (nextIntent.phone === this.#pairingIntent.phone) return this.getState();
+      this.#pairingIntent = nextIntent;
+      this.#clearQr();
+      this.#transition(S.WAITING_FOR_QR, {
+        reason,
+        detail: "Waiting for a pairing code…",
+      });
+      return this.getState();
+    }
     if (!resume && BUSY_STATES.has(this.#state) && this.#state !== S.PAUSED) return this.getState();
 
     // A known pairing reuses the stored session. Do not request a pairing code.
@@ -618,6 +662,7 @@ export class WhatsAppSession {
     this.#markNotReady();
     this.#clearQr();
     this.#pairing = false;
+    this.#resetPairingIntent();
     // A failed unlink stays in ERROR. Idle would look startable while the
     // credentials and the marker are still there.
     if (this.#incompleteUnlink()) return this.#failUnlink();
@@ -712,6 +757,7 @@ export class WhatsAppSession {
     this.#clearAll = null;
     this.#fenceAuth = null;
     this.#pairing = false;
+    this.#resetPairingIntent();
     this.#markNotReady(sock);
 
     // Stale from here on: whatever the socket emits while logging out is not
@@ -719,6 +765,7 @@ export class WhatsAppSession {
     this.#generation += 1;
     this.#cancelRetry();
     this.#attempt = 0;
+    this.#clearQr();
     // Reaction work for this socket must stop now, not after the logout wait below.
     if (sock) disposeReactionIntake(sock);
     this.#fence(fence);
@@ -760,8 +807,8 @@ export class WhatsAppSession {
     this.#clearAll = null;
     this.#fenceAuth = null;
     this.#pairing = false;
+    this.#resetPairingIntent();
     this.#markNotReady();
-    this.#clearQr();
     this.#stopJobs();
     if (!wiped) return this.#failUnlink();
     return this.#finishUnlink({
@@ -795,6 +842,8 @@ export class WhatsAppSession {
     this.#cancelRetry();
     await this.#destroySocket();
     this.#markNotReady();
+    this.#pairing = false;
+    this.#resetPairingIntent();
     // A code left in the database would be served by GET /qr on the next boot,
     // long after the socket that issued it died.
     this.#clearQr();
@@ -854,6 +903,7 @@ export class WhatsAppSession {
       this.log.error({ err: error?.message }, "[Session] the proxy configuration is not usable");
       this.#proxyFingerprint = null;
       this.#proxyLabel = null;
+      this.#resetPairingIntent();
       this.#transition(S.ERROR, {
         reason: "proxy_invalid",
         // normalizeProxyConfig() only ever throws messages about the shape of
@@ -896,6 +946,7 @@ export class WhatsAppSession {
 
     if (createError) {
       this.log.error({ err: createError }, "[Session] failed to create the WhatsApp socket");
+      this.#resetPairingIntent();
       this.#transition(S.ERROR, {
         reason: "socket_failed",
         detail:
@@ -1001,6 +1052,7 @@ export class WhatsAppSession {
   #markNotReady(sock = null) {
     this.#transportConnected = false;
     this.#runtimeReady = false;
+    this.#receivedPendingNotifications = false;
     if (sock) markRuntimeReady(sock, false);
   }
 
@@ -1136,10 +1188,15 @@ export class WhatsAppSession {
     // A socket we have already replaced. Nothing it says can matter.
     if (generation !== this.#generation) return;
 
-    const { connection, lastDisconnect, qr, isNewLogin } = update || {};
+    const { connection, lastDisconnect, qr, isNewLogin, receivedPendingNotifications } =
+      update || {};
+
+    if (receivedPendingNotifications === true && this.#isCurrentWork(generation, this.#socket)) {
+      this.#receivedPendingNotifications = true;
+    }
 
     if (qr) {
-      await this.#onQr(qr);
+      await this.#onQr(generation, qr);
       // The code may have waited on a pairing-code request. A close, stop,
       // unlink or replacement during that wait made this update stale.
       if (generation !== this.#generation) return;
@@ -1161,11 +1218,13 @@ export class WhatsAppSession {
     else if (connection === "close") await this.#onClose(lastDisconnect);
   }
 
-  async #onQr(qr) {
+  async #onQr(generation, qr) {
+    const sock = this.#socket;
+    if (!this.#isCurrentWork(generation, sock)) return;
     // Pair-device readiness. In pairing-code mode the QR must not be shown;
     // requestPairingCode waits for this stanza (or queues until it arrives).
     if (this.#pairing && this.#pairingIntent.method === "pairing" && this.#pairingIntent.phone) {
-      await this.#requestPairingCode();
+      await this.#requestPairingCode(generation, sock);
       return;
     }
 
@@ -1182,13 +1241,21 @@ export class WhatsAppSession {
     this.emitEvent("qr", qr);
   }
 
-  async #requestPairingCode() {
-    if (this.#pairingCode || this.#pairingCodeRequest) return;
-    const sock = this.#socket;
-    const phone = this.#pairingIntent.phone;
+  async #requestPairingCode(generation = this.#generation, sock = this.#socket) {
+    if (!this.#isCurrentWork(generation, sock) || !this.#pairing) return;
+    const phone = this.#pairingIntent.method === "pairing" ? this.#pairingIntent.phone : null;
     if (!phone) return;
+    if (this.#pairingCode) return;
+    if (
+      this.#pairingCodeRequest?.generation === generation &&
+      this.#pairingCodeRequest?.phone === phone
+    ) {
+      return;
+    }
     if (typeof sock?.requestPairingCode !== "function") {
       this.log.error("[Session] this socket cannot request a pairing code");
+      this.#pairing = false;
+      this.#resetPairingIntent();
       this.#transition(S.ERROR, {
         reason: "pairing_unsupported",
         detail: "Pairing code is not available on this connection. Use QR instead.",
@@ -1196,14 +1263,27 @@ export class WhatsAppSession {
       return;
     }
 
-    this.#pairingCodeRequest = (async () => {
+    const isCurrentPairingRequest = () =>
+      this.#isCurrentWork(generation, sock) &&
+      this.#pairing &&
+      this.#pairingIntent.method === "pairing" &&
+      this.#pairingIntent.phone === phone;
+
+    const entry = { generation, phone, promise: null };
+    entry.promise = (async () => {
       try {
         if (this.pairingCodeDelayMs > 0) {
           await new Promise((resolve) => setTimeout(resolve, this.pairingCodeDelayMs));
         }
-        if (!this.#pairing || this.#shuttingDown) return;
+        if (!isCurrentPairingRequest()) {
+          this.log.debug("[Session] dropping stale pairing-code request before ask");
+          return;
+        }
         const raw = await sock.requestPairingCode(phone);
-        if (!this.#pairing || this.#shuttingDown) return;
+        if (!isCurrentPairingRequest()) {
+          this.log.debug("[Session] dropping stale pairing-code response");
+          return;
+        }
         this.#pairingCode = String(raw || "").replace(/\s|-/g, "");
         this.#transition(S.WAITING_FOR_QR, {
           reason: "pairing_code",
@@ -1214,18 +1294,29 @@ export class WhatsAppSession {
           phone,
         });
       } catch (error) {
+        if (!isCurrentPairingRequest()) {
+          this.log.debug(
+            { err: error?.message },
+            "[Session] ignoring pairing-code error from a stale attempt",
+          );
+          return;
+        }
         this.log.error({ err: error?.message }, "[Session] pairing code request failed");
-        if (!this.#pairing || this.#shuttingDown) return;
+        this.#pairing = false;
+        this.#resetPairingIntent();
         this.#transition(S.ERROR, {
           reason: "pairing_failed",
           detail: "Could not get a pairing code. Check the number and try again.",
         });
       } finally {
-        this.#pairingCodeRequest = null;
+        if (this.#pairingCodeRequest === entry) {
+          this.#pairingCodeRequest = null;
+        }
       }
     })();
 
-    await this.#pairingCodeRequest;
+    this.#pairingCodeRequest = entry;
+    await entry.promise;
   }
 
   async #onOpen(generation) {
@@ -1239,6 +1330,7 @@ export class WhatsAppSession {
     this.#attempt = 0;
     this.#nextRetryAt = null;
     this.#pairing = false;
+    this.#resetPairingIntent();
     this.#clearQr();
     this.#lastDisconnect = null;
 
@@ -1359,6 +1451,7 @@ export class WhatsAppSession {
     if (!this.#isOnline) {
       this.#wasActiveBeforeOffline = true;
       this.#cancelRetry();
+      this.#clearQr();
       return this.#transition(S.PAUSED, {
         reason: "offline",
         detail: `Connection closed (${statusCode ?? "no status"}: ${reasonText}). Paused until internet is restored.`,
@@ -1369,6 +1462,7 @@ export class WhatsAppSession {
     if (verdict.terminal) {
       this.#clearQr();
       this.#pairing = false;
+      this.#resetPairingIntent();
       const codeInfo = this.#lastDisconnect?.statusCode
         ? ` (${this.#lastDisconnect.statusCode}: ${this.#lastDisconnect.reason})`
         : "";
@@ -1382,6 +1476,7 @@ export class WhatsAppSession {
     // another code nobody asked for; drop the stale one and wait for a person.
     if (this.#pairing && !verdict.restartRequired) {
       this.#pairing = false;
+      this.#resetPairingIntent();
       this.#clearQr();
       const codeInfo = this.#lastDisconnect?.statusCode
         ? ` (${this.#lastDisconnect.statusCode}: ${this.#lastDisconnect.reason})`
@@ -1410,14 +1505,15 @@ export class WhatsAppSession {
     // the dead credentials back over the wipe below.
     this.#fence();
     this.#detach(closedSocket);
+    this.#pairing = false;
+    this.#resetPairingIntent();
+    this.#clearQr();
 
     const clearAll = this.#clearAll;
     this.#clearAll = null;
     const wiped = await this.#wipeCredentials(clearAll);
     if (wiped) this.log.info("[Session] Credentials cleared");
 
-    this.#pairing = false;
-    this.#clearQr();
     this.#cancelRetry();
     this.#attempt = 0;
     this.#stopJobs();
@@ -1451,6 +1547,7 @@ export class WhatsAppSession {
     this.#unlinkFailed = true;
     this.#cancelRetry();
     this.#pairing = false;
+    this.#resetPairingIntent();
     this.#clearQr();
     this.#transition(S.ERROR, {
       reason: "unlink_incomplete",
@@ -1602,6 +1699,7 @@ export class WhatsAppSession {
     if (!this.#isOnline) {
       this.#wasActiveBeforeOffline = true;
       this.#cancelRetry();
+      this.#clearQr();
       return this.#transition(S.PAUSED, {
         reason: "offline",
         detail: "Device is offline. Connection and retries are paused until internet is restored.",
@@ -1611,12 +1709,14 @@ export class WhatsAppSession {
     // Never two timers. A close that arrives while one is pending replaces it
     // rather than adding to it.
     this.#cancelRetry();
+    this.#clearQr();
 
     if (this.#attempt >= this.retryDelaysMs.length) {
       this.log.error(
         `[Session] ${this.retryDelaysMs.length} reconnect attempts failed. Levix stays up; start the session again from the panel.`,
       );
-      this.#clearQr();
+      this.#pairing = false;
+      this.#resetPairingIntent();
       const codeInfo = this.#lastDisconnect?.statusCode
         ? ` (${this.#lastDisconnect.statusCode}: ${this.#lastDisconnect.reason})`
         : "";
@@ -1677,6 +1777,10 @@ export class WhatsAppSession {
   // -------------------------------------------------------------------------
   // bookkeeping
   // -------------------------------------------------------------------------
+
+  #resetPairingIntent() {
+    this.#pairingIntent = { method: "qr", phone: null };
+  }
 
   /**
    * Drop the pairing code, in memory and on disk.
