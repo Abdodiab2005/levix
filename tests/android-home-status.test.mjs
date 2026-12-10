@@ -96,12 +96,35 @@ try {
     return parts;
   }
 
-  // Transcribed from NodeRuntime.kt:252: split("|", limit = 5); Kotlin keeps
-  // everything after the fourth `|` in the fifth element. State and reason
-  // keep today's reading; stage and pairing method are trimmed, blank is null.
-  // The producer emits five tokens with every `|` flattened out of `reason`;
-  // a sixth-token case is defence against a future field, not a feature of
-  // the wire format.
+  // Transcribed from NodeRuntime.kt `parseWhatsAppSessionLine`. Kotlin
+  // `split("|", limit = 5)` keeps everything after the fourth `|` in the fifth
+  // element. State and reason
+  // keep today's reading; stage and pairing method are trimmed, blank is null,
+  // and unknown optional tokens are null. The producer emits five tokens with
+  // every `|` flattened out of `reason`; a sixth-token case is defence against
+  // a future field, not a feature of the wire format.
+  const knownWhatsAppStages = new Set([
+    "idle",
+    "starting",
+    "awaiting_qr",
+    "requesting_code",
+    "awaiting_code",
+    "linking",
+    "initializing",
+    "ready",
+    "reconnecting",
+    "paused",
+    "disconnected",
+    "retry_exhausted",
+    "logged_out",
+    "error",
+    "consent_required",
+  ]);
+  const knownWhatsAppPairingMethods = new Set(["qr", "pairing"]);
+  function knownOptional(value, allowed) {
+    return value != null && allowed.has(value) ? value : null;
+  }
+
   function parse(line) {
     const data = line.replace(/^whatsapp session /, "");
     const parts = kotlinSplit(data, 5);
@@ -112,8 +135,8 @@ try {
       state: today(parts[0]),
       code: parts[1] == null || parts[1].trim() === "" ? null : Number.parseInt(parts[1], 10),
       reason: today(parts[2]),
-      stage: optional(parts[3]),
-      pairingMethod: optional(parts[4]),
+      stage: knownOptional(optional(parts[3]), knownWhatsAppStages),
+      pairingMethod: knownOptional(optional(parts[4]), knownWhatsAppPairingMethods),
     };
   }
 
@@ -159,6 +182,11 @@ try {
   );
   ok("the printed reason holds no field separator", !piped.tokens[2].includes("|"));
   equal("a literal pipe in the reason cannot become a stage", piped.stage, "reconnecting");
+  equal(
+    "a pipe in a legacy three-token reason cannot become a stage",
+    parse("whatsapp session idle|440|conflict | replaced").stage,
+    null,
+  );
   equal("the reason text survives with its pipes flattened", piped.reason, "closed by peer");
 
   const empty = parse(sessionLine({ state: "idle", stage: "", pairingMethod: "" }));
