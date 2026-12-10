@@ -23,6 +23,24 @@ export function useSocketEvent(event: string, handler: (data: unknown) => void) 
   }, [event, handler]);
 }
 
+function applySnapshot(
+  prev: SessionStatus | null,
+  snapshot: Partial<SessionStatus> | null | undefined,
+): SessionStatus {
+  const next: SessionStatus = {
+    ...prev,
+    ...snapshot,
+    state: snapshot?.state || prev?.state || "idle",
+  };
+  if (snapshot?.hasQr === false) {
+    next.qr = null;
+  }
+  if (snapshot?.hasPairingCode === false) {
+    next.pairingCode = null;
+  }
+  return next;
+}
+
 export function useSocket(onEvent?: (event: string, data: unknown) => void) {
   const [isConnected, setIsConnected] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<SessionStatus | null>(null);
@@ -35,11 +53,7 @@ export function useSocket(onEvent?: (event: string, data: unknown) => void) {
 
     // Full snapshot event emitted on every transition by WhatsAppSession
     const handleSession = (snapshot: Partial<SessionStatus>) => {
-      setSessionStatus((prev) => ({
-        ...prev,
-        ...snapshot,
-        state: snapshot?.state || prev?.state || "idle",
-      }));
+      setSessionStatus((prev) => applySnapshot(prev, snapshot));
       onEvent?.("session", snapshot);
     };
 
@@ -54,10 +68,7 @@ export function useSocket(onEvent?: (event: string, data: unknown) => void) {
     };
 
     const handleStatus = (status: SessionStatus) => {
-      setSessionStatus((prev) => ({
-        ...prev,
-        ...status,
-      }));
+      setSessionStatus((prev) => applySnapshot(prev, status));
       onEvent?.("status", status);
     };
 
@@ -66,6 +77,7 @@ export function useSocket(onEvent?: (event: string, data: unknown) => void) {
         ...prev,
         state: "waiting_for_qr",
         qr,
+        hasQr: true,
       }));
       onEvent?.("qr", qr);
     };
@@ -79,17 +91,21 @@ export function useSocket(onEvent?: (event: string, data: unknown) => void) {
         ...prev,
         state: "waiting_for_qr",
         pairingCode: code,
+        pairingMethod: "pairing",
+        hasPairingCode: true,
       }));
       onEvent?.("pairing_code", code);
     };
 
     const handleQrCleared = () => {
-      setSessionStatus((prev) => (prev ? { ...prev, qr: null } : null));
+      setSessionStatus((prev) => (prev ? { ...prev, qr: null, hasQr: false } : null));
       onEvent?.("qr_cleared", {});
     };
 
     const handlePairingCodeCleared = () => {
-      setSessionStatus((prev) => (prev ? { ...prev, pairingCode: null } : null));
+      setSessionStatus((prev) =>
+        prev ? { ...prev, pairingCode: null, hasPairingCode: false } : null,
+      );
       onEvent?.("pairing_code_cleared", {});
     };
 
