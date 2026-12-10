@@ -22,12 +22,18 @@ async function getMod() {
   return mod;
 }
 
-/** Eagerly load the ESM module so the sync variants below can use it. */
+/**
+ * Eagerly load the ESM module so the sync variants below can use it.
+ * Returns true when the module is loaded, false when it is not. Keeps the log
+ * and stays best-effort for callers that ignore the result.
+ */
 async function primePermissions() {
   try {
     await getMod();
+    return true;
   } catch (err) {
     logger.error({ err }, "[permissions.cjs] prime failed");
+    return false;
   }
 }
 

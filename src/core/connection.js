@@ -28,7 +28,7 @@ const {
   captureRosterCursor,
   storeBulkGroupMetadata,
 } = require("../utils/groupMetadataCache.cjs");
-const { primePermissions } = require("../utils/permissions.cjs");
+const permissions = require("../utils/permissions.cjs");
 const { activatePendingIfMatching } = require("../backup/activation.cjs");
 const { maskAccount } = require("../backup/account.cjs");
 
@@ -237,8 +237,11 @@ async function finishConnectionBarrier(sock, initializeScheduledJobs, isCurrent)
   // The paired account is always an owner — that's the whole bootstrap.
   // Everyone else is granted from the dashboard (Roles) or with `!perm`, and
   // is already a row in user_metadata by the time we get here.
-  await saveBotOwnerMetadata(sock);
+  const ownerSaved = await saveBotOwnerMetadata(sock);
   if (!isCurrent()) return false;
+  if (!ownerSaved) {
+    throw new Error("connection barrier failed: saveBotOwnerMetadata");
+  }
 
   const { userJid: botPn, userLid: botLid } = resolveOwnerSocketIds(sock);
 
@@ -256,8 +259,11 @@ async function finishConnectionBarrier(sock, initializeScheduledJobs, isCurrent)
   bootstrapOwners(ownersRoster, [sock?.user?.id, sock?.user?.lid].filter(Boolean));
   bootstrapAdmins(adminsRoster);
 
-  await primePermissions();
+  const permissionsPrimed = await permissions.primePermissions();
   if (!isCurrent()) return false;
+  if (!permissionsPrimed) {
+    throw new Error("connection barrier failed: primePermissions");
+  }
   logger.info(
     `[Permissions] Owner roster: ${ownersRoster.length} entries; ` +
       `admin roster: ${adminsRoster.length} entries`,
@@ -341,13 +347,15 @@ export function updateOwnerDisplayName(sock, candidate) {
 
 // Record the paired WhatsApp account as the bot's first owner. Whoever scanned
 // the QR owns the bot — there is no owner list to configure anywhere.
+// Returns true when the owner record was written, false when it was not. Keeps
+// the log and stays best-effort for callers that ignore the result.
 export async function saveBotOwnerMetadata(sock, pushNameOverride = null) {
   try {
     logger.info("[User Metadata] Saving bot owner metadata...");
 
     const { phoneNumber, userJid, userLid } = resolveOwnerSocketIds(sock);
     const primaryJid = userJid || userLid;
-    if (!primaryJid) return;
+    if (!primaryJid) return false;
 
     const trustedOverride = cleanOwnerName(pushNameOverride);
     let displayName = trustedOverride;
@@ -380,8 +388,10 @@ export async function saveBotOwnerMetadata(sock, pushNameOverride = null) {
       displayName,
     });
     logger.info(`[User Metadata] Saved bot owner: ${maskAccount({ pn: userJid, lid: userLid })}`);
+    return true;
   } catch (err) {
     logger.error({ err }, "[Error] Failed to save bot owner metadata");
+    return false;
   }
 }
 
