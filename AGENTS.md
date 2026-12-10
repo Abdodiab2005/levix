@@ -52,6 +52,11 @@ to all v5 work and add to the rules below; they remove none of them.
   and passes its tests with no private code or credential. `levix-plus` code,
   keys and build output never enter this repository or its public artifacts
   (ADR-002). No required Levix Cloud and no downloaded executable code (ADR-003).
+- **Plus interoperability.** Whenever a phase changes a shared contract
+  (`src/extensions/`) or a build pipeline (`android/scripts/`,
+  `scripts/scan-public-artifacts.mjs`, Android Gradle staging), run the Plus
+  interoperability suite against the candidate Core with `LEVIX_CORE_DIR` set;
+  without that variable its Core interop tests silently skip.
 - **Languages.** Phase 03 adds `ar`, `en`, `pt-BR`, `es-419` as bot reply choices,
   with UI, bot reply and AI reply language as three separate settings (ADR-004).
   Shipped in Phase 03: every user-facing bot string uses `t()` and the catalog

@@ -21,21 +21,25 @@ Two packages added, five removed.
 
 | gate | result | evidence |
 |---|---|---|
-| full suite at 7.2.0 | **PASS** 72456 checks, 0 failed, 0 crashed | `node tests/run.mjs`, 2026-12-09 |
+| full suite at 7.2.0 | **PASS** 72807 checks, 0 failed, 0 crashed | `node tests/run.mjs`, `b666327`, 2026-12-10 |
 | suite at 7.0.2, before the work | PASS 72072 checks | baseline |
-| `npm audit` | **PASS** 0 vulnerabilities (was 2 high) | 2026-12-09 |
+| `npm audit` | **PASS** 0 vulnerabilities (was 2 high; `ws` 8.23.1) | `npm audit --omit=dev`, 2026-12-10 |
 | `npm run lint` | **PASS** 0 errors, 250 warnings, 126 infos | biome 2.4.2 |
-| licence gate | **PASS** 39 checks | `tests/dependency-licences.test.mjs` |
+| licence gate | **PASS** 106 checks | `tests/dependency-licences.test.mjs` |
 | key store contract | **PASS** 195 checks | `tests/auth-keystore-contract.test.mjs` |
-| session and disconnect policy | **PASS** 430 checks | `tests/session.test.mjs` |
-| signal privacy | **PASS** 254 checks | `tests/signal-session-privacy.test.mjs` |
+| session and disconnect policy | **PASS** 447 checks | `tests/session.test.mjs` |
+| signal privacy | **PASS** 262 checks | `tests/signal-session-privacy.test.mjs` |
 | retry message cache | **PASS** 79 checks | `tests/retry-message-cache.test.mjs` |
+| sticker-api | **PASS** 273 checks | `node tests/sticker-api.test.mjs` |
+| legal-panel | **PASS** 87 checks | `node tests/legal-panel.test.mjs` |
 | real-device connection history | **PASS**, six weeks, five close codes | `evidence/phase-01-device-baseline.md` |
 | npm tarball install and boot | **NOT RUN** | CI job `package installs and boots` |
 | SEA executable | **NOT RUN** | CI job `executable runs` |
 | Docker image build and volume upgrade | **NOT RUN**, no docker daemon access for this user | CI job `container persists its volume` |
 | Android APK build | **NOT RUN**, `libnode.so` not staged | CI job `android apk builds` |
 | device pairing, upgrade, rollback | **BLOCKED**, needs the owner's hands | see Remaining risks |
+
+Counts moved because `f319dec`, `2bc648f`, `b154aae`, `a4fe3b1` and `b666327` added tests for the 413 socket reset, the stale disconnect, the native licences and the legal routes.
 
 Three tests were given teeth by reverting the fix and confirming the failure:
 the redaction fix (3 named failures without it), the licence gate (4 failures

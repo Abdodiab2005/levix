@@ -74,11 +74,11 @@ Every result lists command, platform, commit, and date (`AGENTS.md`).
 | Metric | Baseline | Candidate | Conditions | Interpretation |
 |---|---|---|---|---|
 | Automated checks (`7.0.2`) | 72072 (182 files, 0 failed) | — | Linux, Node `v24.19.0`, `ca12c2d`, 2026-12-09 | Phase 01 comparison floor (`PHASE-00-PLAN.md §3`) |
-| High advisories (`7.0.2`) | 2 (`GHSA-37g9-w4hg-h9qr`) | — | npm `11.21.3`, `ca12c2d`, 2026-12-09 | Release blocker until lockfile updated (`PHASE-00-PLAN.md §3.1`) |
+| High advisories (`7.0.2`) | 2 (`GHSA-37g9-w4hg-h9qr`) | 0 (`ws` 8.23.1, past 8.17.1; `npm audit --omit=dev` reports `found 0 vulnerabilities`, every severity 0 in JSON metadata) | Baseline: npm `11.21.3`, `ca12c2d`, 2026-12-09. Candidate: `claude/hopeful-pascal-d0659b` at `b666327`, 2026-12-10 | Resolved: blocker cleared (`PHASE-00-PLAN.md §3.1`) |
 | Production `createStatus` sites | 17 (+4 AI `update`, 6 non-emoji-only) | — | Source read, `009bbd9` | Phase 04 migration scope (`phase-00-C §2.1-2.2`) |
 | Idle repeating timers | 5 no-socket / 7 with socket | — | Source read, `ca12c2d` | Phase 05 static inventory (`phase-00-D §1.3`) |
 | Missing i18n keys (4 locales) | 0 (87 panel + 107 Android) | — | `i18n.mjs check`, `ca12c2d` | Parity intact (`phase-00-D §2.3`) |
-| Controlled idle energy (8 h/24 h) | BLOCKED | — | No dedicated QA phone | Later package-scoped 5.0.4 sample recorded in `evidence/phase-01-device-baseline.md` |
+| Controlled idle energy (8 h/24 h) | 8 h: not run in Phase 00 (later package-scoped 5.0.4 sample in `evidence/phase-01-device-baseline.md`); 24 h: NOT RUN | 8 h: PASS (continuous pid 25051, TOTAL PSS 123650 to 42357 KB, UID `u0a361` 31.2 mAh over `7h 37m 55s` on battery, 0.85% of 3683 mAh); 24 h: NOT RUN (window stopped at 8.06 h by owner's decision on 2026-12-10) | Redmi 9 (`lancelot`, Android 14 SDK 34, `arm64-v8a`, transport `fcc3e4fb0404`), QA build `net.leviro.levix.dev` 5.0.4 versionCode 88 | 8 h gate PASS on Redmi 9 (`evidence/phase-01-device-qa-redmi9.md`); 24 h NOT RUN; package-scoped 5.0.4 baseline in `evidence/phase-01-device-baseline.md` |
 
 ## Visual evidence (if applicable)
 
