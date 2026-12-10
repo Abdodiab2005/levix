@@ -104,7 +104,7 @@ const MainLayout: React.FC = () => {
 
   // Realtime Socket listener
   const {
-    isConnected: _socketConnected,
+    isConnected: socketConnected,
     sessionStatus: socketStatus,
     socket,
   } = useSocket((event, data) => {
@@ -147,7 +147,7 @@ const MainLayout: React.FC = () => {
     refreshStatus();
   }, [refreshStatus]);
 
-  const activeStatus: SessionStatus | null =
+  const baseStatus: SessionStatus | null =
     initialStatus || socketStatus || acceptedStatus
       ? {
           state: (socketStatus?.state || initialStatus?.state || "idle") as SessionState,
@@ -159,6 +159,25 @@ const MainLayout: React.FC = () => {
             : {}),
         }
       : null;
+
+  const preferHttp = !socketConnected && Boolean(initialStatus);
+  const activeStatus: SessionStatus | null = baseStatus
+    ? {
+        ...baseStatus,
+        qr:
+          baseStatus.hasQr === false
+            ? null
+            : preferHttp
+              ? (initialStatus?.qr ?? null)
+              : (socketStatus?.qr ?? initialStatus?.qr ?? null),
+        pairingCode:
+          baseStatus.hasPairingCode === false
+            ? null
+            : preferHttp
+              ? (initialStatus?.pairingCode ?? null)
+              : (socketStatus?.pairingCode ?? initialStatus?.pairingCode ?? null),
+      }
+    : null;
 
   useEffect(() => {
     if (
@@ -177,12 +196,15 @@ const MainLayout: React.FC = () => {
     wasConsentRequired.current = required;
   }, [activeStatus?.state]);
 
-  const isConnected = activeStatus?.connected === true || activeStatus?.state === "connected";
+  const isConnected = activeStatus?.stage
+    ? activeStatus.stage === "ready"
+    : activeStatus?.connected === true || activeStatus?.state === "connected";
 
   // Auto-poll in transitional states (starting, linking, waiting_for_qr without QR, reconnecting)
   useEffect(() => {
     const state = activeStatus?.state;
     const isTransitional =
+      activeStatus?.stage === "initializing" ||
       state === "starting" ||
       state === "linking" ||
       state === "reconnecting" ||
@@ -194,7 +216,13 @@ const MainLayout: React.FC = () => {
     }, intervalMs);
 
     return () => clearInterval(timer);
-  }, [activeStatus?.state, activeStatus?.qr, activeStatus?.pairingCode, refreshStatus]);
+  }, [
+    activeStatus?.state,
+    activeStatus?.stage,
+    activeStatus?.qr,
+    activeStatus?.pairingCode,
+    refreshStatus,
+  ]);
 
   // Sync hash with view
   const handleSelectView = (view: ViewTab) => {
@@ -259,7 +287,14 @@ const MainLayout: React.FC = () => {
               <ConnectionView
                 status={activeStatus}
                 onRefresh={refreshStatus}
-                onStatusUpdate={(s) => setInitialStatus((prev) => ({ ...(prev || {}), ...s }))}
+                onStatusUpdate={(s) =>
+                  setInitialStatus((prev) => ({
+                    ...(prev || {}),
+                    ...s,
+                    ...(s.hasQr === false ? { qr: null } : {}),
+                    ...(s.hasPairingCode === false ? { pairingCode: null } : {}),
+                  }))
+                }
                 onReviewTerms={() => setTermsOpen(true)}
               />
             )}
@@ -285,7 +320,12 @@ const MainLayout: React.FC = () => {
           socketAtAccept.current = socketStatus;
           statusRequestId.current++;
           setAcceptedStatus(next);
-          setInitialStatus((prev) => ({ ...(prev || {}), ...next }));
+          setInitialStatus((prev) => ({
+            ...(prev || {}),
+            ...next,
+            ...(next.hasQr === false ? { qr: null } : {}),
+            ...(next.hasPairingCode === false ? { pairingCode: null } : {}),
+          }));
           void refreshStatus().then((fresh) => {
             if (fresh) setAcceptedStatus(fresh.state === "consent_required" ? null : fresh);
           });

@@ -24,12 +24,36 @@ export type SessionState =
   | "error"
   | "consent_required";
 
+export type SessionStage =
+  | "idle"
+  | "starting"
+  | "awaiting_qr"
+  | "requesting_code"
+  | "awaiting_code"
+  | "linking"
+  | "initializing"
+  | "ready"
+  | "reconnecting"
+  | "paused"
+  | "disconnected"
+  | "retry_exhausted"
+  | "logged_out"
+  | "error"
+  | "consent_required";
+
 export interface SessionStatus {
   state: SessionState;
+  stage?: SessionStage;
+  transportConnected?: boolean;
+  runtimeReady?: boolean;
+  attemptId?: string;
+  receivedPendingNotifications?: boolean;
   since?: number | null;
   status?: string;
   qr?: string | null;
   pairingCode?: string | null;
+  pairingMethod?: "qr" | "pairing" | null;
+  pairingPhone?: string | null;
   retryInSeconds?: number | null;
   error?: string | null;
   proxyChanged?: boolean;
