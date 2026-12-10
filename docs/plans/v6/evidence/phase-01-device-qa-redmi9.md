@@ -126,6 +126,7 @@ Measured from `dumpsys batterystats`, `pm list packages -U`, and `dumpsys power`
 
 ### What this gate does not cover
 
+- The 24 h gate was not run because the window was stopped at 8.06 h after the 8 h sample by the owner's decision on 2026-12-10; a 24 h result needs a fresh window.
 - No live bot messaging was exercised during the window.
 - The battery optimization exemption is still absent (0 Levix entries among 30 `deviceidle` whitelist entries).
 - No battery level was recorded at window start, so battery delta across the window is not measurable.
@@ -150,7 +151,7 @@ Clearing `#lastDisconnect` inside `#open()` in commit `2bc648f` (not in versionC
 
 ## Check and gate status
 
-The 8 h resource gate is `PASS` on this 2nd baseline; the 24 h resource gate remains `NOT RUN` until `2026-12-10T22:56:40Z`.
+The 8 h resource gate is `PASS` on this 2nd baseline; the 24 h resource gate is `NOT RUN` because the window was stopped at 8.06 h by the owner's decision on 2026-12-10.
 
 | Item | Command or procedure | Platform, commit, date | Result | Evidence |
 |---|---|---|---|---|
@@ -164,13 +165,13 @@ The 8 h resource gate is `PASS` on this 2nd baseline; the 24 h resource gate rem
 | Memory and storage snapshot | `dumpsys meminfo` across 3 states and data directory size | Android 14 SDK 34 `arm64-v8a` Redmi 9, `ed5a9fd`, 2026-12-09 to 2026-12-10 UTC | PASS | 125953, 351675, 123650 KB TOTAL PSS; 576 kB graphics delta; 1923 kB data dir; not a `RESOURCE-GATES.md` pass |
 | Sticker 413 keep-alive probe | 40-round 413 upload probe (`req.destroy()` vs `Connection: close`) | Branch `claude/hopeful-pascal-d0659b`, `f319dec`, 2026-12-09 to 2026-12-10 UTC | PASS | 40 of 40 failures with `req.destroy()`; 0 of 40 with `Connection: close` |
 | 8 h resource gate | Unattended 8.06 h connected window (`2026-12-09T22:56:40Z` to `2026-12-10T07:00Z`) via `adb`: `dumpsys meminfo net.leviro.levix.dev`, `du -sk`, `host.log`, `dumpsys batterystats`, `pm list packages -U`, `dumpsys power` | Android 14 SDK 34 `arm64-v8a` Redmi 9, `ed5a9fd`, 2026-12-09 to 2026-12-10 UTC | PASS | Continuous pid 25051 (0 crashes, 0 restarts, 0 fault lines); TOTAL PSS 123650 to 42357 KB; data dir 1923 to 3139 KB (`levix.db-wal` 2912 KB); 7 of 7 reconnects recovered (8 `state=connected`); UID `u0a361` 31.2 mAh over `7h 37m 55s` (0.85% of 3683 mAh); 2nd baseline only, not comparable to `RESOURCE-GATES.md` |
-| 24 h resource gate | Connected idle window on Redmi 9 (`2026-12-09T22:56:40Z` start) | Android 14 SDK 34 `arm64-v8a` Redmi 9, `ed5a9fd`, 2026-12-09 to 2026-12-10 UTC | NOT RUN | Window reaches 24 h at `2026-12-10T22:56:40Z` and has not elapsed; battery exemption absent |
+| 24 h resource gate | Connected idle window on Redmi 9 (`2026-12-09T22:56:40Z` start) | Android 14 SDK 34 `arm64-v8a` Redmi 9, `ed5a9fd`, 2026-12-09 to 2026-12-10 UTC | NOT RUN | Window was stopped at 8.06 h by the owner's decision on 2026-12-10 (would have reached 24 h at `2026-12-10T22:56:40Z`); a 24 h result needs a fresh window; battery exemption absent |
 | Battery optimization exemption | Inspect `deviceidle` whitelist | Android 14 SDK 34 `arm64-v8a` Redmi 9, `ed5a9fd`, 2026-12-09 to 2026-12-10 UTC | BLOCKED | 0 Levix entries among 30 whitelist entries; held `PARTIAL_WAKE_LOCK 'net.leviro.levix:host'` kept CPU out of deep sleep during 8 h window, but intended exemption condition is unmet |
 | Live bot messaging | Send and receive live messages through paired bot | Android 14 SDK 34 `arm64-v8a` Redmi 9, `ed5a9fd`, 2026-12-09 to 2026-12-10 UTC | NOT RUN | Live messaging through the bot was not exercised |
 
 ## Not done
 
-- The 24 h resource gate is `NOT RUN` because the connected window started at `2026-12-09T22:56:40Z` and reaches 24 h at `2026-12-10T22:56:40Z`.
+- The 24 h resource gate is `NOT RUN` because the connected window started at `2026-12-09T22:56:40Z` was stopped at 8.06 h by the owner's decision on 2026-12-10 (would have reached 24 h at `2026-12-10T22:56:40Z`); a 24 h result needs a fresh window.
 - Battery optimization exemption is `BLOCKED` with 0 Levix entries among 30 entries in the `deviceidle` whitelist.
 - Even though the held wake lock kept the device out of deep sleep during the 8 h window, the intended battery optimization exemption condition is still unmet.
 - Live messaging through the paired bot is `NOT RUN` and was not exercised during this QA session.
