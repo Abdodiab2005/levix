@@ -79,8 +79,11 @@
     <string name="status_connected">Conectado</string>
     <string name="status_running">Em execução</string>
     <string name="status_starting">Iniciando…</string>
+    <string name="status_initializing">Inicializando</string>
     <string name="status_stopped">Parado</string>
     <string name="status_pairing">Vinculação necessária</string>
+    <string name="status_requesting_code">Solicitando código</string>
+    <string name="status_waiting_code">Aguardando código</string>
     <string name="status_paused">Pausado</string>
     <string name="status_terms">Termos necessários</string>
     <string name="status_reconnecting">Reconectando</string>
@@ -293,6 +296,8 @@
     <string name="home_review_terms">Revisar Termos</string>
     <string name="home_linking">Conectando o WhatsApp…</string>
     <string name="home_linking_body">O motor está pronto. Aguardando o WhatsApp confirmar a conexão.</string>
+    <string name="home_initializing">Configurando sua conta</string>
+    <string name="home_initializing_body">Conectado ao WhatsApp. O Levix está concluindo a configuração.</string>
     <string name="home_step_start">Passo 1 de 3 · Iniciar o Levix</string>
     <string name="home_step_connect">Passo 2 de 3 · Conectar WhatsApp · Motor pronto</string>
     <string name="home_start_rejected">O Android não pôde iniciar o serviço. Tente novamente com o app aberto ou revise o diagnóstico.</string>
