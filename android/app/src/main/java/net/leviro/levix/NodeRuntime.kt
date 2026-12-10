@@ -9,6 +9,50 @@ import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal data class WhatsAppSessionLine(
+    val state: String?,
+    val code: Int?,
+    val reason: String?,
+    val stage: String?,
+    val pairingMethod: String?,
+)
+
+private val knownWhatsAppStages = setOf(
+    "idle",
+    "starting",
+    "awaiting_qr",
+    "requesting_code",
+    "awaiting_code",
+    "linking",
+    "initializing",
+    "ready",
+    "reconnecting",
+    "paused",
+    "disconnected",
+    "retry_exhausted",
+    "logged_out",
+    "error",
+    "consent_required",
+)
+
+private val knownWhatsAppPairingMethods = setOf("qr", "pairing")
+
+/** Parse `state|code|reason|stage|pairingMethod`, accepting only known optional tokens. */
+internal fun parseWhatsAppSessionLine(data: String): WhatsAppSessionLine {
+    val parts = data.split("|", limit = 5)
+    val stage = parts.getOrNull(3)?.trim()?.takeIf { it.isNotBlank() }
+        ?.takeIf { it in knownWhatsAppStages }
+    val pairingMethod = parts.getOrNull(4)?.trim()?.takeIf { it.isNotBlank() }
+        ?.takeIf { it in knownWhatsAppPairingMethods }
+    return WhatsAppSessionLine(
+        state = parts.getOrNull(0),
+        code = parts.getOrNull(1)?.toIntOrNull(),
+        reason = parts.getOrNull(2)?.takeIf { it.isNotBlank() },
+        stage = stage,
+        pairingMethod = pairingMethod,
+    )
+}
+
 /**
  * One Node.js child process. Unpacks the Levix JS bundle, then execs
  * `libnode.so` against `boot.mjs` from nativeLibraryDir (Android 10+ W^X).
@@ -249,15 +293,10 @@ object NodeRuntime {
                 // Five tokens since Phase 02b: state|code|reason|stage|pairingMethod.
                 // A line from a host that has not been rebuilt has three, so the
                 // last two are nullable rather than required.
-                val parts = data.split("|", limit = 5)
-                val state = parts.getOrNull(0)
-                val code = parts.getOrNull(1)?.toIntOrNull()
-                val reason = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
-                val stage = parts.getOrNull(3)?.trim()?.takeIf { it.isNotBlank() }
-                val pairingMethod = parts.getOrNull(4)?.trim()?.takeIf { it.isNotBlank() }
-                HostLog.event("node whatsapp: state=$state code=$code reason=$reason stage=$stage")
+                val session = parseWhatsAppSessionLine(data)
+                HostLog.event("node whatsapp: state=${session.state} code=${session.code} reason=${session.reason} stage=${session.stage}")
                 mainHandler.post {
-                    HostState.setWhatsAppStatus(state, code, reason, stage, pairingMethod)
+                    HostState.setWhatsAppStatus(session.state, session.code, session.reason, session.stage, session.pairingMethod)
                 }
             }
             line.startsWith("pid ") -> HostLog.event("node $line")
