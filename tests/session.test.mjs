@@ -2982,6 +2982,148 @@ section("readiness: the warm-up is fenced on the generation and the account epoc
   equal("control: and writes the directory row", dbStore.getGroupDirectory(live)?.subject, "Current account");
 }
 
+section("readiness: a saveBotOwnerMetadata failure fails the barrier (init_failed)");
+
+{
+  let cleared = 0;
+  let storeCleared = 0;
+  const h = makeHarness({
+    paired: true,
+    retryDelaysMs: [30],
+    clearAll: async () => { cleared += 1; },
+  });
+  h.session.clearCredentials = async () => { storeCleared += 1; };
+  // Real barrier, but a socket with no owner identity makes saveBotOwnerMetadata
+  // return false (no primaryJid) — the barrier must treat that as init_failed.
+  h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
+  await h.session.start();
+  const sock = h.latest();
+  sock.user = {}; // no id/lid => owner cannot be recorded
+  await h.push({ connection: "open" });
+
+  const after = h.session.getState();
+  equal("final state is error", after.state, S.ERROR);
+  equal("reason is init_failed", after.reason, "init_failed");
+  ok("detail is operator-facing", typeof after.detail === "string" && after.detail.length > 0);
+  ok(
+    "detail does not leak internals",
+    typeof after.detail === "string" && !after.detail.includes("saveBotOwnerMetadata"),
+  );
+  equal("no connected emitted", connectedCount(h), 0);
+  equal("runtime not ready", after.runtimeReady, false);
+  equal("transport down", after.transportConnected, false);
+  equal("socket ended", sock.ended, 1);
+  equal("credentials untouched (socket wipe)", cleared, 0);
+  equal("credentials untouched (store wipe)", storeCleared, 0);
+  equal("no retry scheduled", after.nextRetryAt, null);
+  equal("attempt stays 0", after.attempt, 0);
+  equal("only one socket made", h.sockets.length, 1);
+  ok("Start offered as retry", after.canStart);
+  equal("dead socket marked not ready", sock[RUNTIME_READY], false);
+}
+
+section("readiness: a primePermissions failure fails the barrier (init_failed)");
+
+{
+  const perms = harnessRequire("./src/utils/permissions.cjs");
+  const realPrime = perms.primePermissions;
+  perms.primePermissions = async () => false;
+  try {
+    let cleared = 0;
+    const h = makeHarness({
+      paired: true,
+      retryDelaysMs: [30],
+      clearAll: async () => { cleared += 1; },
+    });
+    h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = ME;
+    await h.push({ connection: "open" });
+
+    const after = h.session.getState();
+    equal("final state is error", after.state, S.ERROR);
+    equal("reason is init_failed", after.reason, "init_failed");
+    ok("detail is operator-facing", typeof after.detail === "string" && after.detail.length > 0);
+    ok(
+      "detail does not leak internals",
+      typeof after.detail === "string" && !after.detail.includes("primePermissions"),
+    );
+    equal("no connected emitted", connectedCount(h), 0);
+    equal("runtime not ready", after.runtimeReady, false);
+    equal("transport down", after.transportConnected, false);
+    equal("socket ended", sock.ended, 1);
+    equal("credentials untouched", cleared, 0);
+    equal("no retry scheduled", after.nextRetryAt, null);
+    equal("attempt stays 0", after.attempt, 0);
+    ok("Start offered as retry", after.canStart);
+    equal("dead socket marked not ready", sock[RUNTIME_READY], false);
+  } finally {
+    perms.primePermissions = realPrime;
+  }
+}
+
+section("readiness: a barrier failure after the fence turns stale publishes nothing");
+
+{
+  const perms = harnessRequire("./src/utils/permissions.cjs");
+  const realPrime = perms.primePermissions;
+  try {
+    const h = makeHarness({ paired: true, retryDelaysMs: [30] });
+    h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = ME;
+
+    // primePermissions fails, but only after stop() has made the fence stale.
+    perms.primePermissions = async () => {
+      await h.session.stop({ reason: "manual", state: S.IDLE });
+      return false;
+    };
+
+    await h.push({ connection: "open" });
+    const after = h.session.getState();
+    equal("stale fence wins: state is the one stop asked for", after.state, S.IDLE);
+    equal("reason remains manual", after.reason, "manual");
+    equal("no connected emitted", connectedCount(h), 0);
+    equal("no retry scheduled", after.nextRetryAt, null);
+    equal("socket ended once by stop (not a second stop by init_failed)", sock.ended, 1);
+  } finally {
+    perms.primePermissions = realPrime;
+  }
+}
+
+section("readiness: control - both barrier steps succeed and connected publishes once");
+
+{
+  const perms = harnessRequire("./src/utils/permissions.cjs");
+  const realPrime = perms.primePermissions;
+  let primeCalls = 0;
+  // Deterministic success: proves the barrier treats `true` as success.
+  // saveBotOwnerMetadata runs real (ME has id/lid) and writes to the temp DB.
+  perms.primePermissions = async () => { primeCalls += 1; return true; };
+  try {
+    let jobs = 0;
+    const h = makeHarness({ paired: true });
+    h.session.onOpen = (sock, _init, opts) => runConnectionBarrier(sock, () => { jobs += 1; }, opts);
+    await h.session.start();
+    const sock = h.latest();
+    sock.user = ME;
+    await h.push({ connection: "open" });
+
+    const after = h.session.getState();
+    equal("state connected", after.state, S.CONNECTED);
+    equal("reason open", after.reason, "open");
+    equal("runtime ready", after.runtimeReady, true);
+    equal("transport connected", after.transportConnected, true);
+    equal("connected emitted once", connectedCount(h), 1);
+    equal("jobs armed once", jobs, 1);
+    ok("primePermissions was called", primeCalls >= 1);
+  } finally {
+    perms.primePermissions = realPrime;
+  }
+}
+
 section("readiness: commands wait for it");
 
 {
@@ -3046,9 +3188,13 @@ section("readiness: commands wait for it");
   }
 }
 
-section("readiness: the core barrier stops writing once its fence turns stale");
+section("readiness: the core barrier returns stale before post-fence work (no jobs armed)");
 
 {
+  // saveBotOwnerMetadata() runs before the first fence check (by design: the
+  // production entry checks currentness before calling the barrier). This test
+  // proves only the post-fence contract: a stale fence stops before rosters,
+  // permission priming and scheduled jobs. It does not prove "no writes at all".
   let jobs = 0;
   const done = await runConnectionBarrier(
     { user: { id: "201000000009:1@s.whatsapp.net" } },

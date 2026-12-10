@@ -6,7 +6,8 @@
 - **Confirmed root cause vs hypotheses:** Confirmed from the tree at `4706702`. `S.CONNECTED` was published before `await this.onOpen(...)`; an ordinary `onOpen` failure was logged and swallowed; `ACTIVATION_UNSAFE` stopped the session only after `connected` had been published. Moving the transition below the await alone would have added a stale-open race, because the generation was checked once, before the handler body.
 - **Files changed and why:**
   - `src/core/session.js` — fence helper, two readiness facts, new open path, warm-up launcher, resets at every site where a socket stops being current.
-  - `src/core/connection.js` — `handleConnectionOpen` split into `runConnectionBarrier` and `warmGroupMetadata`; `RUNTIME_READY` key and `markRuntimeReady`; `cacheAllGroups` takes an `isCurrent` fence.
+  - `src/core/connection.js` — `handleConnectionOpen` split into `runConnectionBarrier` and `warmGroupMetadata`; `RUNTIME_READY` key and `markRuntimeReady`; `cacheAllGroups` takes an `isCurrent` fence. 2026-12-10 blocker fix: `saveBotOwnerMetadata()` returns `true`/`false` (log kept); `runConnectionBarrier()` checks staleness first, then throws `"connection barrier failed: saveBotOwnerMetadata"` or `"connection barrier failed: primePermissions"` so the session takes the existing `init_failed` stop path.
+  - `src/utils/permissions.cjs` — `primePermissions()` returns `true` on load, `false` on import failure (log kept). The three per-message/per-tool callers remain best-effort and ignore the return.
   - `src/handlers/message.handler.js` — command gate in `processMessage`.
   - `src/routes/dashboard.api.esm.js` — two fields in the fallback snapshot.
   - `tests/session.test.mjs` — new readiness sections appended before `finish()`.
@@ -52,7 +53,7 @@ Published sequence on `connection: "open"`:
 ## Failure policy as implemented
 
 - `ACTIVATION_UNSAFE`: `stop({ reason: "activation_unsafe", state: S.ERROR, detail })`, credentials untouched, one `log.error` line (an existing test counts it). It can no longer follow a published `connected`, and it is fenced.
-- Any other barrier throw: `stop({ reason: "init_failed", state: S.ERROR, detail: INIT_FAILED_DETAIL })`. Credentials untouched, no retry armed, Start is the retry. The detail does not echo the raw error.
+- Any other barrier throw, or a barrier step that reports failure (`saveBotOwnerMetadata()` / `primePermissions()` return `false`): `stop({ reason: "init_failed", state: S.ERROR, detail: INIT_FAILED_DETAIL })`. Credentials untouched, no retry armed, Start is the retry. The detail does not echo the raw error. Staleness is checked before the failure so a replaced/stopped socket does not take a second stop.
 - Warm-up failure: `warn`, stay ready, no state change.
 
 Disagreements with the brief: none on the policy. Two things the owner should know:
@@ -100,9 +101,16 @@ I changed none. Every existing `connected` assertion follows `await h.push({ con
 | 9 | Warm-up fence goes stale on a close, on a stop and on `advanceAccountEpoch()` | A late group write repopulates the previous account's directory (gotcha 26). |
 | 9b | Real `warmGroupMetadata`: an answer that lands after the fence turns stale writes no cache and no directory row; a stale call does not fetch; a current call writes | The fence exists in the session but `cacheAllGroups` ignores it. |
 | 10 | `processMessage`: `!ping` skipped before and during initialization, runs after readiness, skipped again after `stop()`; auto-reply held and then released | Commands run against unprimed rosters, or a dead socket keeps dispatching. |
-| 11 | `runConnectionBarrier` with a stale fence returns `false` and arms no job; control arms once | A stale open arms scheduled jobs on a dead socket. |
+| 11 | `runConnectionBarrier` with a stale fence returns `false` and arms no job; control arms once (name narrowed 2026-12-10: proves post-fence work only, not "no writes at all" because `saveBotOwnerMetadata()` runs before the first fence check) | A stale open arms scheduled jobs on a dead socket. |
+| 12 | `saveBotOwnerMetadata()` failure (no primaryJid) → `error`/`init_failed`, no `connected`, no retry, creds untouched, socket ended, marked not ready | Owner record missing but session goes connected and OWNER_ONLY commands refuse with no signal. |
+| 13 | `primePermissions()` returns `false` → same `init_failed` path | Permission snapshot missing but session goes connected. |
+| 14 | Barrier failure lands after fence turns stale (stop during prime) → stop's state/reason wins, no second stop, no retry, no connected | A late failure overwrites the operator's stop/unlink decision. |
+| 15 | Control: both succeed (`primePermissions` returns `true`, owner saved) → `connected` once, jobs armed once | A false-positive failure path blocks healthy connects. |
+| 16 | `ACTIVATION_UNSAFE` still takes its own path (existing test 6/6b) | The new failure path must not swallow ACTIVATION_UNSAFE. |
 
 Item 11 of the brief (existing regressions: consent gate, 405 with credentials kept, 515 recoverable, the retry ladder, no `process.exit`) is covered by the existing sections of the same file, which I left untouched. `NOT RUN`.
+
+2026-12-10 blocker-fix addendum: tests 12-16 added in the same file (same group, before "commands wait for it"). They cover both barrier-step failures, stale-fence-wins-over-failure, control success, and re-confirm ACTIVATION_UNSAFE. `NOT RUN`.
 
 ## Gates
 
