@@ -28,6 +28,8 @@ object HostState {
         val whatsAppState: String? = null,
         val whatsAppCode: Int? = null,
         val whatsAppReason: String? = null,
+        val whatsAppStage: String? = null,
+        val whatsAppPairingMethod: String? = null,
         val whatsAppSinceMs: Long = 0L,
     )
 
@@ -83,7 +85,8 @@ object HostState {
             snapshot.copy(
                 nodeAlive = false, nodeError = null, nodeLine = "starting",
                 levixReady = false, panelUrl = null,
-                whatsAppState = null, whatsAppCode = null, whatsAppReason = null, whatsAppSinceMs = 0L,
+                whatsAppState = null, whatsAppCode = null, whatsAppReason = null,
+                whatsAppStage = null, whatsAppPairingMethod = null, whatsAppSinceMs = 0L,
             ),
         )
     }
@@ -105,6 +108,8 @@ object HostState {
                 whatsAppState = null,
                 whatsAppCode = null,
                 whatsAppReason = null,
+                whatsAppStage = null,
+                whatsAppPairingMethod = null,
                 whatsAppSinceMs = 0L,
                 nodeLine = null,
                 nodeError = null,
@@ -118,7 +123,8 @@ object HostState {
         publish(
             snapshot.copy(
                 nodeAlive = false, nodeError = message, levixReady = false, panelUrl = null,
-                whatsAppState = null, whatsAppCode = null, whatsAppReason = null, whatsAppSinceMs = 0L,
+                whatsAppState = null, whatsAppCode = null, whatsAppReason = null,
+                whatsAppStage = null, whatsAppPairingMethod = null, whatsAppSinceMs = 0L,
             ),
         )
     }
@@ -184,11 +190,18 @@ object HostState {
     }
 
     @Synchronized
-    fun setWhatsAppStatus(state: String?, code: Int?, reason: String?) {
+    fun setWhatsAppStatus(
+        state: String?,
+        code: Int?,
+        reason: String?,
+        stage: String? = null,
+        pairingMethod: String? = null,
+    ) {
         val current = snapshot
         if (!current.running) return
         // "Since" tracks the state value, not the last message: a retry that
-        // repeats the same state must not reset the clock.
+        // repeats the same state must not reset the clock, and a stage change
+        // inside one state (requesting_code to awaiting_code) keeps the timer.
         val sinceMs =
             if (state != current.whatsAppState) System.currentTimeMillis()
             else current.whatsAppSinceMs
@@ -197,6 +210,9 @@ object HostState {
                 whatsAppState = state,
                 whatsAppCode = code,
                 whatsAppReason = reason,
+                // An empty token is absent, never an empty string.
+                whatsAppStage = stage?.takeIf { it.isNotBlank() },
+                whatsAppPairingMethod = pairingMethod?.takeIf { it.isNotBlank() },
                 whatsAppSinceMs = sinceMs,
             ),
         )
