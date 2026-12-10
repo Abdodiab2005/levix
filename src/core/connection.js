@@ -166,25 +166,79 @@ export function describeCloseError(error) {
 }
 
 /**
+ * The key under which a session marks a socket as runtime-ready (or not).
+ *
+ * The flag lives on the socket object itself, so a replaced or ended socket can
+ * never be read as ready and the flag dies with the socket. The handlers read
+ * the same key with `Symbol.for`, which is how they stay free of any import of
+ * the session. Only the session writes it.
+ */
+export const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+
+/** Mark a socket ready (true) or not ready (false). Never throws. */
+export function markRuntimeReady(sock, ready) {
+  if (!sock || (typeof sock !== "object" && typeof sock !== "function")) return;
+  try {
+    sock[RUNTIME_READY] = ready === true;
+  } catch (err) {
+    logger.warn({ err }, "[Session] could not mark the socket's readiness");
+  }
+}
+
+/**
  * Everything that has to happen the moment a connection is open: record the
  * paired account as an owner, seed the permission rosters, (re)start the
  * scheduled jobs against the new socket, and cache the group metadata.
  *
+ * The session no longer calls this as one step. It runs the core barrier
+ * (`runConnectionBarrier`) and then the warm-up (`warmGroupMetadata`) apart, so
+ * a slow group fetch cannot hold the account in "initializing". This function
+ * stays for callers that want both in order.
+ *
  * @param {object} sock
  * @param {(sock: object) => void} [initializeScheduledJobs]
+ * @param {{ isCurrent?: () => boolean }} [options] - the session's fence, when it has one
  */
-export function handleConnectionOpen(sock, initializeScheduledJobs) {
-  activatePendingIfMatching(resetActivatedAccountCaches);
-  return finishConnectionOpen(sock, initializeScheduledJobs);
+export function handleConnectionOpen(sock, initializeScheduledJobs, { isCurrent } = {}) {
+  return runConnectionBarrier(sock, initializeScheduledJobs, { isCurrent }).then((completed) =>
+    completed === false ? undefined : cacheAllGroups(sock, { isCurrent }),
+  );
 }
 
-async function finishConnectionOpen(sock, initializeScheduledJobs) {
+/**
+ * The core barrier: the local work without which the account is not usable.
+ * Backup activation, the owner record, the owner and admin rosters, primed
+ * permissions and the scheduled jobs. SQLite and in-memory state only, no
+ * network call, so it is fast and a throw here is a real local fault.
+ *
+ * `isCurrent` is the session's fence. It is asked after every await, before
+ * the next write. A stale answer returns `false` and nothing more is written.
+ * It deliberately carries no account-epoch check: backup activation advances
+ * the epoch itself, inside this barrier.
+ *
+ * Resolves `true` when every step ran and `false` when it stopped on a stale
+ * fence. A step that fails throws (`ACTIVATION_UNSAFE` included).
+ *
+ * @param {object} sock
+ * @param {(sock: object) => void} [initializeScheduledJobs]
+ * @param {{ isCurrent?: () => boolean }} [options]
+ * @returns {Promise<boolean>}
+ */
+export function runConnectionBarrier(sock, initializeScheduledJobs, { isCurrent } = {}) {
+  // Synchronous on purpose, as it always was: ACTIVATION_UNSAFE throws here
+  // before any owner or schedule setup, and a caller sees it at once.
+  activatePendingIfMatching(resetActivatedAccountCaches);
+  return finishConnectionBarrier(sock, initializeScheduledJobs, isCurrent ?? (() => true));
+}
+
+async function finishConnectionBarrier(sock, initializeScheduledJobs, isCurrent) {
   logger.info("✅ Connection opened successfully!");
 
   // The paired account is always an owner — that's the whole bootstrap.
   // Everyone else is granted from the dashboard (Roles) or with `!perm`, and
   // is already a row in user_metadata by the time we get here.
   await saveBotOwnerMetadata(sock);
+  if (!isCurrent()) return false;
 
   const { userJid: botPn, userLid: botLid } = resolveOwnerSocketIds(sock);
 
@@ -203,6 +257,7 @@ async function finishConnectionOpen(sock, initializeScheduledJobs) {
   bootstrapAdmins(adminsRoster);
 
   await primePermissions();
+  if (!isCurrent()) return false;
   logger.info(
     `[Permissions] Owner roster: ${ownersRoster.length} entries; ` +
       `admin roster: ${adminsRoster.length} entries`,
@@ -212,8 +267,23 @@ async function finishConnectionOpen(sock, initializeScheduledJobs) {
   // previous timer for the same id first, so a weekly message is not sent twice
   // after the first reconnect.
   if (initializeScheduledJobs) initializeScheduledJobs(sock);
+  return true;
+}
 
-  await cacheAllGroups(sock);
+/**
+ * The group-metadata warm-up. Not part of readiness: it is a network call that
+ * can be slow or fail, and the account is usable without it (per-message reads
+ * fall back to single-group queries on a miss). The session starts it after it
+ * has published readiness, logs a failure and changes no state because of it.
+ *
+ * `isCurrent` must cover the generation and the account epoch. It is asked
+ * before the request and again before anything is written.
+ *
+ * @param {object} sock
+ * @param {{ isCurrent?: () => boolean, force?: boolean }} [options]
+ */
+export function warmGroupMetadata(sock, { isCurrent, force = false } = {}) {
+  return cacheAllGroups(sock, { isCurrent, force });
 }
 
 export function cleanOwnerName(value) {
@@ -327,7 +397,14 @@ export async function saveBotOwnerMetadata(sock, pushNameOverride = null) {
 export const GROUP_SYNC_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 let lastFullGroupSyncAt = 0;
 
-export async function cacheAllGroups(sock, { force = false, now = Date.now() } = {}) {
+export async function cacheAllGroups(
+  sock,
+  { force = false, now = Date.now(), isCurrent = () => true } = {},
+) {
+  // A stale caller (a replaced socket, or an account that has since been
+  // unlinked) must not even ask WhatsApp.
+  if (!isCurrent()) return;
+
   if (!force && lastFullGroupSyncAt && now - lastFullGroupSyncAt < GROUP_SYNC_TTL_MS) {
     logger.info(
       "[Cache] Recent full group sync is still fresh — skipping groupFetchAllParticipating",
@@ -343,6 +420,14 @@ export async function cacheAllGroups(sock, { force = false, now = Date.now() } =
 
   try {
     const groups = await sock.groupFetchAllParticipating();
+    // The round-trip is the window in which the socket is replaced or the
+    // account is unlinked. A late answer would repopulate the previous
+    // account's group directory (AGENTS.md gotcha 26), and a stale sync must
+    // not mark the roster fresh either.
+    if (!isCurrent()) {
+      logger.debug("[Cache] Dropped a group sync that finished after the session moved on");
+      return;
+    }
     let cachedCount = 0;
 
     for (const jid in groups) {
@@ -360,6 +445,6 @@ export async function cacheAllGroups(sock, { force = false, now = Date.now() } =
     lastFullGroupSyncAt = now;
     logger.info(`[Cache] Successfully cached ${cachedCount} groups.`);
   } catch (err) {
-    logger.error("[Error] Failed to fetch and cache groups:", err);
+    logger.warn({ err }, "[Cache] Failed to fetch and cache groups");
   }
 }

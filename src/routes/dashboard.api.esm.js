@@ -154,6 +154,8 @@ function sessionState() {
       state: "idle",
       status: "Disconnected",
       connected: false,
+      transportConnected: false,
+      runtimeReady: false,
       canStart: false,
       canStop: false,
       canUnlink: false,
