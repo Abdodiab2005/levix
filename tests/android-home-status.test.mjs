@@ -80,11 +80,31 @@ try {
     ({ sessionLine } = await import(pathToFileURL(helper).href));
   }
 
-  // Transcribed from NodeRuntime.kt: split("|", limit = 5); state and reason
-  // keep today's reading, stage and pairing method are trimmed and blank is null.
+  // Kotlin `split("|", limit = 5)` transcription: split on at most `limit - 1`
+  // separators; the last element keeps everything after, `|`s included.
+  // (JavaScript's `split("|", 5)` would drop the remainder instead.)
+  function kotlinSplit(str, limit) {
+    const parts = [];
+    let rest = str;
+    while (parts.length < limit - 1) {
+      const at = rest.indexOf("|");
+      if (at === -1) break;
+      parts.push(rest.slice(0, at));
+      rest = rest.slice(at + 1);
+    }
+    parts.push(rest);
+    return parts;
+  }
+
+  // Transcribed from NodeRuntime.kt:252: split("|", limit = 5); Kotlin keeps
+  // everything after the fourth `|` in the fifth element. State and reason
+  // keep today's reading; stage and pairing method are trimmed, blank is null.
+  // The producer emits five tokens with every `|` flattened out of `reason`;
+  // a sixth-token case is defence against a future field, not a feature of
+  // the wire format.
   function parse(line) {
     const data = line.replace(/^whatsapp session /, "");
-    const parts = data.split("|", 5);
+    const parts = kotlinSplit(data, 5);
     const today = (value) => (value == null || value.trim() === "" ? null : value);
     const optional = (value) => (value == null || value.trim() === "" ? null : value.trim());
     return {
@@ -111,6 +131,11 @@ try {
   equal("5-token line names the stage", five.stage, "awaiting_code");
   equal("5-token line names the pairing method", five.pairingMethod, "pairing");
   equal("5-token line has exactly five tokens", five.tokens.length, 5);
+  equal(
+    "Kotlin-semantics pin: split(\"|\", limit = 5) keeps everything after the fourth in element five, not a wire-format feature",
+    JSON.stringify(kotlinSplit("a|b|c|d|e|f", 5)),
+    JSON.stringify(["a", "b", "c", "d", "e|f"]),
+  );
 
   const legacy = parse("whatsapp session idle|440|refused");
   equal("3-token line keeps the state", legacy.state, "idle");

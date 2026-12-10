@@ -280,6 +280,10 @@
     <string name="home_start_timeout">El inicio está tardando más de lo esperado. Revisa el diagnóstico antes de intentarlo de nuevo.</string>
     <string name="home_pairing">Motor listo · Conecta WhatsApp</string>
     <string name="home_pairing_body">A continuación, abre Conexión en el panel. Inicia la sesión de WhatsApp y elige un código de vinculación para este teléfono, o escanea un código QR desde otra pantalla.</string>
+    <string name="home_requesting_code">Solicitando un código a WhatsApp</string>
+    <string name="home_requesting_code_body">Levix le pide a WhatsApp un código de vinculación para este número. El código aparece en el panel.</string>
+    <string name="home_waiting_code">Ingresa el código de vinculación</string>
+    <string name="home_waiting_code_body">Abre WhatsApp, luego Dispositivos vinculados, luego Vincular con el número de teléfono, e ingresa el código que se muestra en el panel.</string>
     <string name="home_connect">Conectar WhatsApp</string>
     <string name="home_ready">Tu asistente está listo</string>
     <string name="home_ready_body">El motor está listo y WhatsApp está conectado. Administra comandos, IA y grupos en el panel.</string>
