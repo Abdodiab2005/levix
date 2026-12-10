@@ -455,18 +455,25 @@ class LevixHostService : Service() {
     private fun updateNotification() {
         val snap = HostState.snapshot
 
+        // Phase 02b: the stage is finer than the state (pairing code versus QR,
+        // and an open transport that is still initializing). A host without a
+        // stage keeps the state it has always sent.
+        val phase = snap.whatsAppStage?.takeIf { it.isNotBlank() } ?: snap.whatsAppState
         val statusLabel = when {
-            snap.whatsAppState == "consent_required" -> R.string.status_terms
-            !isNetworkOnline || snap.whatsAppState == "paused" -> R.string.status_paused
-            snap.whatsAppState == "connected" -> R.string.status_connected
-            snap.whatsAppState == "waiting_for_qr" -> R.string.status_pairing
-            snap.whatsAppState == "reconnecting" -> R.string.status_reconnecting
-            snap.whatsAppState == "retry_exhausted" -> R.string.status_failed
-            snap.whatsAppState == "logged_out" -> R.string.status_expired
-            snap.whatsAppState == "error" -> R.string.wa_detail_error
-            snap.whatsAppState == "disconnected" -> R.string.status_offline
-            snap.whatsAppState == "idle" -> R.string.status_stopped
-            snap.whatsAppState in listOf("starting", "linking") -> R.string.notif_starting
+            phase == "consent_required" -> R.string.status_terms
+            !isNetworkOnline || phase == "paused" -> R.string.status_paused
+            phase == "ready" || phase == "connected" -> R.string.status_connected
+            phase == "initializing" -> R.string.status_initializing
+            phase == "requesting_code" -> R.string.status_requesting_code
+            phase == "awaiting_code" -> R.string.status_waiting_code
+            phase == "waiting_for_qr" || phase == "awaiting_qr" -> R.string.status_pairing
+            phase == "reconnecting" -> R.string.status_reconnecting
+            phase == "retry_exhausted" -> R.string.status_failed
+            phase == "logged_out" -> R.string.status_expired
+            phase == "error" -> R.string.wa_detail_error
+            phase == "disconnected" -> R.string.status_offline
+            phase == "idle" -> R.string.status_stopped
+            phase in listOf("starting", "linking") -> R.string.notif_starting
             snap.running -> R.string.notif_starting
             else -> R.string.status_stopped
         }

@@ -85,10 +85,23 @@ rl.on("line", async (line) => {
 });
 
 const { attach } = await import("./src/bootstrap/events.cjs");
+
+// One line for the Android host: state|code|reason|stage|pairingMethod.
+// A WhatsApp close reason is free text and can itself contain "|", which the
+// host now reads as the field separator, so it is flattened to a space first.
+// Nothing secret rides here: <code> stays the numeric disconnect status, and
+// the stage and pairing method are fixed words, never a QR payload, a pairing
+// code or a phone number. A missing field prints an empty token.
+function sessionLine(payload) {
+  const status = payload.lastDisconnect?.statusCode ?? "";
+  const reason = String(payload.lastDisconnect?.reason ?? "").replace(/\|/g, " ");
+  const stage = payload.stage ?? "";
+  const pairingMethod = payload.pairingMethod ?? "";
+  return `${payload.state}|${status}|${reason}|${stage}|${pairingMethod}`;
+}
+
 function reportSession(payload) {
-  const code = payload.lastDisconnect?.statusCode ?? "";
-  const reason = payload.lastDisconnect?.reason ?? "";
-  console.log(`whatsapp session ${payload.state}|${code}|${reason}`);
+  console.log(`whatsapp session ${sessionLine(payload)}`);
 }
 
 attach((event, payload) => {

@@ -304,6 +304,10 @@
     <string name="home_start_timeout">استغرق التشغيل وقتًا أطول من المتوقع. راجع التشخيصات قبل المحاولة مجددًا.</string>
     <string name="home_pairing">المحرك جاهز · اربط واتساب</string>
     <string name="home_pairing_body">افتح الاتصال في لوحة التحكم. ابدأ جلسة واتساب واختر رمز ربط لهذا الهاتف، أو امسح رمز QR من شاشة أخرى.</string>
+    <string name="home_requesting_code">جارٍ طلب رمز الربط من واتساب</string>
+    <string name="home_requesting_code_body">يطلب Levix من واتساب رمز ربط لهذا الرقم. يظهر الرمز في لوحة التحكم.</string>
+    <string name="home_waiting_code">أدخل رمز الربط</string>
+    <string name="home_waiting_code_body">افتح واتساب، ثم الأجهزة المرتبطة، ثم الربط برقم الهاتف، وأدخل الرمز المعروض في لوحة التحكم.</string>
     <string name="home_connect">ربط واتساب</string>
     <string name="home_ready">مساعدك جاهز</string>
     <string name="home_ready_body">المحرك جاهز وواتساب متصل. أدر الأوامر والذكاء الاصطناعي والمجموعات من لوحة التحكم.</string>
