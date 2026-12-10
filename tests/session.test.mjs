@@ -4173,105 +4173,134 @@ await withControlledTimeouts(
   },
 );
 
-section("pairing: a timed-out request releases its slot for the current phone");
+section("pairing: a superseded request that settles releases its slot for the current phone");
+
+{
+  const askA = defer();
+  const askB = defer();
+  const h = makeHarness({ paired: false });
+  const calls = [];
+
+  await h.session.start({ method: "pairing", phone: "201011111111" });
+  const sock = h.latest();
+  sock.requestPairingCode = (phone) => {
+    calls.push(phone);
+    return phone === "201011111111" ? askA.promise : askB.promise;
+  };
+  const firstUpdate = h.push({ qr: "RELEASE-A" });
+  await flush();
+  equal("the first request is in flight", calls.length, 1);
+  await h.session.start({ method: "pairing", phone: "201022222222" });
+  await h.push({ qr: "RELEASE-B" });
+  equal("no second RPC while the first is still live", calls.length, 1);
+  askA.resolve("OLDAAAA");
+  await firstUpdate;
+  await flush();
+  equal("the settled request released the slot", calls.length, 2);
+  equal("the second RPC is for the current phone", calls[1], "201022222222");
+  equal("the same socket is still in use", h.session.socket, sock);
+  equal("the socket was not ended", sock.ended, 0);
+  equal("the superseded code was dropped", h.session.pairingCode, null);
+  equal("the session is still waiting", h.session.state, S.WAITING_FOR_QR);
+  await h.push({ qr: "RELEASE-B2" });
+  equal("a QR stanza cannot ask again while the second request is live", calls.length, 2);
+  askB.resolve("BBBB2222");
+  await flush();
+  equal("the current phone's code arrives", h.session.pairingCode, "BBBB2222");
+  equal("exactly two requests were made", calls.length, 2);
+  const events = h.events.filter((e) => e.event === "pairing_code");
+  equal("one code event was emitted", events.length, 1);
+  equal("the event names the current phone", events[0]?.payload?.phone, "201022222222");
+  equal("the event carries the current code", events[0]?.payload?.code, "BBBB2222");
+  await h.session.stop();
+}
+
+section("pairing: a superseded timeout retires the socket before a fresh start");
 
 await withControlledTimeouts(
-  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS,
+  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS || RETRY_SCHEDULE_MS.includes(delay),
   async (timers) => {
-    const askA = defer();
-    const askB = defer();
-    const h = makeHarness({ paired: false });
+    const hung = defer();
+    const store = harnessRequire("./src/db/store.cjs");
+    const previousCreds = store.authRead("creds");
+    const creds = { me: { id: "201011111111@s.whatsapp.net" }, registered: false, pairingCode: "OLDAAAA" };
+    const serializedCreds = JSON.stringify(creds);
+    let wipes = 0;
+    const h = makeHarness({
+      paired: false,
+      clearAll: async () => {
+        wipes += 1;
+      },
+    });
     const calls = [];
-
-    await h.session.start({ method: "pairing", phone: "201011111111" });
-    const sock = h.latest();
-    sock.requestPairingCode = (phone) => {
-      calls.push(phone);
-      return phone === "201011111111" ? askA.promise : askB.promise;
-    };
-
-    const firstUpdate = h.push({ qr: "RELEASE-A" });
-    await flush();
-    equal("the first request is in flight", calls.length, 1);
-
-    await h.session.start({ method: "pairing", phone: "201022222222" });
-    await h.push({ qr: "RELEASE-B" });
-    equal("no second RPC while the first is still live", calls.length, 1);
-
-    if (timers.length !== 1) {
+    store.authWrite("creds", serializedCreds);
+    try {
+      await h.session.start({ method: "pairing", phone: "201011111111" });
+      const sock = h.latest();
+      sock.authState = { creds };
+      sock.requestPairingCode = (phone) => {
+        calls.push(phone);
+        return hung.promise;
+      };
+      const firstUpdate = h.push({ qr: "SUPERSEDED-A" });
+      await flush();
+      equal("one request is in flight", calls.length, 1);
+      await h.session.start({ method: "pairing", phone: "201022222222" });
       equal("one deadline is parked", timers.length, 1);
-      askA.resolve("OLDAAAA");
-      askB.resolve("BBBB2222");
+      if (timers.length !== 1) {
+        hung.resolve("OLDAAAA");
+        await h.session.stop();
+        return;
+      }
+      timers[0].fire();
+      await firstUpdate;
+      await flush();
+      equal("the superseded timeout fails the attempt", h.session.state, S.ERROR);
+      equal("the reason is pairing_failed", h.session.getState().reason, "pairing_failed");
+      equal(
+        "the detail asks the operator to start again",
+        h.session.getState().detail,
+        "Could not get a pairing code. The request timed out. Press Start to try again.",
+      );
+      equal("the old socket was ended", sock.ended, 1);
+      equal("the old socket was not logged out", sock.loggedOut, 0);
+      equal("the old socket is detached", h.session.socket, null);
+      equal("socket credentials are untouched", JSON.stringify(sock.authState.creds), serializedCreds);
+      equal("stored credentials are untouched", store.authRead("creds"), serializedCreds);
+      equal("credential clear was not called", wipes, 0);
+      equal(
+        "the credential directory was not cleared",
+        h.events.some((e) => e.event === "directory_cleared"),
+        false,
+      );
+      equal("no retry is scheduled", h.session.getState().nextRetryAt, null);
+      equal("no pairing deadline remains active", timers.every((t) => t.delay !== PAIRING_CODE_REQUEST_TIMEOUT_MS || !t.isActive()), true);
+      equal("the old socket received no second request", calls.length, 1);
+      equal("no code is stored", h.session.pairingCode, null);
+      equal("no pairing code was emitted", h.events.some((e) => e.event === "pairing_code"), false);
+      equal("the pairing method was reset", h.session.getState().pairingMethod, "qr");
+      equal("the pairing phone was reset", h.session.getState().pairingPhone, null);
+      await h.session.start({ method: "pairing", phone: "201022222222" });
+      equal("a fresh start creates a new socket", h.sockets.length, 2);
+      const fresh = h.latest();
+      ok("the new socket differs from the retired socket", fresh !== sock);
+      if (h.sockets.length !== 2 || fresh === sock) {
+        hung.resolve("OLDAAAA");
+        await h.session.stop();
+        return;
+      }
+      await h.push({ qr: "FRESH-B" });
+      equal("the new socket asks for the current phone", fresh.pairingPhone, "201022222222");
+      equal("the new socket supplies a code", h.session.pairingCode, "ABCD1234");
+      equal("the old socket still received only one request", calls.length, 1);
+      hung.resolve("OLDAAAA");
+      await flush();
+      equal("the old late response cannot replace the new code", h.session.pairingCode, "ABCD1234");
       await h.session.stop();
-      return;
+    } finally {
+      if (previousCreds === null) store.authRemove("creds");
+      else store.authWrite("creds", previousCreds);
     }
-    timers[0].fire();
-    await firstUpdate;
-    await flush();
-
-    equal("the deadline released the slot", calls.length, 2);
-    equal("the second RPC is for the current phone", calls[1], "201022222222");
-
-    await h.push({ qr: "RELEASE-B2" });
-    equal("a QR stanza cannot ask again while the second request is live", calls.length, 2);
-
-    askB.resolve("BBBB2222");
-    await flush();
-    await h.session.stop();
-  },
-);
-
-section("pairing: a superseded timeout still yields the current phone's code");
-
-await withControlledTimeouts(
-  (delay) => delay === PAIRING_CODE_REQUEST_TIMEOUT_MS,
-  async (timers) => {
-    const askA = defer();
-    const askB = defer();
-    const h = makeHarness({ paired: false });
-    const calls = [];
-
-    await h.session.start({ method: "pairing", phone: "201011111111" });
-    const sock = h.latest();
-    sock.requestPairingCode = (phone) => {
-      calls.push(phone);
-      return phone === "201011111111" ? askA.promise : askB.promise;
-    };
-
-    const firstUpdate = h.push({ qr: "SUPERSEDED-A" });
-    await flush();
-    await h.session.start({ method: "pairing", phone: "201022222222" });
-
-    if (timers.length !== 1) {
-      equal("one deadline is parked", timers.length, 1);
-      askA.resolve("OLDAAAA");
-      askB.resolve("BBBB2222");
-      await h.session.stop();
-      return;
-    }
-    timers[0].fire();
-    await firstUpdate;
-    await flush();
-    equal("the superseded timeout stored no code", h.session.pairingCode, null);
-    if (calls.length !== 2) equal("two pairing code requests were made", calls.length, 2);
-    equal("the current phone was asked after the deadline", calls[1], "201022222222");
-
-    askB.resolve("BBBB2222");
-    await flush();
-    equal("the current phone's code is stored", h.session.pairingCode, "BBBB2222");
-    const codeEvents = h.events.filter((e) => e.event === "pairing_code");
-    equal("one pairing_code event was emitted", codeEvents.length, 1);
-    equal("the event carries the current phone", codeEvents[0]?.payload?.phone, "201022222222");
-
-    askA.resolve("OLDAAAA");
-    await flush();
-    equal("the abandoned request's late settle stored nothing", h.session.pairingCode, "BBBB2222");
-    equal(
-      "the abandoned request's late settle emitted nothing",
-      h.events.filter((e) => e.event === "pairing_code").length,
-      1,
-    );
-    await h.session.stop();
   },
 );
 
