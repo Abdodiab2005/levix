@@ -7,6 +7,7 @@ import {
   mapSessionToCard,
   normalizeAccountId,
   shouldClearSavedProfile,
+  shouldShowProfile,
 } from "../frontend/src/utils/accountCardState.ts";
 import { equal, finish, ok, ROOT, section } from "./harness.mjs";
 
@@ -16,27 +17,122 @@ const accountCard = view("ConnectedAccountCard.tsx");
 const connection = view("ConnectionView.tsx");
 
 const states = [
-  ["idle", "neutral", "accountCardNotConnected", "connect"],
-  ["starting", "neutral", "accountCardConnecting", "manage"],
-  ["linking", "neutral", "accountCardConnecting", "manage"],
-  ["waiting_for_qr", "warn", "accountCardWaitingQr", "manage"],
-  ["connected", "ok", "connected", "manage"],
-  ["reconnecting", "warn", "accountCardReconnecting", "reconnect"],
-  ["disconnected", "neutral", "accountCardNotConnected", "connect"],
-  ["paused", "neutral", "accountCardPaused", "connect"],
-  ["retry_exhausted", "danger", "accountCardRetryExhausted", "connect"],
-  ["logged_out", "danger", "accountCardLoggedOut", "connect"],
-  ["consent_required", "warn", "accountCardConsentRequired", "connect"],
-  ["error", "danger", "accountCardError", "connect"],
+  ["idle", "neutral", "accountCardNotConnected", "connect", false],
+  ["starting", "neutral", "accountCardConnecting", "manage", true],
+  ["linking", "neutral", "accountCardConnecting", "manage", true],
+  ["waiting_for_qr", "warn", "accountCardWaitingQr", "manage", true],
+  ["connected", "ok", "connected", "manage", false],
+  ["reconnecting", "warn", "accountCardReconnecting", "reconnect", true],
+  ["disconnected", "neutral", "accountCardNotConnected", "connect", false],
+  ["paused", "neutral", "accountCardPaused", "connect", false],
+  ["retry_exhausted", "danger", "accountCardRetryExhausted", "connect", false],
+  ["logged_out", "danger", "accountCardLoggedOut", "connect", false],
+  ["consent_required", "warn", "accountCardConsentRequired", "connect", false],
+  ["error", "danger", "accountCardError", "connect", false],
 ];
 
 section("every session state maps to one status line and one action");
-for (const [state, tone, labelKey, action] of states) {
+for (const [state, tone, labelKey, action, pulsing] of states) {
   const card = mapSessionToCard({ state });
   equal(`${state} tone`, card.tone, tone);
   equal(`${state} label key`, card.labelKey, labelKey);
   equal(`${state} action`, card.action, action);
+  equal(`${state} pulsing`, card.pulsing, pulsing);
   equal(`${state} is not a loading card`, card.loading, false);
+}
+
+section("Phase 02b stage mapping covers the five contract rows");
+{
+  const stageRows = [
+    ["ready", "connected", "connected", "ok", true, false, "manage"],
+    ["initializing", "starting", "accountCardInitializing", "neutral", false, true, "manage"],
+    [
+      "requesting_code",
+      "waiting_for_qr",
+      "accountCardRequestingCode",
+      "warn",
+      false,
+      true,
+      "manage",
+    ],
+    ["awaiting_code", "waiting_for_qr", "accountCardWaitingCode", "warn", false, true, "manage"],
+    ["awaiting_qr", "waiting_for_qr", "accountCardWaitingQr", "warn", false, true, "manage"],
+  ];
+  for (const [stage, state, labelKey, tone, showProfile, pulsing, action] of stageRows) {
+    const card = mapSessionToCard({ state, stage });
+    equal(`stage ${stage} labelKey`, card.labelKey, labelKey);
+    equal(`stage ${stage} tone`, card.tone, tone);
+    equal(`stage ${stage} showProfile`, card.showProfile, showProfile);
+    equal(`stage ${stage} pulsing`, card.pulsing, pulsing);
+    equal(`stage ${stage} action`, card.action, action);
+    equal(`stage ${stage} loading`, card.loading, false);
+  }
+
+  const preQr = mapSessionToCard({
+    state: "waiting_for_qr",
+    stage: "starting",
+    pairingMethod: "qr",
+    hasQr: false,
+  });
+  equal(
+    "stage starting during waiting_for_qr reads as connecting",
+    preQr.labelKey,
+    "accountCardConnecting",
+  );
+  equal("stage starting during waiting_for_qr tone", preQr.tone, "neutral");
+  equal("stage starting during waiting_for_qr showProfile", preQr.showProfile, false);
+  equal("stage starting during waiting_for_qr pulsing", preQr.pulsing, true);
+  equal("stage starting during waiting_for_qr action", preQr.action, "manage");
+}
+
+section("waiting_for_qr without stage respects pairingMethod");
+{
+  const requesting = mapSessionToCard({
+    state: "waiting_for_qr",
+    pairingMethod: "pairing",
+    hasPairingCode: false,
+  });
+  ok(
+    "pairing without code never returns accountCardWaitingQr",
+    requesting.labelKey !== "accountCardWaitingQr",
+  );
+  equal("pairing without code labelKey", requesting.labelKey, "accountCardRequestingCode");
+  equal("pairing without code tone", requesting.tone, "warn");
+  equal("pairing without code showProfile", requesting.showProfile, false);
+  equal("pairing without code pulsing", requesting.pulsing, true);
+  equal("pairing without code action", requesting.action, "manage");
+
+  const awaiting = mapSessionToCard({
+    state: "waiting_for_qr",
+    pairingMethod: "pairing",
+    hasPairingCode: true,
+  });
+  ok(
+    "pairing with code never returns accountCardWaitingQr",
+    awaiting.labelKey !== "accountCardWaitingQr",
+  );
+  equal("pairing with code labelKey", awaiting.labelKey, "accountCardWaitingCode");
+
+  const barePairing = mapSessionToCard({
+    state: "waiting_for_qr",
+    pairingMethod: "pairing",
+  });
+  ok(
+    "pairing with omitted hasPairingCode never returns accountCardWaitingQr",
+    barePairing.labelKey !== "accountCardWaitingQr",
+  );
+  equal("bare pairing labelKey", barePairing.labelKey, "accountCardRequestingCode");
+
+  const qr = mapSessionToCard({ state: "waiting_for_qr", pairingMethod: "qr" });
+  equal(
+    "waiting_for_qr with pairingMethod qr keeps accountCardWaitingQr",
+    qr.labelKey,
+    "accountCardWaitingQr",
+  );
+  equal("waiting_for_qr with pairingMethod qr tone", qr.tone, "warn");
+  equal("waiting_for_qr with pairingMethod qr showProfile", qr.showProfile, false);
+  equal("waiting_for_qr with pairingMethod qr pulsing", qr.pulsing, true);
+  equal("waiting_for_qr with pairingMethod qr action", qr.action, "manage");
 }
 
 section("showProfile is true only while connected");
@@ -147,6 +243,56 @@ section(
       saved,
     ),
     true,
+  );
+}
+
+section("initializing never shows a profile even when a saved profile exists");
+{
+  const saved = {
+    accountId: "201234567890@s.whatsapp.net",
+    phone: "+201234567890",
+    profile: { name: "Levix Owner" },
+  };
+  const initFromStarting = {
+    state: "starting",
+    stage: "initializing",
+    transportConnected: true,
+    runtimeReady: false,
+    linked: true,
+    canUnlink: true,
+    user: { id: "201234567890@s.whatsapp.net", name: "Levix Owner" },
+  };
+  const initFromReconnecting = {
+    ...initFromStarting,
+    state: "reconnecting",
+  };
+  const initCard = mapSessionToCard(initFromStarting);
+  equal("initializing card showProfile is false", initCard.showProfile, false);
+  equal("initializing card labelKey", initCard.labelKey, "accountCardInitializing");
+  equal(
+    "initializing from reconnecting card showProfile is false",
+    mapSessionToCard(initFromReconnecting).showProfile,
+    false,
+  );
+  equal(
+    "canDisplaySavedProfile retains linked account during initializing from reconnecting",
+    canDisplaySavedProfile(initFromReconnecting, saved),
+    true,
+  );
+  equal(
+    "shouldShowProfile is false during initializing",
+    shouldShowProfile(initFromStarting),
+    false,
+  );
+  equal(
+    "shouldShowProfile is true when connected",
+    shouldShowProfile({ state: "connected", connected: true }),
+    true,
+  );
+  equal(
+    "shouldShowProfile is false when connected is false",
+    shouldShowProfile({ state: "connected", connected: false }),
+    false,
   );
 }
 

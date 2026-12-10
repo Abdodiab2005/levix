@@ -35,13 +35,55 @@ import {
   Spinner,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
-import type { SessionStatus } from "../types";
+import type { MessageKey } from "../i18n/translations";
+import type { SessionStage, SessionState, SessionStatus } from "../types";
 import { fill } from "../utils/fill";
 import { ConnectedAccountCard } from "./ConnectedAccountCard";
 import { consentReasonText } from "./legal/TermsConsentDialog";
 
 function isAndroidCompanionApp() {
   return typeof window !== "undefined" && Boolean((window as { LevixHost?: unknown }).LevixHost);
+}
+
+const ACTIVE_STAGES = new Set<SessionStage>([
+  "starting",
+  "awaiting_qr",
+  "requesting_code",
+  "awaiting_code",
+  "linking",
+  "initializing",
+  "reconnecting",
+]);
+
+function subtitleKey({
+  stage,
+  state,
+  isConnected,
+  isPaused,
+  linked,
+  isRequestingCode,
+  isAwaitingCode,
+  isAwaitingQr,
+}: {
+  stage: SessionStage | undefined;
+  state: SessionState;
+  isConnected: boolean;
+  isPaused: boolean;
+  linked: boolean;
+  isRequestingCode: boolean;
+  isAwaitingCode: boolean;
+  isAwaitingQr: boolean;
+}): MessageKey {
+  if (isConnected) return "sessionActive";
+  if (stage === "initializing") return "connectionInitializingAccount";
+  if (isRequestingCode) return "connectionRequestingCodeBody";
+  if (isAwaitingCode) return "connectionWaitingCodeBody";
+  if (isAwaitingQr) return "accountCardWaitingQr";
+  if (stage === "reconnecting" || (!stage && state === "reconnecting")) return "reconnecting";
+  if (stage === "linking" || (!stage && state === "linking")) return "connectionFinishingLink";
+  if (stage === "starting" || (!stage && state === "starting")) return "connectionInitializing";
+  if (isPaused) return "paused";
+  return linked ? "connectionSavedReady" : "sessionOffline";
 }
 
 interface ConnectionViewProps {
@@ -67,26 +109,55 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
 
   const state = status?.state || "idle";
-  const isConnected = state === "connected";
+  const stage = status?.stage;
+  const isConnected = stage ? stage === "ready" : state === "connected";
+  const isInitializing = stage === "initializing";
+  const isRequestingCode =
+    stage === "requesting_code" ||
+    (!stage &&
+      state === "waiting_for_qr" &&
+      status?.pairingMethod === "pairing" &&
+      !status?.hasPairingCode &&
+      !status?.pairingCode);
+  const isAwaitingCode =
+    stage === "awaiting_code" ||
+    (!stage &&
+      state === "waiting_for_qr" &&
+      status?.pairingMethod === "pairing" &&
+      Boolean(status?.hasPairingCode || status?.pairingCode));
+  const isAwaitingQr =
+    stage === "awaiting_qr" ||
+    (!stage && state === "waiting_for_qr" && status?.pairingMethod !== "pairing");
   const isWaitingQr = state === "waiting_for_qr";
   const isStarting = state === "starting" || state === "linking";
   const isReconnecting = state === "reconnecting";
+  const isActiveStage = stage
+    ? ACTIVE_STAGES.has(stage)
+    : isStarting || isWaitingQr || isReconnecting;
   const isConsentRequired = state === "consent_required";
   const isPaused = state === "paused";
   const isLoggedOut = state === "logged_out";
   /** An attempt or a live socket is running, so Stop / Cancel is meaningful. */
-  const isRunning = isConnected || isStarting || isWaitingQr || isReconnecting;
+  const isRunning = isConnected || isActiveStage;
   const linked = Boolean(status?.linked) && !isLoggedOut;
   const needsPairing = !linked;
   const unlinkIncomplete = state === "error" && status?.reason === "unlink_incomplete";
-  const showPairing =
-    !isConnected &&
-    !isStarting &&
-    !isWaitingQr &&
-    !isReconnecting &&
-    !isConsentRequired &&
-    needsPairing &&
-    !unlinkIncomplete;
+  const showPairing = !isRunning && !isConsentRequired && needsPairing && !unlinkIncomplete;
+  const showPairingCard =
+    !isInitializing && (isWaitingQr || isAwaitingQr || isRequestingCode || isAwaitingCode);
+  const showProgressCard = isInitializing || (isStarting && !showPairingCard);
+  const subtitle = t(
+    subtitleKey({
+      stage,
+      state,
+      isConnected,
+      isPaused,
+      linked,
+      isRequestingCode,
+      isAwaitingCode,
+      isAwaitingQr,
+    }),
+  );
   const canUnlink = Boolean(status?.canUnlink);
   const isOnline = status?.isOnline !== false;
   const resumeLabel =
@@ -125,15 +196,15 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     }
   }, [status?.qr]);
 
-  // If waiting for QR but no QR is stored yet, poll rapidly until it arrives
+  // If waiting for QR or pairing code and none is stored yet, poll rapidly until it arrives
   useEffect(() => {
-    if (isWaitingQr && !status?.qr && !status?.pairingCode) {
+    if (showPairingCard && !status?.qr && !status?.pairingCode) {
       const timer = setInterval(() => {
         onRefresh?.();
       }, 1500);
       return () => clearInterval(timer);
     }
-  }, [isWaitingQr, status?.qr, status?.pairingCode, onRefresh]);
+  }, [showPairingCard, status?.qr, status?.pairingCode, onRefresh]);
 
   const handleAction = async (
     actionFn: () => Promise<unknown>,
@@ -292,15 +363,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       {/* The account card states the session once; this card only acts on it. */}
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <p className="text-xs text-muted sm:text-sm">
-            {isConnected
-              ? t("sessionActive")
-              : isPaused
-                ? t("paused")
-                : linked
-                  ? t("connectionSavedReady")
-                  : t("sessionOffline")}
-          </p>
+          <p className="text-xs text-muted sm:text-sm">{subtitle}</p>
           {isRunning && (
             <div className="flex items-center gap-1.5">
               {reconnectControl}
@@ -447,21 +510,27 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         </Card>
       )}
 
-      {/* Starting / Linking progress: one line, no empty space */}
-      {isStarting && (
+      {/* Starting / Linking / Initializing progress: one line, no empty space */}
+      {showProgressCard && (
         <Card className="flex items-center gap-3">
           <RefreshCw size={20} className="shrink-0 animate-spin text-brand-blue" aria-hidden />
           <div className="min-w-0">
             <p className="text-sm font-bold text-text-main">
-              {state === "linking" ? t("connectionFinishingLink") : t("connectionInitializing")}
+              {isInitializing
+                ? t("accountCardInitializing")
+                : state === "linking"
+                  ? t("connectionFinishingLink")
+                  : t("connectionInitializing")}
             </p>
-            <p className="text-xs text-muted">{t("connectionCreatingSocket")}</p>
+            <p className="text-xs text-muted">
+              {isInitializing ? t("connectionInitializingAccount") : t("connectionCreatingSocket")}
+            </p>
           </div>
         </Card>
       )}
 
       {/* QR Code / Pairing Container */}
-      {isWaitingQr && (
+      {showPairingCard && (
         <Card className="mx-auto flex w-full max-w-2xl flex-col items-center text-center">
           {status?.pairingCode ? (
             /* 1. Pairing Code Display with Copy Button & Steps */
@@ -473,7 +542,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
                 {t("connectionPairingCodeTitle")}
               </h3>
               <p className="text-xs sm:text-sm text-muted max-w-md mb-6">
-                {t("connectionPairingCodeBody")}
+                {t("connectionWaitingCodeBody")}
               </p>
 
               <div className="rounded-2xl border-2 border-brand-cyan/40 bg-brand-cyan/10 p-5 sm:p-6 w-full max-w-md flex flex-col items-center gap-4 shadow-lg shadow-brand-cyan/10">
@@ -512,7 +581,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
                 </ol>
               </div>
             </div>
-          ) : qrDataUrl ? (
+          ) : !isRequestingCode && !isAwaitingCode && qrDataUrl ? (
             /* 2. QR Code Display with Switch to Phone Option */
             <div className="flex flex-col items-center w-full">
               <div className="w-12 h-12 rounded-2xl bg-brand-cyan/15 text-brand-cyan flex items-center justify-center mb-4 border border-brand-cyan/30">
@@ -549,7 +618,11 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
             <div className="flex flex-col items-center gap-3 py-8">
               <Spinner className="size-8" />
               <span className="text-xs sm:text-sm font-semibold text-muted animate-pulse">
-                {t("connectionPreparing")}
+                {isRequestingCode
+                  ? t("connectionRequestingCodeBody")
+                  : isAwaitingCode
+                    ? t("connectionWaitingCodeBody")
+                    : t("connectionPreparing")}
               </span>
             </div>
           )}

@@ -1,6 +1,6 @@
 // file: frontend/src/utils/accountCardState.ts
 import type { MessageKey } from "../i18n/translations";
-import type { SessionStatus } from "../types";
+import type { SessionState, SessionStatus } from "../types";
 
 export type AccountCardTone = "ok" | "warn" | "danger" | "neutral";
 
@@ -72,6 +72,14 @@ export interface RetainedProfileSnapshot<T = unknown> {
 }
 
 /**
+ * True only when WhatsApp is connected and runtime-ready, so initializing
+ * never renders as a connected profile.
+ */
+export function shouldShowProfile(status: SessionLike | null | undefined): boolean {
+  return Boolean(status && status.state === "connected" && status.connected !== false);
+}
+
+/**
  * True when an unlink, logout, QR pairing flow or account switch has invalidated
  * the previously cached profile so it must never be shown again.
  */
@@ -98,7 +106,7 @@ export function canDisplaySavedProfile(
   saved: RetainedProfileSnapshot | null,
 ): boolean {
   if (!status || !saved || shouldClearSavedProfile(status, saved)) return false;
-  if (status.state === "connected" && status.connected !== false) return true;
+  if (shouldShowProfile(status)) return true;
   if (
     status.linked !== false &&
     (status.state === "reconnecting" || status.state === "starting" || status.state === "linking")
@@ -108,25 +116,18 @@ export function canDisplaySavedProfile(
   return false;
 }
 
-/**
- * Map a session snapshot to what the account card shows. Pure: the component
- * owns no session logic, and every non-connected state is a status line rather
- * than a profile.
- */
-export function mapSessionToCard(status: SessionLike | null): AccountCardState {
-  if (!status) return loadingState();
-
-  const attempt = positive(status.attempt);
-  const maxAttempts = positive(status.maxAttempts);
-  const base = { attempt, maxAttempts, loading: false };
-
-  switch (status.state) {
+function mapStateToCard(
+  state: SessionState | undefined,
+  status: SessionLike,
+  base: { attempt: number | null; maxAttempts: number | null; loading: false },
+): AccountCardState {
+  switch (state) {
     case "connected":
       return {
         ...base,
         tone: "ok",
         labelKey: "connected",
-        showProfile: true,
+        showProfile: shouldShowProfile(status),
         action: "manage",
         pulsing: false,
       };
@@ -141,6 +142,19 @@ export function mapSessionToCard(status: SessionLike | null): AccountCardState {
         pulsing: true,
       };
     case "waiting_for_qr":
+      if (status.pairingMethod === "pairing") {
+        return {
+          ...base,
+          tone: "warn",
+          labelKey:
+            status.hasPairingCode || status.pairingCode
+              ? "accountCardWaitingCode"
+              : "accountCardRequestingCode",
+          showProfile: false,
+          action: "manage",
+          pulsing: true,
+        };
+      }
       return {
         ...base,
         tone: "warn",
@@ -223,4 +237,80 @@ export function mapSessionToCard(status: SessionLike | null): AccountCardState {
         pulsing: false,
       };
   }
+}
+
+/**
+ * Map a session snapshot to what the account card shows. Pure: the component
+ * owns no session logic, and every non-connected state is a status line rather
+ * than a profile.
+ */
+export function mapSessionToCard(status: SessionLike | null): AccountCardState {
+  if (!status) return loadingState();
+
+  const attempt = positive(status.attempt);
+  const maxAttempts = positive(status.maxAttempts);
+  const base = { attempt, maxAttempts, loading: false as const };
+
+  if (status.stage) {
+    switch (status.stage) {
+      case "ready":
+        return {
+          ...base,
+          tone: "ok",
+          labelKey: "connected",
+          showProfile: status.connected !== false,
+          action: "manage",
+          pulsing: false,
+        };
+      case "initializing":
+        return {
+          ...base,
+          tone: "neutral",
+          labelKey: "accountCardInitializing",
+          showProfile: false,
+          action: "manage",
+          pulsing: true,
+        };
+      case "requesting_code":
+        return {
+          ...base,
+          tone: "warn",
+          labelKey: "accountCardRequestingCode",
+          showProfile: false,
+          action: "manage",
+          pulsing: true,
+        };
+      case "awaiting_code":
+        return {
+          ...base,
+          tone: "warn",
+          labelKey: "accountCardWaitingCode",
+          showProfile: false,
+          action: "manage",
+          pulsing: true,
+        };
+      case "awaiting_qr":
+        return {
+          ...base,
+          tone: "warn",
+          labelKey: "accountCardWaitingQr",
+          showProfile: false,
+          action: "manage",
+          pulsing: true,
+        };
+      case "starting":
+      case "linking":
+      case "reconnecting":
+      case "idle":
+      case "disconnected":
+      case "paused":
+      case "retry_exhausted":
+      case "logged_out":
+      case "consent_required":
+      case "error":
+        return mapStateToCard(status.stage, status, base);
+    }
+  }
+
+  return mapStateToCard(status.state, status, base);
 }
