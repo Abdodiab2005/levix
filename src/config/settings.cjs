@@ -289,6 +289,14 @@ const SETTINGS = [
     hint: "Used by !generate only. Image output needs a model that can return images, which is not the same one that answers chat — gemini-3.1-flash-image is the dedicated stable one.",
   },
   {
+    key: "ai_progress_text",
+    type: "bool",
+    default: false,
+    group: "ai",
+    label: "Show AI tool progress text",
+    hint: "Show tool progress text, which can contain queries and other parameters.",
+  },
+  {
     key: "ai_google_search",
     type: "bool",
     default: true,

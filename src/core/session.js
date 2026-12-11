@@ -80,6 +80,7 @@ import {
 import {
   classifyDisconnect,
   describeCloseError,
+  LIVE_CHECK,
   markRuntimeReady,
   runConnectionBarrier,
   warmGroupMetadata,
@@ -1022,9 +1023,12 @@ export class WhatsAppSession {
     // before the listeners exist, so no message can reach a handler first.
     this.#markNotReady(sock);
 
+    const isLiveSocket = () => this.#socket === sock && this.#generation === generation;
+    sock[LIVE_CHECK] = isLiveSocket;
+
     const disposeListeners = this.attachListeners(sock, {
       generation,
-      isLiveSocket: () => this.#socket === sock && this.#generation === generation,
+      isLiveSocket,
       saveCreds,
       onConnectionUpdate: (update) => this.#onConnectionUpdate(generation, update),
       onHandshakeRejected: (response) => this.#onHandshakeRejected(generation, sock, response),

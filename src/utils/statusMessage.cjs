@@ -18,6 +18,7 @@ const { sendBotMessage } = require("./sendBotMessage.cjs");
 const { t } = require("./i18n.cjs");
 const settings = require("../config/settings.cjs");
 const { currentCommand } = require("./commandContext.cjs");
+const progressReaction = require("./progressReaction.cjs");
 
 // WhatsApp tolerates a few edits per message; spacing them out keeps the
 // server happy and the animation readable.
@@ -44,6 +45,10 @@ class StatusMessage {
     this.closed = false;
     this.suppressed = false;
     this.plusSuppressed = false;
+    this.reactionMode = this.category === "progress" && options.phase !== undefined;
+    this.phase = options.phase;
+    this.reactionClock = options.reactionClock;
+    this.reaction = null;
   }
 
   async start(text) {
@@ -66,6 +71,17 @@ class StatusMessage {
     if (this.category === "progress" && this.plusSuppressed) {
       this.suppressed = true;
       this.text = "";
+      return this;
+    }
+    if (this.reactionMode) {
+      this.text = "";
+      this.reaction = await progressReaction.begin(
+        this.sock,
+        this.jid,
+        this.replyTo,
+        this.phase,
+        this.reactionClock,
+      );
       return this;
     }
     try {
@@ -100,9 +116,19 @@ class StatusMessage {
   /** Rewrite the line. Identical text is skipped so we don't burn an edit. */
   async update(
     text,
-    { force = false, mentions = undefined, category = undefined, sensitivity = undefined } = {},
+    {
+      force = false,
+      mentions = undefined,
+      category = undefined,
+      sensitivity = undefined,
+      phase = undefined,
+    } = {},
   ) {
     if (this.closed && !force) return false;
+    if (this.reactionMode && (!category || category === "progress")) {
+      if (this.suppressed || this.plusSuppressed) return false;
+      return progressReaction.request(this.reaction, phase);
+    }
     const next = String(text || "").trim();
     if (!next || next === this.text) return false;
     if (category) this.category = category;
@@ -159,10 +185,14 @@ class StatusMessage {
 
   /** Last update for this run. Always delivered, even if an edit is refused. */
   async finish(text, options = {}) {
+    if (this.reactionMode) await progressReaction.end(this.reaction);
     const ok = await this.update(text, {
       ...options,
       force: true,
-      category: options.category || "result",
+      category:
+        this.reactionMode && options.category === "progress"
+          ? "result"
+          : options.category || "result",
     });
     this.closed = true;
     return ok;
@@ -186,6 +216,7 @@ class StatusMessage {
   /** Remove the status line entirely (used when the result speaks for itself). */
   async remove() {
     this.closed = true;
+    if (this.reactionMode) return progressReaction.end(this.reaction);
     if (!this.key) return false;
     try {
       await this.sock.sendMessage(this.jid, { delete: this.key }, { quoted: null });
@@ -195,6 +226,10 @@ class StatusMessage {
       logger.debug({ err: err?.message }, "[status] delete failed");
       return false;
     }
+  }
+
+  async cancel() {
+    return this.remove();
   }
 }
 
@@ -231,6 +266,9 @@ function nullStatus() {
       return false;
     },
     async remove() {
+      return false;
+    },
+    async cancel() {
       return false;
     },
   };

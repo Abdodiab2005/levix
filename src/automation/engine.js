@@ -465,6 +465,7 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
       },
       ...(typeof event.pushName === "string" ? { pushName: event.pushName } : {}),
     };
+    Object.defineProperty(synthetic, "reactionTriggered", { value: true });
     const mode = routeModeFor(job.definition);
     const planned = planDelivery({
       sourceJid: event.original.key.remoteJid,

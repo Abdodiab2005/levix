@@ -433,6 +433,14 @@ function claimReactionEvent(
   });
 }
 
+function resetReactionSlots(slotKeys) {
+  if (!Array.isArray(slotKeys) || slotKeys.some((key) => !/^[a-f0-9]{64}$/.test(key))) return;
+  withImmediateTransaction(() => {
+    const statement = q("DELETE FROM reaction_state WHERE slot_key = ?");
+    for (const key of slotKeys) statement.run(key);
+  });
+}
+
 // Internal rule writes only; Phase 07c must put authenticated management over
 // these methods. Every edit disables execution and rotates the revision.
 function saveReactionRule(input) {
@@ -2983,6 +2991,7 @@ module.exports = {
   clearReactionAccountState,
   getReactionAutomation,
   claimReactionEvent,
+  resetReactionSlots,
   subscribeReactionChanges,
   saveReactionRule,
   listReactionRules,

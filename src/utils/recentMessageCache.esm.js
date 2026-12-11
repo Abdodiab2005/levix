@@ -164,6 +164,12 @@ export function outboundIdsSaturated(now = Date.now()) {
   return now < saturatedUntil;
 }
 
+// A new progress reaction needs a free ID slot before it is relayed.
+export function outboundIdCapacityAvailable(now = Date.now()) {
+  gcOutbound(now);
+  return !outboundIdsSaturated(now) && outboundIds.size < outboundMaxItems;
+}
+
 export function clearOutboundIds() {
   outboundIds.clear();
   saturatedUntil = 0;
