@@ -20,6 +20,7 @@ import {
 import { useI18n } from "../context/I18nContext";
 import { intlLocale } from "../i18n/locale";
 import type { LogItem } from "../types";
+import { createVisiblePoller } from "../utils/pollSchedule";
 
 type LogSource = "bot" | "host";
 
@@ -64,16 +65,13 @@ export const LogsView: React.FC = () => {
 
   useEffect(() => {
     generation.current += 1;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      await refresh();
-      if (!stopped) timer = setTimeout(poll, 3000);
-    };
-    void poll();
+    const poller = createVisiblePoller({
+      run: refresh,
+      delay: 3000,
+      immediate: true,
+    });
     return () => {
-      stopped = true;
-      clearTimeout(timer);
+      poller.stop();
       generation.current += 1;
     };
   }, [refresh]);
