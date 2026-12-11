@@ -29,8 +29,8 @@ export const Header: FC<HeaderProps> = ({ onToggleMobileMenu, title, view, statu
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-panel/85 px-4 backdrop-blur-md md:px-6">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b py-2 border-line bg-panel/85 px-4 backdrop-blur-md md:px-6">
+      <div className="flex min-w-[10rem] flex-1 items-center gap-3">
         <IconButton
           id="mobile-menu-btn"
           className="md:hidden"
@@ -39,14 +39,14 @@ export const Header: FC<HeaderProps> = ({ onToggleMobileMenu, title, view, statu
           onClick={onToggleMobileMenu}
         />
         <h1
-          className="truncate text-lg font-bold tracking-tight text-text-main md:text-xl"
+          className="line-clamp-2 break-words text-lg font-bold tracking-tight text-text-main md:text-xl"
           title={title}
         >
           {title}
         </h1>
       </div>
 
-      <div className="flex items-center gap-2 md:gap-3">
+      <div className="ms-auto flex items-center gap-2 md:gap-3">
         <Menu
           label={t("officialHelp")}
           trigger={
