@@ -554,4 +554,221 @@ settings.set("ai_progress_text", false);
 for (const name of Object.keys(TOOLS)) ok(`P19: ${name}`, Object.hasOwn(PHASES, TOOL_PHASE[name]));
 equal("P19: no extra names", Object.keys(TOOL_PHASE).length, Object.keys(TOOLS).length);
 host.hideProgress = originalHide;
+
+const { WAMessageStatus } = await import("@whiskeysockets/baileys");
+const { begin, end, observeUpdates } = require("./src/utils/progressReaction.cjs");
+const logger = require("./src/utils/logger.cjs");
+const ACK_CHAT = "201000000021@s.whatsapp.net";
+
+function ack(id, status, code) {
+  return {
+    key: { remoteJid: ACK_CHAT, fromMe: true, id },
+    update: { status, ...(code === undefined ? {} : { messageStubParameters: [code] }) },
+  };
+}
+
+section("A3: a thrown send releases ownership and logs sanitized details");
+{
+  const c = clock();
+  const sock = socket();
+  const msg = message(ACK_CHAT, "failed-target");
+  const send = sock.sendMessage;
+  const outboundId = "3EB0ABCDEF123456789ABC";
+  const originalWarn = logger.warn;
+  const warnings = [];
+  logger.warn = (...args) => warnings.push(args);
+  sock.sendMessage = async () => {
+    throw Object.assign(
+      new Error(
+        `Transport closed for ${ACK_CHAT} ${msg.key.id} ${outboundId} 654321 ${PHASES.thinking} ${"reason ".repeat(50)}`,
+      ),
+      { output: { statusCode: 503 } },
+    );
+  };
+  try {
+    equal(
+      "failed first send returns no handle",
+      await begin(sock, ACK_CHAT, msg, "thinking", c),
+      null,
+    );
+  } finally {
+    logger.warn = originalWarn;
+    sock.sendMessage = send;
+  }
+  const warning = warnings.find(([fields]) => fields.reason === "send_failed");
+  const details = warning?.[0];
+  ok("send failure logs the transport error", details?.detail?.includes("Transport closed"));
+  ok("text in the diagnostic is capped", details?.detail?.length <= 200);
+  equal("Boom status is numeric", details?.statusCode, 503);
+  const log = JSON.stringify(warning ?? []);
+  ok("log omits the JID and digit sequences", !log.includes(ACK_CHAT) && !/\d{6,}/.test(log));
+  ok("log omits both message IDs", !log.includes(msg.key.id) && !log.includes(outboundId));
+  ok("log omits the outbound reaction text", !log.includes(PHASES.thinking));
+  const retry = begin(sock, ACK_CHAT, msg, "thinking", c);
+  await c.advance(1000);
+  const handle = await retry;
+  ok("the same target can be acquired again", handle);
+  await terminal(end(handle), c);
+}
+
+section("A3: an outbound wrapper refusal yields no handle");
+{
+  const sock = socket();
+  sock.sendMessage = async () => ({ key: null, refused: true });
+  const handle = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", clock());
+  equal("refused first send returns null", handle, null);
+}
+
+section("A3: Baileys server updates distinguish rejection from local acceptance");
+{
+  const c = clock();
+  const sock = socket();
+  const first = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+  const rejectedId = `sent-${serial}`;
+  const second = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+  const acceptedId = `sent-${serial}`;
+  ok("the two writes return handles before server updates", first && second);
+  const error = ack(rejectedId, WAMessageStatus.ERROR, "479");
+  const originalWarn = logger.warn;
+  const warnings = [];
+  logger.warn = (...args) => warnings.push(args);
+  try {
+    observeUpdates(null);
+    observeUpdates([...Array(100).fill(null), error]);
+    observeUpdates([{ ...error, key: { ...error.key, fromMe: false } }]);
+    equal("entries past 100 and inbound updates are ignored", warnings.length, 0);
+    observeUpdates([error, error, ack(acceptedId, WAMessageStatus.SERVER_ACK)]);
+    observeUpdates([ack(acceptedId, WAMessageStatus.ERROR, "479")]);
+  } finally {
+    logger.warn = originalWarn;
+  }
+  equal("only the first rejection is logged", warnings.length, 1);
+  equal(
+    "the warning has a reason, the set action and the server code",
+    JSON.stringify(warnings[0]?.[0]),
+    JSON.stringify({ reason: "server_rejected", action: "set", code: "479" }),
+  );
+  equal("the previously returned handle is marked", first?.serverRejected, true);
+  ok("the server-acknowledged handle is unmarked", !second?.serverRejected);
+  await terminal(end(first), c);
+  await terminal(end(second), c);
+}
+
+section("A3: the rejection code is validated and accepted IDs expire");
+{
+  const c = clock();
+  const sock = socket();
+  const first = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+  const expiredId = `sent-${serial}`;
+  await c.advance(120000);
+  const second = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+  const currentId = `sent-${serial}`;
+  const originalWarn = logger.warn;
+  const warnings = [];
+  logger.warn = (...args) => warnings.push(args);
+  try {
+    observeUpdates([
+      ack(expiredId, WAMessageStatus.ERROR, "479"),
+      ack(currentId, WAMessageStatus.ERROR, ACK_CHAT),
+    ]);
+  } finally {
+    logger.warn = originalWarn;
+  }
+  ok("the expired ID did not mark the prior operation", !first?.serverRejected);
+  equal("a rejection with an invalid code still marks the operation", second?.serverRejected, true);
+  equal(
+    "the warning omits the invalid code",
+    JSON.stringify(warnings.map(([fields]) => fields)),
+    JSON.stringify([{ reason: "server_rejected", action: "set" }]),
+  );
+  await terminal(end(first), c);
+  await terminal(end(second), c);
+}
+
+section("A3: clearing a reaction sends empty text on the same target");
+{
+  const c = clock();
+  const sock = socket();
+  const msg = message(ACK_CHAT);
+  const handle = await begin(sock, ACK_CHAT, msg, "thinking", c);
+  const cleared = await terminal(end(handle), c);
+  equal("the clear send is accepted", cleared, true);
+  equal(
+    "the same two target keys are used",
+    JSON.stringify(sock.sent.map(({ content }) => content)),
+    JSON.stringify([
+      { react: { text: PHASES.thinking, key: msg.key } },
+      { react: { text: "", key: msg.key } },
+    ]),
+  );
+}
+
+section("A3: status results use the same routing with or without a progress reaction");
+equal("default reply route", settings.get("reply_route"), "same_chat");
+equal("no reply route overrides configured", settings.get("reply_route_overrides"), "");
+for (const [method, category] of [
+  ["finish", "result"],
+  ["fail", "error"],
+]) {
+  const complete = (status) =>
+    method === "finish" ? status.finish("done") : status.fail(new Error("broken"));
+  const c = clock();
+  const sock = socket();
+  const send = sock.sendMessage;
+  const originalDebug = logger.debug;
+  const debug = [];
+  logger.debug = (...args) => debug.push(args);
+  sock.sendMessage = async function (jid, content, options) {
+    if (content.react) throw new Error("Transport closed");
+    return send.call(this, jid, content, options);
+  };
+  try {
+    const status = await createStatus(sock, ACK_CHAT, "starting", opts(c, message(ACK_CHAT)));
+    equal(`${method}: no progress handle`, status.reaction, null);
+    equal(
+      `${method}: later progress is a no-op`,
+      await status.update("more", { phase: "searching" }),
+      false,
+    );
+    ok(`${method}: final output was delivered`, await complete(status));
+  } finally {
+    logger.debug = originalDebug;
+  }
+  equal(`${method}: only one normal message was sent`, sock.sent.length, 1);
+  const final = sock.sent[0];
+  equal(`${method}: default route delivers to the command chat`, final?.jid, ACK_CHAT);
+  ok(`${method}: plain text`, final?.content.text && !final.content.edit && !final.content.react);
+  if (method === "finish") equal("finish text", final?.content.text, "done");
+  else ok("fail text", final?.content.text.includes("broken"));
+  const fallback = debug.filter(
+    ([message]) => message === "[status] initial progress reaction unavailable",
+  );
+  equal(
+    `${method}: one fallback diagnostic with no chat data`,
+    JSON.stringify(fallback),
+    JSON.stringify([["[status] initial progress reaction unavailable"]]),
+  );
+
+  const successClock = clock();
+  const successSock = socket();
+  const status = await createStatus(
+    successSock,
+    ACK_CHAT,
+    "starting",
+    opts(successClock, message(ACK_CHAT)),
+  );
+  ok(`${method}: the comparison status started a reaction`, status.reaction);
+  ok(
+    `${method}: the comparison status delivered its final text`,
+    await terminal(complete(status), successClock),
+  );
+  const success = successSock.sent.at(-1);
+  equal(`${method}: comparison status category`, success?.options?.levix?.category, category);
+  equal(
+    `${method}: the failed start uses the same Levix routing metadata`,
+    JSON.stringify(final?.options?.levix),
+    JSON.stringify(success?.options?.levix),
+  );
+}
+
 finish();

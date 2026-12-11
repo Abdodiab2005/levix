@@ -207,7 +207,12 @@ export function setupEventListeners(
   listen(
     sock.ev,
     "messages.update",
-    intake("messages.update", (entries) => reactions.observeUpdates(entries)),
+    intake("messages.update", (entries) => {
+      try {
+        require("../utils/progressReaction.cjs").observeUpdates(entries);
+      } catch {}
+      return reactions.observeUpdates(entries);
+    }),
   );
   listen(
     sock.ev,

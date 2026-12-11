@@ -55,10 +55,20 @@ function hasUserContent(message) {
 
 // Handle incoming messages
 export async function handleIncomingMessage(sock, m) {
-  if (m.type !== "notify" || !m.messages[0]) return;
+  if (m.type !== "notify" || !Array.isArray(m.messages)) return;
 
-  const msg = m.messages[0];
+  // A single Baileys upsert can contain several messages from the same account.
+  const epoch = accountEpoch();
+  for (const msg of m.messages) {
+    try {
+      await handleMessage(sock, msg, epoch);
+    } catch (err) {
+      logger.error({ err }, "Error handling incoming message");
+    }
+  }
+}
 
+async function handleMessage(sock, msg, epoch) {
   // "Message absent from node" is a CIPHERTEXT placeholder: the message node
   // arrived but its content couldn't be decrypted (Baileys requests a resend).
   if (msg?.messageStubParameters?.[0] === "Message absent from node") {
@@ -66,14 +76,15 @@ export async function handleIncomingMessage(sock, m) {
     return;
   }
 
-  if (!hasUserContent(msg.message)) return;
+  if (!hasUserContent(msg?.message)) return;
+  if (typeof msg.key?.remoteJid !== "string" || !msg.key.remoteJid) {
+    throw new TypeError("Incoming message has no chat JID");
+  }
 
-  // Captured before the first await. A later unlink, logout or activation
-  // advances the epoch and the metadata write below is skipped.
-  const epoch = accountEpoch();
-
-  // Track forwarded messages
+  // Forward tracking and auto-delete also write account-scoped state.
+  if (accountEpoch() !== epoch) return;
   await trackForwardedMessage(msg);
+  if (accountEpoch() !== epoch) return;
 
   // Skip onward processing for status broadcasts and newsletters.
   if (
