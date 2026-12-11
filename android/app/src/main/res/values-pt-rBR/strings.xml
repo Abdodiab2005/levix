@@ -308,4 +308,17 @@
     <string name="status_unknown_short">Desconhecido</string>
     <string name="status_pairing_short">Vinculando</string>
     <string name="status_expired_short">Expirado</string>
+    <string name="log_empty">Nenhuma entrada no registro de execução ainda.</string>
+    <string name="log_read_failed">Não foi possível ler o registro de execução.</string>
+    <string name="wa_reason_with_code">%1$s (%2$d)</string>
+    <string name="wa_reason_offline">Sem conexão com a internet — em pausa até a rede voltar</string>
+    <string name="wa_reason_proxy_invalid">Configuração de proxy inválida — verifique as Configurações</string>
+    <string name="wa_reason_socket_failed">Não foi possível abrir uma conexão com o WhatsApp</string>
+    <string name="wa_reason_pairing_failed">A vinculação não foi concluída — inicie uma nova sessão em Conexão</string>
+    <string name="wa_reason_pairing_unsupported">Código de vinculação indisponível — use o código QR</string>
+    <string name="wa_reason_init_failed">Não foi possível concluir a configuração da sessão do WhatsApp</string>
+    <string name="wa_reason_activation_unsafe">Recuperação da conta incompleta — reinicie o assistente antes de conectar</string>
+    <string name="wa_reason_unlink_incomplete">A desvinculação anterior não terminou — abra Conexão e desvincule novamente</string>
+    <string name="wa_reason_retry_exhausted">A reconexão automática falhou após várias tentativas</string>
+    <string name="wa_reason_unknown">A conexão com o WhatsApp foi interrompida</string>
 </resources>

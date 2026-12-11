@@ -144,12 +144,12 @@ object HostLog {
         val backup = LogRotation.backupFile(file)
         val hasCurrent = file.exists() && file.length() > 0L
         val hasBackup = backup.exists() && backup.length() > 0L
-        if (!hasCurrent && !hasBackup) return@synchronized "No host log entries recorded yet."
+        if (!hasCurrent && !hasBackup) return@synchronized context.getString(R.string.log_empty)
         try {
             LogRotation.readWindow(file, FULL_LOG_WINDOW_CHARS)
-                .ifEmpty { "No host log entries recorded yet." }
-        } catch (e: Exception) {
-            "Error reading log: ${e.message}"
+                .ifEmpty { context.getString(R.string.log_empty) }
+        } catch (_: Exception) {
+            context.getString(R.string.log_read_failed)
         }
     }
 

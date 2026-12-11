@@ -108,16 +108,14 @@ object WhatsAppStatusSheet {
             "consent_required" -> R.string.status_terms
             "error" -> R.string.wa_detail_error
             "paused" -> R.string.status_paused
-            else -> null
+            else -> R.string.wa_detail_unknown
         }
-        views.state.text = stateLabel?.let(context::getString)
-            ?: phase
-            ?: context.getString(R.string.wa_detail_unknown)
+        views.state.setText(stateLabel)
         views.state.setTextColor(ContextCompat.getColor(context, visual.color))
 
         views.since.text = formatSince(context, snapshot.whatsAppSinceMs)
 
-        renderError(views, snapshot)
+        renderError(context, views, snapshot)
 
         val online = HostNetwork.isValidated(context)
         views.network.setText(if (online) R.string.wa_network_online else R.string.wa_network_offline)
@@ -140,22 +138,22 @@ object WhatsAppStatusSheet {
         )
     }
 
-    private fun renderError(views: Views, snapshot: HostState.Snapshot) {
+    private fun renderError(context: Context, views: Views, snapshot: HostState.Snapshot) {
         val code = snapshot.whatsAppCode
         val reason = snapshot.whatsAppReason
-        if (code == null && reason.isNullOrBlank()) {
+        val resId = whatsAppReasonStringRes(WhatsAppReasonText.key(reason))
+            ?: if (code != null && reason.isNullOrBlank()) R.string.wa_reason_unknown else null
+        if (resId == null) {
             views.errorRow.visibility = View.GONE
             return
         }
         views.errorRow.visibility = View.VISIBLE
-        val text = buildString {
-            if (code != null) append(code)
-            if (!reason.isNullOrBlank()) {
-                if (isNotEmpty()) append(" · ")
-                append(reason)
-            }
+        val line = context.getString(resId)
+        views.error.text = if (code != null) {
+            context.getString(R.string.wa_reason_with_code, line, code)
+        } else {
+            line
         }
-        views.error.text = text
     }
 
     private fun formatSince(context: Context, sinceMs: Long): CharSequence {
@@ -182,4 +180,19 @@ object WhatsAppStatusSheet {
             description = home.body,
         )
     }
+}
+
+@StringRes
+internal fun whatsAppReasonStringRes(key: WhatsAppReasonText.Key): Int? = when (key) {
+    WhatsAppReasonText.Key.OFFLINE -> R.string.wa_reason_offline
+    WhatsAppReasonText.Key.PROXY_INVALID -> R.string.wa_reason_proxy_invalid
+    WhatsAppReasonText.Key.SOCKET_FAILED -> R.string.wa_reason_socket_failed
+    WhatsAppReasonText.Key.PAIRING_FAILED -> R.string.wa_reason_pairing_failed
+    WhatsAppReasonText.Key.PAIRING_UNSUPPORTED -> R.string.wa_reason_pairing_unsupported
+    WhatsAppReasonText.Key.INIT_FAILED -> R.string.wa_reason_init_failed
+    WhatsAppReasonText.Key.ACTIVATION_UNSAFE -> R.string.wa_reason_activation_unsafe
+    WhatsAppReasonText.Key.UNLINK_INCOMPLETE -> R.string.wa_reason_unlink_incomplete
+    WhatsAppReasonText.Key.RETRY_EXHAUSTED -> R.string.wa_reason_retry_exhausted
+    WhatsAppReasonText.Key.UNKNOWN -> R.string.wa_reason_unknown
+    WhatsAppReasonText.Key.NONE -> null
 }

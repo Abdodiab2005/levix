@@ -329,5 +329,18 @@
   "home_start_rejected": "تعذّر على أندرويد تشغيل الخدمة. حاول مجددًا والتطبيق مفتوح، أو راجع التشخيصات.",
   "status_unknown_short": "غير معروف",
   "status_pairing_short": "يلزم ربط",
-  "status_expired_short": "منتهٍ"
+  "status_expired_short": "منتهٍ",
+  "log_empty": "لم يُسجّل أي إدخال في سجل التشغيل بعد.",
+  "log_read_failed": "تعذّرت قراءة سجل التشغيل.",
+  "wa_reason_with_code": "%1$s (%2$d)",
+  "wa_reason_offline": "لا يوجد اتصال بالإنترنت — متوقف مؤقتًا حتى تعود الشبكة",
+  "wa_reason_proxy_invalid": "إعدادات الوكيل غير صالحة — راجع الإعدادات",
+  "wa_reason_socket_failed": "تعذّر فتح اتصال بواتساب",
+  "wa_reason_pairing_failed": "لم يكتمل الربط — ابدأ جلسة جديدة من شاشة الاتصال",
+  "wa_reason_pairing_unsupported": "رمز الربط غير متاح — استخدم رمز QR بدلًا منه",
+  "wa_reason_init_failed": "تعذّر إكمال تهيئة جلسة واتساب",
+  "wa_reason_activation_unsafe": "استعادة بيانات الحساب غير مكتملة — أعد تشغيل المساعد قبل الاتصال",
+  "wa_reason_unlink_incomplete": "لم يكتمل إلغاء الربط السابق — افتح الاتصال وأعد إلغاء الربط",
+  "wa_reason_retry_exhausted": "فشلت إعادة الاتصال التلقائية بعد عدة محاولات",
+  "wa_reason_unknown": "انقطع الاتصال بواتساب"
 }
