@@ -64,9 +64,21 @@ Not downloaded or executed: the binaries and APKs. The APK signature was not che
 
 `levix-plus` `core.lock.json` now names `61969893f0a222c561aab7f08de3f2f4e1a33da5` (PR #41, merged as `14cb9cd`; Plus CI passed). No intermediate Core commit was ever pinned in this cycle.
 
+## Google Play
+
+The owner asked for the upload in chat after the release, so it ran through the two owner-gated `levix-plus` workflows. Core never held Play credentials.
+
+| step | result |
+| --- | --- |
+| Signed AAB build, run 48840808805 | PASS. versionCode 93 (Core's APK is 92 and the build needs a higher code; the owner's last published Play version is 91), versionName 5.2.0, Core `61969893f0a222c561aab7f08de3f2f4e1a33da5`, Plus `14cb9cd3cd44ede659989894136811a4dff2dc1d`, AAB SHA-256 `d37d7400bb45ab5a4df093430b4b07a9488e93451471abcf8c9654af0c15ce3d` (provenance and the downloaded file agree) |
+| Pins merged | `levix-plus` #42 (upload) and #43 (production and notes `5.2.0-93.txt`, 321 and 231 characters) |
+| Upload to alpha, run 48846292115 | PASS, 14 steps, including the check that production, beta and internal did not change |
+| Promotion to production, run 48846804694 | PASS. Log line: "Committed Play edit 00613933669869137748: production release 5.2.0 (93), status completed, rollout 100%" |
+
+Not checked: Play Console itself (not readable here), so Google's review state and when the update reaches devices are unknown. A published versionCode cannot be withdrawn. To stop the rollout, halt it in Play Console. To replace it, upload a build above 93 from a reviewed Core.
+
 ## Not done, and why
 
-- Google Play: no upload, no promotion (not authorized). The owner confirmed 91 as the last published Play version, so `versionCode` 92 is free. Play Console itself was not read.
 - Live WhatsApp account, Android device, emulator, battery and Doze measurements: NOT RUN, BLOCKED (no device, and the owner's device is off limits for these tests).
 - Kotlin unit tests and APK builds: ran on CI only. Offline Gradle is BLOCKED on this workstation.
 - `validate:tarball`, `validate:sea` and `validate:docker`: ran on CI only (they download).
