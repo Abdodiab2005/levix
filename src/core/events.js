@@ -68,7 +68,7 @@ export function setupEventListeners(
   automation.setIsLiveSocket?.(isLive);
   const reactions = automation.intake;
   const ownerNames = observeOwnerNames(sock, isLive);
-  const reactionArrivals = observeReactionArrivals(sock, isLive, reactions);
+  const rawUpdates = observeRawUpdates(sock, isLive);
   const bindings = [];
   const listen = (emitter, event, fn) => {
     if (!emitter || typeof emitter.on !== "function") return;
@@ -110,11 +110,19 @@ export function setupEventListeners(
   listen(sock.ev, "connection.update", (update) => {
     if (update?.connection === "open") reactions.open();
     if (update?.connection === "close") {
-      reactionArrivals.close();
+      rawUpdates.close();
       ownerNames.close();
       reactions.close();
     }
     connectionUpdate(update);
+  });
+
+  // Stanza dispatch precedes decryption and the buffered upsert.
+  listen(sock.ws, "CB:message", (node) => {
+    try {
+      if (!isLive() || node?.attrs?.offline) return;
+      reactions.noteArrival?.(node?.attrs?.id);
+    } catch {}
   });
 
   // A handshake the server answered with an HTTP status instead of an upgrade.
@@ -209,12 +217,7 @@ export function setupEventListeners(
   listen(
     sock.ev,
     "messages.update",
-    intake("messages.update", (entries) => {
-      try {
-        require("../utils/progressReaction.cjs").observeUpdates(entries);
-      } catch {}
-      return reactions.observeUpdates(entries);
-    }),
+    intake("messages.update", (entries) => reactions.observeUpdates(entries)),
   );
   listen(
     sock.ev,
@@ -247,7 +250,7 @@ export function setupEventListeners(
 
   return () => {
     disposed = true;
-    reactionArrivals.close();
+    rawUpdates.close();
     ownerNames.close();
     for (const [emitter, event, fn] of bindings) {
       try {
@@ -258,19 +261,16 @@ export function setupEventListeners(
   };
 }
 
-// Baileys buffers live upserts. Record when they enter the buffer, before a
-// rule can be enabled between emission and the listener receiving the upsert.
-function observeReactionArrivals(sock, isLive, reactions) {
+// Baileys can fold an acknowledgement into an upsert without emitting an update on flush.
+function observeRawUpdates(sock, isLive) {
   const ev = sock.ev;
   const emit = ev.emit;
   let closed = false;
   const observe = function (event, ...args) {
     try {
-      if (!closed && event === "messages.upsert" && args[0]?.type === "notify" && isLive())
-        reactions.noteArrival?.(args[0]);
-    } catch {
-      // Arrival evidence is optional. Keep Baileys' emission intact.
-    }
+      if (!closed && event === "messages.update" && isLive())
+        require("../utils/progressReaction.cjs").observeUpdates(args[0]);
+    } catch {}
     return emit.call(this, event, ...args);
   };
   ev.emit = observe;

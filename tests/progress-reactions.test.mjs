@@ -14,6 +14,7 @@ timing.sleep = async () => {};
 const cache = await import("../src/utils/recentMessageCache.esm.js");
 const { withOutboundSavers } = await import("../src/core/socket.js");
 const { createReactionAutomation } = await import("../src/automation/engine.js");
+const { setupEventListeners } = await import("../src/core/events.js");
 settings.set("bot_min_delay_ms", 0);
 settings.set("bot_max_delay_ms", 0);
 const originalHide = host.hideProgress;
@@ -64,7 +65,7 @@ function socket() {
     async sendPresenceUpdate() {},
     async sendMessage(jid, content, options) {
       this.sent.push({ jid, content, options });
-      return { key: { remoteJid: jid, id: `sent-${++serial}`, fromMe: true } };
+      return { key: { remoteJid: jid, id: options?.messageId ?? `sent-${++serial}`, fromMe: true } };
     },
   };
 }
@@ -555,8 +556,8 @@ for (const name of Object.keys(TOOLS)) ok(`P19: ${name}`, Object.hasOwn(PHASES, 
 equal("P19: no extra names", Object.keys(TOOL_PHASE).length, Object.keys(TOOLS).length);
 host.hideProgress = originalHide;
 
-const { WAMessageStatus } = await import("@whiskeysockets/baileys");
-const { begin, end, observeUpdates } = require("./src/utils/progressReaction.cjs");
+const { makeEventBuffer, WAMessageStatus } = await import("@whiskeysockets/baileys");
+const { begin, request, end, observeUpdates, LIMITS } = require("./src/utils/progressReaction.cjs");
 const logger = require("./src/utils/logger.cjs");
 const ACK_CHAT = "201000000021@s.whatsapp.net";
 
@@ -567,7 +568,7 @@ function ack(id, status, code) {
   };
 }
 
-section("A3: a thrown send releases ownership and logs sanitized details");
+section("A3: a thrown send releases ownership and logs only error metadata");
 {
   const c = clock();
   const sock = socket();
@@ -582,7 +583,7 @@ section("A3: a thrown send releases ownership and logs sanitized details");
       new Error(
         `Transport closed for ${ACK_CHAT} ${msg.key.id} ${outboundId} 654321 ${PHASES.thinking} ${"reason ".repeat(50)}`,
       ),
-      { output: { statusCode: 503 } },
+      { output: { statusCode: 503 }, code: "ECONNRESET" },
     );
   };
   try {
@@ -596,11 +597,19 @@ section("A3: a thrown send releases ownership and logs sanitized details");
     sock.sendMessage = send;
   }
   const warning = warnings.find(([fields]) => fields.reason === "send_failed");
-  const details = warning?.[0];
-  ok("send failure logs the transport error", details?.detail?.includes("Transport closed"));
-  ok("text in the diagnostic is capped", details?.detail?.length <= 200);
-  equal("Boom status is numeric", details?.statusCode, 503);
+  equal(
+    "the warning contains only the reason, phase and validated error fields",
+    JSON.stringify(warning?.[0]),
+    JSON.stringify({
+      reason: "send_failed",
+      phase: "thinking",
+      errorName: "Error",
+      statusCode: 503,
+      code: "ECONNRESET",
+    }),
+  );
   const log = JSON.stringify(warning ?? []);
+  ok("log omits the exception message", !log.includes("Transport closed"));
   ok("log omits the JID and digit sequences", !log.includes(ACK_CHAT) && !/\d{6,}/.test(log));
   ok("log omits both message IDs", !log.includes(msg.key.id) && !log.includes(outboundId));
   ok("log omits the outbound reaction text", !log.includes(PHASES.thinking));
@@ -624,9 +633,9 @@ section("A3: Baileys server updates distinguish rejection from local acceptance"
   const c = clock();
   const sock = socket();
   const first = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
-  const rejectedId = `sent-${serial}`;
+  const rejectedId = sock.sent.at(-1)?.options.messageId;
   const second = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
-  const acceptedId = `sent-${serial}`;
+  const acceptedId = sock.sent.at(-1)?.options.messageId;
   ok("the two writes return handles before server updates", first && second);
   const error = ack(rejectedId, WAMessageStatus.ERROR, "479");
   const originalWarn = logger.warn;
@@ -648,8 +657,7 @@ section("A3: Baileys server updates distinguish rejection from local acceptance"
     JSON.stringify(warnings[0]?.[0]),
     JSON.stringify({ reason: "server_rejected", action: "set", code: "479" }),
   );
-  equal("the previously returned handle is marked", first?.serverRejected, true);
-  ok("the server-acknowledged handle is unmarked", !second?.serverRejected);
+  ok("the rejection does not mutate the returned handle", !Object.hasOwn(first ?? {}, "serverRejected"));
   await terminal(end(first), c);
   await terminal(end(second), c);
 }
@@ -659,10 +667,10 @@ section("A3: the rejection code is validated and accepted IDs expire");
   const c = clock();
   const sock = socket();
   const first = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
-  const expiredId = `sent-${serial}`;
+  const expiredId = sock.sent.at(-1)?.options.messageId;
   await c.advance(120000);
   const second = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
-  const currentId = `sent-${serial}`;
+  const currentId = sock.sent.at(-1)?.options.messageId;
   const originalWarn = logger.warn;
   const warnings = [];
   logger.warn = (...args) => warnings.push(args);
@@ -674,15 +682,182 @@ section("A3: the rejection code is validated and accepted IDs expire");
   } finally {
     logger.warn = originalWarn;
   }
-  ok("the expired ID did not mark the prior operation", !first?.serverRejected);
-  equal("a rejection with an invalid code still marks the operation", second?.serverRejected, true);
   equal(
-    "the warning omits the invalid code",
+    "only the current ID is logged and the warning omits the invalid code",
     JSON.stringify(warnings.map(([fields]) => fields)),
     JSON.stringify([{ reason: "server_rejected", action: "set" }]),
   );
   await terminal(end(first), c);
   await terminal(end(second), c);
+}
+
+section("A3: a send accepted after an account change drops acknowledgement tracking and skips reset");
+{
+  const c = clock();
+  const sock = socket();
+  const { promise: started, resolve: markStarted } = Promise.withResolvers();
+  const { promise: sent, resolve: accept } = Promise.withResolvers();
+  sock.sendMessage = (_jid, _content, options) => {
+    markStarted(options?.messageId);
+    return sent;
+  };
+  const originalReset = store.resetReactionSlots;
+  const originalDebug = logger.debug;
+  const originalWarn = logger.warn;
+  const resets = [];
+  const diagnostics = [];
+  const warnings = [];
+  store.resetReactionSlots = (keys) => resets.push(keys);
+  logger.debug = (fields) => diagnostics.push(fields);
+  logger.warn = (fields) => warnings.push(fields);
+  let handle;
+  try {
+    const pending = begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+    const error = ack(await started, WAMessageStatus.ERROR, "479");
+    store.advanceAccountEpoch();
+    accept({ key: error.key });
+    handle = await pending;
+    ok("the send still returns an accepted handle", handle);
+    equal("the send does not reset the slot in the new account", resets.length, 0);
+    observeUpdates([error]);
+    equal("the accepted ID is no longer tracked", warnings.length, 0);
+    equal(
+      "the stale diagnostic contains only its reason",
+      JSON.stringify(diagnostics.find((fields) => fields?.reason === "stale_after_send")),
+      JSON.stringify({ reason: "stale_after_send" }),
+    );
+  } finally {
+    store.resetReactionSlots = originalReset;
+    logger.debug = originalDebug;
+    logger.warn = originalWarn;
+    sock[Symbol.for("levix.socketLive")] = () => false;
+    await end(handle);
+  }
+}
+
+section("A3: an error after 120 seconds of pending relay fails the send and skips the slot reset");
+{
+  const c = clock();
+  const sock = socket();
+  const ev = makeEventBuffer({ debug() {}, trace() {}, warn() {} });
+  sock.ev = ev;
+  const dispose = setupEventListeners(sock);
+  const send = sock.sendMessage;
+  const originalReset = store.resetReactionSlots;
+  const originalDebug = logger.debug;
+  const originalWarn = logger.warn;
+  const resets = [];
+  const diagnostics = [];
+  const warnings = [];
+  store.resetReactionSlots = (keys) => resets.push(keys);
+  logger.debug = (fields) => diagnostics.push(fields);
+  logger.warn = (fields) => warnings.push(fields);
+  sock.sendMessage = async function (jid, content, options) {
+    const sent = await send.call(this, jid, content, options);
+    await c.advance(120_001);
+    const error = ack(sent.key.id, WAMessageStatus.ERROR, "479");
+    ev.emit("messages.update", [error, error]);
+    equal("the rejection was logged before sendMessage resolved", warnings.length, 1);
+    return sent;
+  };
+  try {
+    const handle = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+    equal("the rejected first send returns no handle", handle, null);
+    const id = sock.sent.at(-1)?.options.messageId;
+    ok("send options carry a Baileys message ID", /^3EB0[0-9A-F]{18}$/.test(id ?? ""));
+    ev.emit("messages.update", [ack(id, WAMessageStatus.ERROR, "479")]);
+    equal(
+      "the pre-registered ID is logged once",
+      JSON.stringify(warnings),
+      JSON.stringify([{ reason: "server_rejected", action: "set", code: "479" }]),
+    );
+    equal("the rejected send did not reset the slot", resets.length, 0);
+    equal(
+      "the skip diagnostic names the rejection and phase",
+      JSON.stringify(diagnostics.find((fields) => fields?.reason === "server_rejected")),
+      JSON.stringify({ reason: "server_rejected", phase: "thinking" }),
+    );
+    equal("ending the failed operation returns false", await terminal(end(handle), c), false);
+    equal("the failed first send is followed by no clear", reactions(sock).length, 1);
+  } finally {
+    store.resetReactionSlots = originalReset;
+    logger.debug = originalDebug;
+    logger.warn = originalWarn;
+    ev.emit("connection.update", { connection: "close" });
+    dispose();
+    ev.destroy();
+  }
+}
+
+section("A3: a rejected later phase stops the pump and a rejected clear fails end");
+{
+  const c = clock();
+  const sock = socket();
+  const send = sock.sendMessage;
+  sock.sendMessage = async function (jid, content, options) {
+    const sent = await send.call(this, jid, content, options);
+    if (content.react.text !== PHASES.thinking)
+      observeUpdates([ack(sent.key.id, WAMessageStatus.ERROR, "479")]);
+    return sent;
+  };
+  const handle = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
+  const update = request(handle, "searching");
+  await c.advance(1000);
+  await update;
+  equal("the pump stopped after the rejection", handle?.running, null);
+  equal("the rejected phase does not replace the installed phase", handle?.phase, "thinking");
+  equal(
+    "the pump sent only the two requested phases",
+    reactions(sock).join(","),
+    [PHASES.thinking, PHASES.searching].join(","),
+  );
+  equal("end reports the rejected clear as false", await terminal(end(handle), c), false);
+  equal("end attempted an empty reaction", reactions(sock).at(-1), "");
+}
+
+section("A3: the raw error is observed when Baileys folds it into an own upsert");
+{
+  const c = clock();
+  const sock = socket();
+  sock.ev = makeEventBuffer({ debug() {}, trace() {}, warn() {} });
+  const { ev } = sock;
+  const dispose = setupEventListeners(sock);
+  const msg = message(ACK_CHAT);
+  const upserts = [];
+  const updates = [];
+  ev.on("messages.upsert", ({ messages }) => upserts.push(...messages));
+  ev.on("messages.update", (entries) => updates.push(...entries));
+  ev.emit("connection.update", { connection: "open" });
+  const handle = await begin(sock, ACK_CHAT, msg, "thinking", c);
+  const error = ack(sock.sent.at(-1)?.options.messageId, WAMessageStatus.ERROR, "479");
+  const originalWarn = logger.warn;
+  const warnings = [];
+  logger.warn = (fields) => warnings.push(fields);
+  try {
+    ev.buffer();
+    ev.emit("messages.upsert", {
+      type: "append",
+      messages: [{
+        key: error.key,
+        message: { reactionMessage: { key: msg.key, text: PHASES.thinking } },
+        messageTimestamp: Math.floor(c.now() / 1000),
+        status: WAMessageStatus.PENDING,
+      }],
+    });
+    ev.emit("messages.update", [error]);
+    equal("the rejection is logged before Baileys flushes", JSON.stringify(warnings),
+      JSON.stringify([{ reason: "server_rejected", action: "set", code: "479" }]));
+    ev.flush();
+    equal("Baileys folded the update into the own upsert", upserts[0]?.status, WAMessageStatus.ERROR);
+    equal("the buffered listener saw no separate update", updates.length, 0);
+    equal("the rejection was logged once", warnings.length, 1);
+  } finally {
+    logger.warn = originalWarn;
+    ev.emit("connection.update", { connection: "close" });
+    dispose();
+    ev.destroy();
+    await terminal(end(handle), c);
+  }
 }
 
 section("A3: clearing a reaction sends empty text on the same target");
@@ -769,6 +944,63 @@ for (const [method, category] of [
     JSON.stringify(final?.options?.levix),
     JSON.stringify(success?.options?.levix),
   );
+}
+
+section("A3: a full pending acknowledgement table blocks a new phase");
+{
+  const c = clock();
+  const sock = socket();
+  const send = sock.sendMessage;
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  sock.sendMessage = async function (jid, content, options) {
+    const sent = await send.call(this, jid, content, options);
+    return content.react.text === PHASES.thinking ? held : sent;
+  };
+  const pending = [];
+  const originalDebug = logger.debug;
+  const diagnostics = [];
+  const thinkingSkipCount = () => diagnostics.filter(({ phase }) => phase === "thinking").length;
+  logger.debug = (fields) => {
+    if (fields?.reason === "ack_capacity") diagnostics.push(fields);
+  };
+  let probe;
+  try {
+    // Watchdogs release ownership after their deadline while relay stays pending.
+    // Four waves fill the ack table without exceeding the live target limit.
+    const waves = 4;
+    const capacity = LIMITS.targets * waves;
+    let skipsBeforeLastWave = 0;
+    for (let wave = 0; wave < waves; wave++) {
+      if (wave === waves - 1) skipsBeforeLastWave = thinkingSkipCount();
+      for (let i = 0; i < LIMITS.targets; i++) {
+        const chat = `${201222000000 + i}@s.whatsapp.net`;
+        pending.push(begin(sock, chat, message(chat), "thinking", c));
+      }
+      await c.advance(LIMITS.watchdog + LIMITS.deadline);
+    }
+    const sentBeforeProbe = sock.sent.length;
+    const thinkingSkips = thinkingSkipCount();
+    equal("each fill attempt sent or hit ack capacity", sentBeforeProbe + thinkingSkips, capacity);
+    ok(
+      "the last wave hit ack capacity or filled the table exactly",
+      thinkingSkips > skipsBeforeLastWave || sentBeforeProbe === capacity,
+    );
+
+    const diagnosticsBeforeProbe = diagnostics.length;
+    probe = await begin(sock, ACK_CHAT, message(ACK_CHAT), "searching", c);
+    equal("the new phase returned no handle", probe, null);
+    equal("the new phase sent nothing", sock.sent.length, sentBeforeProbe);
+    equal(
+      "the probe adds exactly one acknowledgement capacity skip for searching",
+      JSON.stringify(diagnostics.slice(diagnosticsBeforeProbe)),
+      JSON.stringify([{ reason: "ack_capacity", phase: "searching" }]),
+    );
+  } finally {
+    logger.debug = originalDebug;
+    release({ refused: true });
+    await Promise.all(pending);
+    if (probe) await terminal(end(probe), c);
+  }
 }
 
 finish();

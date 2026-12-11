@@ -408,25 +408,25 @@ function claimReactionEvent(
   now,
   details = false,
 ) {
+  const keys = [...new Set(slotKeys)];
+  if (!keys.length) return null;
   return withImmediateTransaction(() => {
     q("DELETE FROM reaction_events WHERE expires_at <= ?").run(now);
     q("DELETE FROM reaction_state WHERE expires_at <= ?").run(now);
     if (q("SELECT 1 FROM reaction_events WHERE event_key = ?").get(eventKey)) return null;
-    const previous = q(`SELECT slot_key, timestamp_ms, emoji FROM reaction_state
-      WHERE slot_key IN (${sqlIn(slotKeys)}) ORDER BY timestamp_ms DESC LIMIT 1`).get(...slotKeys);
+    const states = q(`SELECT timestamp_ms, emoji FROM reaction_state
+      WHERE slot_key IN (${sqlIn(keys)}) ORDER BY timestamp_ms DESC`).all(...keys);
+    const [previous] = states;
     if (previous && timestampMs <= previous.timestamp_ms) return null;
     if (q("SELECT COUNT(*) AS n FROM reaction_events").get().n >= REACTION_LEDGER_CAP) return null;
-    if (!previous && q("SELECT COUNT(*) AS n FROM reaction_state").get().n >= REACTION_LEDGER_CAP)
+    const added = keys.length - states.length;
+    if (q("SELECT COUNT(*) AS n FROM reaction_state").get().n + added > REACTION_LEDGER_CAP)
       return null;
     q("INSERT INTO reaction_events (event_key, expires_at) VALUES (?, ?)").run(eventKey, expiresAt);
-    q(`INSERT INTO reaction_state (slot_key, timestamp_ms, emoji, expires_at) VALUES (?, ?, ?, ?)
+    const upsert = q(`INSERT INTO reaction_state (slot_key, timestamp_ms, emoji, expires_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(slot_key) DO UPDATE SET timestamp_ms=excluded.timestamp_ms,
-       emoji=excluded.emoji, expires_at=excluded.expires_at`).run(
-      previous?.slot_key || slotKeys[0],
-      timestampMs,
-      emoji,
-      expiresAt,
-    );
+       emoji=excluded.emoji, expires_at=excluded.expires_at`);
+    for (const key of keys) upsert.run(key, timestampMs, emoji, expiresAt);
     if (previous?.emoji === emoji) return null;
     const type = !emoji ? "remove" : previous?.emoji ? "change" : "add";
     return details ? { type, previousEmoji: previous?.emoji || "" } : type;

@@ -21,6 +21,7 @@ const autoDelete = require("../services/autoDelete.cjs");
 // no session ever marked (a test double) is not blocked, and every production
 // socket is marked at adoption.
 const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+const SOCKET_LIVE = Symbol.for("levix.socketLive");
 
 function holdsCommands(sock) {
   return sock?.[RUNTIME_READY] === false;
@@ -59,8 +60,13 @@ export async function handleIncomingMessage(sock, m) {
 
   // A single Baileys upsert can contain several messages from the same account.
   const epoch = accountEpoch();
+  // Batches that enter during logout still rely on the account epoch fence.
+  const isLive = sock[SOCKET_LIVE];
+  const startedLive = typeof isLive === "function" && isLive() === true;
   for (const msg of m.messages) {
     try {
+      if (accountEpoch() !== epoch) break;
+      if (startedLive && isLive() === false) break;
       await handleMessage(sock, msg, epoch);
     } catch (err) {
       logger.error({ err }, "Error handling incoming message");

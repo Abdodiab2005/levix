@@ -1,5 +1,5 @@
 // Transient reactions only. No message text is kept here.
-const { sanitizeText } = require("../diagnostics/sanitize.cjs");
+const { accountEpoch } = require("../db/store.cjs");
 const { canonicalJid } = require("../messaging/router.cjs");
 const logger = require("./logger.cjs");
 
@@ -86,18 +86,27 @@ function forgetSend(id) {
   const entry = acceptedSends.get(id);
   if (!entry) return;
   acceptedSends.delete(id);
-  entry.op.clock.clearTimeout(entry.timer);
+  if (entry.timer != null) entry.clock.clearTimeout(entry.timer);
 }
 
-function trackSend(id, op, action) {
+function trackSend(id, clock, action) {
   forgetSend(id);
-  if (acceptedSends.size >= LIMITS.targets * 4) {
-    forgetSend(acceptedSends.keys().next().value);
-  }
-  const expiresAt = op.clock.now() + LIMITS.ackTtl;
-  const timer = op.clock.setTimeout(() => acceptedSends.delete(id), LIMITS.ackTtl);
-  timer?.unref?.();
-  acceptedSends.set(id, { op, action, expiresAt, timer });
+  const tracked = { action, clock, pending: true, rejected: false };
+  acceptedSends.set(id, tracked);
+  return tracked;
+}
+
+function settleSend(id, tracked) {
+  // An acknowledgement may have removed the entry during relay.
+  if (acceptedSends.get(id) !== tracked) return;
+  const { clock } = tracked;
+  tracked.pending = false;
+  tracked.expiresAt = clock.now() + LIMITS.ackTtl;
+  tracked.timer = clock.setTimeout(() => acceptedSends.delete(id), LIMITS.ackTtl);
+  tracked.timer?.unref?.();
+  // Keep settled entries in settlement order for eviction.
+  acceptedSends.delete(id);
+  acceptedSends.set(id, tracked);
 }
 
 function observeUpdates(updates) {
@@ -108,8 +117,8 @@ function observeUpdates(updates) {
       if (entry?.key?.fromMe !== true) continue;
       const id = entry.key.id;
       const tracked = acceptedSends.get(id);
-      if (!tracked) continue;
-      if (tracked.expiresAt <= tracked.op.clock.now()) {
+      if (!tracked || tracked.rejected) continue;
+      if (!tracked.pending && tracked.expiresAt <= tracked.clock.now()) {
         forgetSend(id);
         continue;
       }
@@ -117,9 +126,12 @@ function observeUpdates(updates) {
       // Baileys WAMessageStatus: ERROR = 0, SERVER_ACK = 2.
       const status = entry.update?.status;
       if (!Number.isFinite(status) || (status !== 0 && status < 2)) continue;
-      forgetSend(id);
-      if (status !== 0) continue;
-      tracked.op.serverRejected = true;
+      if (status !== 0) {
+        forgetSend(id);
+        continue;
+      }
+      tracked.rejected = true;
+      if (!tracked.pending) forgetSend(id);
       const params = entry.update.messageStubParameters;
       const code = Array.isArray(params) ? params[0] : undefined;
       const validCode =
@@ -146,14 +158,15 @@ function wireBlock(op, cache) {
   return null;
 }
 
-// A null result means the write was accepted by sendMessage. WhatsApp may
-// still reject it in a subsequent messages.update event.
+// A rejection observed before sendMessage resolves fails the write. A later
+// rejection is logged by observeUpdates.
 async function wire(op, phase) {
-  let cache, resetLinkedReactionSlot;
+  let cache, resetLinkedReactionSlot, generateMessageIDV2;
   try {
-    [cache, { resetLinkedReactionSlot }] = await Promise.all([
+    [cache, { resetLinkedReactionSlot }, { generateMessageIDV2 }] = await Promise.all([
       import("./recentMessageCache.esm.js"),
       import("../automation/reactions.js"),
+      import("@whiskeysockets/baileys"),
     ]);
   } catch {
     return skippedSend("module_unavailable", phase);
@@ -165,6 +178,16 @@ async function wire(op, phase) {
   if (delay > 0) await wait(op.clock, delay);
   const afterWait = wireBlock(op, cache);
   if (afterWait) return skippedSend(afterWait, phase);
+  let evictId;
+  if (acceptedSends.size >= LIMITS.targets * 4) {
+    for (const [id, entry] of acceptedSends) {
+      if (!entry.pending) {
+        evictId = id;
+        break;
+      }
+    }
+    if (evictId === undefined) return skippedSend("ack_capacity", phase);
+  }
   if (!permitted(op.chat, op.clock.now())) return skippedSend("rate_limited", phase);
   for (const [slot, time] of targetSends)
     if (time <= op.clock.now() - LIMITS.gap) targetSends.delete(slot);
@@ -174,43 +197,54 @@ async function wire(op, phase) {
   targetSends.set(op.slot, op.clock.now());
   op.lastSend = op.clock.now();
   const emoji = phase === null ? "" : PHASES[phase];
+  const epoch = accountEpoch();
+  let id, tracked;
   let sent;
   try {
-    // The production wrapper assigns and remembers the outbound ID before relay.
+    id = generateMessageIDV2(op.sock.user?.id);
+    if (evictId !== undefined) forgetSend(evictId);
+    // The rejection can arrive during relay, before sendMessage resolves.
+    tracked = trackSend(id, op.clock, phase === null ? "clear" : "set");
     sent = await op.sock.sendMessage(
       op.chat,
       { react: { text: emoji, key: op.key } },
-      { quoted: null, progressReaction: true },
+      { quoted: null, progressReaction: true, messageId: id },
     );
   } catch (err) {
-    const message = typeof err === "string" ? err : err?.message;
-    const detail =
-      typeof message === "string"
-        ? sanitizeText(
-            (emoji ? message.replaceAll(emoji, "<reaction>") : message)
-              .replaceAll(op.key.id, "<id>")
-              .replace(/\b3EB0[0-9a-f]{18}\b/gi, "<id>")
-              .replace(/\+?\d{6,}/g, "<number>"),
-            200,
-          )
-        : "";
-    const statusCode = err?.output?.statusCode;
+    if (tracked) forgetSend(id);
+    const errorName = err?.name;
+    const statusCode = [err?.output?.statusCode, err?.statusCode].find(
+      (value) => Number.isInteger(value) && value >= 0 && value <= 99999,
+    );
+    const code = err?.code;
     logger.warn(
       {
         reason: "send_failed",
         phase: phase ?? "clear",
-        detail,
-        ...(Number.isInteger(statusCode) && statusCode >= 0 && statusCode <= 99999
-          ? { statusCode }
+        ...(typeof errorName === "string" && /^[A-Za-z]{1,40}$/.test(errorName)
+          ? { errorName }
           : {}),
+        ...(statusCode !== undefined ? { statusCode } : {}),
+        ...(typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code) ? { code } : {}),
       },
       "[Progress reaction] send failed",
     );
     return "send_failed";
   }
-  if (sent?.refused) return skippedSend("refused", phase);
-  const id = sent?.key?.id;
-  if (typeof id === "string" && validId.test(id)) trackSend(id, op, phase === null ? "clear" : "set");
+  if (sent?.refused) {
+    forgetSend(id);
+    return skippedSend("refused", phase);
+  }
+  if (tracked.rejected) {
+    forgetSend(id);
+    return skippedSend("server_rejected", phase);
+  }
+  if (!alive(op.sock) || accountEpoch() !== epoch) {
+    forgetSend(id);
+    logger.debug({ reason: "stale_after_send" }, "[Progress reaction] send bookkeeping skipped");
+    return null;
+  }
+  settleSend(id, tracked);
   // A simultaneous phone reaction can race this reset; WhatsApp exposes no ordering token.
   try {
     resetLinkedReactionSlot(op.sock, op.key);

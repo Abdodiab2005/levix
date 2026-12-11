@@ -99,20 +99,29 @@ export function resetLinkedReactionSlot(sock, key) {
   const chat = jid(key?.remoteJid);
   if (!linked.length || !chat || typeof key?.id !== "string" || !idPattern.test(key.id)) return;
   if (typeof key.fromMe !== "boolean") return;
-  const group = chat.endsWith("@g.us");
-  const author = key.fromMe ? linked[0] : group ? user(key.participant) : chat;
-  if (!author) return;
-  const chats = expand(chat, key.remoteJidAlt);
-  const authors = expand(author, [key.participantAlt, group ? null : key.remoteJidAlt]);
-  const actors = [...new Set(linked.flatMap((id) => expand(id)))];
-  const slots = [];
-  for (const c of chats)
-    for (const a of authors)
-      for (const actor of actors) slots.push(hash([linked[0], c, key.id, key.fromMe, a, actor]));
-  store.resetReactionSlots(slots);
+  const target = { ...key, remoteJid: chat };
+  const cached = sockets.get(sock)?.linkedSlotTarget(target, linked);
+  if (
+    cached &&
+    pairsConflict(
+      dmPair(chat, dmChatAlt(target, linked)),
+      dmPair(cached.remoteJid, dmChatAlt(cached, linked)),
+    )
+  )
+    return;
+  const slots = linkedReactionSlots(linked, target);
+  if (cached) slots.push(...linkedReactionSlots(linked, cached));
+  if (slots.length) store.resetReactionSlots([...new Set(slots)]);
 }
-function isLinkedActor(sock, author) {
-  return linkedIdsFor(sock).some((id) => sameIdentity(id, author));
+function isLinkedActor(linked, author) {
+  return linked.some((id) => sameIdentity(id, author));
+}
+function dmChatAlt(key, linked) {
+  const chat = user(key?.remoteJid);
+  const alt = user(key?.remoteJidAlt);
+  if (!chat || !alt || chat.endsWith("@lid") === alt.endsWith("@lid")) return null;
+  // Baileys can use either the linked sender's alt or the peer recipient's alt.
+  return isLinkedActor(linked, alt) ? null : alt;
 }
 // Baileys alts are evidence for their stanza. A verified DM pair can be reused
 // for that original during its RAM cache lifetime only.
@@ -133,6 +142,31 @@ function expand(primary, alts) {
   }
   return out.length <= MAX_IDENTITY_ALIASES ? out : [];
 }
+function reactionSlots(account, key, chats, authors, actors) {
+  const slots = [];
+  for (const chat of chats)
+    for (const author of authors)
+      for (const actor of actors)
+        slots.push(hash([account, chat, key.id, key.fromMe, author, actor]));
+  return slots;
+}
+// Linked writes and progress resets share aliases from the original and the linked identity.
+function linkedReactionSlots(linked, key) {
+  const chats = expand(key.remoteJid, dmChatAlt(key, linked));
+  const actors = [...new Set(linked.flatMap((id) => expand(id)))];
+  let authors = chats;
+  if (key.fromMe) authors = actors;
+  else if (key.remoteJid.endsWith("@g.us")) authors = expand(user(key.participant), key.participantAlt);
+  return reactionSlots(linked[0], key, chats, authors, actors);
+}
+const slotTarget = (entry) => ({
+  remoteJid: entry.chat,
+  remoteJidAlt: entry.counterpart,
+  id: entry.id,
+  fromMe: entry.fromMe,
+  participant: entry.author,
+  participantAlt: entry.participantAlt,
+});
 function cleanPushName(entry) {
   const raw =
     typeof entry?.reaction?.pushName === "string" ? entry.reaction.pushName : entry?.pushName;
@@ -141,7 +175,7 @@ function cleanPushName(entry) {
   if (/[\u0000-\u001F\u007F]/.test(raw)) return undefined;
   return raw;
 }
-function messageKey(key, sock, enforce) {
+function messageKey(key, linked, chatAlt, enforce) {
   const chat = jid(key?.remoteJid);
   if (
     !chat ||
@@ -154,34 +188,32 @@ function messageKey(key, sock, enforce) {
     return null;
   const fromMe = key.fromMe === true;
   const group = chat.endsWith("@g.us");
-  let chatAlt = null;
-  // A DM alt that is missing, not a user JID, or not part of this chat's
-  // verified expansion is an unresolved PN/LID identity. A LID chat with no
-  // phone counterpart has no identity evidence at all.
-  if (!group) {
-    const expanded = expand(chat, key?.remoteJidAlt);
+  // Inbound LID DMs need peer identity evidence. A linked echo gets its
+  // author from the socket identity and can address the peer by LID alone.
+  if (!group && !fromMe) {
+    if (key.remoteJidAlt != null) {
+      const stated = user(key.remoteJidAlt);
+      if (!stated || (stated !== chatAlt && !sameIdentity(chat, stated))) return null;
+    }
+    const expanded = expand(chat, chatAlt);
     if (chat.endsWith("@lid") && !expanded.some((id) => id.endsWith("@s.whatsapp.net")))
       return null;
-    if (key?.remoteJidAlt != null) {
-      chatAlt = user(key.remoteJidAlt);
-      if (!chatAlt || !expanded.includes(chatAlt)) return null;
-    }
+    if (chatAlt && !expanded.includes(chatAlt)) return null;
   }
   let author;
   let participant;
   if (fromMe) {
     // The phone's own echo. remoteJid in a DM is the peer, never the reactor.
-    const linked = linkedIdsFor(sock);
     if (!linked.length) return null;
     if (group) {
       const stated = key.participant ? user(key.participant) : null;
-      if (key.participant && (!stated || !isLinkedActor(sock, stated))) return null;
+      if (key.participant && (!stated || !isLinkedActor(linked, stated))) return null;
       author = stated || linked[0];
       participant = author;
     } else {
       if (key.participant) {
         const stated = user(key.participant);
-        if (!stated || !isLinkedActor(sock, stated)) return null;
+        if (!stated || !isLinkedActor(linked, stated)) return null;
       }
       author = linked[0];
     }
@@ -193,12 +225,11 @@ function messageKey(key, sock, enforce) {
       if (!stated || (stated !== chatAlt && !sameIdentity(author, stated))) return null;
     }
     // fromMe false naming the linked account is a forged echo, not a phone send.
-    if (isLinkedActor(sock, author) || (chatAlt && isLinkedActor(sock, chatAlt))) return null;
+    if (isLinkedActor(linked, author)) return null;
     if (group) participant = author;
   }
-  const linked = fromMe || isLinkedActor(sock, author);
   if (enforce && enforce.inbound !== true) return null;
-  if (enforce && linked) {
+  if (enforce && fromMe) {
     if (outboundIdsSaturated(enforce.now ?? Date.now())) return null;
     const stamp = enforce.timestampMs;
     if (!Number.isSafeInteger(stamp) || stamp < enforce.connectionAt)
@@ -215,7 +246,16 @@ function messageKey(key, sock, enforce) {
 const identityOf = (key) => [key.remoteJid, key.id, key.fromMe, key.participant || key.remoteJid];
 const lookupKey = (key) => JSON.stringify(identityOf(key));
 const invalidationKeys = (chat, id = "*") => aliases(chat).map((alias) => hash([alias, id]));
-const arrivalKey = (key) => JSON.stringify([key.remoteJid, key.id]);
+
+function dmPair(a, b) {
+  const first = user(a);
+  const second = user(b);
+  if (!first || !second || first.endsWith("@lid") === second.endsWith("@lid")) return null;
+  return first.endsWith("@lid") ? [first, second] : [second, first];
+}
+function pairsConflict(a, b) {
+  return a && b && (a[0] === b[0]) !== (a[1] === b[1]);
+}
 
 function counterpartFor(entry, chat) {
   if (!entry.counterpart) return null;
@@ -298,12 +338,43 @@ export function createReactionIntake(
   const verified = new WeakMap();
   // Transport id -> "notify" | "append". Notify is never downgraded.
   const provenance = new Map();
-  // Raw chat/id -> first notify emission, before Baileys flushes the listener.
+  // Stanza id -> first ingress stamp across PN and LID redelivery.
   const arrivals = new Map();
+  const arrivalRetention = limits.ttlMs + limits.futureSkewMs;
+  let arrivalOverflowAt = null;
   let bytes = 0;
   let active = false;
   let closed = false;
   let connectionAt = Infinity;
+  function clearArrivals() {
+    arrivals.clear();
+    arrivalOverflowAt = null;
+  }
+  function pruneArrivals(time) {
+    for (const [id, { at }] of arrivals) {
+      if (at >= time - arrivalRetention) break;
+      arrivals.delete(id);
+    }
+  }
+  function noteArrival(id) {
+    // Baileys can dispatch stanzas before it reports the socket open.
+    if (closed || typeof id !== "string" || !idPattern.test(id)) return;
+    const at = now();
+    pruneArrivals(at);
+    if (arrivals.has(id)) return;
+    if (arrivals.size >= limits.maxItems * 4) {
+      arrivalOverflowAt = at;
+      return;
+    }
+    const ambiguous = arrivalOverflowAt !== null && at - arrivalOverflowAt < arrivalRetention;
+    arrivals.set(id, { at, ambiguous });
+  }
+  function arrivalFor(id) {
+    const time = now();
+    pruneArrivals(time);
+    const stamp = arrivals.get(id);
+    return stamp && Number.isSafeInteger(stamp.at) && stamp.at <= time ? stamp : null;
+  }
   function noteProvenance(id, type) {
     if (typeof id !== "string" || !idPattern.test(id)) return;
     if (type !== "notify" && type !== "append") return;
@@ -315,7 +386,7 @@ export function createReactionIntake(
   function block() {
     cache.clear();
     provenance.clear();
-    arrivals.clear();
+    clearArrivals();
     bytes = 0;
     onInvalidate();
     store.invalidateReactionLookup(null, now() + limits.ttlMs + limits.futureSkewMs, now());
@@ -352,18 +423,26 @@ export function createReactionIntake(
       now(),
     );
   }
-  function invalidate(chatValue, id) {
+  function invalidate(chatValue, id, relatedChats = []) {
     const chat = jid(chatValue);
     if (!active || !chat) return;
-    onInvalidate(chat, id);
+    const chats = [...new Set([chat, ...relatedChats])];
+    for (const address of chats) onInvalidate(address, id);
     // A configured but disabled chat still needs negative lookup state: a
     // delete during disablement must not revive when the rule is re-enabled.
-    const tracked = [...cache.values()].some((entry) => matchesChat(entry, chat));
-    if (!tracked && !aliases(chat).some((alias) => store.isReactionChatConfigured(alias))) return;
+    // A pair conflict also invalidates addresses with no rule or cached entry yet.
+    if (!relatedChats.length) {
+      const tracked = [...cache.values()].some((entry) => matchesChat(entry, chat));
+      if (!tracked && !aliases(chat).some((alias) => store.isReactionChatConfigured(alias))) return;
+    }
     sweep();
-    const keys = new Set(invalidationKeys(chat, id));
+    const keys = new Set(chats.flatMap((address) => invalidationKeys(address, id)));
+    if (relatedChats.length) {
+      // Each stated address needs a marker even if its mapped aliases are saturated.
+      for (const address of chats) keys.add(hash([address, id]));
+    }
     for (const [key, entry] of cache) {
-      if (!matchesChat(entry, chat) || (id && entry.id !== id)) continue;
+      if ((id && entry.id !== id) || !chats.some((address) => matchesChat(entry, address))) continue;
       if (entry.counterpart) {
         // Retain only the normal hashed markers after dropping the pair.
         for (const address of [entry.chat, entry.counterpart])
@@ -379,7 +458,7 @@ export function createReactionIntake(
     );
     if (blocked) {
       cache.clear();
-      arrivals.clear();
+      clearArrivals();
       bytes = 0;
     }
   }
@@ -392,12 +471,15 @@ export function createReactionIntake(
       !idPattern.test(key.id)
     )
       return null;
+    let result = null;
     for (const entry of cache.values()) {
       if (entry.id !== key.id || entry.fromMe !== key.fromMe) continue;
       const counterpart = counterpartFor(entry, chat);
-      if (counterpart) return counterpart;
+      if (!counterpart) continue;
+      if (result && result !== counterpart) return null;
+      result = counterpart;
     }
-    return null;
+    return result;
   }
   function findOriginal(key) {
     const exact = cache.get(lookupKey(key));
@@ -412,21 +494,46 @@ export function createReactionIntake(
         (sameIdentity(entry.author, author) || (!entry.fromMe && counterpartFor(entry, author))),
     );
   }
+  function linkedSlotTarget(key, linked) {
+    sweep();
+    const chatAlt = key.remoteJidAlt == null ? cachedCounterpart(key) : dmChatAlt(key, linked);
+    const target = messageKey(key, linked, chatAlt);
+    const stored = target && findOriginal(target);
+    return stored ? slotTarget(stored) : null;
+  }
   function remember(msg) {
-    if (!active || !linkedIdsFor(sock).length) return false;
+    if (!active) return false;
+    const linked = linkedIdsFor(sock);
+    if (!linked.length) return false;
     const stamp = numberOf(msg.messageTimestamp) * 1000;
     const time = now();
-    const key = messageKey(msg?.key, sock, {
+    const chatAlt = dmChatAlt(msg?.key, linked);
+    const key = messageKey(msg?.key, linked, chatAlt, {
       inbound: true,
       timestampMs: stamp,
       connectionAt,
       now: time,
     });
-    if (!key || !enabled(key.remoteJid)) return false;
-    const alt = !key.remoteJid.endsWith("@g.us") && user(msg.key.remoteJidAlt);
-    const counterpart = alt && key.remoteJid.endsWith("@lid") !== alt.endsWith("@lid") ? alt : null;
+    if (!key) return false;
+    const pair = dmPair(key.remoteJid, chatAlt);
+    const counterpart = pair ? chatAlt : null;
     sweep();
+    if (pair) {
+      const conflictingChats = new Set();
+      for (const entry of cache.values()) {
+        if (entry.id !== key.id || entry.fromMe !== key.fromMe) continue;
+        const oldPair = dmPair(entry.chat, entry.counterpart);
+        if (!pairsConflict(pair, oldPair)) continue;
+        for (const address of oldPair) conflictingChats.add(address);
+      }
+      if (conflictingChats.size) {
+        conflictingChats.add(counterpart);
+        invalidate(key.remoteJid, key.id, [...conflictingChats]);
+        return false;
+      }
+    }
     if (
+      !enabled(key.remoteJid) ||
       invalidated(key.remoteJid, key.id, counterpart) ||
       !fresh(numberOf(msg.messageTimestamp) * 1000, time) ||
       msg.messageStubType != null ||
@@ -443,10 +550,14 @@ export function createReactionIntake(
     // Redelivery never extends retention or replaces a verified snapshot.
     if (findOriginal(key)) return false;
     const configurationRevision = store.getBotSetting("reaction:revision", "");
-    const arrival = arrivals.get(arrivalKey(msg.key));
-    const arrivedAt =
-      Number.isSafeInteger(arrival) && arrival >= connectionAt && arrival <= time ? arrival : null;
-    const size = data.byteLength + serialize([configurationRevision, counterpart, arrivedAt]).byteLength;
+    const arrival = arrivalFor(key.id);
+    const arrivedAt = arrival?.at ?? null;
+    const arrivalAmbiguous = arrival?.ambiguous === true;
+    const participantAlt = key.remoteJid.endsWith("@g.us") ? user(msg.key.participantAlt) : null;
+    const size =
+      data.byteLength +
+      serialize([configurationRevision, counterpart, arrivedAt, arrivalAmbiguous, participantAlt])
+        .byteLength;
     if (size > limits.maxEntryBytes || size > limits.maxBytes) return false;
     while (cache.size >= limits.maxItems || bytes + size > limits.maxBytes)
       drop(cache.keys().next().value);
@@ -455,34 +566,18 @@ export function createReactionIntake(
       counterpart,
       id: key.id,
       author: key.author || key.participant || key.remoteJid,
+      participantAlt,
       fromMe: key.fromMe === true,
       data,
       receivedAt: time,
       arrivedAt,
+      arrivalAmbiguous,
       configurationRevision,
       size,
       expiresAt: Math.min(time, numberOf(msg.messageTimestamp) * 1000) + limits.ttlMs,
     });
     bytes += size;
     return true;
-  }
-  function noteArrival(payload) {
-    if (
-      !active ||
-      payload?.type !== "notify" ||
-      payload.requestId ||
-      !Array.isArray(payload.messages)
-    )
-      return;
-    const time = now();
-    for (const msg of payload.messages.slice(0, limits.maxBatch)) {
-      const key = msg?.key;
-      if (!jid(key?.remoteJid) || typeof key.id !== "string" || !idPattern.test(key.id)) continue;
-      const index = arrivalKey(key);
-      if (arrivals.has(index)) continue;
-      arrivals.set(index, time);
-      while (arrivals.size > limits.maxItems) arrivals.delete(arrivals.keys().next().value);
-    }
   }
   function observeUpsert(payload) {
     if (!active || payload?.requestId || !Array.isArray(payload.messages)) return;
@@ -543,7 +638,9 @@ export function createReactionIntake(
     }
   }
   function reaction(entry) {
-    if (!active || !linkedIdsFor(sock).length) return null;
+    if (!active) return null;
+    const linked = linkedIdsFor(sock);
+    if (!linked.length) return null;
     const reason = intakeBlockReason();
     if (reason) {
       recordDrop(entry, reason);
@@ -553,15 +650,17 @@ export function createReactionIntake(
     // The original was vetted when it was cached. Re-checking its provenance
     // here would drop it. Outbound ids are still rejected.
     const target = entry?.key;
-    const counterpart = target?.remoteJidAlt == null ? cachedCounterpart(target) : null;
-    const remoteJidAlt = target?.remoteJidAlt ?? counterpart;
-    const originalKey = messageKey(counterpart ? { ...target, remoteJidAlt } : target, sock);
-    const actorId = entry?.reaction?.key?.id;
+    const targetAlt = dmChatAlt(target, linked);
+    const remoteJidAlt = target?.remoteJidAlt == null ? cachedCounterpart(target) : targetAlt;
+    const originalKey = messageKey(target, linked, remoteJidAlt);
+    const stanzaKey = entry?.reaction?.key;
+    const actorAlt = dmChatAlt(stanzaKey, linked);
+    const actorId = stanzaKey?.id;
     const noted = typeof actorId === "string" ? provenance.get(actorId) : undefined;
     const inbound = noted === "notify";
     const timestampMs = numberOf(entry?.reaction?.senderTimestampMs);
     const time = now();
-    const actorKey = messageKey(entry?.reaction?.key, sock, {
+    const actorKey = messageKey(stanzaKey, linked, actorAlt, {
       inbound,
       timestampMs,
       connectionAt,
@@ -579,6 +678,20 @@ export function createReactionIntake(
     )
       return null;
     const stored = findOriginal(originalKey);
+    const dm = !originalKey.remoteJid.endsWith("@g.us");
+    if (dm) {
+      const storedPair = dmPair(stored?.chat, stored?.counterpart);
+      const targetPair = dmPair(target.remoteJid, targetAlt);
+      const actorPair = dmPair(actorKey.remoteJid, actorAlt);
+      if (
+        pairsConflict(storedPair, targetPair) ||
+        pairsConflict(storedPair, actorPair) ||
+        pairsConflict(targetPair, actorPair)
+      ) {
+        logger.debug({ reason: "pair_conflict" }, "[Reactions] reaction refused");
+        return null;
+      }
+    }
     const originalChats = stored ? expand(stored.chat, stored.counterpart) : [];
     if (
       !originalChats.includes(actorKey.remoteJid) &&
@@ -593,7 +706,7 @@ export function createReactionIntake(
       recordDrop(entry, "REACTION_ORIGINAL_UNAVAILABLE");
       return null;
     }
-    const account = linkedIdsFor(sock)[0];
+    const account = linked[0];
     // Transport ids are account-wide. Conservatively refuse any reuse, even
     // across PN/LID chat aliases learned after the original claim.
     const eventKey = hash([account, actorKey.id]);
@@ -601,28 +714,26 @@ export function createReactionIntake(
     const chatIds = [...new Set([...targetChats, ...originalChats])];
     if (!targetChats.length || !originalChats.length || chatIds.length > MAX_IDENTITY_ALIASES)
       return null;
-    const dm = !stored.chat.endsWith("@g.us");
     const authorIds = expand(originalKey.author, [
       target.participantAlt,
       ...(dm && !originalKey.fromMe ? chatIds : []),
     ]);
+    if (!authorIds.length) return null;
     const actor = actorKey.author || actorKey.participant || actorKey.remoteJid;
-    const actorIds = expand(actor, [
-      entry?.reaction?.key?.participantAlt,
-      entry?.reaction?.key?.remoteJidAlt,
-      dm && !actorKey.fromMe ? counterpartFor(stored, actor) : null,
-    ]);
-    if (!authorIds.length || !actorIds.length) return null;
-    const slotKeys = [];
-    for (const chat of chatIds) {
-      for (const authorId of authorIds) {
-        for (const sender of actorIds)
-          slotKeys.push(
-            hash([account, chat, originalKey.id, originalKey.fromMe === true, authorId, sender]),
-          );
-      }
-    }
-    if (!slotKeys.length) return null;
+    const slotKeys = actorKey.fromMe
+      ? linkedReactionSlots(linked, slotTarget(stored))
+      : reactionSlots(
+          account,
+          originalKey,
+          chatIds,
+          authorIds,
+          expand(actor, [
+            stanzaKey.participantAlt,
+            actorAlt,
+            dm ? counterpartFor(stored, actor) : null,
+          ]),
+        );
+    if (!slotKeys.length || slotKeys.length > 64) return null;
     const transition = store.claimReactionEvent(
       {
         eventKey,
@@ -645,6 +756,7 @@ export function createReactionIntake(
       original: deserialize(stored.data),
       receivedAt: stored.receivedAt,
       arrivedAt: stored.arrivedAt,
+      arrivalAmbiguous: stored.arrivalAmbiguous,
       configurationRevision: stored.configurationRevision,
       connectionAt,
       slotKeys,
@@ -676,7 +788,7 @@ export function createReactionIntake(
     active = false;
     cache.clear();
     provenance.clear();
-    arrivals.clear();
+    clearArrivals();
     bytes = 0;
     onClose();
     clearInterval(timer);
@@ -704,8 +816,9 @@ export function createReactionIntake(
     observeDeletes,
     observeReactions,
     recordDrop,
+    linkedSlotTarget,
     resetLookup() {
-      // Keep stamps for upserts that may have entered Baileys' buffer before activation.
+      // A stanza can arrive before activation and reach its upsert after it.
       for (const key of cache.keys()) drop(key);
     },
     resolveTransition(value) {

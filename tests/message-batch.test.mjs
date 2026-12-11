@@ -143,4 +143,17 @@ section("A1: the batch keeps the account epoch from entry");
   equal("B did not write metadata to the new account", store.getUserMetadata(otherChat), null);
 }
 
+section("A1: a socket that stops being live cuts the batch short");
+{
+  const otherChat = "201000000005@s.whatsapp.net";
+  let live = true;
+  const sock = socket(() => {
+    live = false;
+  });
+  sock[Symbol.for("levix.socketLive")] = () => live;
+  await deliver(sock, "notify", [ping("ping-before-close"), ping("ping-after-close", otherChat)]);
+  equal("only the first command replied", replyIds(sock), "ping-before-close");
+  equal("the second command did not write metadata", store.getUserMetadata(otherChat), null);
+}
+
 finish();

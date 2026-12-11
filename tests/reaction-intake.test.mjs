@@ -429,6 +429,14 @@ store.withImmediateTransaction(() => {
 });
 equal("state cap refuses work", store.claimReactionEvent(next, clock), null);
 equal("live state retained", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, store.REACTION_LEDGER_CAP);
+const aliasClaim = { ...next, slotKeys: ["state-0", "slot", "slot"], timestampMs: clock + 1, emoji: "👍" };
+equal("a known slot cannot make room for a new alias at capacity", store.claimReactionEvent(aliasClaim, clock), null);
+db.prepare("DELETE FROM reaction_state WHERE slot_key = ?").run("state-1");
+equal("one free row admits one distinct new alias", store.claimReactionEvent(aliasClaim, clock), "change");
+equal("the new alias holds the updated state", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key = ?").get("slot")?.emoji, "👍");
+equal("existing aliases can still be updated at capacity", store.claimReactionEvent({
+  ...aliasClaim, eventKey: "existing-aliases", timestampMs: clock + 2, emoji: "😀",
+}, clock), "change");
 equal("expiry frees capacity", store.claimReactionEvent({ ...next, timestampMs: expiresAt + 1, expiresAt: expiresAt + 100 }, expiresAt + 1), "add");
 store.clearWhatsAppDirectory();
 equal("unlink clears event claims", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, 0);

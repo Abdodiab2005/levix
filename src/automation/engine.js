@@ -428,13 +428,17 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
         !definition.originalTypes.includes(originalType(event.original))
       )
         continue;
-      // The stanza only narrows the send time to one second. Use the emission
-      // time to order its arrival against activation even if flush is late.
-      if (
-        sentAt <= row.enabled_at &&
-        (!Number.isSafeInteger(event.arrivedAt) || event.arrivedAt <= row.enabled_at)
-      ) {
-        const reason = event.arrivedAt === null ? "arrival_unknown" : "arrival_before_activation";
+      // The sock.ws "CB:message" ingress stamp captures arrival before decryption.
+      // A server timestamp can be ahead of the local arrival time.
+      const knownArrival = Number.isSafeInteger(event.arrivedAt);
+      let reason;
+      if (knownArrival && event.arrivedAt <= row.enabled_at) {
+        reason = "arrival_before_activation";
+      } else if (sentAt <= row.enabled_at) {
+        if (!knownArrival) reason = "arrival_unknown";
+        else if (event.arrivalAmbiguous === true) reason = "arrival_ambiguous";
+      }
+      if (reason) {
         logger.debug({ ruleId: row.id, reason }, "[Reactions] original arrival rejected");
         status.record(row.id, "REACTION_NOT_LIVE", now());
         continue;
