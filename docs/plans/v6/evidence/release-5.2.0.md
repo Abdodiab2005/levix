@@ -4,7 +4,7 @@ Written 2026-12-11 after the tag. Release commit `61969893f0a222c561aab7f08de3f2
 
 ## Verdict
 
-PUBLISHED, with one owner step open: the `publish the public installer` job is `waiting` on the `installer-production` environment (reviewer `Abdodiab2005`). Nothing was approved or bypassed on the owner's behalf. Until it runs, `levix.leviro.net/install.sh` still serves the previous installer. The GitHub release already carries `levix-v5.2.0-install.sh`.
+COMPLETE. The `publish the public installer` job waited on the `installer-production` environment until the owner approved it (finished 2026-12-11T17:35:41Z). Nothing was approved or bypassed on the owner's behalf. The release workflow run ended `success`.
 
 ## Pull requests
 
@@ -28,7 +28,7 @@ Release workflow run 48827389386. Jobs: tag matches package version, the 7 `ci` 
 | `SHA256SUMS.txt` | its 6 entries equal the SHA-256 digests GitHub reports for the 6 assets | PASS |
 | npm `levix-bot@5.2.0` | registry lookup: shasum `1eccd7cba4c16d74c304312d5f4983ac967d87fd`, unpacked 4,843,472 bytes, provenance attestation present, dist-tag `latest` is 5.2.0, published 2026-12-11T16:51:29Z | PASS. The registry answered 404 for about 2 minutes after the job succeeded. |
 | GHCR `ghcr.io/abdodiab2005/levix` | tags `v5.2.0` and `latest` both resolve to `sha256:a22e7989568fc1cb5ebad250474dcb86180c5d5c2898cd0911c7841f38e47d8f`. Tags carry the `v`: `5.2.0` is a 404. | PASS |
-| Public installer on `levix.leviro.net` | the job waits for approval | NOT DONE (owner) |
+| Public installer on `levix.leviro.net` | `install.sh` and `install/v5.2.0.sh` both return `VERSION="5.2.0"`, 10,505 bytes, SHA-256 equal to the release asset `levix-v5.2.0-install.sh` | PASS |
 
 Release assets:
 
@@ -67,7 +67,6 @@ Not downloaded or executed: the binaries and APKs. The APK signature was not che
 ## Not done, and why
 
 - Google Play: no upload, no promotion (not authorized). The owner confirmed 91 as the last published Play version, so `versionCode` 92 is free. Play Console itself was not read.
-- Installer deployment: waits for the owner (above).
 - Live WhatsApp account, Android device, emulator, battery and Doze measurements: NOT RUN, BLOCKED (no device, and the owner's device is off limits for these tests).
 - Kotlin unit tests and APK builds: ran on CI only. Offline Gradle is BLOCKED on this workstation.
 - `validate:tarball`, `validate:sea` and `validate:docker`: ran on CI only (they download).
