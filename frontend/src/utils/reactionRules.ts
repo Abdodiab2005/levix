@@ -849,10 +849,16 @@ export function reactionOutcomeKey(code: string | null | undefined): string {
     case "CAPACITY":
       return "reactionOutcomeCapacity";
     case "EVENT_MISSING":
+    case "REACTION_ORIGINAL_UNAVAILABLE":
       return "reactionOutcomeEventMissing";
     case "DUPLICATE":
       return "reactionOutcomeDuplicate";
     case "REACTION_CANCELLED":
+    case "REACTION_INVALIDATED":
+    case "REACTION_NOT_LIVE":
+    case "REACTION_STALE_GENERATION":
+    case "REACTION_NOT_READY":
+    case "REACTION_DISABLED":
       return "reactionOutcomeReactionCancelled";
     case "REACTION_TIMEOUT":
       return "reactionOutcomeReactionTimeout";

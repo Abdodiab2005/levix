@@ -7,6 +7,7 @@ import { isOutboundId, outboundIdsSaturated } from "../utils/recentMessageCache.
 
 const require = createRequire(import.meta.url);
 const store = require("../db/store.cjs");
+const status = require("./status.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
 const { canonicalJid } = require("../messaging/router.cjs");
 const { isReactionEmoji } = require("./rules.cjs");
@@ -170,10 +171,11 @@ function messageKey(key, sock, enforce) {
     if (group) participant = author;
   }
   const linked = fromMe || isLinkedActor(sock, author);
+  if (enforce && enforce.inbound !== true) return null;
   if (enforce && linked) {
     if (outboundIdsSaturated(enforce.now ?? Date.now())) return null;
     const stamp = enforce.timestampMs;
-    if (enforce.inbound !== true || !Number.isSafeInteger(stamp) || stamp < enforce.connectionAt)
+    if (!Number.isSafeInteger(stamp) || stamp < enforce.connectionAt)
       return null;
   }
   return {
@@ -254,6 +256,7 @@ export function createReactionIntake(
     onTransition = () => {},
     onInvalidate = () => {},
     onClose = () => {},
+    intakeBlockReason = () => null,
   } = {},
 ) {
   const cache = new Map();
@@ -280,6 +283,10 @@ export function createReactionIntake(
     store.invalidateReactionLookup(null, now() + limits.ttlMs + limits.futureSkewMs, now());
   }
   const enabled = (chat) => aliases(chat).some((id) => store.isReactionChatEnabled(id));
+  function recordDrop(entry, code, expectedEpoch = status.epoch()) {
+    const chat = jid(entry?.key?.remoteJid);
+    if (chat && enabled(chat)) status.record(null, code, now(), expectedEpoch);
+  }
   const fresh = (timestamp, time) =>
     Number.isSafeInteger(timestamp) &&
     timestamp > time - limits.ttlMs &&
@@ -453,6 +460,11 @@ export function createReactionIntake(
   }
   function reaction(entry) {
     if (!active || !linkedIdsFor(sock).length) return null;
+    const reason = intakeBlockReason();
+    if (reason) {
+      recordDrop(entry, reason);
+      return null;
+    }
     // The original was vetted when it was cached. Re-checking its provenance
     // here would drop it. Outbound ids are still rejected.
     const originalKey = messageKey(entry?.key, sock);
@@ -467,6 +479,7 @@ export function createReactionIntake(
       connectionAt,
       now: time,
     });
+    if (!actorKey && !inbound) recordDrop(entry, "REACTION_NOT_LIVE");
     const emoji = entry?.reaction?.text ?? "";
     if (
       !originalKey ||
@@ -481,9 +494,15 @@ export function createReactionIntake(
       return null;
     const actor = actorKey.author || actorKey.participant || actorKey.remoteJid;
     sweep();
-    if (invalidated(originalKey.remoteJid, originalKey.id)) return null;
+    if (invalidated(originalKey.remoteJid, originalKey.id)) {
+      recordDrop(entry, "REACTION_INVALIDATED");
+      return null;
+    }
     const stored = findOriginal(originalKey);
-    if (!stored) return null;
+    if (!stored) {
+      recordDrop(entry, "REACTION_ORIGINAL_UNAVAILABLE");
+      return null;
+    }
     const account = linkedIdsFor(sock)[0];
     // Transport ids are account-wide. Conservatively refuse any reuse, even
     // across PN/LID chat aliases learned after the original claim.
@@ -544,6 +563,14 @@ export function createReactionIntake(
   }
   function observeReactions(entries) {
     if (!Array.isArray(entries)) return [];
+    if (entries.length > limits.maxBatch) {
+      // Examine only the bounded prefix when choosing a tracked chat.
+      const tracked = entries.slice(0, limits.maxBatch + 1).find((entry) => {
+        const chat = jid(entry?.key?.remoteJid);
+        return chat && enabled(chat);
+      });
+      if (tracked) recordDrop(tracked, "REACTION_CAPACITY");
+    }
     sweep();
     return entries
       .slice(0, limits.maxBatch)
@@ -580,6 +607,7 @@ export function createReactionIntake(
     observeUpdates,
     observeDeletes,
     observeReactions,
+    recordDrop,
     resetLookup() {
       for (const key of cache.keys()) drop(key);
     },

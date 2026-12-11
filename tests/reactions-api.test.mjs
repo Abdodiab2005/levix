@@ -851,6 +851,11 @@ let clock = Date.now() + 10_000;
 let sequence = 0;
 let release;
 let entered;
+function notifyReaction(intake, event) {
+  intake.observeUpsert({ type: "notify", messages: [{ key: event.reaction.key,
+    messageTimestamp: Math.floor(clock / 1000),
+    message: { reactionMessage: { key: event.key, text: event.reaction.text } } }] });
+}
 const sock = {
   user: { id: bot },
   groupMetadata() {
@@ -890,16 +895,18 @@ try {
     engine.intake.observeUpsert({ type: "notify", messages: [original] });
     equal(`${operation}: lookup retained`, engine.intake.stats().items, 1);
     entered = false;
-    engine.intake.observeReactions([
-      {
-        key: original.key,
-        reaction: {
-          key: { remoteJid: chat, participant: reactor, id: `event-${++sequence}`, fromMe: false },
-          text: "😀",
-          senderTimestampMs: ++clock,
-        },
+    const event = {
+      key: original.key,
+      reaction: {
+        key: { remoteJid: chat, participant: reactor, id: `event-${++sequence}`, fromMe: false },
+        text: "😀",
+        senderTimestampMs: ++clock,
       },
-    ]);
+    };
+    if (operation === "create")
+      equal("reaction without notify starts no job", engine.intake.observeReactions([event]).length, 0);
+    notifyReaction(engine.intake, event);
+    engine.intake.observeReactions([event]);
     equal(`${operation}: job entered fake metadata`, entered, true);
     equal(`${operation}: running job`, engine.stats().active, 1);
     const before = changes.length;

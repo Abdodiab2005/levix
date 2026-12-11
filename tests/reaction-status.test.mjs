@@ -255,6 +255,12 @@ const sock = {
 const engine = createReactionAutomation(sock, { now: () => clock });
 engine.intake.open();
 clock += 2000;
+function notifyReaction(intake, event) {
+  intake.observeUpsert({ type: "notify", messages: [{ key: event.reaction.key,
+    messageTimestamp: Math.floor(clock / 1000),
+    message: { reactionMessage: { key: event.key, text: event.reaction.text } } }] });
+}
+let checkedUnknownProvenance = false;
 function receive(emoji = "😀") {
   const original = {
     key: { remoteJid: group, participant: author, id: `original-${++sequence}`, fromMe: false },
@@ -262,16 +268,21 @@ function receive(emoji = "😀") {
     messageTimestamp: Math.floor(clock / 1000),
   };
   engine.intake.observeUpsert({ type: "notify", messages: [original] });
-  engine.intake.observeReactions([
-    {
-      key: original.key,
-      reaction: {
-        key: { remoteJid: group, participant: reactor, id: `event-${++sequence}`, fromMe: false },
-        text: emoji,
-        senderTimestampMs: ++clock,
-      },
+  const event = {
+    key: original.key,
+    reaction: {
+      key: { remoteJid: group, participant: reactor, id: `event-${++sequence}`, fromMe: false },
+      text: emoji,
+      senderTimestampMs: ++clock,
     },
-  ]);
+  };
+  if (!checkedUnknownProvenance) {
+    equal("reaction without notify produces no transition", engine.intake.observeReactions([event]).length, 0);
+    checkedUnknownProvenance = true;
+    status.reset();
+  }
+  notifyReaction(engine.intake, event);
+  engine.intake.observeReactions([event]);
 }
 try {
   receive();

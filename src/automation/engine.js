@@ -99,7 +99,7 @@ function senderMatches(definition, sender) {
   );
 }
 
-export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}) {
+export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiveSocket = () => true } = {}) {
   const active = new Set();
   let closed = false;
   let lastCode = null;
@@ -145,6 +145,12 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
   }
   const intake = attachReactionIntake(sock, {
     now,
+    intakeBlockReason: () => {
+      if (!isLiveSocket()) return "REACTION_STALE_GENERATION";
+      if (holdsCommands(sock)) return "REACTION_NOT_READY";
+      if (store.getBotSetting("reaction:enabled", false) !== true) return "REACTION_DISABLED";
+      return null;
+    },
     onTransition: submit,
     onInvalidate: (chat, id) =>
       cancel(
@@ -166,12 +172,20 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
     unsubscribe();
     intake.close();
   }
-  function available(job) {
-    job.controller.signal.throwIfAborted();
+  function sessionAvailable(job) {
+    if (!isLiveSocket()) {
+      intake.recordDrop({ key: job.event.original.key }, "REACTION_STALE_GENERATION", job.statusEpoch);
+      fail("REACTION_CANCELLED");
+    }
+    if (store.accountEpoch() !== job.accountEpoch) fail("REACTION_STALE");
     if (holdsCommands(sock)) {
       logger.debug("[Reactions] command dispatch skipped: the session is not ready yet");
       fail("REACTION_CANCELLED");
     }
+  }
+  function available(job) {
+    job.controller.signal.throwIfAborted();
+    sessionAvailable(job);
     if (
       closed ||
       store.getBotSetting("reaction:enabled", false) !== true ||
@@ -494,6 +508,7 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
     const receiptGuard = {
       refresh: () => refresh(job),
       assert: () => {
+        sessionAvailable(job);
         if (accountStamp() !== job.linkedAccount) fail("REACTION_STALE");
         const chat = job.event.original.key.remoteJid;
         if (!job.metadata || canonicalJid(job.metadata.id) !== chat) fail("REACTION_INACCESSIBLE");
@@ -691,10 +706,7 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
       return "REACTION_CANCELLED";
     }
     const api = await commands();
-    if (holdsCommands(sock)) {
-      logger.debug("[Reactions] command dispatch skipped: the session is not ready yet");
-      return "REACTION_CANCELLED";
-    }
+    available(job);
     const command = loadCommand(key, api);
     const invocation = invocationFor(job, command, api);
     if (spec.destructive)
@@ -706,6 +718,7 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
       options: { ...invocation.options, preflight: true, effectGuard: undefined },
     });
     if (preview?.status && preview.status !== "ready") return mapOutcome(preview);
+    available(job);
     if (superseded(job)) return "REACTION_STALE";
     if (command.name === "stt" || key === "stt") {
       const readiness = reactionActionReadiness("stt");
@@ -801,6 +814,9 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch } = {}
   }
   return {
     intake,
+    setIsLiveSocket(predicate) {
+      isLiveSocket = predicate;
+    },
     close,
     cancelChat(chat, update) {
       cancel(

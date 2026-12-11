@@ -220,8 +220,14 @@ function reaction(message, emoji = "😀", actor = reactor, extra = {}) {
     },
   };
 }
+function notifyReaction(intake, event) {
+  intake.observeUpsert({ type: "notify", messages: [{ key: event.reaction.key,
+    messageTimestamp: Math.floor(clock / 1000),
+    message: { reactionMessage: { key: event.key, text: event.reaction.text } } }] });
+}
 function receive(f, message, emoji = "😀", actor = reactor) {
   const event = reaction(message, emoji, actor);
+  notifyReaction(f.engine.intake, event);
   f.engine.intake.observeReactions([event]);
   return event;
 }
@@ -240,7 +246,10 @@ try {
     });
     const message = remember(f, original({ chat: legacy }));
     equal("legacy group original is retained", f.engine.intake.stats().items, 1);
-    receive(f, message);
+    const unknown = reaction(message);
+    equal("legacy reaction without notify is dropped", f.engine.intake.observeReactions([unknown]).length, 0);
+    notifyReaction(f.engine.intake, unknown);
+    f.engine.intake.observeReactions([unknown]);
     equal("legacy group reaction delivers", await completed(f), "DELIVERED");
     equal("legacy group sends once", f.state.sent.length, 1);
     equal("legacy group reply stays in source", f.state.sent[0]?.chat, legacy);
@@ -450,6 +459,7 @@ try {
   message = remember(f);
   const forgedCrossChat = reaction(message);
   forgedCrossChat.reaction.key.remoteJid = otherGroup;
+  notifyReaction(f.engine.intake, forgedCrossChat);
   f.engine.intake.observeReactions([forgedCrossChat]);
   await completed(f);
   equal("cross-chat transport identity rejected", f.state.sent.length, 1);
@@ -671,6 +681,7 @@ try {
   f.engine.intake.open();
   clock += 2000;
   remember(f, message);
+  notifyReaction(f.engine.intake, duplicate);
   f.engine.intake.observeReactions([duplicate]);
   await completed(f);
   equal("restart replay does not send again", f.state.sent.length, 1);
