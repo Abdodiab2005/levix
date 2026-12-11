@@ -1,8 +1,6 @@
-import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/views/ConnectionView.tsx
 
 import {
-  AlertCircle,
   Check,
   Copy,
   Key,
@@ -18,13 +16,14 @@ import {
 import * as QRCode from "qrcode";
 import type React from "react";
 import type { FC } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toasts";
 import {
   Button,
   Callout,
   Card,
+  CodeText,
   Dialog,
   IconButton,
   Input,
@@ -37,23 +36,15 @@ import {
 import { useI18n } from "../context/I18nContext";
 import type { MessageKey } from "../i18n/translations";
 import type { SessionStage, SessionState, SessionStatus } from "../types";
+import { connectionControls } from "../utils/connectionControls";
 import { fill } from "../utils/fill";
+import { userErrorMessage } from "../utils/userError";
 import { ConnectedAccountCard } from "./ConnectedAccountCard";
 import { consentReasonText } from "./legal/TermsConsentDialog";
 
 function isAndroidCompanionApp() {
   return typeof window !== "undefined" && Boolean((window as { LevixHost?: unknown }).LevixHost);
 }
-
-const ACTIVE_STAGES = new Set<SessionStage>([
-  "starting",
-  "awaiting_qr",
-  "requesting_code",
-  "awaiting_code",
-  "linking",
-  "initializing",
-  "reconnecting",
-]);
 
 function subtitleKey({
   stage,
@@ -101,6 +92,9 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
 }) => {
   const { t } = useI18n();
   const { toast } = useToast();
+  const moreActionsId = useId();
+  const unlinkTriggerRef = useRef<HTMLElement | null>(null);
+  const wasUnlinkOpenRef = useRef(false);
   const [showUnlinkModal, setShowUnlinkModal] = useState(false);
   const [acting, setActing] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -108,9 +102,35 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
   const [phoneNumber, setPhoneNumber] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
 
+  const openUnlinkModal = (trigger?: HTMLElement | null) => {
+    unlinkTriggerRef.current =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setShowUnlinkModal(true);
+  };
+
+  useEffect(() => {
+    if (showUnlinkModal) {
+      wasUnlinkOpenRef.current = true;
+      return;
+    }
+    if (!wasUnlinkOpenRef.current) return;
+    wasUnlinkOpenRef.current = false;
+    const trigger = unlinkTriggerRef.current;
+    unlinkTriggerRef.current = null;
+    if (typeof document === "undefined") return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    if (trigger?.isConnected) {
+      trigger.focus();
+      return;
+    }
+    document.querySelector<HTMLElement>('[data-tour="connection-start"]')?.focus();
+  }, [showUnlinkModal]);
+
   const state = status?.state || "idle";
   const stage = status?.stage;
   const isConnected = stage ? stage === "ready" : state === "connected";
+  const isReconnecting = stage ? stage === "reconnecting" : state === "reconnecting";
   const isInitializing = stage === "initializing";
   const isRequestingCode =
     stage === "requesting_code" ||
@@ -130,19 +150,23 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     (!stage && state === "waiting_for_qr" && status?.pairingMethod !== "pairing");
   const isWaitingQr = state === "waiting_for_qr";
   const isStarting = state === "starting" || state === "linking";
-  const isReconnecting = state === "reconnecting";
-  const isActiveStage = stage
-    ? ACTIVE_STAGES.has(stage)
-    : isStarting || isWaitingQr || isReconnecting;
-  const isConsentRequired = state === "consent_required";
-  const isPaused = state === "paused";
-  const isLoggedOut = state === "logged_out";
-  /** An attempt or a live socket is running, so Stop / Cancel is meaningful. */
-  const isRunning = isConnected || isActiveStage;
+  const isConsentRequired =
+    Boolean(status?.consentRequired) ||
+    state === "consent_required" ||
+    stage === "consent_required";
+  const isPaused = stage ? stage === "paused" : state === "paused";
+  const isLoggedOut = state === "logged_out" || stage === "logged_out";
   const linked = Boolean(status?.linked) && !isLoggedOut;
-  const needsPairing = !linked;
   const unlinkIncomplete = state === "error" && status?.reason === "unlink_incomplete";
-  const showPairing = !isRunning && !isConsentRequired && needsPairing && !unlinkIncomplete;
+  const controls = connectionControls({
+    state,
+    stage,
+    linked: Boolean(status?.linked),
+    canUnlink: Boolean(status?.canUnlink),
+    isAndroid: isAndroidCompanionApp(),
+    consentRequired: Boolean(status?.consentRequired),
+    reason: status?.reason,
+  });
   const showPairingCard =
     !isInitializing && (isWaitingQr || isAwaitingQr || isRequestingCode || isAwaitingCode);
   const showProgressCard = isInitializing || (isStarting && !showPairingCard);
@@ -158,7 +182,6 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       isAwaitingQr,
     }),
   );
-  const canUnlink = Boolean(status?.canUnlink);
   const isOnline = status?.isOnline !== false;
   const resumeLabel =
     isPaused || state === "disconnected" || state === "retry_exhausted"
@@ -247,12 +270,16 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     setPairingMethod("pairing");
   };
 
-  const copyPairingCode = () => {
-    if (status?.pairingCode) {
-      navigator.clipboard.writeText(status.pairingCode.replace(/\s+/g, ""));
+  const copyPairingCode = async () => {
+    if (!status?.pairingCode) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(status.pairingCode.replace(/\s+/g, ""));
       setCopiedCode(true);
       toast(t("connectionPairingCopied"), "success");
       setTimeout(() => setCopiedCode(false), 2500);
+    } catch {
+      toast(userErrorMessage(t, new Error("clipboard unavailable"), "copyFailed"), "error");
     }
   };
 
@@ -279,11 +306,9 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     }
   };
 
-  const hideRestart = isAndroidCompanionApp();
-  const hasOverflowItems = !hideRestart || canUnlink;
-  const overflowControl = hasOverflowItems ? (
-    <OverflowMenu label={t("moreActions")}>
-      {!hideRestart && (
+  const overflowControl =
+    controls.restart && controls.unlink ? (
+      <OverflowMenu id={moreActionsId} label={t("moreActions")}>
         <MenuItem
           icon={<RotateCcw size={16} />}
           onSelect={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
@@ -291,22 +316,33 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         >
           {t("restart")}
         </MenuItem>
-      )}
-      {!hideRestart && canUnlink && <MenuSeparator />}
-      {canUnlink && (
+        <MenuSeparator />
         <MenuItem
           danger
           icon={<Unlink size={16} />}
-          onSelect={() => setShowUnlinkModal(true)}
+          onSelect={() => openUnlinkModal(document.getElementById(moreActionsId))}
           disabled={acting}
         >
           {t("unlink")}
         </MenuItem>
-      )}
-    </OverflowMenu>
-  ) : null;
+      </OverflowMenu>
+    ) : controls.unlink ? (
+      <IconButton
+        label={t("unlink")}
+        icon={<Unlink size={16} />}
+        onClick={(e) => openUnlinkModal(e.currentTarget)}
+        disabled={acting}
+      />
+    ) : controls.restart ? (
+      <IconButton
+        label={t("restart")}
+        icon={<RotateCcw size={16} />}
+        onClick={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
+        disabled={acting}
+      />
+    ) : null;
 
-  const stopControl = isRunning ? (
+  const stopControl = controls.stop ? (
     <IconButton
       label={isConnected ? t("connectionStopSession") : t("connectionCancelAttempt")}
       icon={<Square size={16} />}
@@ -315,9 +351,9 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     />
   ) : null;
 
-  const reconnectControl = isConnected ? (
+  const reconnectControl = controls.reconnect ? (
     <IconButton
-      label={t("reconnect")}
+      label={isReconnecting ? t("connectionReconnectNow") : t("reconnect")}
       icon={<RefreshCw size={16} />}
       onClick={() => handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")}
       disabled={acting}
@@ -354,7 +390,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <p className="text-xs text-muted sm:text-sm">{subtitle}</p>
-          {isRunning && (
+          {controls.stop && (
             <div className="flex items-center gap-1.5">
               {reconnectControl}
               {stopControl}
@@ -364,17 +400,13 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         </div>
 
         {status?.retryInSeconds ? (
-          <div className="flex items-center gap-2.5 rounded-xl border border-warn/30 bg-warn/10 p-3 text-warn">
-            <AlertCircle size={18} className="shrink-0" />
-            <div className="text-xs sm:text-sm">
-              <span className="font-bold">{t("connectionReconnectingSoon")}</span> &bull;{" "}
-              <span>{fill(t("connectionNextAttempt"), { seconds: status.retryInSeconds })}</span>
-            </div>
-          </div>
+          <Callout tone="warn" title={t("connectionReconnectingSoon")}>
+            {fill(t("connectionNextAttempt"), { seconds: status.retryInSeconds })}
+          </Callout>
         ) : null}
 
         {/* Known session (paused / idle / disconnected): resume, never QR or pairing codes */}
-        {!isRunning && !isConsentRequired && linked && (
+        {controls.resume && (
           <div className="flex w-full flex-col gap-3 sm:max-w-xl">
             {isPaused && (
               <p className="text-xs leading-relaxed text-muted sm:text-sm">
@@ -397,7 +429,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         )}
 
         {/* No saved session / logged out: QR or pairing code */}
-        {showPairing && (
+        {controls.pairing && (
           <div className="flex w-full flex-col gap-4" data-tour="connection-pairing">
             <SegmentedControl
               aria-label={t("connection")}
@@ -431,6 +463,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
                   />
                   <Input
                     type="tel"
+                    aria-label={t("accountProfilePhone")}
                     value={phoneNumber}
                     onChange={(e) => setPhoneNumber(e.target.value)}
                     placeholder={t("connectionPhonePlaceholder")}
@@ -480,7 +513,11 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         <Card className="flex flex-col items-start gap-4">
           <p className="text-sm text-text-main">{t("connectionUnlinkIncompleteHint")}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" onClick={() => setShowUnlinkModal(true)} disabled={acting}>
+            <Button
+              variant="primary"
+              onClick={(e) => openUnlinkModal(e.currentTarget)}
+              disabled={acting}
+            >
               {t("connectionUnlinkRetry")}
             </Button>
             {overflowControl}
@@ -524,29 +561,26 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         <Card className="mx-auto flex w-full max-w-2xl flex-col items-center text-center">
           {status?.pairingCode ? (
             /* 1. Pairing Code Display with Copy Button & Steps */
-            <div className="flex flex-col items-center w-full animate-in fade-in zoom-in-95 duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-brand-cyan/15 text-brand-cyan flex items-center justify-center mb-4 border border-brand-cyan/30">
+            <div className="flex w-full flex-col items-center animate-in fade-in zoom-in-95 duration-300">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-cyan/30 bg-brand-cyan/15 text-brand-cyan">
                 <Smartphone size={26} />
               </div>
-              <h3 className="text-lg sm:text-xl font-bold text-text-main mb-1.5">
+              <h3 className="mb-1.5 text-lg font-bold text-text-main sm:text-xl">
                 {t("connectionPairingCodeTitle")}
               </h3>
-              <p className="text-xs sm:text-sm text-muted max-w-md mb-6">
+              <p className="mb-6 max-w-md text-xs text-muted sm:text-sm">
                 {t("connectionWaitingCodeBody")}
               </p>
 
-              <div className="rounded-2xl border-2 border-brand-cyan/40 bg-brand-cyan/10 p-5 sm:p-6 w-full max-w-md flex flex-col items-center gap-4 shadow-lg shadow-brand-cyan/10">
-                <div className="text-xs font-bold text-brand-cyan uppercase tracking-wider">
+              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border-2 border-brand-cyan/40 bg-brand-cyan/10 p-5 shadow-lg shadow-brand-cyan/10 sm:p-6">
+                <div className="text-xs font-bold uppercase tracking-wider text-brand-cyan">
                   {t("connectionEightDigit")}
                 </div>
-                <div
-                  className="text-3xl sm:text-4xl font-mono font-extrabold tracking-widest text-brand-cyan select-all"
-                  dir="ltr"
-                >
+                <CodeText className="select-all text-3xl font-extrabold tracking-widest text-brand-cyan sm:text-4xl">
                   {status.pairingCode.length === 8
                     ? `${status.pairingCode.slice(0, 4)} - ${status.pairingCode.slice(4)}`
                     : status.pairingCode}
-                </div>
+                </CodeText>
                 <Button
                   variant="primary"
                   icon={copiedCode ? <Check size={18} /> : <Copy size={18} />}
@@ -557,11 +591,11 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
               </div>
 
               {/* Instructions Box */}
-              <div className="mt-6 p-4 rounded-xl border border-line bg-panel-raised text-start w-full max-w-md">
-                <div className="text-xs font-bold text-text-main mb-3">
+              <div className="mt-6 w-full max-w-md rounded-xl border border-line bg-panel-raised p-4 text-start">
+                <div className="mb-3 text-xs font-bold text-text-main">
                   {t("connectionStepsTitle")}
                 </div>
-                <ol className="text-xs text-muted space-y-2 list-decimal list-inside leading-relaxed">
+                <ol className="list-inside list-decimal space-y-2 text-xs leading-relaxed text-muted">
                   <li>{t("connectionStepOpen")}</li>
                   <li>{t("connectionStepLinkedDevices")}</li>
                   <li>
@@ -573,26 +607,30 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
             </div>
           ) : !isRequestingCode && !isAwaitingCode && qrDataUrl ? (
             /* 2. QR Code Display with Switch to Phone Option */
-            <div className="flex flex-col items-center w-full">
-              <div className="w-12 h-12 rounded-2xl bg-brand-cyan/15 text-brand-cyan flex items-center justify-center mb-4 border border-brand-cyan/30">
+            <div className="flex w-full flex-col items-center">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-cyan/30 bg-brand-cyan/15 text-brand-cyan">
                 <QrCode size={26} />
               </div>
-              <h3 className="text-lg font-bold text-text-main mb-1.5">{t("connectionQrScan")}</h3>
-              <p className="text-xs sm:text-sm text-muted max-w-md mb-6">
+              <h3 className="mb-1.5 text-lg font-bold text-text-main">{t("connectionQrScan")}</h3>
+              <p className="mb-6 max-w-md text-xs text-muted sm:text-sm">
                 {t("connectionScanHint")}
               </p>
 
-              <div className="p-3 sm:p-4 bg-panel rounded-2xl shadow-xl border border-line animate-in fade-in zoom-in-95 duration-300">
+              <div
+                dir="ltr"
+                className="rounded-2xl border border-line bg-panel p-3 shadow-xl animate-in fade-in zoom-in-95 duration-300 sm:p-4"
+              >
                 <img
                   src={qrDataUrl}
-                  alt="WhatsApp QR Code"
-                  className="w-56 h-56 sm:w-64 sm:h-64 block rounded-lg"
+                  alt={t("connectionQrAlt")}
+                  dir="ltr"
+                  className="block h-56 w-56 rounded-lg sm:h-64 sm:w-64"
                 />
               </div>
 
               {/* Helper for users on mobile who can't scan their own screen */}
-              <div className="mt-6 pt-5 border-t border-line w-full max-w-md flex flex-col items-center gap-2.5">
-                <p className="text-xs text-muted text-center">{t("connectionSamePhone")}</p>
+              <div className="mt-6 flex w-full max-w-md flex-col items-center gap-2.5 border-t border-line pt-5">
+                <p className="text-center text-xs text-muted">{t("connectionSamePhone")}</p>
                 <Button
                   variant="secondary"
                   icon={<Smartphone size={16} />}
@@ -607,7 +645,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
             /* 3. Generating / Waiting Spinner */
             <div className="flex flex-col items-center gap-3 py-8">
               <Spinner className="size-8" />
-              <span className="text-xs sm:text-sm font-semibold text-muted animate-pulse">
+              <span className="animate-pulse text-xs font-semibold text-muted sm:text-sm">
                 {isRequestingCode
                   ? t("connectionRequestingCodeBody")
                   : isAwaitingCode
@@ -635,10 +673,10 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
           </>
         }
       >
-        <p className="text-xs sm:text-sm text-text-main leading-relaxed">
+        <p className="text-xs leading-relaxed text-text-main sm:text-sm">
           {t("connectionUnlinkConfirm")}
         </p>
-        <p className="text-xs sm:text-sm text-muted leading-relaxed mt-2">
+        <p className="mt-2 text-xs leading-relaxed text-muted sm:text-sm">
           {t("unlinkStickersWarning")}
         </p>
       </Dialog>

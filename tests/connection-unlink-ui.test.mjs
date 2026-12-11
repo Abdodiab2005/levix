@@ -44,7 +44,11 @@ const text = {
 section("ConnectionView treats unlink_incomplete as a failed unlink");
 
 ok("the view checks unlink_incomplete", view.includes("unlink_incomplete"));
-ok("pairing controls stay hidden for that state", view.includes("!unlinkIncomplete"));
+// The visibility rule moved into connectionControls (tested in
+// tests/connection-controls.test.mjs); the view must still use it.
+const controlsSource = readFileSync(join(ROOT, "frontend/src/utils/connectionControls.ts"), "utf8");
+ok("the view takes its controls from connectionControls", view.includes("connectionControls({"));
+ok("pairing controls stay hidden for that state", controlsSource.includes("!unlinkIncomplete"));
 ok(
   "the error toast is connectionUnlinkIncomplete",
   view.includes('toast(t("connectionUnlinkIncomplete"), "error")'),
