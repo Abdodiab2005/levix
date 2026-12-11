@@ -357,6 +357,7 @@ module.exports = {
     // One message, edited from "transcribing" into the transcript itself.
     const status = await createStatus(sock, chatId, t("bot.ai.stt.transcribing"), {
       replyTo: msg,
+      phase: "transcribing",
     });
 
     try {

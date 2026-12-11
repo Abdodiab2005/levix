@@ -1127,6 +1127,11 @@ printed either way. `LEVIX_OPEN_BROWSER=1/0` overrides in both directions.
 
 ### 6. One message per command (`src/utils/statusMessage.cjs`)
 
+Progress callers pass a semantic `phase` to `createStatus` and `update`; the
+helper uses transient reactions and keeps final results as messages. Saturated
+outbound IDs or an unavailable socket generation suppress progress. The live
+`ai_progress_text` setting selects legacy AI progress text when enabled.
+
 Commands must not narrate their work with a stream of messages
 ("searching…", "processing…", "downloading…"). Post one line and rewrite it:
 

@@ -452,6 +452,13 @@ const TOOL_PHASE = Object.freeze({
   summarize_chat: "thinking",
 });
 
+function phaseForCalls(calls) {
+  for (const call of calls) {
+    if (Object.hasOwn(TOOL_PHASE, call?.name)) return TOOL_PHASE[call.name];
+  }
+  return "thinking";
+}
+
 const TOOLS = {
   web_search: {
     declaration: {
@@ -1685,6 +1692,7 @@ function runToolWithDeadline(name, args, context, ms) {
 module.exports = {
   TOOLS,
   TOOL_PHASE,
+  phaseForCalls,
   ToolInputError,
   toolDeclarations,
   describeCall,

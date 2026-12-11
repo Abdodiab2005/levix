@@ -15,6 +15,7 @@ module.exports = {
 
       status = await createStatus(sock, groupId, t("bot.group.members.fetching"), {
         replyTo: msg,
+        phase: "membership",
       });
 
       // Fetch the group's metadata

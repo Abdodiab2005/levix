@@ -240,6 +240,9 @@ await withGeminiServer(
 
 section("exact 400 after a tool already ran: no retry, tool ran once, translated message");
 
+// The tool update is read from the legacy text progress line. Progress is a
+// reaction by default, so this section asks for the text path.
+settings.set("ai_progress_text", true);
 await withGeminiServer(
   [
     functionCallReply([{ name: "get_datetime", args: {}, id: "call-1" }], {
@@ -277,6 +280,7 @@ await withGeminiServer(
     equal("failed tool turn did not persist history", store.getChatHistory(chatId).length, 0);
   },
 );
+settings.set("ai_progress_text", false);
 
 // ---------------------------------------------------------------------------
 // 4. Unrelated 400: no retry, generic translated message

@@ -33,6 +33,7 @@ const settings = require("../config/settings.cjs");
 const {
   toolDeclarations,
   describeCall,
+  phaseForCalls,
   runToolWithDeadline,
   toolErrorForModel,
   markToolsRan,
@@ -905,7 +906,7 @@ async function runProviderAgent(
 
     if (status) {
       const line = parsed.calls.map((call) => describeCall(call.name, call.args)).join("\n");
-      await status.update(line);
+      await status.update(line, { phase: phaseForCalls(parsed.calls) });
     }
 
     const results = [];
@@ -943,7 +944,7 @@ async function runProviderAgent(
       })),
     });
 
-    if (status) await status.update(t("bot.ai.aiProviders.writingAnswer"));
+    if (status) await status.update(t("bot.ai.aiProviders.writingAnswer"), { phase: "thinking" });
     // Tools already ran. Tag the provider error so a file-reference retry
     // cannot execute them a second time.
     try {

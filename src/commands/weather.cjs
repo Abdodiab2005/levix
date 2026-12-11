@@ -59,6 +59,7 @@ module.exports = {
       t("bot.tools.weather.looking", { city }),
       {
         replyTo: msg,
+        phase: "searching",
       },
     );
 

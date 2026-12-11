@@ -161,12 +161,18 @@ section("execute");
   );
   equal("success: city query", requested.searchParams.get("city"), "Cairo");
   equal("success: method stays 5", requested.searchParams.get("method"), "5");
-  equal("fetching notice", sent[0]?.content?.text, "Fetching the times...");
-  equal("fetching goes to the source chat", sent[0]?.jid, CHAT);
+  const reactions = sent.filter((s) => s.content?.react);
+  equal("progress is the searching reaction", reactions[0]?.content?.react?.text, "🔍");
+  equal("progress goes to the source chat", reactions[0]?.jid, CHAT);
+  equal("the reaction is cleared before the times", reactions.at(-1)?.content?.react?.text, "");
   equal("the six times", lastText(sent), TIMES_FOR_CAIRO);
   equal("times go to the source chat", sent[sent.length - 1]?.jid, CHAT);
-  equal("progress then one edit", sent.length, 2);
-  ok("the times replace the progress line", Boolean(sent[1]?.content?.edit));
+  equal(
+    "one text message, the times",
+    sent.filter((s) => typeof s.content?.text === "string").length,
+    1,
+  );
+  ok("no text progress bubble", !sent.some((s) => s.content?.text === "Fetching the times..."));
 }
 
 {

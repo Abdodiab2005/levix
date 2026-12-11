@@ -538,7 +538,10 @@ async function execute(sock, msg, args) {
       ? t("bot.ai.translate.detecting")
       : t("bot.ai.translate.translating");
 
-  const status = await createStatus(sock, chatId, statusLine, { replyTo: msg });
+  const status = await createStatus(sock, chatId, statusLine, {
+    replyTo: msg,
+    phase: "translating",
+  });
 
   try {
     const result =

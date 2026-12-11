@@ -64,7 +64,9 @@ async function run({ args = [], quoted = null, handler } = {}) {
   return sock.sent;
 }
 
-const creations = (sent) => sent.filter((s) => !s.content?.edit);
+// Progress is a reaction now, so a text creation is a send that is neither an edit nor a reaction.
+const reactions = (sent) => sent.filter((s) => s.content?.react);
+const creations = (sent) => sent.filter((s) => !s.content?.edit && !s.content?.react);
 const lastText = (sent) => sent[sent.length - 1]?.content?.text || "";
 
 // ---------------------------------------------------------------------------
@@ -226,15 +228,20 @@ section("shortenUrl falls back to v.gd");
   equal("…as unreachable", result.reason, "unreachable");
 }
 
-section("through execute: exactly one message, edited in place");
+section("through execute: progress is a reaction, exactly one result message");
 {
   const sent = await run({
     args: ["https://example.com/a"],
     handler: async () => ({ data: { shorturl: "https://is.gd/abc" } }),
   });
   ok("one message is created", creations(sent).length === 1);
-  ok("the first message is the status line", /Shortening/.test(creations(sent)[0].content.text));
-  ok("the last message is an edit", Boolean(sent[sent.length - 1].content.edit));
+  ok("progress is the shortening reaction", reactions(sent)[0]?.content.react.text === "🔗");
+  ok("no text progress bubble", !creations(sent).some((s) => /Shortening/.test(s.content.text)));
+  ok(
+    "the reaction is cleared before the result",
+    reactions(sent).at(-1)?.content.react.text === "",
+  );
+  ok("the last message is the result", !sent[sent.length - 1].content.react);
   ok("the reply carries the short link", lastText(sent).includes("https://is.gd/abc"));
 }
 
@@ -246,8 +253,11 @@ section("through execute: exactly one message, edited in place");
     }),
   });
   ok("one message is created", creations(sent).length === 1);
-  ok("the failure edits the same message", Boolean(sent[sent.length - 1].content.edit));
-  ok("no second plain message", sent.filter((s) => !s.content.edit).length === 1);
+  ok(
+    "the failure is the last message, after the reaction is cleared",
+    !sent[sent.length - 1].content.react,
+  );
+  ok("no second plain message", creations(sent).length === 1);
   ok("the reason is human, not the server body", !/Please enter a valid URL/.test(lastText(sent)));
   ok("no raw code block is pasted", !lastText(sent).includes("```"));
   ok("an invalid link is named", /rejected/.test(lastText(sent)));
@@ -261,7 +271,7 @@ section("through execute: exactly one message, edited in place");
     },
   });
   ok("both down: one message created", creations(sent).length === 1);
-  ok("both down: the failure edits it", Boolean(sent[sent.length - 1].content.edit));
+  ok("both down: the failure is the last message", !sent[sent.length - 1].content.react);
   ok("both down: says unreachable", /unreachable/.test(lastText(sent)));
 }
 
