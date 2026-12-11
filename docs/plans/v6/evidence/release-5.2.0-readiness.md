@@ -1,6 +1,6 @@
 # Release readiness: v5.2.0
 
-Prepared 2026-12-11. Candidate: `main` at `adfe981` plus the release metadata commit `e8185e0` (version fields, changelog, regenerated docs index). Base: v5.1.0 at `cef96967dcdb0a3222df3a85a16363298caf69a3`.
+Prepared 2026-12-11. Candidate: `main` at `adfe981` plus the release metadata commit `e8185e0` (version fields, changelog, regenerated docs index) and `d91286b` (the `progress_style` setting, requested by the owner while this release was being prepared). Base: v5.1.0 at `cef96967dcdb0a3222df3a85a16363298caf69a3`.
 
 Labels: PASS, FAIL, NOT RUN, BLOCKED, DEFERRED. A passing automated test does not establish device behavior.
 
@@ -18,11 +18,11 @@ Deferred and not started: Media Toolkit, PDF commands, Relay expansion, extensio
 
 ## Local gates
 
-Commit `e8185e0`. Linux x64, Node v24.22.2 (the pinned official build), npm 11.19.1, offline except the advisory query. 2026-12-11.
+Commit `d91286b` (the full suite also ran on `e8185e0`: 78,206 checks, 0 failed). Linux x64, Node v24.22.2 (the pinned official build), npm 11.19.1, offline except the advisory query. 2026-12-11.
 
 | gate | command | result |
 | --- | --- | --- |
-| Core suite | `node tests/run.mjs` | PASS. 78,206 checks, 0 failed, 0 crashed |
+| Core suite | `node tests/run.mjs` | PASS. 78,264 checks, 0 failed, 0 crashed |
 | Lint | `npm run lint` | PASS. 0 errors, 252 warnings (unchanged since v5.1.0) |
 | Frontend types | `tsc --noEmit` in `frontend/` | PASS |
 | Frontend build | `npm run build:frontend` | PASS |
@@ -32,8 +32,9 @@ Commit `e8185e0`. Linux x64, Node v24.22.2 (the pinned official build), npm 11.1
 | Dependency advisories, shipped runtime | `npm audit --package-lock-only` | PASS. 0 vulnerabilities |
 | Dependency advisories, `frontend/` lock | `npm audit --package-lock-only` in `frontend/` | FAIL on paper, not shipped. See "Known limitations" |
 | Licence compliance | `tests/dependency-licences.test.mjs` | PASS (inside the full suite) |
-| Plus interoperability | `LEVIX_CORE_DIR=<candidate> npm test` in `levix-plus` at `7eaa7cd` | PASS. 390 tests, 390 pass, 0 fail, 0 skipped |
-| Upgrade and rollback on isolated data | see `release-5.2.0-rollback.md` | PASS. 0 table differences in both directions, credentials and `levix.key` byte identical |
+| Plus interoperability | `LEVIX_CORE_DIR=<candidate> npm test` in `levix-plus` at `7eaa7cd` | PASS on `e8185e0` and again on `d91286b`. 390 tests, 390 pass, 0 fail, 0 skipped |
+| Upgrade and rollback on isolated data | see `release-5.2.0-rollback.md` | PASS on `d91286b`. 0 table differences in both directions, credentials and `levix.key` byte identical |
+| Progress style | `node tests/run.mjs progress-style` | PASS. 38 checks, 6 mutations each fail a named check |
 
 ## Gates that run on CI, not on this workstation
 
@@ -70,9 +71,18 @@ All rows are automated checks in the full suite. None used a live WhatsApp accou
 - Android `versionName` "5.2.0", `versionCode` 92. **Unverified against Google Play**: Play Console was not reachable. 87 is the highest code known to be published. See `release-5.2.0-rollback.md` for the code plan.
 - `src/services/levix-docs.generated.json` regenerated.
 
+## Settings added since v5.1.0
+
+Both are additive `bot_settings` rows that v5.1.0 ignores.
+
+| key | default | what it does |
+| --- | --- | --- |
+| `ai_progress_text` | off | Brings the AI tool progress line back inside the reaction style. Tool text can carry queries, so it is off. |
+| `progress_style` | `reaction` | `reaction` puts a reaction on the message. `text` edits a progress line in the reply chat. `private` puts that line in the linked account's own chat. `reply_hide_progress` shows nothing in any style. Results, errors and security notices always go to the chat that asked. |
+
 ## Google Play notes (not uploaded)
 
-Production upload and rollout are not authorized for this release. The text is ready for the owner to gather into `release-notes/production/5.2.0-93.txt` in `levix-plus` (the Play build uses the Core code plus one, as in 5.0.0 to 5.0.4). Each language is under 500 characters (374 and 288).
+Production upload and rollout are not authorized for this release. The text is ready for the owner to gather into `release-notes/production/5.2.0-93.txt` in `levix-plus` (the Play build uses the Core code plus one, as in 5.0.0 to 5.0.4). Each language is under 500 characters (374 and 288). The `progress_style` choice is in the changelog and the pull request's Google Play section, not in this text.
 
 ```
 Commands and AI answers now show their progress as a small reaction on your message instead of a separate bubble. The Android notification is posted only when its text changes, and the home screen shows the WhatsApp status in your language. Reaction rules ignore reactions that arrive before Levix finishes setup. The Connection screen can reconnect while Levix is retrying.

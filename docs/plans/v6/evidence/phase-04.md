@@ -88,3 +88,30 @@ Mutations, each fails a named check and none crashes:
 - If a clear cannot be sent (socket gone), the reaction stays visible until the user removes it. Ownership is released, so the next command can replace it.
 - A send already handed to the transport cannot be retracted after the 5 s clear deadline.
 - With `ai_progress_text` on, tool text can again reach the chat. That is the operator's explicit choice.
+
+## Addendum: the operator can choose the progress style (2026-12-11)
+
+Requested by the owner during release preparation: a switch between the reaction and the old text line, a way to show progress in the owner's private chat, and a way to hide it.
+
+| owner request | where it lives |
+| --- | --- |
+| Turn the reaction feature on or off | `progress_style` (Settings, General): `reaction` (default) or `text`. In `text` every caller shows the legacy edited line, so the old behavior is one setting away. |
+| Show progress in a private chat | `progress_style` `private`: the line goes to the linked account's own chat through a default `progress` category override in `src/messaging/router.cjs`. An explicit `reply_route_overrides` entry for `progress` beats it. A reaction cannot live in another chat, so only the text styles can be private. |
+| Show progress in the same chat | `reaction` (on the trigger message) or `text` (a line in the reply chat). |
+| Progress that is internal and never shown | `reply_hide_progress`: no reaction and no line in any style. Results, errors and security notices still appear. |
+| Reactions that say what is happening | the phase table above (🧠 🧮 🔍 🎙️ 🔄 ⬇️ 🌐 🔗 👥 🔊) |
+
+Defect found while building the private style: a progress line routed to another chat was edited into the answer, so the answer landed in that chat. This was already true for a `progress` override in `reply_route_overrides`. The status helper now deletes the routed line when the result is ready and sends the answer to the chat that asked (`dropRouted`).
+
+Tests: `tests/progress-style.test.mjs`, 38 checks, driven through the real command dispatcher with `!members`. Mutations, each fails a named check with no crash:
+
+| protection | mutation | failing check |
+| --- | --- | --- |
+| style decides reaction mode | the style check is always true | `S3: no reaction` |
+| private mapping | `withProgressStyle` never applies | `S4: the progress line goes to the owner` |
+| explicit override wins | the override test is ignored | `S5: the progress line stays in the group` |
+| answer goes to the source chat | the routed answer is edited in place | `S4: the result stays in the group` |
+| routed line is removed | the delete is skipped | `S4b: the progress line is deleted` |
+| hide applies to text | the hide branch is disabled | `S6: text sends exactly one text` |
+
+Full suite on the release candidate: 78,264 checks, 0 failed. The Settings control was captured in four locales, light and dark, at 1280 and 375 pixels (no layout defect found; the shots are not committed). NOT RUN: a live WhatsApp account, so the private chat delivery is proven against the router and the dispatcher, not against WhatsApp.

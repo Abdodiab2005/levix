@@ -19,18 +19,18 @@ published 2026-12-10T18:43:56Z
 ## Why rollback is data-safe from 5.2.0 to 5.1.0
 
 1. **No migration was added.** `git diff v5.1.0..HEAD -- src/db/db.cjs` is empty. `PRAGMA user_version` is 12 on both sides, so 5.1.0 reads the same schema. A thirteenth migration would make rollback a restore from backup, because `src/db/db.cjs:67` refuses a schema newer than the code.
-2. **One setting was added, and it is additive.** `ai_progress_text` (default off) is a `setting:ai_progress_text` row in `bot_settings`. 5.1.0 does not read the key, so it stays in the table and does nothing.
+2. **Two settings were added, and both are additive.** `ai_progress_text` (default off) and `progress_style` (default `reaction`) are `setting:*` rows in `bot_settings`. 5.1.0 does not read either key, so they stay in the table and do nothing. 5.1.0 shows progress as a text line, which is what `progress_style` `text` means.
 3. **Credentials are untouched.** The only change under `src/db`, `src/auth`, `src/config/vault.cjs`, `src/config/secrets.cjs` and `src/core/connection.js` is 9 lines in `store.cjs` (`resetReactionSlots`) and one exported symbol. The call sites of `authClearAll()` are the same two as in 5.1.0 (`auth-storage.cjs`, `session.js`). 401 stays the only close code that clears credentials.
 
 ## Drill on isolated data (2026-12-11, Linux x64, Node v24.22.2)
 
-An empty data directory under the session scratchpad, seeded with the v5.1.0 code (a worktree at the tag): 3 settings, one group, one owner row, one schedule, one reaction rule, and 3 `baileys_auth` rows (an unlinked `creds` blob and two key rows, so nothing connects). No WhatsApp account, no network call.
+Run on `d91286b`. An empty data directory under the session scratchpad, seeded with the v5.1.0 code (a worktree at the tag): 3 settings, one group, one owner row, one schedule, one reaction rule, and 3 `baileys_auth` rows (an unlinked `creds` blob and two key rows, so nothing connects). No WhatsApp account, no network call.
 
 | step | what ran | result |
 | --- | --- | --- |
 | baseline | v5.1.0 panel mode boots on the data, answers `/` with 302 (to `/setup`), exits 0 on SIGTERM | PASS |
 | upgrade | the 5.2.0 candidate boots on that data, same answer, exits 0 | PASS. `user_version` 12 to 12. 0 table differences (row count and SHA-256 of every table). `baileys_auth` and `levix.key` byte identical. |
-| new setting | the candidate sets `ai_progress_text` to true, boots again | PASS. One `bot_settings` row added, every other table unchanged. |
+| new settings | the candidate sets `ai_progress_text` to true and `progress_style` to `private`, boots again | PASS. Two `bot_settings` rows added, every other table unchanged. |
 | rollback | v5.1.0 boots on the upgraded data, same answer, exits 0 | PASS. `user_version` 12. 0 table differences against the upgraded copy. `baileys_auth` and `levix.key` byte identical. |
 
 The drill does not cover a paired session, so it proves the stored credentials survive both directions and does not prove that a live pairing reconnects. That needs a dedicated test account and the owner's authorization.
