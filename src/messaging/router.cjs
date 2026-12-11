@@ -129,19 +129,34 @@ function readOverrides() {
   try {
     const settings = require("../config/settings.cjs");
     const raw = settings.get("reply_route_overrides");
-    if (!raw) return { commands: {}, categories: {} };
+    if (!raw) return withProgressStyle({ commands: {}, categories: {} });
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return { commands: {}, categories: {} };
     }
-    return {
+    return withProgressStyle({
       commands: parsed.commands && typeof parsed.commands === "object" ? parsed.commands : {},
       categories:
         parsed.categories && typeof parsed.categories === "object" ? parsed.categories : {},
-    };
+    });
   } catch {
-    return { commands: {}, categories: {} };
+    return withProgressStyle({ commands: {}, categories: {} });
   }
+}
+
+/**
+ * progress_style "private" sends progress lines to the linked account's own chat.
+ * An explicit category override in reply_route_overrides still wins, and a result,
+ * an error or a security notice is never moved by it.
+ */
+function withProgressStyle(overrides) {
+  try {
+    const settings = require("../config/settings.cjs");
+    if (settings.get("progress_style") === "private" && !overrides.categories.progress) {
+      return { ...overrides, categories: { ...overrides.categories, progress: "owner_private" } };
+    }
+  } catch {}
+  return overrides;
 }
 
 function groupMembership(jid, identity) {

@@ -33,6 +33,9 @@ class StatusMessage {
   constructor(sock, jid, options = {}) {
     this.sock = sock;
     this.jid = jid;
+    // The chat the command came from. A progress line the router moved to another
+    // chat (progress_style "private") lives in this.jid until the result arrives.
+    this.sourceJid = jid;
     this.replyTo = options.replyTo || null;
     this.quote = options.quote !== false;
     this.category = options.category || "progress";
@@ -45,7 +48,12 @@ class StatusMessage {
     this.closed = false;
     this.suppressed = false;
     this.plusSuppressed = false;
-    this.reactionMode = this.category === "progress" && options.phase !== undefined;
+    // A phase means the caller can show progress as a reaction. The operator's
+    // progress_style decides, per status, whether it does (read at call time).
+    this.reactionMode =
+      this.category === "progress" &&
+      options.phase !== undefined &&
+      settings.get("progress_style") === "reaction";
     this.phase = options.phase;
     this.reactionClock = options.reactionClock;
     this.reaction = null;
@@ -136,6 +144,13 @@ class StatusMessage {
     if (this.plusSuppressed && this.category === "progress") return false;
     const mentionList = mentions === undefined ? this.mentions : mentions;
 
+    // The answer belongs in the chat that asked. Editing a routed progress line
+    // would move the answer into the other chat, so drop the line and send fresh.
+    if (this.key && this.category !== "progress" && this.jid !== this.sourceJid) {
+      await this.dropRouted();
+      return this._sendFresh(next, mentionList);
+    }
+
     // No message to edit (hidden progress, or the first send failed).
     if (!this.key) return this._sendFresh(next, mentionList);
 
@@ -160,6 +175,16 @@ class StatusMessage {
       logger.debug({ err: err?.message }, "[status] edit failed — sending instead");
       return this._sendFresh(next, mentionList);
     }
+  }
+
+  async dropRouted() {
+    try {
+      await this.sock.sendMessage(this.jid, { delete: this.key }, { quoted: null });
+    } catch (err) {
+      logger.debug({ err: err?.message }, "[status] routed progress delete failed");
+    }
+    this.key = null;
+    this.jid = this.sourceJid;
   }
 
   async _sendFresh(text, mentions) {

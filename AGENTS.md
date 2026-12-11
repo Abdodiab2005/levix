@@ -1132,6 +1132,15 @@ helper uses transient reactions and keeps final results as messages. Saturated
 outbound IDs or an unavailable socket generation suppress progress. The live
 `ai_progress_text` setting selects legacy AI progress text when enabled.
 
+The operator picks the look with `progress_style` (read per status): `reaction`
+(default), `text` (the legacy edited line, in the chat the reply router picks), or
+`private` (that line in the linked account's own chat, through a default
+`progress` category override in `src/messaging/router.cjs` that an explicit
+`reply_route_overrides` entry beats). `reply_hide_progress` shows nothing in any
+style. A progress line that lives in another chat is deleted when the result is
+ready, and the result is sent to the source chat, so an answer never lands in the
+owner's private chat because of a progress setting.
+
 Commands must not narrate their work with a stream of messages
 ("searching…", "processing…", "downloading…"). Post one line and rewrite it:
 
