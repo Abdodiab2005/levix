@@ -32,7 +32,7 @@ Rules the helper enforces:
 - The relay refuses a progress reaction whose id cannot be registered before it is sent, so the local echo is always recognized and never runs a reaction rule. After the bot clears its own reaction, the ledger slot is reset so the owner's next identical reaction is a new transition.
 - `ai_progress_text` (default off): AI tool text can carry query parameters, so Gemini chat passes a phase only while the setting is off. On, it uses the old text line.
 
-Not changed: the owner's phone reactions still arrive `fromMe` with notify provenance and still work (Phase 03 invariant). `!restart` and `!stopbot` stay text because the reaction would be cleared by the restart itself.
+Not changed: the owner's phone reactions still arrive `fromMe` with notify provenance and still work (Phase 03 invariant). `!restart` and `!stopbot` stay text, as the Phase 04 scope requires.
 
 ## Behavior to know
 
