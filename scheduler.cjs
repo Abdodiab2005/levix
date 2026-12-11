@@ -18,6 +18,12 @@ const normalizeJid = require("./src/utils/normalizeJid.cjs");
 const RETENTION_MS = 1000 * 60 * 60 * 24 * 3;
 const cacheCleanupCron = "0 */6 * * *"; // every 6 hours
 
+// A reconnect runs initializeScheduledJobs() (about 20 times a day on a phone),
+// and the 6 hour cron above already trims. Outside the first open of the
+// process, don't read <data>/media again until this long has passed.
+const MEDIA_TRIM_MIN_INTERVAL_MS = 1000 * 60 * 60;
+let lastTrimAt = 0;
+
 // A scheduled message can carry one media file. The bytes live under
 // <data>/media/schedules/<job id> — a subfolder, which the retention sweep
 // skips (it only unlinks files) — and are deleted with the job, not by age.
@@ -89,6 +95,7 @@ let currentSock = null;
 let cleanupScheduled = false;
 
 function trimMediaDirectory() {
+  lastTrimAt = Date.now();
   try {
     const dir = ensureDataDir("media");
     const cutoff = Date.now() - RETENTION_MS;
@@ -138,9 +145,21 @@ function initializeScheduledJobs(sock) {
     );
   }
 
-  // Run a trim once on startup so a freshly-restarted bot doesn't carry
-  // stale files indefinitely.
-  trimMediaDirectory();
+  // Run a trim on the first open of the process so a freshly-restarted bot
+  // doesn't carry stale files indefinitely. A later reconnect within an hour of
+  // the last trim skips it — the 6 hour cron still always runs.
+  if (mediaTrimDue()) trimMediaDirectory();
+}
+
+/**
+ * Whether a reconnect should run the media trim: the first time in this
+ * process, when an hour has passed since the last trim, or when the clock
+ * moved backwards (a jump must not silence the trim for an hour).
+ */
+function mediaTrimDue(nowMs = Date.now()) {
+  if (!lastTrimAt) return true;
+  if (nowMs < lastTrimAt) return true;
+  return nowMs - lastTrimAt >= MEDIA_TRIM_MIN_INTERVAL_MS;
 }
 
 // setTimeout بيتعامل مع التأخير كعدد 32-bit: أي مدة أطول من ~24 يوم بتلف

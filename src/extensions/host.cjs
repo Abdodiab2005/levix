@@ -16,6 +16,9 @@ const DEACTIVATE_MS = 5000;
 const CONSIDER_MS = 2000;
 const PANEL_MS = 10_000;
 const POLL_MS = 5000;
+// With no Plus module on disk a poll can never find one, so the idle cadence is
+// slow: a public build must not stat the same missing path every 5 seconds.
+const ABSENT_POLL_MS = 60_000;
 const FAILURE_WINDOW_MS = 60_000;
 const FAILURE_LIMIT = 5;
 
@@ -62,6 +65,7 @@ function createExtensionHost(opts = {}) {
   const considerTimeoutMs = opts.considerTimeoutMs ?? CONSIDER_MS;
   const panelTimeoutMs = opts.panelTimeoutMs ?? PANEL_MS;
   const pollMs = opts.pollMs ?? POLL_MS;
+  const absentPollMs = opts.absentPollMs ?? ABSENT_POLL_MS;
   const failureWindowMs = opts.failureWindowMs ?? FAILURE_WINDOW_MS;
   const failureLimit = opts.failureLimit ?? FAILURE_LIMIT;
 
@@ -115,6 +119,28 @@ function createExtensionHost(opts = {}) {
       () => reconcileNow(),
     );
     return chain;
+  }
+
+  // One self-rescheduling timeout, not an interval: the next tick is armed only
+  // after the reconcile it started has settled, so a slow one can never overlap
+  // the next. Public builds have no Plus module, so while the state is `absent`
+  // the host waits `absentPollMs` (a minute) instead of `pollMs`.
+  function pollDelayMs() {
+    return state === "absent" ? Math.max(1000, absentPollMs) : Math.max(1000, pollMs);
+  }
+
+  function armPoll() {
+    if (!running) return;
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(onPoll, pollDelayMs());
+    pollTimer.unref?.();
+  }
+
+  function onPoll() {
+    pollTimer = null;
+    if (!running) return;
+    const settled = () => armPoll();
+    schedule().then(settled, settled);
   }
 
   function isActive() {
@@ -437,10 +463,15 @@ function createExtensionHost(opts = {}) {
           schedule();
         });
       } catch {}
-      pollTimer = setInterval(() => schedule(), Math.max(1000, pollMs));
-      pollTimer.unref?.();
     }
-    return schedule();
+    // Arm the loop from the state this reconcile produces, not the state the
+    // host happened to be in before it ran.
+    const settled = schedule();
+    settled.then(
+      () => armPoll(),
+      () => armPoll(),
+    );
+    return settled;
   }
 
   async function stop() {
@@ -450,7 +481,7 @@ function createExtensionHost(opts = {}) {
     } catch {}
     unsub = null;
     if (pollTimer) {
-      clearInterval(pollTimer);
+      clearTimeout(pollTimer);
       pollTimer = null;
     }
     if (didActivate || handlers) await deactivate("shutdown");
