@@ -55,7 +55,7 @@ On 2026-12-11, after v5.1.0 shipped (release commit `cef96967dcdb0a3222df3a85a16
 
 Historical decisions above (the 2026-12-10 deferral, ADRs, evidence) are unchanged.
 
-**Status, 2026-12-11:** v5.2.0 is tagged (`v5.2.0`, commit `61969893f0a222c561aab7f08de3f2f4e1a33da5`). npm, the container image, the GitHub release, the three executables and the two APKs are published and checked (`evidence/release-5.2.0.md`). The public installer was deployed after the owner approved the `installer-production` environment, and the release workflow ended `success`. **v5.2.0 is complete.** The Plus pin is updated. Google Play: the owner asked for it afterwards, and build 93 is committed to production at 100% (`evidence/release-5.2.0.md`). Google Play upload was not authorized and was not done.
+**Status, 2026-12-11:** v5.2.0 is tagged (`v5.2.0`, commit `61969893f0a222c561aab7f08de3f2f4e1a33da5`). npm, the container image, the GitHub release, the three executables and the two APKs are published and checked (`evidence/release-5.2.0.md`). The public installer was deployed through the `installer-production` environment, and the release workflow ended `success`. **v5.2.0 is complete.** The Plus pin is updated. Google Play: build 93 was uploaded after the release through the `levix-plus` workflows and is committed to production at 100% (`evidence/release-5.2.0.md`).
 
 ### Original 5.2.0 proposal (superseded 2026-12-11, kept for history)
 

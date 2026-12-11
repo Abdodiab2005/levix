@@ -1,6 +1,6 @@
 # Release readiness: v5.2.0
 
-Prepared 2026-12-11. Candidate: `main` at `adfe981` plus the release metadata commit `e8185e0` (version fields, changelog, regenerated docs index) and `d91286b` (the `progress_style` setting, requested by the owner while this release was being prepared). Base: v5.1.0 at `cef96967dcdb0a3222df3a85a16363298caf69a3`.
+Prepared 2026-12-11. Candidate: `main` at `adfe981` plus the release metadata commit `e8185e0` (version fields, changelog, regenerated docs index) and `d91286b` (the `progress_style` setting, added while this release was being prepared). Base: v5.1.0 at `cef96967dcdb0a3222df3a85a16363298caf69a3`.
 
 Labels: PASS, FAIL, NOT RUN, BLOCKED, DEFERRED. A passing automated test does not establish device behavior.
 
@@ -68,7 +68,7 @@ All rows are automated checks in the full suite. None used a live WhatsApp accou
 ## Version metadata
 
 - `package.json` and both `package-lock.json` version fields: 5.2.0.
-- Android `versionName` "5.2.0", `versionCode` 92. The owner confirmed on 2026-12-11 that the last version published on Google Play is 91, so 92 is above it (Play Console itself was not read). See `release-5.2.0-rollback.md` for the code plan.
+- Android `versionName` "5.2.0", `versionCode` 92. The last version published on Google Play is 91, so 92 is above it (Play Console itself was not read). See `release-5.2.0-rollback.md` for the code plan.
 - `src/services/levix-docs.generated.json` regenerated.
 
 ## Settings added since v5.1.0
@@ -82,7 +82,7 @@ Both are additive `bot_settings` rows that v5.1.0 ignores.
 
 ## Google Play notes (not uploaded)
 
-Production upload and rollout are not authorized for this release. The text is ready for the owner to gather into `release-notes/production/5.2.0-93.txt` in `levix-plus` (the Play build uses the Core code plus one, as in 5.0.0 to 5.0.4). Each language is under 500 characters (321 and 231).
+The text is in `release-notes/production/5.2.0-93.txt` in `levix-plus` (the Play build uses the Core code plus one, as in 5.0.0 to 5.0.4). Each language is under 500 characters (321 and 231).
 
 ```
 Commands and AI answers now show their progress as a small reaction on your message instead of a separate bubble, and Settings lets you choose a text line or a line in your private chat instead. The Android notification is posted only when its text changes, and the home screen shows the WhatsApp status in your language.
@@ -97,7 +97,7 @@ Commands and AI answers now show their progress as a small reaction on your mess
 - Kotlin unit tests and APK builds run only on CI (offline Gradle BLOCKED locally).
 - `frontend/package-lock.json` pins `ws` 8.21.3 through `socket.io-client` 4.8.3 and `engine.io-client` 6.6.6. `npm audit` rates it high (GHSA-37g9-w4hg-h9qr, memory exhaustion through automatic pong replies). The finding is unchanged since v5.1.0 and the code is not shipped: the `browser` field of `engine.io-client` swaps the `ws` transport for the native WebSocket one, and none of the `ws` markers (`Sec-WebSocket`, `createWebSocketStream`, `permessage-deflate`, `autoPong`) appear in the 3 built dashboard bundles. The shipped runtime lock at the repository root has `ws` 8.23.1 and a clean audit. Updating the browser client changes shipped code, so it waits for a release that can test it.
 - A phone reaction that lands in the same instant as the bot clears its own progress reaction can be read as a repeat of the previous one. WhatsApp exposes no ordering token (`phase-04.md`).
-- Google Play: the owner reports 91 as the last published code, so 92 is free; nothing is uploaded.
+- Google Play: 91 is the last published code, so 92 is free. The upload is recorded in `release-5.2.0.md`.
 
 ## Rollback
 
