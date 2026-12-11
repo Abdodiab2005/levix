@@ -66,7 +66,7 @@ Not downloaded or executed: the binaries and APKs. The APK signature was not che
 
 ## Not done, and why
 
-- Google Play: no upload, no promotion (not authorized). `versionCode` 92 is unchecked against Play Console, which was not reachable.
+- Google Play: no upload, no promotion (not authorized). The owner confirmed 91 as the last published Play version, so `versionCode` 92 is free. Play Console itself was not read.
 - Installer deployment: waits for the owner (above).
 - Live WhatsApp account, Android device, emulator, battery and Doze measurements: NOT RUN, BLOCKED (no device, and the owner's device is off limits for these tests).
 - Kotlin unit tests and APK builds: ran on CI only. Offline Gradle is BLOCKED on this workstation.

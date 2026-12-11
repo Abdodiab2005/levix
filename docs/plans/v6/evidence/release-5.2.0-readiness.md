@@ -68,7 +68,7 @@ All rows are automated checks in the full suite. None used a live WhatsApp accou
 ## Version metadata
 
 - `package.json` and both `package-lock.json` version fields: 5.2.0.
-- Android `versionName` "5.2.0", `versionCode` 92. **Unverified against Google Play**: Play Console was not reachable. 87 is the highest code known to be published. See `release-5.2.0-rollback.md` for the code plan.
+- Android `versionName` "5.2.0", `versionCode` 92. The owner confirmed on 2026-12-11 that the last version published on Google Play is 91, so 92 is above it (Play Console itself was not read). See `release-5.2.0-rollback.md` for the code plan.
 - `src/services/levix-docs.generated.json` regenerated.
 
 ## Settings added since v5.1.0
@@ -97,7 +97,7 @@ Commands and AI answers now show their progress as a small reaction on your mess
 - Kotlin unit tests and APK builds run only on CI (offline Gradle BLOCKED locally).
 - `frontend/package-lock.json` pins `ws` 8.21.3 through `socket.io-client` 4.8.3 and `engine.io-client` 6.6.6. `npm audit` rates it high (GHSA-37g9-w4hg-h9qr, memory exhaustion through automatic pong replies). The finding is unchanged since v5.1.0 and the code is not shipped: the `browser` field of `engine.io-client` swaps the `ws` transport for the native WebSocket one, and none of the `ws` markers (`Sec-WebSocket`, `createWebSocketStream`, `permessage-deflate`, `autoPong`) appear in the 3 built dashboard bundles. The shipped runtime lock at the repository root has `ws` 8.23.1 and a clean audit. Updating the browser client changes shipped code, so it waits for a release that can test it.
 - A phone reaction that lands in the same instant as the bot clears its own progress reaction can be read as a repeat of the previous one. WhatsApp exposes no ordering token (`phase-04.md`).
-- Google Play: versionCode 92 is not checked against Play Console, and nothing is uploaded.
+- Google Play: the owner reports 91 as the last published code, so 92 is free; nothing is uploaded.
 
 ## Rollback
 
