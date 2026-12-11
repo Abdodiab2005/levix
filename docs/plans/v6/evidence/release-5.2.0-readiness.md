@@ -82,12 +82,12 @@ Both are additive `bot_settings` rows that v5.1.0 ignores.
 
 ## Google Play notes (not uploaded)
 
-Production upload and rollout are not authorized for this release. The text is ready for the owner to gather into `release-notes/production/5.2.0-93.txt` in `levix-plus` (the Play build uses the Core code plus one, as in 5.0.0 to 5.0.4). Each language is under 500 characters (374 and 288). The `progress_style` choice is in the changelog and the pull request's Google Play section, not in this text.
+Production upload and rollout are not authorized for this release. The text is ready for the owner to gather into `release-notes/production/5.2.0-93.txt` in `levix-plus` (the Play build uses the Core code plus one, as in 5.0.0 to 5.0.4). Each language is under 500 characters (321 and 231).
 
 ```
-Commands and AI answers now show their progress as a small reaction on your message instead of a separate bubble. The Android notification is posted only when its text changes, and the home screen shows the WhatsApp status in your language. Reaction rules ignore reactions that arrive before Levix finishes setup. The Connection screen can reconnect while Levix is retrying.
+Commands and AI answers now show their progress as a small reaction on your message instead of a separate bubble, and Settings lets you choose a text line or a line in your private chat instead. The Android notification is posted only when its text changes, and the home screen shows the WhatsApp status in your language.
 [ar]
-تعرض الأوامر وإجابات الذكاء الاصطناعي تقدّمها الآن كتفاعل صغير على رسالتك بدل رسالة منفصلة. يُنشر إشعار أندرويد عندما يتغيّر نصه فقط، وتعرض الشاشة الرئيسية حالة واتساب بلغتك. تتجاهل قواعد التفاعل التفاعلات التي تصل قبل اكتمال إعداد Levix. وتتيح شاشة الاتصال إعادة الاتصال أثناء المحاولات.
+تعرض الأوامر وإجابات الذكاء الاصطناعي تقدّمها الآن كتفاعل صغير على رسالتك بدل رسالة منفصلة، وتتيح الإعدادات اختيار سطر نصي أو سطر في محادثتك الخاصة. يُنشر إشعار أندرويد عندما يتغيّر نصه فقط، وتعرض الشاشة الرئيسية حالة واتساب بلغتك.
 ```
 
 ## Known limitations
