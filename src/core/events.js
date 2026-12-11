@@ -68,6 +68,7 @@ export function setupEventListeners(
   automation.setIsLiveSocket?.(isLive);
   const reactions = automation.intake;
   const ownerNames = observeOwnerNames(sock, isLive);
+  const reactionArrivals = observeReactionArrivals(sock, isLive, reactions);
   const bindings = [];
   const listen = (emitter, event, fn) => {
     if (!emitter || typeof emitter.on !== "function") return;
@@ -109,6 +110,7 @@ export function setupEventListeners(
   listen(sock.ev, "connection.update", (update) => {
     if (update?.connection === "open") reactions.open();
     if (update?.connection === "close") {
+      reactionArrivals.close();
       ownerNames.close();
       reactions.close();
     }
@@ -240,6 +242,7 @@ export function setupEventListeners(
 
   return () => {
     disposed = true;
+    reactionArrivals.close();
     ownerNames.close();
     for (const [emitter, event, fn] of bindings) {
       try {
@@ -247,6 +250,31 @@ export function setupEventListeners(
       } catch {}
     }
     bindings.length = 0;
+  };
+}
+
+// Baileys buffers live upserts. Record when they enter the buffer, before a
+// rule can be enabled between emission and the listener receiving the upsert.
+function observeReactionArrivals(sock, isLive, reactions) {
+  const ev = sock.ev;
+  const emit = ev.emit;
+  let closed = false;
+  const observe = function (event, ...args) {
+    try {
+      if (!closed && event === "messages.upsert" && args[0]?.type === "notify" && isLive())
+        reactions.noteArrival?.(args[0]);
+    } catch {
+      // Arrival evidence is optional. Keep Baileys' emission intact.
+    }
+    return emit.call(this, event, ...args);
+  };
+  ev.emit = observe;
+
+  return {
+    close() {
+      closed = true;
+      if (ev.emit === observe) ev.emit = emit;
+    },
   };
 }
 

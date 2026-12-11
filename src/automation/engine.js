@@ -407,6 +407,7 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
       },
     );
     if (rows.length > REACTION_ACTION_LIMITS.candidateLimit) fail("REACTION_CAPACITY");
+    const sentAt = event.original.messageTimestamp * 1000;
     for (const row of rows) {
       let definition;
       try {
@@ -418,14 +419,26 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
         event.configurationRevision !== store.getBotSetting("reaction:revision", "") ||
         !Number.isSafeInteger(row.enabled_at) ||
         event.receivedAt <= row.enabled_at ||
-        event.original.messageTimestamp * 1000 <= Math.max(row.enabled_at, event.connectionAt) ||
-        event.original.messageTimestamp * 1000 > event.receivedAt ||
+        sentAt <= event.connectionAt ||
+        sentAt > event.receivedAt ||
+        sentAt + 1000 <= row.enabled_at ||
         event.timestampMs <= row.enabled_at ||
         !definition.transitions.includes(event.type) ||
         definition.emoji !== (event.type === "remove" ? event.previousEmoji : event.emoji) ||
         !definition.originalTypes.includes(originalType(event.original))
       )
         continue;
+      // The stanza only narrows the send time to one second. Use the emission
+      // time to order its arrival against activation even if flush is late.
+      if (
+        sentAt <= row.enabled_at &&
+        (!Number.isSafeInteger(event.arrivedAt) || event.arrivedAt <= row.enabled_at)
+      ) {
+        const reason = event.arrivedAt === null ? "arrival_unknown" : "arrival_before_activation";
+        logger.debug({ ruleId: row.id, reason }, "[Reactions] original arrival rejected");
+        status.record(row.id, "REACTION_NOT_LIVE", now());
+        continue;
+      }
       candidates.push({ row, definition });
     }
     return candidates;
