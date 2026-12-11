@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -51,6 +52,8 @@ class LevixHostService : Service() {
     // the condition ends without passing through "connected" (accepted but
     // unpaired, network back while idle, or Stop).
     private var postedAlert: AlertPolicy.Alert? = null
+    private var lastNotificationText: String? = null
+    private var lastNotificationPostedAtMs: Long? = null
     private var powerReceiver: BroadcastReceiver? = null
 
     private val retryNode = Runnable {
@@ -78,7 +81,9 @@ class LevixHostService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         ensureChannel(reset = true)
-        checkStateAndNotify()
+        lastNotificationText = null
+        lastNotificationPostedAtMs = null
+        checkStateAndNotify(forceNotification = true)
     }
 
     // AppCompat's app language can differ from a Service's resources on API
@@ -96,6 +101,8 @@ class LevixHostService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        lastNotificationText = null
+        lastNotificationPostedAtMs = null
         ensureChannel(reset = true)
         // In-app language change on API 29 to 32: nothing would otherwise tell
         // a running service that the app language moved, so this renames the
@@ -104,10 +111,10 @@ class LevixHostService : Service() {
         // reset is false: a language change must not delete the channel.
         UiPrefs.onLanguageApplied = { handler.post {
             ensureChannel(reset = false)
-            checkStateAndNotify()
+            checkStateAndNotify(forceNotification = true)
         } }
         // Promote immediately so a fast STOP still satisfies the FGS contract.
-        startAsForeground(buildNotification(localizedString(R.string.notif_starting)))
+        startAsForeground(localizedString(R.string.notif_starting))
         NodeRuntime.unexpectedExitListener = { code ->
             handler.post { scheduleNodeRetry(code) }
         }
@@ -185,7 +192,7 @@ class LevixHostService : Service() {
         registerPowerReceiver()
         registerNetworkCallback()
         HostState.markStarted()
-        startAsForeground(buildNotification(localizedString(R.string.notif_starting)))
+        startAsForeground(localizedString(R.string.notif_starting))
         handler.removeCallbacks(heartbeat)
         handler.postDelayed(heartbeat, HEARTBEAT_MS)
         unlisten?.invoke()
@@ -210,6 +217,8 @@ class LevixHostService : Service() {
         unregisterNetworkCallback()
         unregisterPowerReceiver()
         cancelOfflineAlert()
+        lastNotificationText = null
+        lastNotificationPostedAtMs = null
         NodeRuntime.stop()
         releaseWakeLock()
         HostState.markStopped()
@@ -339,7 +348,8 @@ class LevixHostService : Service() {
         networkCallback = null
     }
 
-    private fun startAsForeground(notification: Notification) {
+    private fun startAsForeground(statusText: String) {
+        val notification = buildNotification(statusText)
         if (Build.VERSION.SDK_INT >= 34) {
             ServiceCompat.startForeground(
                 this,
@@ -350,6 +360,8 @@ class LevixHostService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        lastNotificationText = statusText
+        lastNotificationPostedAtMs = SystemClock.elapsedRealtime()
     }
 
     private var cachedLargeIcon: Bitmap? = null
@@ -408,7 +420,7 @@ class LevixHostService : Service() {
         postedAlert = null
     }
 
-    private fun checkStateAndNotify() {
+    private fun checkStateAndNotify(forceNotification: Boolean = false) {
         if (!running || tornDown) return
         val snap = HostState.snapshot
 
@@ -419,7 +431,7 @@ class LevixHostService : Service() {
             AlertPolicy.Decision.Keep -> Unit
         }
 
-        updateNotification()
+        updateNotification(force = forceNotification)
     }
 
     private fun showAlert(alert: AlertPolicy.Alert, snap: HostState.Snapshot) {
@@ -452,7 +464,7 @@ class LevixHostService : Service() {
         }
     }
 
-    private fun updateNotification() {
+    private fun updateNotification(force: Boolean = false) {
         val snap = HostState.snapshot
 
         // Phase 02b: the stage is finer than the state (pairing code versus QR,
@@ -478,8 +490,23 @@ class LevixHostService : Service() {
             else -> R.string.status_stopped
         }
 
+        val statusText = localizedString(statusLabel)
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!NotificationRefreshPolicy.shouldPost(
+                lastText = lastNotificationText,
+                newText = statusText,
+                lastPostedAtMs = lastNotificationPostedAtMs,
+                nowMs = nowMs,
+                force = force,
+            )
+        ) {
+            return
+        }
+
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(localizedString(statusLabel)))
+        manager.notify(NOTIFICATION_ID, buildNotification(statusText))
+        lastNotificationText = statusText
+        lastNotificationPostedAtMs = nowMs
     }
 
     private fun buildNotification(statusText: String): Notification {
