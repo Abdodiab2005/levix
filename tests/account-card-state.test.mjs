@@ -316,7 +316,12 @@ section("the account card masks the phone by default with CodeText and uses show
   ok("card renders the compact variant", /variant === "compact"/.test(accountCard));
   ok(
     "one status indicator shared by both variants",
-    accountCard.split("<StatusPill").length - 1 === 1,
+    accountCard.split("<StatusDot").length - 1 === 1,
+  );
+  ok("the status is a dot with no visible word", !accountCard.includes("<StatusPill"));
+  ok(
+    "the dot carries the state label for assistive technology",
+    /<StatusDot[^>]*label=\{t\(card\.labelKey\)\}/.test(accountCard),
   );
 }
 

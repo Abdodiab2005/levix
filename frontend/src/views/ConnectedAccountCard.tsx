@@ -21,7 +21,7 @@ import {
   IconButton,
   Skeleton,
   Spinner,
-  StatusPill,
+  StatusDot,
   UserText,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -210,9 +210,7 @@ export function ConnectedAccountCard({
   const statusLine = card.loading ? null : (
     <span className="inline-flex items-center gap-1.5">
       {stateIcon}
-      <StatusPill tone={card.tone} dot pulse={card.pulsing}>
-        {t(card.labelKey)}
-      </StatusPill>
+      <StatusDot tone={card.tone} pulse={card.pulsing} label={t(card.labelKey)} />
     </span>
   );
 
