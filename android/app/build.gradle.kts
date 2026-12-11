@@ -191,15 +191,11 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        // 92 is above every code that exists or is reserved: 87 is the highest
-        // known published on Google Play (Play Console was not reachable when
-        // this was chosen, so the number is unverified against Play), 90 is
-        // v5.1.0, 91 is the Play build of 5.1.0, and 93 and 94 stay free for the
-        // Play build and the forward-versioned rollback of this release. Android
-        // refuses an install whose versionCode is lower, and a rollback has to be
-        // installable (docs/plans/v6/evidence/release-5.2.0-rollback.md).
-        versionCode = 92
-        versionName = "5.2.0"
+        // Core APK versionCode 93 for v5.2.1; Google Play combined build uses 94
+        // (levix-plus requires the Play build versionCode to be strictly greater
+        // than Core's). v5.2.0 shipped Core APK 92 and Google Play 93.
+        versionCode = 93
+        versionName = "5.2.1"
         buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
 

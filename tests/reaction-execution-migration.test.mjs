@@ -20,7 +20,7 @@ database.guardStartup();
 lock.acquireSingleInstanceLock();
 const result = await database.prepareDatabase();
 equal("upgrade starts at 11", result.from, 11);
-equal("upgrade finishes at 12", result.to, 12);
+equal(`upgrade finishes at ${database.MIGRATIONS.length}`, result.to, database.MIGRATIONS.length);
 ok("verified pre-migration backup exists", existsSync(result.copyPath));
 const backup = new DatabaseSync(result.copyPath, { readOnly: true });
 equal("backup schema is 11", database.schemaVersion(backup), 11);
@@ -58,6 +58,13 @@ equal(
   "pairing-sentinel",
 );
 equal("key untouched", readFileSync(join(dir, "levix.key"), "utf8"), "key-sentinel");
+equal(
+  "the upgrade adds an empty alias ledger",
+  db.prepare(`SELECT
+    (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'reaction_slot_aliases') || '/' ||
+    (SELECT COUNT(*) FROM reaction_slot_aliases) AS state`).get().state,
+  "1/0",
+);
 const content = require("./src/backup/content.cjs");
 content.classifyTables(db);
 ok(

@@ -3,7 +3,7 @@ import { equal, finish, ok, require, section, useTempDataDir } from "./harness.m
 
 const dataDir = useTempDataDir("levix-reaction-status");
 const store = require("./src/db/store.cjs");
-const { db } = require("./src/db/db.cjs");
+const { db, MIGRATIONS } = require("./src/db/db.cjs");
 const status = require("./src/automation/status.cjs");
 const settings = require("./src/config/settings.cjs");
 const sender = require("./src/utils/sendBotMessage.cjs");
@@ -208,7 +208,11 @@ equal(
   JSON.stringify(db.prepare("SELECT name,sql FROM sqlite_master ORDER BY name").all()),
   schemaBefore,
 );
-equal("schema remains 12", db.prepare("PRAGMA user_version").get().user_version, 12);
+equal(
+  `schema remains ${MIGRATIONS.length}`,
+  db.prepare("PRAGMA user_version").get().user_version,
+  MIGRATIONS.length,
+);
 const child = spawnSync(
   process.execPath,
   [

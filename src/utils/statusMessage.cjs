@@ -90,6 +90,7 @@ class StatusMessage {
         this.phase,
         this.reactionClock,
       );
+      if (!this.reaction) logger.debug("[status] initial progress reaction unavailable");
       return this;
     }
     try {

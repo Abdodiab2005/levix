@@ -656,7 +656,7 @@ and blacklist middleware, the prefix lookup, every permission check) with no
 | `moderation_flags` | members waiting for admin review after warn-limit FLAG (or a KICK the bot could not perform): canonical id, effective points (`warn_count`), last rule, time, reasons, `last_notified_at`, `repeat_points` | wiped on unlink |
 | `moderation_applied` | one row per moderated message id (`outcome`, `kicked`, `notified`) so a WhatsApp redelivery is applied once. Rows older than 7 days are swept | wiped on unlink |
 | `reaction_rules` | Free Core reaction rule configuration; disabled by default, no tier rule-count cap; managed only through `src/automation/manage.js` (panel Reaction rules screen, `/dashboard/api/reactions*`) | disabled on unlink and restore |
-| `reaction_events` / `reaction_state` / `reaction_invalidations` | bounded hashed transport claims, latest emoji transitions and deletion/edit markers; no original payload | short TTL, wiped on unlink, excluded from backups |
+| `reaction_events` / `reaction_state` / `reaction_slot_aliases` / `reaction_invalidations` | bounded hashed transport claims, latest emoji transitions, the hashed alias key → shared state key map for verified PN/LID forms of one slot, and deletion/edit markers; no original payload | short TTL, wiped on unlink, excluded from backups |
 
 `forward_scores` gains a row per forwarded message, so it expires; the sweep
 runs at boot and every six hours (`sweepExpired()` in `db.cjs`). Sticker files
