@@ -140,6 +140,20 @@ const SETTINGS = [
     hint: "Hides progress lines. Results, errors and security notices still appear.",
   },
   {
+    key: "progress_style",
+    type: "string",
+    default: "reaction",
+    choices: ["reaction", "text", "private"],
+    choiceLabels: {
+      reaction: "Reaction on the message",
+      text: "Text line in the reply chat",
+      private: "Text line in the owner's private chat",
+    },
+    group: "general",
+    label: "Progress style",
+    hint: "How a command shows that it is working. A reaction on the message is the default and shows no text. A text line is edited into the answer. Private sends that line to the linked account's own chat. Turn on Hide progress messages to show nothing.",
+  },
+  {
     key: "message_watermark",
     type: "bool",
     default: false,

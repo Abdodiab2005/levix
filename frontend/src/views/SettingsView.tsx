@@ -505,6 +505,7 @@ export const SettingsView: React.FC = () => {
   const replyRoute = useSavedValue(String(settings["reply_route"] || "same_chat"));
   const replyChat = useSavedValue(String(settings["reply_route_chat"] || ""));
   const replyOverrides = useSavedValue(String(settings["reply_route_overrides"] || ""));
+  const progressStyle = useSavedValue(String(settings["progress_style"] || "reaction"));
   const commandParser = useSavedValue(String(settings["command_parser"] || "v2"));
   const connectionLogLevel = useSavedValue(String(settings["connection_log_level"] || "info"));
   const weatherKey = useSavedValue(String(settings["openweathermap_api_key"] || ""));
@@ -1058,6 +1059,28 @@ export const SettingsView: React.FC = () => {
                 value={replyOverrides.value}
                 onChange={(e) => replyOverrides.setValue(e.target.value)}
               />
+            </SaveField>
+            <SaveField
+              label={t("progressStyle")}
+              description={t("progressStyleDesc")}
+              htmlFor="progress-style"
+              dirty={progressStyle.dirty}
+              saving={progressStyle.status === "saving"}
+              justSaved={progressStyle.status === "saved"}
+              error={progressStyle.error}
+              onSave={() => progressStyle.save((next) => persistSetting("progress_style", next))}
+              onRevert={progressStyle.revert}
+              {...saveLabels}
+            >
+              <Select
+                id="progress-style"
+                value={progressStyle.value}
+                onChange={(e) => progressStyle.setValue(e.target.value)}
+              >
+                <option value="reaction">{t("progressStyleReaction")}</option>
+                <option value="text">{t("progressStyleText")}</option>
+                <option value="private">{t("progressStylePrivate")}</option>
+              </Select>
             </SaveField>
             <div className="flex items-center justify-between gap-3">
               <CardHeader
