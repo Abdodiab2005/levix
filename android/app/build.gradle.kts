@@ -191,13 +191,15 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        // 90 is above every code that exists: 79 is the highest published on
-        // Google Play, 88 was the Phase 01 test build and 89 is reserved for the
-        // forward-versioned rollback build in
-        // docs/plans/v6/evidence/phase-01-upgrade-rollback.md. Android refuses an
-        // install whose versionCode is lower, and a rollback has to be installable.
-        versionCode = 90
-        versionName = "5.1.0"
+        // 92 is above every code that exists or is reserved: 87 is the highest
+        // known published on Google Play (Play Console was not reachable when
+        // this was chosen, so the number is unverified against Play), 90 is
+        // v5.1.0, 91 is the Play build of 5.1.0, and 93 and 94 stay free for the
+        // Play build and the forward-versioned rollback of this release. Android
+        // refuses an install whose versionCode is lower, and a rollback has to be
+        // installable (docs/plans/v6/evidence/release-5.2.0-rollback.md).
+        versionCode = 92
+        versionName = "5.2.0"
         buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
 

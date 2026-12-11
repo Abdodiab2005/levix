@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.2.0
+
+- Commands and AI answers now show their progress as a small reaction on your message (thinking, searching, converting, downloading and so on) instead of a "working on it" bubble that is edited later. The reaction disappears when the answer arrives. `!restart` and `!stopbot` still reply in text. A new setting, "Show AI tool progress text", brings the old AI progress line back; it is off because tool text can contain your queries.
+- A reaction rule no longer runs on a reaction that arrived as history or while Levix was still finishing setup, and Levix's own progress reactions never start a rule. A reaction you make from your own phone still works.
+- The foreground notification on Android is posted again only when its text changes, with a 10 minute safety refresh, instead of every 30 seconds. The Android log file stops growing at 512 KiB per copy.
+- The control panel stops polling while its tab is hidden, never has two status requests in flight at once, and polls again when you come back. `combined.log` and `error.log` rotate at 8 MiB and 2 MiB. The extension check runs every 60 seconds when no Plus module is installed.
+- The Android home screen and its alerts show the WhatsApp status in your language, with no raw error text.
+- The Connection screen offers Reconnect now while Levix is retrying, keeps a single secondary action as an icon button, and shows the retry countdown in a notice. The account card shows its state as a dot at the top corner (hover or screen reader text names it) and its title wraps at large text sizes.
+
 ## 5.1.0
 
 - Levix no longer runs a command in the seconds after a connection opens but before setup finishes. A command sent in that window used to see empty owner and admin lists, so it could be refused or run with the wrong permissions. It now waits, and the Connection screen says Levix is finishing setup.
