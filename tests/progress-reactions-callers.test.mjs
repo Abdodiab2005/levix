@@ -185,11 +185,18 @@ section("C6: Gemini closes status on early exits");
   const text = source("src/commands/gemini.cjs");
   const start = text.indexOf('t("bot.ai.gemini.thinking")');
   const tail = text.slice(start);
+  // Linear scan instead of one regex: comment lines inside the finally block
+  // are dropped first, then the block must open with the guarded cancel.
+  const finallyAt = tail.lastIndexOf("} finally {");
+  const block = tail
+    .slice(finallyAt)
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//"))
+    .join(" ")
+    .replace(/\s+/g, " ");
   ok(
     "C6: unconditional final cleanup",
-    /finally\s*\{(?:\s*\/\/[^\n]*)*\s*if\s*\(!status\.closed\)\s*await status\.cancel\(\)/.test(
-      tail,
-    ),
+    finallyAt >= 0 && block.startsWith("} finally { if (!status.closed) await status.cancel();"),
   );
 }
 finish();
