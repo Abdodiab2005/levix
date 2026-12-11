@@ -78,7 +78,7 @@ git switch --detach cef96967dcdb0a3222df3a85a16363298caf69a3
 ./gradlew :app:assembleRelease        # owner's keystore, for the real id
 ```
 
-Codes: 90 is v5.1.0 on GitHub, 91 is the last version published on Google Play (owner, 2026-12-11), 92 is v5.2.0, 93 is left for the Play build of 5.2.0 and 94 for this rollback. Play Console was not read, so 93 and 94 are plans: check the Play tracks before building with either.
+Codes: 90 is v5.1.0 on GitHub, 91 is the last version published on Google Play, 92 is v5.2.0, 93 is left for the Play build of 5.2.0 and 94 for this rollback. Play Console was not read, so 93 and 94 are plans: check the Play tracks before building with either.
 
 Build the rollback artifact before it is needed. Only the owner holds the keystore, so only the owner can produce an artifact the real `net.leviro.levix` accepts as an update.
 

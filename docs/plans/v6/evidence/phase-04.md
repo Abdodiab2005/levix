@@ -91,9 +91,9 @@ Mutations, each fails a named check and none crashes:
 
 ## Addendum: the operator can choose the progress style (2026-12-11)
 
-Requested by the owner during release preparation: a switch between the reaction and the old text line, a way to show progress in the owner's private chat, and a way to hide it.
+Added during release preparation: a switch between the reaction and the old text line, a way to show progress in the owner's private chat, and a way to hide it.
 
-| owner request | where it lives |
+| need | where it lives |
 | --- | --- |
 | Turn the reaction feature on or off | `progress_style` (Settings, General): `reaction` (default) or `text`. In `text` every caller shows the legacy edited line, so the old behavior is one setting away. |
 | Show progress in a private chat | `progress_style` `private`: the line goes to the linked account's own chat through a default `progress` category override in `src/messaging/router.cjs`. An explicit `reply_route_overrides` entry for `progress` beats it. A reaction cannot live in another chat, so only the text styles can be private. |
