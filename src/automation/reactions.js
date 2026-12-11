@@ -91,6 +91,26 @@ function linkedIdsFor(sock) {
   }
   return ids;
 }
+
+// Progress and the phone share one WhatsApp actor. A simultaneous phone write
+// cannot be distinguished from our write and may race this ledger reset.
+export function resetLinkedReactionSlot(sock, key) {
+  const linked = linkedIdsFor(sock);
+  const chat = jid(key?.remoteJid);
+  if (!linked.length || !chat || typeof key?.id !== "string" || !idPattern.test(key.id)) return;
+  if (typeof key.fromMe !== "boolean") return;
+  const group = chat.endsWith("@g.us");
+  const author = key.fromMe ? linked[0] : group ? user(key.participant) : chat;
+  if (!author) return;
+  const chats = expand(chat, key.remoteJidAlt);
+  const authors = expand(author, [key.participantAlt, group ? null : key.remoteJidAlt]);
+  const actors = [...new Set(linked.flatMap((id) => expand(id)))];
+  const slots = [];
+  for (const c of chats)
+    for (const a of authors)
+      for (const actor of actors) slots.push(hash([linked[0], c, key.id, key.fromMe, a, actor]));
+  store.resetReactionSlots(slots);
+}
 function isLinkedActor(sock, author) {
   return linkedIdsFor(sock).some((id) => sameIdentity(id, author));
 }

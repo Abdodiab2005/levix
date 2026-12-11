@@ -433,6 +433,8 @@
   "visionUnsupportedNotice": "The selected model does not support Vision (image understanding). Feature disabled automatically.",
   "sttUnsupportedNotice": "The selected model does not support Speech-to-Text (STT). Feature disabled automatically.",
   "aiSttEnabled": "Enable Speech-to-Text (STT)",
+  "aiProgressText": "Show AI tool progress text",
+  "aiProgressTextDesc": "Show tool progress text, which can contain queries and other parameters.",
   "aiSttEnabledDesc": "Audio transcription and voice note understanding using the active model",
   "providerGemini": "Google Gemini",
   "providerGeminiDesc": "Default provider with native Google Search, Files upload, and Multimodal support",

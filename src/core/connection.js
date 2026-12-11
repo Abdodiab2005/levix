@@ -174,6 +174,7 @@ export function describeCloseError(error) {
  * the session. Only the session writes it.
  */
 export const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+export const LIVE_CHECK = Symbol.for("levix.socketLive");
 
 /** Mark a socket ready (true) or not ready (false). Never throws. */
 export function markRuntimeReady(sock, ready) {

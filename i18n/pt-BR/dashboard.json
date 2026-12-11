@@ -433,6 +433,8 @@
   "visionUnsupportedNotice": "O modelo selecionado não é compatível com Visão (compreensão de imagens). Recurso desativado automaticamente.",
   "sttUnsupportedNotice": "O modelo selecionado não é compatível com Voz para Texto (STT). Recurso desativado automaticamente.",
   "aiSttEnabled": "Ativar Voz para Texto (STT)",
+  "aiProgressText": "Mostrar texto de progresso das ferramentas de IA",
+  "aiProgressTextDesc": "Mostra o progresso das ferramentas, que pode conter consultas e outros parâmetros.",
   "aiSttEnabledDesc": "Transcrição de áudio e compreensão de mensagens de voz usando o modelo ativo",
   "providerGemini": "Google Gemini",
   "providerGeminiDesc": "Provedor padrão com Pesquisa Google nativa, envio de arquivos e suporte Multimodal",

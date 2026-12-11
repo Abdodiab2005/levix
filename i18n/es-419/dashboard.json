@@ -433,6 +433,8 @@
   "visionUnsupportedNotice": "El modelo seleccionado no admite Visión (comprensión de imágenes). La función se desactivó automáticamente.",
   "sttUnsupportedNotice": "El modelo seleccionado no admite voz a texto (STT). La función se desactivó automáticamente.",
   "aiSttEnabled": "Habilitar voz a texto (STT)",
+  "aiProgressText": "Mostrar texto de progreso de las herramientas de IA",
+  "aiProgressTextDesc": "Muestra el progreso de las herramientas, que puede contener consultas y otros parámetros.",
   "aiSttEnabledDesc": "Transcripción de audio y comprensión de notas de voz usando el modelo activo",
   "providerGemini": "Google Gemini",
   "providerGeminiDesc": "Proveedor predeterminado con Búsqueda de Google nativa, subida de archivos y soporte multimodal",

@@ -143,6 +143,7 @@ export function withOutboundSavers(sock) {
     delete wireOptions.levix;
     delete wireOptions.signal;
     delete wireOptions.deliveryGuard;
+    delete wireOptions.progressReaction;
     // Automation refreshes remote membership after preparation, then checks
     // local policy synchronously. Nothing can interleave with the final send.
     if (options?.deliveryGuard) {
@@ -152,6 +153,18 @@ export function withOutboundSavers(sock) {
     // No await between this check and Baileys: cancellation cannot retract a
     // send already initiated, but must prevent a new one after preparation.
     signal?.throwIfAborted();
+    if (options?.progressReaction) {
+      try {
+        const live = sock[Symbol.for("levix.socketLive")];
+        if (
+          sock[Symbol.for("levix.runtimeReady")] === false ||
+          (typeof live === "function" && !live())
+        )
+          return { key: null, refused: true };
+      } catch {
+        return { key: null, refused: true };
+      }
+    }
     // Assign the id before relay. Baileys can emit the local echo while
     // sendMessage is still awaiting, and the content cache is written only
     // after the promise resolves. A refused delivery guard never reaches here.
@@ -160,7 +173,10 @@ export function withOutboundSavers(sock) {
     if (typeof wireOptions.messageId !== "string" || !wireOptions.messageId) {
       wireOptions.messageId = localMessageId(sock.user?.id);
     }
-    rememberOutboundId(wireOptions.messageId);
+    const registered = rememberOutboundId(wireOptions.messageId);
+    // Progress must never relay without a registered echo id, including when
+    // another send filled the cache after the helper's earlier capacity check.
+    if (!registered && options?.progressReaction) return { key: null, refused: true };
     const result = await original(jid, payload, wireOptions);
     try {
       if (

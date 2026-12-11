@@ -428,6 +428,30 @@ function preview(value, length = 40) {
   return text.length > length ? `${text.slice(0, length)}...` : text;
 }
 
+const TOOL_PHASE = Object.freeze({
+  web_search: "searching",
+  search_wikipedia: "searching",
+  search_news: "searching",
+  fetch_url: "searching",
+  save_memory: "thinking",
+  search_memory: "searching",
+  forget_memory: "thinking",
+  grant_role: "thinking",
+  revoke_role: "thinking",
+  list_roles: "thinking",
+  get_datetime: "thinking",
+  calculate: "calculating",
+  create_reminder: "thinking",
+  cancel_reminder: "thinking",
+  speak: "speaking",
+  generate_image: "converting",
+  transcribe_audio: "transcribing",
+  search_levix_docs: "searching",
+  open_levix_doc_section: "searching",
+  create_poll: "thinking",
+  summarize_chat: "thinking",
+});
+
 const TOOLS = {
   web_search: {
     declaration: {
@@ -1660,6 +1684,7 @@ function runToolWithDeadline(name, args, context, ms) {
 
 module.exports = {
   TOOLS,
+  TOOL_PHASE,
   ToolInputError,
   toolDeclarations,
   describeCall,
