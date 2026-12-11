@@ -5,7 +5,7 @@ import { equal, finish, ok, require, section, useTempDataDir } from "./harness.m
 
 const data = useTempDataDir("levix-reactions");
 const store = require("./src/db/store.cjs");
-const { db } = require("./src/db/db.cjs");
+const { db, sweepExpired } = require("./src/db/db.cjs");
 const { makeEventBuffer } = await import("@whiskeysockets/baileys");
 const { createReactionIntake, REACTION_LIMITS, attachReactionIntake, disposeReactionIntake,
   invalidateReactionMessage } = await import("../src/automation/reactions.js");
@@ -413,7 +413,7 @@ db.exec("DELETE FROM reaction_invalidations");
 store.invalidateReactionLookup(["long-lived"], clock + 10000, clock, 1);
 store.invalidateReactionLookup(["overflow"], clock + 1000, clock - 1000, 1);
 equal("global invalidation never shortens a live expiry", db.prepare("SELECT expires_at FROM reaction_invalidations WHERE invalidation_key='*'").get().expires_at, clock + 10000);
-db.exec("DELETE FROM reaction_events; DELETE FROM reaction_state");
+db.exec("DELETE FROM reaction_events; DELETE FROM reaction_state; DELETE FROM reaction_slot_aliases");
 const expiresAt = clock + REACTION_LIMITS.ttlMs;
 store.withImmediateTransaction(() => {
   const insert = db.prepare("INSERT INTO reaction_events VALUES (?,?)");
@@ -425,25 +425,101 @@ equal("live event claim retained", db.prepare("SELECT COUNT(*) AS n FROM reactio
 db.exec("DELETE FROM reaction_events");
 store.withImmediateTransaction(() => {
   const insert = db.prepare("INSERT INTO reaction_state VALUES (?,?,?,?)");
-  for (let index = 0; index < store.REACTION_LEDGER_CAP; index++) insert.run(`state-${index}`, clock, "😀", expiresAt);
+  const alias = db.prepare("INSERT INTO reaction_slot_aliases VALUES (?,?,?)");
+  for (let index = 0; index < store.REACTION_LEDGER_CAP; index++) {
+    insert.run(`state-${index}`, clock, "😀", expiresAt);
+    alias.run(`state-${index}`, `state-${index}`, expiresAt);
+  }
 });
-equal("state cap refuses work", store.claimReactionEvent(next, clock), null);
+const freshClaim = { ...next, slotKeys: ["fresh"], emoji: "👍" };
+equal("state cap refuses a new group", store.claimReactionEvent(freshClaim, clock), null);
+equal("refused claim writes no alias", db.prepare("SELECT 1 FROM reaction_slot_aliases WHERE slot_key='fresh'").get(), undefined);
 equal("live state retained", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, store.REACTION_LEDGER_CAP);
-const aliasClaim = { ...next, slotKeys: ["state-0", "slot", "slot"], timestampMs: clock + 1, emoji: "👍" };
-equal("a known slot cannot make room for a new alias at capacity", store.claimReactionEvent(aliasClaim, clock), null);
-db.prepare("DELETE FROM reaction_state WHERE slot_key = ?").run("state-1");
-equal("one free row admits one distinct new alias", store.claimReactionEvent(aliasClaim, clock), "change");
-equal("the new alias holds the updated state", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key = ?").get("slot")?.emoji, "👍");
-equal("existing aliases can still be updated at capacity", store.claimReactionEvent({
+db.prepare("DELETE FROM reaction_state WHERE slot_key = 'state-1'").run();
+equal("one free row admits a new group", store.claimReactionEvent(freshClaim, clock), "add");
+equal("the new alias names its own state", db.prepare("SELECT state_key FROM reaction_slot_aliases WHERE slot_key='fresh'").get()?.state_key, "fresh");
+equal("the new group holds the claim", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key='fresh'").get()?.emoji, "👍");
+const aliasClaim = { ...next, eventKey: "existing-alias", slotKeys: ["state-0", "slot", "slot"], timestampMs: clock + 1, emoji: "👍" };
+equal("an alias of an existing group needs no new state row", store.claimReactionEvent(aliasClaim, clock), "change");
+equal("the new alias joins the existing group", db.prepare("SELECT state_key FROM reaction_slot_aliases WHERE slot_key='slot'").get()?.state_key, "state-0");
+equal("no state row was added", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, store.REACTION_LEDGER_CAP);
+equal("the shared row holds the new emoji", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key='state-0'").get()?.emoji, "👍");
+equal("existing aliases still share the updated state", store.claimReactionEvent({
   ...aliasClaim, eventKey: "existing-aliases", timestampMs: clock + 2, emoji: "😀",
 }, clock), "change");
-equal("expiry frees capacity", store.claimReactionEvent({ ...next, timestampMs: expiresAt + 1, expiresAt: expiresAt + 100 }, expiresAt + 1), "add");
+equal("expiry frees capacity", store.claimReactionEvent({ ...next, eventKey: "after-expiry", slotKeys: ["after-expiry"], timestampMs: expiresAt + 1, expiresAt: expiresAt + 100 }, expiresAt + 1), "add");
+db.exec("DELETE FROM reaction_events; DELETE FROM reaction_state; DELETE FROM reaction_slot_aliases");
+const hub = "hub";
+db.prepare("INSERT INTO reaction_state VALUES (?,?,?,?)").run(hub, clock, "😀", expiresAt);
+store.withImmediateTransaction(() => {
+  const alias = db.prepare("INSERT INTO reaction_slot_aliases VALUES (?,?,?)");
+  for (let index = 0; index < store.REACTION_ALIAS_CAP; index++) alias.run(`alias-${index}`, hub, expiresAt);
+});
+const aliasOverflow = { eventKey: "alias-overflow", slotKeys: ["alias-new"], timestampMs: clock + 1, emoji: "👍", expiresAt };
+equal("alias cap refuses work", store.claimReactionEvent(aliasOverflow, clock), null);
+equal("refused alias claim writes no alias", db.prepare("SELECT 1 FROM reaction_slot_aliases WHERE slot_key='alias-new'").get(), undefined);
+equal("refused alias claim leaves the shared state", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key=?").get(hub)?.emoji, "😀");
 store.clearWhatsAppDirectory();
 equal("unlink clears event claims", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, 0);
 equal("unlink clears transitions", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, 0);
+equal("unlink clears alias groups", db.prepare("SELECT COUNT(*) AS n FROM reaction_slot_aliases").get().n, 0);
 equal("unlink clears invalidation hashes", db.prepare("SELECT COUNT(*) AS n FROM reaction_invalidations").get().n, 0);
 equal("unlink retains configuration disabled", db.prepare("SELECT COUNT(*) AS n FROM reaction_rules WHERE enabled=1").get().n, 0);
 ok("unlink retains rules", db.prepare("SELECT COUNT(*) AS n FROM reaction_rules").get().n > 0);
+
+section("verified alias keys share one state; a reset clears it for every alias");
+{
+  const [a1, a2, b1] = ["a1", "a2", "b1"].map((name) => name.padEnd(64, "0"));
+  const base = clock;
+  const ttl = base + REACTION_LIMITS.ttlMs;
+  const aliasState = (slotKey) =>
+    db.prepare("SELECT state_key FROM reaction_slot_aliases WHERE slot_key = ?").get(slotKey)?.state_key;
+  store.clearWhatsAppDirectory();
+
+  equal("disjoint claims are independent", [
+    store.claimReactionEvent({ eventKey: "iso-a", slotKeys: [a1], timestampMs: base + 1, emoji: "😀", expiresAt: ttl }, base + 1),
+    store.claimReactionEvent({ eventKey: "iso-b", slotKeys: [b1], timestampMs: base + 2, emoji: "👍", expiresAt: ttl }, base + 2),
+  ].join(","), "add,add");
+  equal("disjoint keys keep separate state rows", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, 2);
+  store.resetReactionSlots([a1]);
+  equal("a reset of one group leaves the other", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key = ?").get(b1)?.emoji, "👍");
+  equal("the reset group has no state", db.prepare("SELECT COUNT(*) AS n FROM reaction_state WHERE slot_key = ?").get(a1)?.n, 0);
+  equal("the reset keeps alias membership", aliasState(a1), a1);
+
+  store.clearWhatsAppDirectory();
+  equal("first multi-alias claim", store.claimReactionEvent({
+    eventKey: "merge-1", slotKeys: [a1, a2], timestampMs: base + 10, emoji: "😀", expiresAt: ttl,
+  }, base + 10), "add");
+  equal("the claim's aliases share one state", new Set([a1, a2].map(aliasState)).size, 1);
+  equal("a disjoint key starts its own group", store.claimReactionEvent({
+    eventKey: "merge-b", slotKeys: [b1], timestampMs: base + 20, emoji: "👍", expiresAt: ttl,
+  }, base + 20), "add");
+  equal("two groups keep two state rows", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, 2);
+  const merged = store.claimReactionEvent({
+    eventKey: "merge-2", slotKeys: [a2, b1], timestampMs: base + 21, emoji: "❤️", expiresAt: ttl,
+  }, base + 21, true);
+  equal("a claim that reaches both groups merges them", merged?.type, "change");
+  equal("the newest group's previous state wins the merge", merged?.previousEmoji, "👍");
+  equal("merging leaves one state row", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, 1);
+  equal("every alias points at the merged state", new Set([a1, a2, b1].map(aliasState)).size, 1);
+  equal("the merged state holds the new emoji", db.prepare("SELECT emoji FROM reaction_state WHERE slot_key = ?").get(aliasState(b1))?.emoji, "❤️");
+  equal("latestReactionSlot resolves through an alias", store.latestReactionSlot([a1])?.emoji, "❤️");
+  store.resetReactionSlots([a2]);
+  equal("a reset through any alias clears the shared state", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, 0);
+  equal("reset keeps every alias row", db.prepare("SELECT COUNT(*) AS n FROM reaction_slot_aliases").get().n, 3);
+  equal("a later claim through a1 sees no previous state", store.claimReactionEvent({
+    eventKey: "merge-3", slotKeys: [a1], timestampMs: base + 30, emoji: "😀", expiresAt: ttl,
+  }, base + 30), "add");
+  equal("the surviving alias still reaches the new state", store.latestReactionSlot([b1])?.emoji, "😀");
+
+  db.exec("DELETE FROM reaction_state; DELETE FROM reaction_slot_aliases");
+  const sweepNow = Date.now();
+  db.prepare("INSERT INTO reaction_slot_aliases VALUES (?,?,?)").run(a1, a1, sweepNow - 1);
+  db.prepare("INSERT INTO reaction_slot_aliases VALUES (?,?,?)").run(a2, a2, sweepNow + 60_000);
+  sweepExpired();
+  equal("expired alias rows are swept", db.prepare("SELECT COUNT(*) AS n FROM reaction_slot_aliases").get().n, 1);
+  db.exec("DELETE FROM reaction_slot_aliases");
+}
 
 section("intake and rules agree on emoji samples");
 {

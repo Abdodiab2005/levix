@@ -89,6 +89,7 @@ db.prepare("INSERT INTO moderation_applied (group_id, message_id, outcome, appli
 db.prepare("INSERT INTO reaction_rules (id,chat_jid,enabled) VALUES ('backup-rule','120363000000001@g.us',1)").run();
 db.prepare("INSERT INTO reaction_events VALUES ('event-sentinel',9999999999999)").run();
 db.prepare("INSERT INTO reaction_state VALUES ('state-sentinel',1,'😀',9999999999999)").run();
+db.prepare("INSERT INTO reaction_slot_aliases VALUES ('alias-sentinel','state-sentinel',9999999999999)").run();
 db.prepare("INSERT INTO reaction_invalidations VALUES ('delete-sentinel',9999999999999)").run();
 const preview = describeBackupContents();
 equal("preview keys", preview.apiKeys.join(","), "gemini_api_key,openai_api_key");
@@ -109,7 +110,7 @@ equal("stage contains only filtered database and selected files", stagedFiles?.j
   `stickers/cd/${shaB}.thumb.webp`, `stickers/cd/${shaB}.webp`,
 ].sort().join(","));
 const first = await unpack(file);
-for (const table of ["reaction_events", "reaction_state", "reaction_invalidations"])
+for (const table of ["reaction_events", "reaction_state", "reaction_slot_aliases", "reaction_invalidations"])
   equal(`${table} excluded`, first.copy.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0);
 equal("reaction configuration backed up", first.copy.prepare("SELECT id FROM reaction_rules").get().id, "backup-rule");
 equal("account LID", first.manifest.account.lid, "123456789@lid");

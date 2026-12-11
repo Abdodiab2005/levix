@@ -2405,7 +2405,11 @@ try {
     equal("shown v1 owner role is kept", shownOwner.senders.role, "owner");
     equal("shown v1 owner id is kept", shownOwner.senders.ids[0], reactor);
     equal("shown v1 owner closes linked messages", shownOwner.allowOthersOnLinkedMessages, false);
-    equal("schema stays 12", db.prepare("PRAGMA user_version").get().user_version, 12);
+    equal(
+      `schema stays ${database.MIGRATIONS.length}`,
+      db.prepare("PRAGMA user_version").get().user_version,
+      database.MIGRATIONS.length,
+    );
 
     const created = manage.createRule({
       chatJid: group,

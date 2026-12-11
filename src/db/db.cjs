@@ -763,6 +763,22 @@ const MIGRATIONS = [
       CREATE INDEX idx_reaction_budgets_expiry ON reaction_budgets(expires_at);
     `);
   },
+  // v13 — verified alias groups. From v13 on reaction_state.slot_key holds a
+  // state key shared by every alias of one slot. Existing rows become one-key
+  // groups, exactly what v5.2.0 wrote (one row per claim). v11 and v12 stay.
+  (database) => {
+    database.exec(`
+      CREATE TABLE reaction_slot_aliases (
+        slot_key TEXT PRIMARY KEY,
+        state_key TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_reaction_slot_aliases_state ON reaction_slot_aliases (state_key);
+      CREATE INDEX idx_reaction_slot_aliases_expiry ON reaction_slot_aliases (expires_at);
+      INSERT INTO reaction_slot_aliases (slot_key, state_key, expires_at)
+        SELECT slot_key, slot_key, expires_at FROM reaction_state;
+    `);
+  },
 ];
 
 function migrate(database, migrations = MIGRATIONS) {
@@ -922,11 +938,13 @@ function parseJson(text, fallback) {
 /** Delete whatever has aged out. Cheap; called at boot and on a timer. */
 function sweepExpired() {
   try {
-    q("DELETE FROM reaction_events WHERE expires_at <= ?").run(Date.now());
-    q("DELETE FROM reaction_state WHERE expires_at <= ?").run(Date.now());
-    q("DELETE FROM reaction_invalidations WHERE expires_at <= ?").run(Date.now());
-    q("DELETE FROM reaction_executions WHERE expires_at <= ?").run(Date.now());
-    q("DELETE FROM reaction_budgets WHERE expires_at <= ?").run(Date.now());
+    const now = Date.now();
+    q("DELETE FROM reaction_events WHERE expires_at <= ?").run(now);
+    q("DELETE FROM reaction_state WHERE expires_at <= ?").run(now);
+    q("DELETE FROM reaction_slot_aliases WHERE expires_at <= ?").run(now);
+    q("DELETE FROM reaction_invalidations WHERE expires_at <= ?").run(now);
+    q("DELETE FROM reaction_executions WHERE expires_at <= ?").run(now);
+    q("DELETE FROM reaction_budgets WHERE expires_at <= ?").run(now);
   } catch {
     logger.warn("[DB] reaction metadata sweep failed");
   }

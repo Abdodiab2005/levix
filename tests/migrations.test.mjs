@@ -17,6 +17,7 @@ const EXPECTED_TABLES = [
   "reaction_rules",
   "reaction_events",
   "reaction_state",
+  "reaction_slot_aliases",
   "reaction_invalidations",
   "ai_history",
   "baileys_auth",
@@ -253,6 +254,57 @@ section("an existing v9 database gains moderation_applied without rewriting grou
     .get("120363-v10@g.us").settings;
   equal("group JSON is unchanged", after, before);
   database.close();
+}
+
+section("an existing v12 database gains one alias row per reaction state row");
+
+{
+  const database = scratchDatabase();
+  migrate(database, MIGRATIONS.slice(0, 12));
+  ok("aliases are not there yet", !tablesOf(database).includes("reaction_slot_aliases"));
+  const first = "a".repeat(64);
+  const second = "b".repeat(64);
+  database.prepare("INSERT INTO reaction_state VALUES (?,?,?,?)").run(first, 10, "😀", 9999);
+  database.prepare("INSERT INTO reaction_state VALUES (?,?,?,?)").run(second, 20, "👍", 8888);
+
+  migrate(database);
+  equal("the upgrade reaches the latest version", versionOf(database), MIGRATIONS.length);
+  const aliases = database
+    .prepare("SELECT slot_key, state_key, expires_at FROM reaction_slot_aliases ORDER BY slot_key")
+    .all();
+  equal("one alias row per existing state row", aliases.length, 2);
+  equal("legacy rows become one-key groups", aliases.map((row) => `${row.slot_key}:${row.state_key}`).join(","),
+    `${first}:${first},${second}:${second}`);
+  equal("the alias expiry follows the state row", aliases[0].expires_at, 9999);
+  database.close();
+}
+
+section("a claim through a migrated one-key alias changes that state");
+
+{
+  const store = require("./src/db/store.cjs");
+  const key = "c".repeat(64);
+  db.prepare("INSERT INTO reaction_state VALUES (?,?,?,?)").run(key, 100, "😀", clockFuture());
+  db.prepare("INSERT INTO reaction_slot_aliases VALUES (?,?,?)").run(key, key, clockFuture());
+  try {
+    const transition = store.claimReactionEvent(
+      { eventKey: "legacy-claim", slotKeys: [key], timestampMs: 101, emoji: "👍", expiresAt: clockFuture() },
+      101,
+      true,
+    );
+    equal("the legacy key changes the stored emoji", transition?.type, "change");
+    equal("the previous emoji comes from the migrated row", transition?.previousEmoji, "😀");
+    equal("the claim reuses the same state row", db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n, 1);
+    equal("the claim keeps one alias row per key", db.prepare("SELECT COUNT(*) AS n FROM reaction_slot_aliases").get().n, 1);
+  } finally {
+    db.prepare("DELETE FROM reaction_events WHERE event_key = ?").run("legacy-claim");
+    db.prepare("DELETE FROM reaction_state WHERE slot_key = ?").run(key);
+    db.prepare("DELETE FROM reaction_slot_aliases WHERE slot_key = ?").run(key);
+  }
+}
+
+function clockFuture() {
+  return Date.now() + 60_000;
 }
 
 section("an existing v1 schedule survives the v2 upgrade");

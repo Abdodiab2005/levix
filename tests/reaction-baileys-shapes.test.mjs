@@ -285,15 +285,22 @@ section("B2 · a verified DM pair survives Baileys target cleanup");
       linkedSlots?.length,
       8,
     );
-    const state = db.prepare("SELECT 1 FROM reaction_state WHERE slot_key = ?");
-    equal("every linked alias is written", linkedSlots?.filter((key) => state.get(key)).length, 8);
+    const alias = db.prepare("SELECT state_key FROM reaction_slot_aliases WHERE slot_key = ?");
+    const groupKeys = new Set(linkedSlots?.map((key) => alias.get(key)?.state_key));
+    equal("every linked alias shares one state key", groupKeys.size, 1);
+    const [stateKey] = groupKeys;
+    equal(
+      "every linked alias is written",
+      linkedSlots?.filter((key) => alias.get(key)?.state_key === stateKey).length,
+      8,
+    );
     const pnOnly = original(peer, second);
     pnOnly.key.id = paired.key.id;
     resetLinkedReactionSlot(sock, pnOnly.key);
     equal(
-      "a reset through the PN-only key clears every linked alias",
-      linkedSlots?.filter((key) => state.get(key)).length,
-      0,
+      "a reset through the PN-only key clears the shared state",
+      db.prepare("SELECT 1 FROM reaction_state WHERE slot_key = ?").get(stateKey),
+      undefined,
     );
 
     deliverReaction(ev, paired, ++clock);
@@ -632,6 +639,109 @@ try {
   );
 } finally {
   debug.mock.restore();
+}
+
+section("B5 · a progress reset clears the shared state of every verified alias");
+{
+  const resetState = () =>
+    db.exec(
+      "DELETE FROM reaction_events; DELETE FROM reaction_state; DELETE FROM reaction_slot_aliases",
+    );
+  const stateRows = () => db.prepare("SELECT COUNT(*) AS n FROM reaction_state").get().n;
+  const aliasRows = () => db.prepare("SELECT COUNT(*) AS n FROM reaction_slot_aliases").get().n;
+
+  await withEngine(
+    async ({ sock, engine, actions, target, at, enable }) => {
+      resetState();
+      enable();
+      at(1500);
+      const message = target(1000, peer);
+      deliverStanza(sock, message);
+      equal("the LID DM original is cached", engine.intake.stats().items, 1);
+      deliverReaction(sock.ev, message, at(2000), { actorFromMe: true });
+      await engine.settled();
+      equal("the add is excluded by the remove-only rule", engine.stats().lastCode, "NO_MATCH");
+      equal("the linked claim stores one shared state", stateRows(), 1);
+      equal(
+        "the shared state holds the emoji",
+        db.prepare("SELECT emoji FROM reaction_state").get().emoji,
+        "😀",
+      );
+      const aliases = aliasRows();
+      equal("the linked claim records every verified alias", aliases, 8);
+
+      engine.intake.resetLookup();
+      resetLinkedReactionSlot(sock, { remoteJid: peer, id: message.key.id, fromMe: false });
+      equal("the progress reset clears the shared state", stateRows(), 0);
+      equal("the progress reset keeps alias membership", aliasRows(), aliases);
+
+      deliverStanza(sock, message);
+      equal("the original is cached again", engine.intake.stats().items, 1);
+      deliverReaction(sock.ev, message, at(3000), { actorFromMe: true, text: "" });
+      await engine.settled();
+      equal(
+        "no stale emoji survives to match the remove rule",
+        engine.stats().lastCode,
+        "NO_MATCH",
+      );
+      equal("the remove dispatches nothing", actions.length, 0);
+      equal(
+        "only the empty remove state remains",
+        db.prepare("SELECT emoji FROM reaction_state").get()?.emoji,
+        "",
+      );
+    },
+    { transitions: ["remove"], chat: lid },
+  );
+
+  await withEngine(
+    async ({ sock, engine, actions, target, at, enable }) => {
+      resetState();
+      enable();
+      at(1500);
+      const message = target(1000, peer);
+      deliverStanza(sock, message);
+      deliverReaction(sock.ev, message, at(2000), { actorFromMe: true });
+      await engine.settled();
+      equal("the control add is also excluded", engine.stats().lastCode, "NO_MATCH");
+      engine.intake.resetLookup();
+      deliverStanza(sock, message);
+      deliverReaction(sock.ev, message, at(3000), { actorFromMe: true, text: "" });
+      await engine.settled();
+      equal(
+        "without the progress reset the previous emoji still matches",
+        engine.stats().lastCode,
+        "DELIVERED",
+      );
+      equal("the remove rule dispatches exactly once", actions.length, 1);
+    },
+    { transitions: ["remove"], chat: lid },
+  );
+
+  await withEngine(
+    async ({ sock, engine, target, at, enable }) => {
+      resetState();
+      enable();
+      at(1500);
+      const message = target(1000, peer);
+      deliverStanza(sock, message);
+      deliverReaction(sock.ev, message, at(2000), { actorFromMe: true });
+      await engine.settled();
+      equal("the linked claim stores the linked state", stateRows(), 1);
+      deliverReaction(sock.ev, message, at(2500));
+      await engine.settled();
+      equal("the peer reaction stores its own state", stateRows(), 2);
+      engine.intake.resetLookup();
+      resetLinkedReactionSlot(sock, { remoteJid: peer, id: message.key.id, fromMe: false });
+      equal("the reset leaves the peer reactor's state", stateRows(), 1);
+      equal(
+        "the surviving state is the peer's",
+        db.prepare("SELECT emoji FROM reaction_state").get()?.emoji,
+        "😀",
+      );
+    },
+    { transitions: ["remove"], chat: lid },
+  );
 }
 
 finish();

@@ -324,6 +324,9 @@ function clearWhatsAppDirectory() {
 
 // Reaction intake claims contain hashes/times/emoji only, never message bodies.
 const REACTION_LEDGER_CAP = 10_000;
+// Verified aliases of one slot share a state key; bounded separately so a
+// cluster of PN/LID forms cannot fill the ledger on its own.
+const REACTION_ALIAS_CAP = REACTION_LEDGER_CAP * 4;
 
 function isReactionChatEnabled(chatJid) {
   return Boolean(
@@ -393,6 +396,7 @@ function clearReactionAccountState() {
     q("UPDATE reaction_rules SET enabled = 0").run();
     q("DELETE FROM reaction_events").run();
     q("DELETE FROM reaction_state").run();
+    q("DELETE FROM reaction_slot_aliases").run();
     q("DELETE FROM reaction_invalidations").run();
     q("DELETE FROM reaction_executions").run();
     q("DELETE FROM reaction_budgets").run();
@@ -413,31 +417,76 @@ function claimReactionEvent(
   return withImmediateTransaction(() => {
     q("DELETE FROM reaction_events WHERE expires_at <= ?").run(now);
     q("DELETE FROM reaction_state WHERE expires_at <= ?").run(now);
+    q("DELETE FROM reaction_slot_aliases WHERE expires_at <= ?").run(now);
     if (q("SELECT 1 FROM reaction_events WHERE event_key = ?").get(eventKey)) return null;
-    const states = q(`SELECT timestamp_ms, emoji FROM reaction_state
-      WHERE slot_key IN (${sqlIn(keys)}) ORDER BY timestamp_ms DESC`).all(...keys);
+    // One stored state per verified alias group. Groups meet only through the
+    // keys a claim brought together or through an existing alias row.
+    const groups = q(`SELECT DISTINCT state_key FROM reaction_slot_aliases
+      WHERE slot_key IN (${sqlIn(keys)}) ORDER BY state_key`)
+      .all(...keys)
+      .map((row) => row.state_key);
+    const states = groups.length
+      ? q(`SELECT slot_key AS stateKey, timestamp_ms, emoji FROM reaction_state
+          WHERE slot_key IN (${sqlIn(groups)}) ORDER BY timestamp_ms DESC, slot_key ASC`)
+          .all(...groups)
+      : [];
     const [previous] = states;
     if (previous && timestampMs <= previous.timestamp_ms) return null;
+    const target = previous?.stateKey ?? groups[0] ?? keys[0];
+    const others = groups.filter((group) => group !== target);
     if (q("SELECT COUNT(*) AS n FROM reaction_events").get().n >= REACTION_LEDGER_CAP) return null;
-    const added = keys.length - states.length;
-    if (q("SELECT COUNT(*) AS n FROM reaction_state").get().n + added > REACTION_LEDGER_CAP)
-      return null;
+    const merged = others.length
+      ? q(`SELECT COUNT(*) AS n FROM reaction_state
+          WHERE slot_key IN (${sqlIn(others)})`).get(...others).n
+      : 0;
+    const targetHasState = Boolean(
+      q("SELECT 1 FROM reaction_state WHERE slot_key = ?").get(target),
+    );
+    const stateRows = q("SELECT COUNT(*) AS n FROM reaction_state").get().n;
+    if (stateRows + (targetHasState ? 0 : 1) - merged > REACTION_LEDGER_CAP) return null;
+    const aliasRows = q("SELECT COUNT(*) AS n FROM reaction_slot_aliases").get().n;
+    const knownAliases = q(`SELECT COUNT(*) AS n FROM reaction_slot_aliases
+      WHERE slot_key IN (${sqlIn(keys)})`).get(...keys).n;
+    if (aliasRows + keys.length - knownAliases > REACTION_ALIAS_CAP) return null;
+    if (others.length) {
+      q(`UPDATE reaction_slot_aliases SET state_key = ?
+        WHERE state_key IN (${sqlIn(others)})`).run(target, ...others);
+      q(`DELETE FROM reaction_state WHERE slot_key IN (${sqlIn(others)})`).run(...others);
+    }
     q("INSERT INTO reaction_events (event_key, expires_at) VALUES (?, ?)").run(eventKey, expiresAt);
-    const upsert = q(`INSERT INTO reaction_state (slot_key, timestamp_ms, emoji, expires_at) VALUES (?, ?, ?, ?)
+    q(`INSERT INTO reaction_state (slot_key, timestamp_ms, emoji, expires_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(slot_key) DO UPDATE SET timestamp_ms=excluded.timestamp_ms,
-       emoji=excluded.emoji, expires_at=excluded.expires_at`);
-    for (const key of keys) upsert.run(key, timestampMs, emoji, expiresAt);
+       emoji=excluded.emoji, expires_at=excluded.expires_at`).run(
+      target,
+      timestampMs,
+      emoji,
+      expiresAt,
+    );
+    const alias = q(`INSERT INTO reaction_slot_aliases (slot_key, state_key, expires_at)
+      VALUES (?, ?, ?) ON CONFLICT(slot_key) DO UPDATE SET
+      state_key=excluded.state_key, expires_at=excluded.expires_at`);
+    for (const key of keys) alias.run(key, target, expiresAt);
+    q("UPDATE reaction_slot_aliases SET expires_at = ? WHERE state_key = ?").run(expiresAt, target);
     if (previous?.emoji === emoji) return null;
     const type = !emoji ? "remove" : previous?.emoji ? "change" : "add";
     return details ? { type, previousEmoji: previous?.emoji || "" } : type;
   });
 }
 
+// A reset clears the shared state of every alias group these keys reach, and
+// any state row stored under a key directly. Aliases stay: membership is what
+// makes a later claim through any of them find the same (now empty) group.
 function resetReactionSlots(slotKeys) {
   if (!Array.isArray(slotKeys) || slotKeys.some((key) => !/^[a-f0-9]{64}$/.test(key))) return;
+  const keys = [...new Set(slotKeys)];
+  if (!keys.length) return;
   withImmediateTransaction(() => {
-    const statement = q("DELETE FROM reaction_state WHERE slot_key = ?");
-    for (const key of slotKeys) statement.run(key);
+    const groups = q(`SELECT DISTINCT state_key FROM reaction_slot_aliases
+      WHERE slot_key IN (${sqlIn(keys)})`)
+      .all(...keys)
+      .map((row) => row.state_key);
+    const targets = [...new Set([...groups, ...keys])];
+    q(`DELETE FROM reaction_state WHERE slot_key IN (${sqlIn(targets)})`).run(...targets);
   });
 }
 
@@ -1024,9 +1073,14 @@ function lidMappingsFromUpdate(updates) {
 function latestReactionSlot(slotKeys) {
   if (!Array.isArray(slotKeys) || !slotKeys.length || slotKeys.length > 64) return null;
   if (slotKeys.some((key) => typeof key !== "string" || key.length > 128)) return null;
+  const groups = q(`SELECT DISTINCT state_key FROM reaction_slot_aliases
+    WHERE slot_key IN (${sqlIn(slotKeys)})`)
+    .all(...slotKeys)
+    .map((row) => row.state_key);
+  const targets = [...new Set([...groups, ...slotKeys])];
   const row = q(
-    `SELECT emoji, timestamp_ms FROM reaction_state WHERE slot_key IN (${sqlIn(slotKeys)}) ORDER BY timestamp_ms DESC LIMIT 1`,
-  ).get(...slotKeys);
+    `SELECT emoji, timestamp_ms FROM reaction_state WHERE slot_key IN (${sqlIn(targets)}) ORDER BY timestamp_ms DESC, slot_key ASC LIMIT 1`,
+  ).get(...targets);
   if (!row) return null;
   return { emoji: row.emoji, timestampMs: Number(row.timestamp_ms) };
 }
@@ -3005,6 +3059,7 @@ module.exports = {
   claimDestructiveReaction,
   admitReactionAttempt,
   REACTION_LEDGER_CAP,
+  REACTION_ALIAS_CAP,
   // Lifecycle
   initStore,
   flushStore,

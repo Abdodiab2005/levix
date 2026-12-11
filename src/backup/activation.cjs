@@ -143,7 +143,7 @@ function replaceTables(id) {
     db.prepare(
       "INSERT OR REPLACE INTO bot_settings(key,value) VALUES('reaction:automation-revision',?)",
     ).run(JSON.stringify(require("node:crypto").randomUUID()));
-    for (const table of ["reaction_events", "reaction_state", "reaction_invalidations", "reaction_executions", "reaction_budgets"])
+    for (const table of ["reaction_events", "reaction_state", "reaction_slot_aliases", "reaction_invalidations", "reaction_executions", "reaction_budgets"])
       db.exec(`DELETE FROM ${table}`);
     db.prepare("INSERT OR REPLACE INTO bot_settings (key, value) VALUES ('restore:activated', ?)")
       .run(JSON.stringify({ id }));
