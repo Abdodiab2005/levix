@@ -21,6 +21,8 @@ import java.util.TimeZone
 object HostLog {
     private const val TAG = "LevixHost"
     private const val FILE_NAME = "host.log"
+    private const val MAX_LOG_BYTES = LogRotation.MAX_BYTES
+    private const val FULL_LOG_WINDOW_CHARS = 128_000
 
     private val lock = Any()
     private val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
@@ -113,6 +115,10 @@ object HostLog {
             for (target in listOfNotNull(internal, external).distinctBy { it.absolutePath }) {
                 try {
                     if (target.exists()) FileOutputStream(target, false).use { }
+                    val rotated = LogRotation.backupFile(target)
+                    if (rotated.exists() && !rotated.delete()) {
+                        FileOutputStream(rotated, false).use { }
+                    }
                 } catch (error: Exception) {
                     // Still clear the other mirror, but never report partial success.
                     if (failure == null) failure = error
@@ -123,21 +129,25 @@ object HostLog {
     }
 
     fun readRecentLines(maxLines: Int = 5): String = synchronized(lock) {
-        val target = externalFile?.takeIf { it.exists() }
-            ?: internalFile?.takeIf { it.exists() }
+        val target = externalFile?.takeIf { it.exists() || LogRotation.backupFile(it).exists() }
+            ?: internalFile?.takeIf { it.exists() || LogRotation.backupFile(it).exists() }
             ?: return@synchronized ""
         try {
-            target.readLines(StandardCharsets.UTF_8).takeLast(maxLines).joinToString("\n")
+            LogRotation.readRecentLines(target, maxLines)
         } catch (_: Exception) {
             ""
         }
     }
 
-    fun getFullLogText(context: Context): String {
+    fun getFullLogText(context: Context): String = synchronized(lock) {
         val file = getLogFile(context)
-        if (!file.exists() || file.length() == 0L) return "No host log entries recorded yet."
-        return try {
-            file.readText(StandardCharsets.UTF_8).takeLast(128_000)
+        val backup = LogRotation.backupFile(file)
+        val hasCurrent = file.exists() && file.length() > 0L
+        val hasBackup = backup.exists() && backup.length() > 0L
+        if (!hasCurrent && !hasBackup) return@synchronized "No host log entries recorded yet."
+        try {
+            LogRotation.readWindow(file, FULL_LOG_WINDOW_CHARS)
+                .ifEmpty { "No host log entries recorded yet." }
         } catch (e: Exception) {
             "Error reading log: ${e.message}"
         }
@@ -149,6 +159,7 @@ object HostLog {
         synchronized(lock) {
             internalFile?.let { target ->
                 try {
+                    LogRotation.rotateIfNeeded(target, bytes.size, MAX_LOG_BYTES)
                     FileOutputStream(target, true).use { it.write(bytes) }
                 } catch (error: Exception) {
                     Log.w(TAG, "internal host.log write failed", error)
@@ -156,6 +167,7 @@ object HostLog {
             }
             externalFile?.let { target ->
                 try {
+                    LogRotation.rotateIfNeeded(target, bytes.size, MAX_LOG_BYTES)
                     FileOutputStream(target, true).use { it.write(bytes) }
                 } catch (error: Exception) {
                     Log.w(TAG, "external host.log write failed", error)
