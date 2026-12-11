@@ -14,7 +14,7 @@ Scope is the Connection flow: Android home status text, the dashboard account ca
 | U3 | The retry-in-seconds notice was a hand-built box. | source | `Callout tone="warn"`. | #227 |
 | U4 | On Android the Unlink action sat in an overflow menu with one item (rule R5). | source, `connectionControls` table | A single secondary action is an `IconButton`; the confirm dialog is unchanged and is the only path to unlink. | #227 |
 | U5 | The QR image alt text was one English string in every language. | `capture.mjs` waited on the English alt in Arabic and found it | `connectionQrAlt` in four locales. | #227 |
-| U6 | The phone field had no accessible name, the pairing code was not isolated for bidi text, a failed clipboard copy did nothing. | source | label, `CodeText`, translated copy-failed toast. | #227 |
+| U6 | The phone field had no accessible name, the pairing code used a hand-rolled `dir="ltr"` div instead of `CodeText`, a failed clipboard copy was an unhandled rejection. | source | label, `CodeText`, translated copy-failed toast. | #227 |
 | U7 | Control visibility was spread over inline booleans. | source | One pure function, `connectionControls`, with a table test over every state, stage, Android and linked combination (4425 checks). | #227 |
 | U8 | The Android status sheet and the offline alert printed the raw reason token (`offline`, `proxy_invalid`, a Baileys description) and, for an unknown state, the raw state. | source | Every known reason maps to a string resource in `en`, `ar`, `pt-BR`, `es-419`; an unknown one shows one generic localized line; the numeric close code stays as a suffix. | #226 |
 | U9 | The host log text could print an exception message. | source | String resources `log_empty` and `log_read_failed`. | #226 |
@@ -52,7 +52,7 @@ NOT RUN: native Android screenshots (the status sheet, the notification, the hom
 | `npm run lint` | PASS, 0 errors |
 | `tsc --noEmit` (frontend) | PASS |
 | Kotlin unit tests (`WhatsAppReasonTextTest`) | PASS on the CI android job of #226. NOT RUN locally: offline Gradle needs a re-staged Node runtime. |
-| Mutation: `reconnect` only when connected | FAIL by name (`reconnecting ... -> reconnect`), 3 rows |
+| Mutation: `reconnect` only when connected | FAIL by name (`reconnecting ... -> reconnect`), every reconnecting row |
 | Mutation: `unlink` always true | FAIL by name (`... -> unlink`), rows with `canUnlink=false` |
 | Mutation: `restart` always true | FAIL by name (`android=true ... -> restart`) |
 
