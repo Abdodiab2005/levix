@@ -44,7 +44,7 @@ logger.debug(
       deeper: { authorization: "Bearer tok-1234567890", cookie: "sid=abc" },
     },
     session: "sess-1",
-    passcode: "9999",
+    passcode: "48151623",
   },
   "secret probe",
 );
@@ -54,7 +54,7 @@ ok("a nested api key is gone", !text.includes("sk-live-abcdef"));
 ok("a deeper authorization is gone", !text.includes("tok-1234567890"));
 ok("a cookie is gone", !text.includes("sid=abc"));
 ok("a session value is gone", !text.includes("sess-1"));
-ok("a passcode value is gone", !text.includes("9999"));
+ok("a passcode value is gone", !text.includes("48151623"));
 ok("the redaction marker is written", text.includes("[redacted]"));
 
 section("personal-name keys never keep their value");
