@@ -1,5 +1,6 @@
 import { createRequire } from "module";
 import { createReactionAutomation } from "../automation/engine.js";
+import { REACTION_LIMITS } from "../automation/reactions.js";
 import { executeCommandInvocation } from "../handlers/command.handler.js";
 import {
   handleGroupJoinRequests,
@@ -49,11 +50,6 @@ export function setupEventListeners(
     automation: suppliedAutomation,
   } = {},
 ) {
-  // Production creates the engine. A test may pass the engine it is driving so
-  // this listener and that engine are the same object.
-  const automation =
-    suppliedAutomation || createReactionAutomation(sock, { dispatch: executeCommandInvocation });
-  const reactions = automation.intake;
   // One disposer removes exactly the callbacks this call registered. Baileys
   // also listens on creds.update and lid-mapping.update, so this must not use
   // removeAllListeners by event name. A callback already queued by contained()
@@ -64,6 +60,13 @@ export function setupEventListeners(
     if (typeof isLiveSocket === "function") return isLiveSocket();
     return true;
   };
+  // A supplied engine must use the same generation predicate as the listener.
+  const automation = suppliedAutomation || createReactionAutomation(sock, {
+    dispatch: executeCommandInvocation,
+    isLiveSocket: isLive,
+  });
+  automation.setIsLiveSocket?.(isLive);
+  const reactions = automation.intake;
   const ownerNames = observeOwnerNames(sock, isLive);
   const bindings = [];
   const listen = (emitter, event, fn) => {
@@ -87,8 +90,14 @@ export function setupEventListeners(
   // Intake is synchronous and bounded; do not queue a payload-capturing
   // microtask per reaction in a storm. Keep existing async routing contained.
   const intake = (label, handler) => (...args) => {
-    if (disposed) return;
     try {
+      if (!isLive()) {
+        if (!disposed && label === "messages.reaction" && Array.isArray(args[0])) {
+          for (const entry of args[0].slice(0, REACTION_LIMITS.maxBatch))
+            reactions.recordDrop?.(entry, "REACTION_STALE_GENERATION");
+        }
+        return;
+      }
       return handler(...args);
     } catch {
       reactions.close();

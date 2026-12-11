@@ -4753,15 +4753,18 @@ section("readiness: reaction-triggered commands wait for it");
 
     equal("reaction before readiness ran no command", pings, 0);
     equal("reaction before readiness sent no user-visible reply", sent.length, 0);
+    // Phase 03: an unready session drops the reaction at intake, before any
+    // ledger claim, so the engine never sees a job. The reason is a global
+    // RAM diagnostic, not a per-job outcome.
     equal(
-      "reaction before readiness recorded REACTION_CANCELLED on engine",
+      "reaction before readiness reached no engine job",
       engine.stats().lastCode,
-      "REACTION_CANCELLED",
+      null,
     );
     equal(
-      "reaction before readiness recorded REACTION_CANCELLED in status.cjs",
+      "reaction before readiness recorded REACTION_NOT_READY in status.cjs",
       reactionStatus.global()?.lastCode,
-      "REACTION_CANCELLED",
+      "REACTION_NOT_READY",
     );
 
     // Finish readiness barrier: same reaction job on the same message now executes.

@@ -53,7 +53,15 @@ function fresh(options) {
   return intake;
 }
 function remember(intake, msg) { intake.observeUpsert({ type: "notify", messages: [msg] }); }
-function receive(intake, value) { return intake.observeReactions([value]); }
+function reactionUpsert(value) {
+  return { type: "notify", messages: [{ key: value.reaction.key,
+    messageTimestamp: Math.floor(clock / 1000),
+    message: { reactionMessage: { key: value.key, text: value.reaction.text } } }] };
+}
+function receive(intake, value) {
+  if (value?.reaction?.key) intake.observeUpsert(reactionUpsert(value));
+  return intake.observeReactions([value]);
+}
 
 section("disabled-by-default scope and exact original identity");
 const intake = fresh();
@@ -67,7 +75,9 @@ equal("disabled rules do not opt in", intake.stats().items, 0);
 enable();
 remember(intake, msg);
 equal("enabled chat captures original", intake.stats().items, 1);
-const added = receive(intake, event(msg));
+const liveReaction = event(msg);
+equal("unknown reaction provenance is dropped", intake.observeReactions([liveReaction]).length, 0);
+const added = receive(intake, liveReaction);
 equal("first nonempty reaction is add", added[0]?.type, "add");
 equal("reactor comes from transport key", added[0]?.actorKey.participant, reactor);
 equal("original author never becomes actor", added[0]?.original.key.participant, author);
@@ -132,6 +142,7 @@ const restartedCode = `
   const input=JSON.parse(process.argv[1]);
   const intake=createReactionIntake({user:{id:${JSON.stringify(bot)}}},{now:()=>input.clock});
   intake.open(); intake.observeUpsert({type:'notify',messages:[input.msg]});
+  intake.observeUpsert({type:'notify',messages:[{key:input.event.reaction.key,messageTimestamp:Math.floor(input.clock/1000),message:{reactionMessage:{key:input.event.key,text:input.event.reaction.text}}}]});
   console.log('RESULT '+JSON.stringify(intake.observeReactions([input.event]).length));
   intake.close(); require('./src/db/db.cjs').close();
 `;
@@ -267,6 +278,7 @@ const beforeBuffer = db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get
 const foldedOriginal = original(); const foldedReaction = event(foldedOriginal);
 buffer.buffer();
 buffer.emit("messages.upsert", { type: "notify", messages: [foldedOriginal] });
+buffer.emit("messages.upsert", reactionUpsert(foldedReaction));
 buffer.emit("messages.reaction", [foldedReaction]);
 buffer.flush();
 equal("folded reaction claimed synchronously", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, beforeBuffer + 1);
@@ -274,6 +286,7 @@ buffer.emit("messages.reaction", [foldedReaction]);
 equal("folded/dedicated redelivery deduplicated", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, beforeBuffer + 1);
 const reversedOriginal = original(); const reversedReaction = event(reversedOriginal);
 buffer.buffer();
+buffer.emit("messages.upsert", reactionUpsert(reversedReaction));
 buffer.emit("messages.reaction", [reversedReaction]);
 buffer.emit("messages.upsert", { type: "notify", messages: [reversedOriginal] });
 buffer.flush();
@@ -322,6 +335,7 @@ section("real event wiring, no double consumption and no WhatsApp send");
 clock = Date.now();
 db.exec("DELETE FROM reaction_invalidations"); // independent real-clock fixture
 enable();
+store.setReactionAutomationEnabled(true);
 const ev = new EventEmitter();
 let sends = 0;
 const wiredSock = { ev, user: { id: bot }, sendMessage() { sends++; return {}; } };
@@ -332,10 +346,12 @@ const wiredOriginal = original(undefined, { message: { conversation: "ordinary m
 ev.emit("messages.upsert", { type: "notify", messages: [wiredOriginal] }); await tick();
 const wiredEvent = event(wiredOriginal);
 const beforeWired = db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n;
+ev.emit("messages.upsert", reactionUpsert(wiredEvent));
 ev.emit("messages.reaction", [wiredEvent]); await tick();
 const claimCount = db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n;
 equal("real listeners admit the reaction", claimCount, beforeWired + 1);
 const immediateEvent = event(wiredOriginal, "👍");
+ev.emit("messages.upsert", reactionUpsert(immediateEvent));
 ev.emit("messages.reaction", [immediateEvent]);
 equal("reaction intake does not queue a microtask", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, claimCount + 1);
 // Reset this scenario's count; the original event remains a duplicate.
@@ -347,11 +363,15 @@ ev.emit("messages.upsert", { type: "notify", messages: [{ key: wiredEvent.reacti
 equal("reaction upsert never double-consumed", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, nextClaimCount);
 equal("intake sends nothing", sends, 0);
 ev.emit("messages.delete", { keys: [wiredOriginal.key] }); await tick();
-ev.emit("messages.reaction", [event(wiredOriginal, "👍")]); await tick();
+const afterDelete = event(wiredOriginal, "👍");
+ev.emit("messages.upsert", reactionUpsert(afterDelete));
+ev.emit("messages.reaction", [afterDelete]); await tick();
 equal("dedicated delete listener invalidates", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, nextClaimCount);
 ev.emit("connection.update", { connection: "close" }); await tick();
 ev.emit("messages.upsert", { type: "notify", messages: [original()] }); await tick();
-ev.emit("messages.reaction", [event(wiredOriginal, "❤️")]); await tick();
+const afterClose = event(wiredOriginal, "❤️");
+ev.emit("messages.upsert", reactionUpsert(afterClose));
+ev.emit("messages.reaction", [afterClose]); await tick();
 equal("closed socket cannot consume", db.prepare("SELECT COUNT(*) AS n FROM reaction_events").get().n, nextClaimCount);
 disposeReactionIntake(wiredSock);
 
