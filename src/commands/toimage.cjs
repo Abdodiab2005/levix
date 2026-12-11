@@ -32,6 +32,7 @@ module.exports = {
             : "png";
       status = await createStatus(sock, jid, t("bot.stickers.toimage.converting"), {
         replyTo: msg,
+        phase: "converting",
       });
       const job = jobs.submit(
         ({ signal }) =>

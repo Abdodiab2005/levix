@@ -54,6 +54,7 @@ module.exports = {
       if (!media.sniff(buffer)) throw new StickerError("UNSUPPORTED_TYPE");
       status = await createStatus(sock, jid, t("bot.stickers.sticker.creating"), {
         replyTo: msg,
+        phase: "converting",
       });
       if (library.hasRoom(who)) {
         const { promise } = studio.createFromBuffer({

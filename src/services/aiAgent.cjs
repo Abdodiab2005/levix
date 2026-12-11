@@ -34,6 +34,7 @@ const { assertProviderBaseUrl, assertProviderRequestUrl } = require("../utils/pr
 const {
   toolDeclarations,
   describeCall,
+  phaseForCalls,
   runToolWithDeadline,
   toolErrorForModel,
   markToolsRan,
@@ -1018,7 +1019,7 @@ async function runGeminiTurn({
     // looking at.
     if (status) {
       const line = calls.map((call) => describeCall(call.name, call.args)).join("\n");
-      await status.update(line);
+      await status.update(line, { phase: phaseForCalls(calls) });
     }
 
     const responses = [];
@@ -1051,7 +1052,7 @@ async function runGeminiTurn({
       });
     }
 
-    if (status) await status.update(t("bot.ai.aiAgent.writingAnswer"));
+    if (status) await status.update(t("bot.ai.aiAgent.writingAnswer"), { phase: "thinking" });
     // One message carrying every functionResponse part, which is what the API
     // expects when the model asked for several calls in one turn. A failure
     // here must not rerun the turn: a tool has already executed.

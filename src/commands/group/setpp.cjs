@@ -23,6 +23,7 @@ module.exports = {
 
     const status = await createStatus(sock, groupId, t("bot.group.setpp.changing"), {
       replyTo: msg,
+      phase: "converting",
     });
     try {
       // Download the image from the quoted message

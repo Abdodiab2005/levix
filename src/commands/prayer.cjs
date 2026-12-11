@@ -67,6 +67,7 @@ module.exports = {
 
     const status = await createStatus(sock, msg.key.remoteJid, t("bot.tools.prayer.fetching"), {
       replyTo: msg,
+      phase: "searching",
     });
     try {
       // 5. We will make the API call using axios

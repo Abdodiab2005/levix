@@ -185,6 +185,7 @@ module.exports = {
     // One status line: it disappears once the voice note is on its way.
     const status = await createStatus(sock, chatId, t("bot.ai.tts.working"), {
       replyTo: msg,
+      phase: "speaking",
     });
 
     try {

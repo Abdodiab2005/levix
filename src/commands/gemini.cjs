@@ -64,6 +64,12 @@ const { unwrapMessage, visibleText, quotedOf } = require("../utils/messageConten
 const { assertProviderBaseUrl, assertProviderRequestUrl } = require("../utils/providerUrl.cjs");
 const { t } = require("../utils/i18n.cjs");
 
+// AI tool text can carry query parameters, so it is shown only when the operator
+// asks for it (ai_progress_text). Otherwise progress is the thinking reaction.
+function geminiProgressOptions() {
+  return settings.get("ai_progress_text") ? {} : { phase: "thinking" };
+}
+
 // Model, endpoint, and a hash of the key. The key itself never leaves settings.
 // A pin is the snapshot taken at the start of a turn; omit it to hash the
 // live values.
@@ -156,7 +162,11 @@ function geminiClients() {
     geminiCache = {
       key,
       baseUrl,
-      genAI: new GoogleGenAI({ apiKey: key, apiVersion: "v1beta", httpOptions: geminiHttpOptions(baseUrl) }),
+      genAI: new GoogleGenAI({
+        apiKey: key,
+        apiVersion: "v1beta",
+        httpOptions: geminiHttpOptions(baseUrl),
+      }),
     };
   }
   return geminiCache;
@@ -372,6 +382,7 @@ module.exports = {
 
       const status = await createStatus(sock, chatId, t("bot.ai.gemini.makingImage"), {
         replyTo: msg,
+        phase: "thinking",
       });
 
       try {
@@ -706,6 +717,7 @@ module.exports = {
     // The one message that will carry the whole run.
     const status = await createStatus(sock, chatId, t("bot.ai.gemini.thinking"), {
       replyTo: msg,
+      ...geminiProgressOptions(),
     });
 
     const revision = historyRevision;
@@ -791,6 +803,9 @@ module.exports = {
     } catch (error) {
       logger.error({ err: error }, "Error in !gemini command");
       await status.fail(new Error(describeAiError(error)), t("bot.ai.gemini.chatFailed"));
+    } finally {
+      // An early return (stale caller, no result) must still end the reaction.
+      if (!status.closed) await status.cancel();
     }
   },
 };
@@ -799,3 +814,4 @@ module.exports.clearAllContextBuffers = clearAllContextBuffers;
 module.exports.classifyAiError = classifyAiError;
 module.exports.describeAiError = describeAiError;
 module.exports.geminiSettingsFingerprint = geminiSettingsFingerprint;
+module.exports.geminiProgressOptions = geminiProgressOptions;

@@ -253,6 +253,7 @@ module.exports = {
     // One message: "shortening..." becomes the short link(s) or the reason.
     const status = await createStatus(sock, chatId, t("bot.tools.shortlink.shortening"), {
       replyTo: msg,
+      phase: "shortening",
     });
 
     try {

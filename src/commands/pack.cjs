@@ -120,6 +120,7 @@ module.exports = {
             const buffer = await downloadTarget(target);
             status = await createStatus(sock, jid, t("bot.stickers.pack.saving"), {
               replyTo: msg,
+              phase: "converting",
             });
             const { promise } = studio.createFromBuffer({
               owner: who,

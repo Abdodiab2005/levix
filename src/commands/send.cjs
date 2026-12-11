@@ -37,6 +37,7 @@ module.exports = {
 
     const status = await createStatus(sock, chatId, t("bot.core.send.sending"), {
       replyTo: msg,
+      phase: "downloading",
     });
 
     try {

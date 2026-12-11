@@ -78,7 +78,7 @@ module.exports = {
         sock,
         groupId,
         t("bot.group.add.trying", { number: targetJid.split("@")[0] }),
-        { replyTo: msg, mentions: [targetJid] },
+        { replyTo: msg, phase: "membership", mentions: [targetJid] },
       );
       const response = await sock.groupParticipantsUpdate(groupId, [targetJid], "add");
       const status = response[0].status;
