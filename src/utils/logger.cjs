@@ -49,13 +49,71 @@ const errors = path.join(logDir, "error.log");
 // are ready immediately and leave no pending file writes behind.
 const combinedStream = pino.destination({ dest: combined, mkdir: true, sync: true });
 const errorStream = pino.destination({ dest: errors, mkdir: true, sync: true });
+const rotationLimits = { combined: 8 * 1024 * 1024, errors: 2 * 1024 * 1024 };
+const ROTATION_CHECK_BYTES = 64 * 1024;
+const ROTATION_TAIL_BYTES = 128 * 1024;
+
+function boundedWriter(stream, file, limitKey) {
+  let written = 0;
+  function check() {
+    written = 0;
+    try {
+      const size = fs.fstatSync(stream.fd).size;
+      if (size <= rotationLimits[limitKey]) return;
+      stream.flushSync();
+      fs.copyFileSync(file, `${file}.1`);
+      const start = Math.max(0, size - Math.min(ROTATION_TAIL_BYTES, rotationLimits[limitKey]));
+      const buffer = Buffer.alloc(size - start);
+      const fd = fs.openSync(file, "r");
+      let bytesRead;
+      try {
+        bytesRead = fs.readSync(fd, buffer, 0, buffer.length, start);
+      } finally {
+        fs.closeSync(fd);
+      }
+      const newline = start > 0 ? buffer.indexOf(10, 0) : -1;
+      const offset = start > 0 ? (newline < 0 || newline >= bytesRead ? bytesRead : newline + 1) : 0;
+      fs.ftruncateSync(stream.fd, 0);
+      let position = offset;
+      while (position < bytesRead) {
+        const count = fs.writeSync(stream.fd, buffer, position, bytesRead - position);
+        if (count <= 0) break;
+        position += count;
+      }
+    } catch {
+      // Logging must continue even if rotation fails.
+    }
+  }
+  check(); // Existing installations may already exceed the limit.
+  return {
+    write(chunk) {
+      const result = stream.write(chunk);
+      written += Buffer.byteLength(chunk);
+      if (written >= ROTATION_CHECK_BYTES) check();
+      return result;
+    },
+    // pino.multistream calls these on the stream it was given.
+    flushSync() {
+      stream.flushSync?.();
+    },
+    end() {
+      return stream.end?.();
+    },
+    reset() {
+      written = 0;
+    },
+  };
+}
+
+const combinedWriter = boundedWriter(combinedStream, combined, "combined");
+const errorWriter = boundedWriter(errorStream, errors, "errors");
 const logger = pino(
   base,
   pino.multistream([
-    { level: "trace", stream: combinedStream },
+    { level: "trace", stream: combinedWriter },
     // Detailed, sanitized, local only. See src/diagnostics/debugLog.cjs.
     { level: "debug", stream: debugLog.stream },
-    { level: "error", stream: errorStream },
+    { level: "error", stream: errorWriter },
     {
       level: "trace",
       stream: useInProcessLogs()
@@ -64,6 +122,9 @@ const logger = pino(
     },
   ]),
 );
+
+// Tests may adjust these byte limits; checks read the current values.
+logger.rotationLimits = rotationLimits;
 
 // Writes only to the sanitized debug log: never combined.log, error.log or the
 // console. For detail that matters only when diagnosing (Baileys, Node's
@@ -136,6 +197,15 @@ logger.clearLogs = function clearLogs() {
   errorStream.flushSync();
   fs.ftruncateSync(combinedStream.fd, 0);
   fs.ftruncateSync(errorStream.fd, 0);
+  combinedWriter.reset();
+  errorWriter.reset();
+  for (const file of [combined, errors]) {
+    try {
+      fs.unlinkSync(`${file}.1`);
+    } catch {
+      // Backup cleanup is best effort.
+    }
+  }
   // The debug log is part of "the logs": one Clear removes it too.
   debugLog.clearDebugLogs();
 };
