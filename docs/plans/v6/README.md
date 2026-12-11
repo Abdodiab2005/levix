@@ -1,6 +1,6 @@
 # Levix — v5.1.0 execution pack
 
-**Status:** Phase 00 and Phase 01 accepted and closed; Phase 02 (02a and 02b) authorized for v5.1.0; Phases 03 to 07 deferred past 5.1.0 (owner decision, 2026-12-10).  
+**Status:** Phase 00 and Phase 01 accepted and closed; Phase 02 (02a and 02b) authorized for v5.1.0; Phases 03 to 07 deferred past 5.1.0 (owner decision, 2026-12-10) and scheduled as v5.2.0 with autonomous execution (owner decision, 2026-12-11; see `ROADMAP.md`).  
 **Source baseline inspected:** `Abdodiab2005/levix@009bbd9c508505b73da689b304944e62f15862b5` (main, 2026-12-06). Rebase/re-audit against current main before any work.  
 **Scope:** P0 stability, compatibility, performance and usability. No code changes or runtime tests have been performed by the author of this pack.
 

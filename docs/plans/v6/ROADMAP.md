@@ -7,7 +7,7 @@ Ship independently useful, backward-compatible minor releases, with hotfixes on 
 | Release | Scope | Exit gate |
 |---|---|---|
 | 5.1.0 (P0) | Upstream Baileys (Phase 01); connection state contract (Phase 02) | Stable connection, safe automation, verified build matrix and real-device regression/energy evidence |
-| 5.2.0 (P1) | Local-first media resolver; image/PDF conversion; video/audio/STT; requested Relay scheduling/status/channel/repeat/templates/calendar; call rejection; group/own profile pictures; reaction reliability; progress reactions; power/resource efficiency; targeted UI improvements | Secure media matching and fallback; durable jobs; permissions; cross-platform tests |
+| 5.2.0 (P1, revised 2026-12-11) | Phases 03 to 07 of the v5.1 pack: reaction pipeline, progress reactions, performance and power, UI and UX, integrated QA and release. The original proposal (kept below under "Original 5.2.0 proposal") is deferred. | Reaction invariants proven by regression and mutation tests; no self-triggering progress; measured, reliability-safe resource fixes; verified UI in four locales; integrated QA, rollback to 5.1.0 and Plus interoperability on the exact candidate |
 | 5.3.0 (P2) | Trusted extensions and private extensions; opt-in history retrieval/index; BYOK summaries | No arbitrary downloaded code; privacy and authorization gates; honest history coverage |
 | 6.0.0 | In-app AI agent; Leviro-managed AI inference; installation-bound short-lived signed access; server quotas and local action validation; coherent UX | Abuse resistance, privacy/consent, cost cap and end-to-end action safety |
 | Cloud (independent) | Managed instances, isolation, billing, monitoring, recovery and mobile-friendly existing panel | Start planning now; implementation after 5.2 Core readiness, production only after measured private alpha and isolation/restore tests |
@@ -21,11 +21,11 @@ All releases include UI, localization, accessibility, security and regression re
 | 00 | Audit/planning | — | Baseline and approved plan |
 | 01 | Baileys upstream | 00 | Exact latest vetted pin, no local dependency mutation |
 | 02 | Connection state | 01 | Truthful state contract + native/panel rendering |
-| 03 | Reaction pipeline | 01, 02 | Repro-based fixes, safe provenance/dedupe and diagnostics (deferred past 5.1.0, 2026-12-10) |
-| 04 | Progress reactions | 03 | Shared lifecycle; no command self-trigger or text progress spam (deferred past 5.1.0, 2026-12-10) |
-| 05 | Performance/power | 00 baseline, 01–04 stable | Evidence-backed resource improvements (deferred past 5.1.0, 2026-12-10) |
-| 06 | UI/UX | 02–05 | Visual audit and fixes, including refresh/unlink (deferred past 5.1.0, 2026-12-10) |
-| 07 | Integrated QA | 01–06 | RC candidate and release decision (deferred past 5.1.0, 2026-12-10) |
+| 03 | Reaction pipeline | 01, 02 | Repro-based fixes, safe provenance/dedupe and diagnostics (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
+| 04 | Progress reactions | 03 | Shared lifecycle; no command self-trigger or text progress spam (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
+| 05 | Performance/power | 00 baseline, 01–04 stable | Evidence-backed resource improvements (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
+| 06 | UI/UX | 02–05 | Visual audit and fixes, including refresh/unlink (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
+| 07 | Integrated QA | 01–06 | RC candidate and release decision (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
 
 Phase 00 records power baseline before any change. Phase 05 can prepare instrumentation earlier, but compare the final integrated build against baseline. Session UX and reaction investigations may overlap after dependency compatibility is established, but merge in dependency order. Use existing branch conventions; proposed integration branch `release/v5.1` only if repository workflow supports it. Separate PR per phase; baseline and target SHA in every report. Keep v5.0 hotfixes in sync. Do not widen scope automatically.
 
@@ -42,6 +42,22 @@ On 2026-12-10, the owner decided that v5.1.0 ships Phase 00, Phase 01 and Phase 
 - The owner manually verified private commands, group commands and sticker conversion on the QA phone.
 - The 8-hour stability gate passed.
 - The 24-hour resource gate is deferred by explicit owner decision, is not a release blocker, and is not restarted for this release.
+
+### Revised scope, 2026-12-11 (owner)
+
+On 2026-12-11, after v5.1.0 shipped (release commit `cef96967dcdb0a3222df3a85a16363298caf69a3`), the owner authorized autonomous execution of Phases 03 to 07 as v5.2.0, the final planned stabilization release before the future v6 architecture initiative. This replaces the per-phase owner approval step for Phases 03 to 07 and for the established v5.2.0 release workflow only. Every other approval rule in `AGENTS.md` stays.
+
+- Scope: Phase 03 (reaction pipeline), Phase 04 (progress reactions), Phase 05 (performance and power), Phase 06 (UI and UX), Phase 07 (integrated QA and release).
+- Deferred to later planning: the media toolkit, PDF commands, Relay expansion, the extension ecosystem, AI platform expansion, MCP, Telegram, artifacts, workflows and Cloud features.
+- Not authorized: any v6 design or implementation, Google Play production upload or rollout (artifacts and notes are prepared for owner review), dismissing a CodeQL alert in the GitHub UI, and starting another unattended 24-hour resource run.
+- Authorized: the established release path (npm, GHCR, GitHub Release, SEA binaries, installer, checksums, Android APK artifacts) once every required non-deferred gate passes, and the Plus pin update to the released Core commit afterwards.
+- A change that needs real-device or Doze proof to be safe is deferred, not shipped unverified. `PARTIAL_WAKE_LOCK` stays.
+
+Historical decisions above (the 2026-12-10 deferral, ADRs, evidence) are unchanged.
+
+### Original 5.2.0 proposal (superseded 2026-12-11, kept for history)
+
+Local-first media resolver; image/PDF conversion; video/audio/STT; requested Relay scheduling/status/channel/repeat/templates/calendar; call rejection; group/own profile pictures; reaction reliability; progress reactions; power/resource efficiency; targeted UI improvements. Exit gate: secure media matching and fallback; durable jobs; permissions; cross-platform tests.
 
 ## Cloud readiness gate (later)
 
