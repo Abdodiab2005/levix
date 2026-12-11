@@ -55,6 +55,8 @@ On 2026-12-11, after v5.1.0 shipped (release commit `cef96967dcdb0a3222df3a85a16
 
 Historical decisions above (the 2026-12-10 deferral, ADRs, evidence) are unchanged.
 
+**Status, 2026-12-11:** v5.2.0 is tagged (`v5.2.0`, commit `61969893f0a222c561aab7f08de3f2f4e1a33da5`). npm, the container image, the GitHub release, the three executables and the two APKs are published and checked (`evidence/release-5.2.0.md`). One step is open: the public installer job waits for the owner's approval of the `installer-production` environment, so this release is not marked complete until that deployment runs. The Plus pin is updated. Google Play upload was not authorized and was not done.
+
 ### Original 5.2.0 proposal (superseded 2026-12-11, kept for history)
 
 Local-first media resolver; image/PDF conversion; video/audio/STT; requested Relay scheduling/status/channel/repeat/templates/calendar; call rejection; group/own profile pictures; reaction reliability; progress reactions; power/resource efficiency; targeted UI improvements. Exit gate: secure media matching and fallback; durable jobs; permissions; cross-platform tests.

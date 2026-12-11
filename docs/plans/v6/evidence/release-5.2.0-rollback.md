@@ -46,11 +46,11 @@ levix where            # the data directory is untouched by the downgrade
 
 ```
 docker compose down
-# docker-compose.yml: image: ghcr.io/abdodiab2005/levix:5.1.0
+# docker-compose.yml: image: ghcr.io/abdodiab2005/levix:v5.1.0   (image tags carry the v)
 docker compose up -d
 ```
 
-The `levix-data` volume carries the database and is not recreated.
+The `levix-data` volume carries the database and is not recreated. The v5.1.0 image digest is `sha256:4a6acc18e51e28de8946c790b81363c263112591bc45d1a20047859fc0162953`, read from GHCR on 2026-12-11.
 
 ## Desktop executables
 
