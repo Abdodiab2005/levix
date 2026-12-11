@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.2.1
+
+- Commands arriving in the same WhatsApp batch right after a reaction are no longer dropped: Levix handles every message in the batch in order.
+- Reaction rules in private chats now match messages reliably across phone-number and LID identities, and a message that arrives right after you enable a rule in the same second is no longer skipped.
+- Progress reactions now detect failed sends and later server rejections instead of silently pretending the reaction was posted, while keeping the final reply in the original chat.
+- Verified PN and LID aliases of the same reaction slot now share one stored state, so a progress reaction reset never leaves a stale emoji behind to trigger a remove rule later.
+
 ## 5.2.0
 
 - Commands and AI answers now show their progress as a small reaction on your message (thinking, searching, converting, downloading and so on) instead of a "working on it" bubble that is edited later. The reaction disappears when the answer arrives. `!restart` and `!stopbot` still reply in text. Settings, General, has a new Progress style: a reaction on the message (the default), a text line in the reply chat, or a text line in your own private chat, and the answer always goes to the chat that asked. Hide progress messages still shows nothing in any style. "Show AI tool progress text" brings the old AI tool line back inside the reaction style; it is off because tool text can contain your queries.
