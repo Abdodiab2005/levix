@@ -1,0 +1,1009 @@
+{
+  "generatedAt": "2026-12-11T15:17:58.054Z",
+  "command": "node capture.mjs /home/abdo/Documents/relay/node_modules/playwright-core/index.mjs /tmp/claude-1000/s/690801686587/scratchpad/shots-after",
+  "shots": [
+    {
+      "file": "connected--en-light-1280x900.png",
+      "state": "connected",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "reconnecting--en-light-1280x900.png",
+      "state": "reconnecting",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "retry_exhausted--en-light-1280x900.png",
+      "state": "retry_exhausted",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "logged_out--en-light-1280x900.png",
+      "state": "logged_out",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "error--en-light-1280x900.png",
+      "state": "error",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "waiting_for_qr--en-light-1280x900.png",
+      "state": "waiting_for_qr",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "consent_required--en-light-1280x900.png",
+      "state": "consent_required",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "disconnected--en-light-1280x900.png",
+      "state": "disconnected",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "idle--en-light-1280x900.png",
+      "state": "idle",
+      "lang": "en",
+      "theme": "light",
+      "size": "1280x900",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "connected--ar-dark-375x812.png",
+      "state": "connected",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "reconnecting--ar-dark-375x812.png",
+      "state": "reconnecting",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "retry_exhausted--ar-dark-375x812.png",
+      "state": "retry_exhausted",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "logged_out--ar-dark-375x812.png",
+      "state": "logged_out",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "error--ar-dark-375x812.png",
+      "state": "error",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "waiting_for_qr--ar-dark-375x812.png",
+      "state": "waiting_for_qr",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "consent_required--ar-dark-375x812.png",
+      "state": "consent_required",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "disconnected--ar-dark-375x812.png",
+      "state": "disconnected",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "idle--ar-dark-375x812.png",
+      "state": "idle",
+      "lang": "ar",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "connected--pt-BR-dark-375x812.png",
+      "state": "connected",
+      "lang": "pt-BR",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "reconnecting--pt-BR-dark-375x812.png",
+      "state": "reconnecting",
+      "lang": "pt-BR",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "connected--es-419-dark-375x812.png",
+      "state": "connected",
+      "lang": "es-419",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "reconnecting--es-419-dark-375x812.png",
+      "state": "reconnecting",
+      "lang": "es-419",
+      "theme": "dark",
+      "size": "375x812",
+      "largeText": false,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "connected--en-light-375x812-largetext.png",
+      "state": "connected",
+      "lang": "en",
+      "theme": "light",
+      "size": "375x812",
+      "largeText": true,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "reconnecting--en-light-375x812-largetext.png",
+      "state": "reconnecting",
+      "lang": "en",
+      "theme": "light",
+      "size": "375x812",
+      "largeText": true,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    {
+      "file": "error--en-light-375x812-largetext.png",
+      "state": "error",
+      "lang": "en",
+      "theme": "light",
+      "size": "375x812",
+      "largeText": true,
+      "checks": [
+        {
+          "name": "no-horizontal-overflow",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "document-direction",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "accessible-names",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "button-touch-target",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-raw-i18n-text",
+          "ok": true,
+          "detail": null
+        },
+        {
+          "name": "no-page-errors",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    }
+  ],
+  "totalChecks": 150,
+  "totalPass": 150,
+  "totalFail": 0
+}

@@ -11,7 +11,7 @@
 // beside this script. No network is used: the test fixture refuses external
 // hosts and the WhatsApp image transport is faked.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -264,7 +264,7 @@ function shotName(shot) {
 }
 
 /** Wait until the React screen has applied the session snapshot. */
-async function settle(page, state) {
+async function settle(page, state, lang) {
   await page.locator('main .rounded-2xl').first().waitFor({ state: 'visible', timeout: 15000 });
   await page.waitForFunction(
     () =>
@@ -281,7 +281,16 @@ async function settle(page, state) {
   }
 
   if (state === 'waiting_for_qr') {
-    await page.getByAltText('WhatsApp QR Code').waitFor({ timeout: 15000 });
+    // The QR image alt text is translated (connectionQrAlt). Older builds had
+    // one English string, so fall back to the generated data-URL image.
+    let alt = null;
+    try {
+      alt = JSON.parse(
+        readFileSync(resolve(root, 'i18n', lang, 'dashboard.json'), 'utf8')
+      ).connectionQrAlt;
+    } catch {}
+    if (alt) await page.getByAltText(alt, { exact: true }).waitFor({ timeout: 15000 });
+    else await page.locator('img[src^="data:image"]').first().waitFor({ timeout: 15000 });
   }
 
   if (state === 'reconnecting') {
@@ -478,7 +487,7 @@ try {
 
     await page.setViewportSize({ width: shot.width, height: shot.height });
     await page.goto(`${base}/#connection`, { waitUntil: 'domcontentloaded' });
-    await settle(page, shot.state);
+    await settle(page, shot.state, shot.lang);
 
     if (shot.largeText) {
       await page.evaluate(() => {
