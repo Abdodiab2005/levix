@@ -1509,6 +1509,8 @@
   "connectionDangerZone": "Zona de risco",
   "connectionDangerZoneDesc": "Estas ações interrompem a sessão ou removem a conexão do WhatsApp.",
   "connectionStopSession": "Parar sessão (mantém vínculo)",
+  "connectionQrAlt": "Código QR do WhatsApp",
+  "connectionReconnectNow": "Reconectar agora",
   "schedulesRetryDisconnected": "O WhatsApp está desconectado, conecte primeiro",
   "schedulesRetryTriggered": "Tentativa de entrega iniciada",
   "schedulesPhoneBookAndroid": "A agenda do celular está disponível no app Android",

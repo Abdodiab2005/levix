@@ -1509,6 +1509,8 @@
   "connectionDangerZone": "منطقة الخطر",
   "connectionDangerZoneDesc": "هذه الإجراءات تقطع الجلسة أو تلغي ربط واتساب.",
   "connectionStopSession": "إيقاف الجلسة (مع بقاء الربط)",
+  "connectionQrAlt": "رمز QR لواتساب",
+  "connectionReconnectNow": "إعادة الاتصال الآن",
   "schedulesRetryDisconnected": "واتساب غير متصل، يرجى بدء الاتصال أولاً",
   "schedulesRetryTriggered": "تمت إعادة محاولة الإرسال",
   "schedulesPhoneBookAndroid": "دليل الهاتف متاح من تطبيق أندرويد فقط",

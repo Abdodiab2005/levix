@@ -1509,6 +1509,8 @@
   "connectionDangerZone": "Danger zone",
   "connectionDangerZoneDesc": "These actions interrupt the session or remove the WhatsApp link.",
   "connectionStopSession": "Stop session (keeps link)",
+  "connectionQrAlt": "WhatsApp QR code",
+  "connectionReconnectNow": "Reconnect now",
   "schedulesRetryDisconnected": "WhatsApp is disconnected, please connect first",
   "schedulesRetryTriggered": "Delivery retry triggered",
   "schedulesPhoneBookAndroid": "Phone book is available in the Android app",
