@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-11T15:17:58.054Z",
-  "command": "node capture.mjs /home/abdo/Documents/relay/node_modules/playwright-core/index.mjs /tmp/claude-1000/s/690801686587/scratchpad/shots-after",
+  "generatedAt": "2026-12-11T15:36:00.743Z",
+  "command": "node capture.mjs /home/abdo/Documents/relay/node_modules/playwright-core/index.mjs docs/plans/v6/evidence/phase-06/after",
   "shots": [
     {
       "file": "connected--en-light-1280x900.png",
