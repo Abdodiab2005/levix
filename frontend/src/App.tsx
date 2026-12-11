@@ -15,6 +15,7 @@ import type { SessionState, SessionStatus } from "./types";
 import { mapSessionToCard } from "./utils/accountCardState";
 import { initWindowErrorHandlers } from "./utils/errorCapture";
 import { legacyPlusRedirect } from "./utils/plusAccess";
+import { createVisiblePoller, statusPollDelay, type VisiblePoller } from "./utils/pollSchedule";
 import { AIAssistantView } from "./views/AIAssistantView";
 import { AutoDeleteView } from "./views/autoDelete/AutoDeleteView";
 import { CommandsView } from "./views/CommandsView";
@@ -200,29 +201,36 @@ const MainLayout: React.FC = () => {
     ? activeStatus.stage === "ready"
     : activeStatus?.connected === true || activeStatus?.state === "connected";
 
+  const pollDelayMs = statusPollDelay(
+    activeStatus?.state,
+    Boolean(activeStatus?.qr),
+    Boolean(activeStatus?.pairingCode),
+    activeStatus?.stage,
+  );
+  const pollDelayRef = useRef(pollDelayMs);
+  pollDelayRef.current = pollDelayMs;
+  const prevPollDelayRef = useRef(pollDelayMs);
+  const pollerRef = useRef<VisiblePoller | null>(null);
+
   // Auto-poll in transitional states (starting, linking, waiting_for_qr without QR, reconnecting)
   useEffect(() => {
-    const state = activeStatus?.state;
-    const isTransitional =
-      activeStatus?.stage === "initializing" ||
-      state === "starting" ||
-      state === "linking" ||
-      state === "reconnecting" ||
-      (state === "waiting_for_qr" && !activeStatus?.qr && !activeStatus?.pairingCode);
+    const poller = createVisiblePoller({
+      run: refreshStatus,
+      delay: () => pollDelayRef.current,
+    });
+    pollerRef.current = poller;
+    return () => {
+      pollerRef.current = null;
+      poller.stop();
+    };
+  }, [refreshStatus]);
 
-    const intervalMs = isTransitional ? 2000 : 15000;
-    const timer = setInterval(() => {
-      refreshStatus();
-    }, intervalMs);
-
-    return () => clearInterval(timer);
-  }, [
-    activeStatus?.state,
-    activeStatus?.stage,
-    activeStatus?.qr,
-    activeStatus?.pairingCode,
-    refreshStatus,
-  ]);
+  useEffect(() => {
+    if (prevPollDelayRef.current !== pollDelayMs) {
+      prevPollDelayRef.current = pollDelayMs;
+      pollerRef.current?.reschedule();
+    }
+  }, [pollDelayMs]);
 
   // Sync hash with view
   const handleSelectView = (view: ViewTab) => {

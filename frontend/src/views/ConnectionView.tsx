@@ -196,16 +196,6 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     }
   }, [status?.qr]);
 
-  // If waiting for QR or pairing code and none is stored yet, poll rapidly until it arrives
-  useEffect(() => {
-    if (showPairingCard && !status?.qr && !status?.pairingCode) {
-      const timer = setInterval(() => {
-        onRefresh?.();
-      }, 1500);
-      return () => clearInterval(timer);
-    }
-  }, [showPairingCard, status?.qr, status?.pairingCode, onRefresh]);
-
   const handleAction = async (
     actionFn: () => Promise<unknown>,
     successMsg: string,
