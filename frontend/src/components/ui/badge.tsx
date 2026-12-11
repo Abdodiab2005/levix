@@ -48,10 +48,19 @@ export function StatusPill({
 }
 
 /** A compact status indicator with the state available to assistive technology. */
-export function StatusDot({ tone = "neutral", label }: { tone?: BadgeTone; label: string }) {
+export function StatusDot({
+  tone = "neutral",
+  label,
+  pulse = false,
+}: {
+  tone?: BadgeTone;
+  label: string;
+  pulse?: boolean;
+}) {
   return (
     <span
       role="status"
+      title={label}
       className={cn(
         "inline-flex size-4 items-center justify-center",
         {
@@ -63,7 +72,7 @@ export function StatusDot({ tone = "neutral", label }: { tone?: BadgeTone; label
         }[tone],
       )}
     >
-      <span aria-hidden className="size-2.5 rounded-full bg-current" />
+      <span aria-hidden className={cn("size-2.5 rounded-full bg-current", pulse && "pulse-dot")} />
       <span className="sr-only">{label}</span>
     </span>
   );

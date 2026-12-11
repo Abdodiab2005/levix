@@ -429,7 +429,8 @@ Add at most one per screen, never in place of a free control, and never decide a
 
 ### StatusDot / Avatar / Disclosure
 
-`StatusDot` takes a `tone` and accessible `label`; it displays only a dot.
+`StatusDot` takes a `tone` and accessible `label`; it displays only a dot, and the label is its
+tooltip and screen reader text. `pulse` animates it for a transitional state.
 `Avatar` takes an optional `src` and a `name`, loads its picture lazily and falls back to the
 name initial on missing/failed images. Give it a new key when its source changes.
 An absent `src` renders only the fallback and makes no image request.

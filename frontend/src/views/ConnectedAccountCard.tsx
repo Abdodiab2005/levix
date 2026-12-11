@@ -1,16 +1,6 @@
 // file: frontend/src/views/ConnectedAccountCard.tsx
 
-import {
-  AlertCircle,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  Play,
-  Radio,
-  RefreshCw,
-  Settings2,
-  Smartphone,
-} from "lucide-react";
+import { Eye, EyeOff, Play, RefreshCw, Settings2, Smartphone } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import {
@@ -21,7 +11,7 @@ import {
   IconButton,
   Skeleton,
   Spinner,
-  StatusPill,
+  StatusDot,
   UserText,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -194,25 +184,11 @@ export function ConnectedAccountCard({
       ? fill(t("accountCardAttempt"), { attempt: card.attempt, max: card.maxAttempts })
       : null;
 
-  const stateIcon =
-    card.tone === "ok" ? (
-      <CheckCircle2 size={14} className="shrink-0 text-ok" aria-label={t(card.labelKey)} />
-    ) : card.tone === "danger" || card.tone === "warn" ? (
-      <AlertCircle
-        size={14}
-        className={card.tone === "danger" ? "shrink-0 text-danger" : "shrink-0 text-warn"}
-        aria-label={t(card.labelKey)}
-      />
-    ) : (
-      <Radio size={14} className="shrink-0 text-muted" aria-label={t(card.labelKey)} />
-    );
-
-  const statusLine = card.loading ? null : (
-    <span className="inline-flex items-center gap-1.5">
-      {stateIcon}
-      <StatusPill tone={card.tone} dot pulse={card.pulsing}>
-        {t(card.labelKey)}
-      </StatusPill>
+  // The state is one dot in the top corner of the card; the label is its tooltip
+  // and screen reader text.
+  const statusDot = card.loading ? null : (
+    <span className="mt-0.5 shrink-0">
+      <StatusDot tone={card.tone} pulse={card.pulsing} label={t(card.labelKey)} />
     </span>
   );
 
@@ -239,13 +215,16 @@ export function ConnectedAccountCard({
           </>
         ) : (
           <>
-            {displayName ? (
-              <UserText lines={2} className="text-sm font-bold text-text-main">
-                {displayName}
-              </UserText>
-            ) : (
-              <p className="text-sm font-bold text-text-main">{fallbackName}</p>
-            )}
+            <div className="flex items-start justify-between gap-2">
+              {displayName ? (
+                <UserText lines={2} className="min-w-0 text-sm font-bold text-text-main">
+                  {displayName}
+                </UserText>
+              ) : (
+                <p className="min-w-0 text-sm font-bold text-text-main">{fallbackName}</p>
+              )}
+              {statusDot}
+            </div>
             {visible?.phone ? (
               <div className="flex items-center gap-1.5">
                 <CodeText className="text-xs text-muted">
@@ -263,11 +242,12 @@ export function ConnectedAccountCard({
             ) : null}
           </>
         )}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {statusLine}
-          {attemptText && <span className="text-xs text-muted">{attemptText}</span>}
-          {loading && <Spinner label={t("loading")} />}
-        </div>
+        {attemptText || loading ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {attemptText && <span className="text-xs text-muted">{attemptText}</span>}
+            {loading && <Spinner label={t("loading")} />}
+          </div>
+        ) : null}
       </div>
       {variant !== "compact" && connected && (
         <IconButton
