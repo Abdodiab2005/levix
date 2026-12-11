@@ -297,5 +297,18 @@
   "home_start_rejected": "Android could not start the service. Try again with the app open, or review diagnostics.",
   "status_unknown_short": "Unknown",
   "status_pairing_short": "Pairing",
-  "status_expired_short": "Expired"
+  "status_expired_short": "Expired",
+  "log_empty": "No host log entries recorded yet.",
+  "log_read_failed": "Could not read the host log.",
+  "wa_reason_with_code": "%1$s (%2$d)",
+  "wa_reason_offline": "No internet connection — paused until network returns",
+  "wa_reason_proxy_invalid": "Proxy configuration is invalid — check Settings",
+  "wa_reason_socket_failed": "Could not open a connection to WhatsApp",
+  "wa_reason_pairing_failed": "Pairing did not complete — start a new session in Connection",
+  "wa_reason_pairing_unsupported": "Pairing code is unavailable — use a QR code instead",
+  "wa_reason_init_failed": "Could not finish setting up the WhatsApp session",
+  "wa_reason_activation_unsafe": "Account recovery is incomplete — restart the assistant before connecting",
+  "wa_reason_unlink_incomplete": "Previous unlink did not finish — open Connection and unlink again",
+  "wa_reason_retry_exhausted": "Automatic reconnection failed after several attempts",
+  "wa_reason_unknown": "Connection to WhatsApp was interrupted"
 }

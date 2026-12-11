@@ -305,5 +305,18 @@
   "home_start_rejected": "O Android não pôde iniciar o serviço. Tente novamente com o app aberto ou revise o diagnóstico.",
   "status_unknown_short": "Desconhecido",
   "status_pairing_short": "Vinculando",
-  "status_expired_short": "Expirado"
+  "status_expired_short": "Expirado",
+  "log_empty": "Nenhuma entrada no registro de execução ainda.",
+  "log_read_failed": "Não foi possível ler o registro de execução.",
+  "wa_reason_with_code": "%1$s (%2$d)",
+  "wa_reason_offline": "Sem conexão com a internet — em pausa até a rede voltar",
+  "wa_reason_proxy_invalid": "Configuração de proxy inválida — verifique as Configurações",
+  "wa_reason_socket_failed": "Não foi possível abrir uma conexão com o WhatsApp",
+  "wa_reason_pairing_failed": "A vinculação não foi concluída — inicie uma nova sessão em Conexão",
+  "wa_reason_pairing_unsupported": "Código de vinculação indisponível — use o código QR",
+  "wa_reason_init_failed": "Não foi possível concluir a configuração da sessão do WhatsApp",
+  "wa_reason_activation_unsafe": "Recuperação da conta incompleta — reinicie o assistente antes de conectar",
+  "wa_reason_unlink_incomplete": "A desvinculação anterior não terminou — abra Conexão e desvincule novamente",
+  "wa_reason_retry_exhausted": "A reconexão automática falhou após várias tentativas",
+  "wa_reason_unknown": "A conexão com o WhatsApp foi interrompida"
 }

@@ -450,9 +450,16 @@ class LevixHostService : Service() {
                 val detail = when (alert.state) {
                     "logged_out" -> localizedString(R.string.card_whatsapp_desc_expired_long)
                     else -> {
-                        val codeStr = snap.whatsAppCode?.let { "$it: " } ?: ""
-                        val reasonStr = snap.whatsAppReason ?: localizedString(R.string.card_whatsapp_desc_failed)
-                        "$codeStr$reasonStr"
+                        val resId = whatsAppReasonStringRes(WhatsAppReasonText.key(snap.whatsAppReason))
+                            ?: if (alert.state == "retry_exhausted") {
+                                R.string.wa_reason_retry_exhausted
+                            } else {
+                                R.string.wa_reason_unknown
+                            }
+                        val line = localizedString(resId)
+                        snap.whatsAppCode?.let { code ->
+                            localizedString(R.string.wa_reason_with_code, line, code)
+                        } ?: line
                     }
                 }
                 postAlert(

@@ -311,4 +311,17 @@
     <string name="status_unknown_short">Unknown</string>
     <string name="status_pairing_short">Pairing</string>
     <string name="status_expired_short">Expired</string>
+    <string name="log_empty">No host log entries recorded yet.</string>
+    <string name="log_read_failed">Could not read the host log.</string>
+    <string name="wa_reason_with_code">%1$s (%2$d)</string>
+    <string name="wa_reason_offline">No internet connection — paused until network returns</string>
+    <string name="wa_reason_proxy_invalid">Proxy configuration is invalid — check Settings</string>
+    <string name="wa_reason_socket_failed">Could not open a connection to WhatsApp</string>
+    <string name="wa_reason_pairing_failed">Pairing did not complete — start a new session in Connection</string>
+    <string name="wa_reason_pairing_unsupported">Pairing code is unavailable — use a QR code instead</string>
+    <string name="wa_reason_init_failed">Could not finish setting up the WhatsApp session</string>
+    <string name="wa_reason_activation_unsafe">Account recovery is incomplete — restart the assistant before connecting</string>
+    <string name="wa_reason_unlink_incomplete">Previous unlink did not finish — open Connection and unlink again</string>
+    <string name="wa_reason_retry_exhausted">Automatic reconnection failed after several attempts</string>
+    <string name="wa_reason_unknown">Connection to WhatsApp was interrupted</string>
 </resources>

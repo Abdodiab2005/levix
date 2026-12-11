@@ -332,4 +332,17 @@
     <string name="status_unknown_short">غير معروف</string>
     <string name="status_pairing_short">يلزم ربط</string>
     <string name="status_expired_short">منتهٍ</string>
+    <string name="log_empty">لم يُسجّل أي إدخال في سجل التشغيل بعد.</string>
+    <string name="log_read_failed">تعذّرت قراءة سجل التشغيل.</string>
+    <string name="wa_reason_with_code">%1$s (%2$d)</string>
+    <string name="wa_reason_offline">لا يوجد اتصال بالإنترنت — متوقف مؤقتًا حتى تعود الشبكة</string>
+    <string name="wa_reason_proxy_invalid">إعدادات الوكيل غير صالحة — راجع الإعدادات</string>
+    <string name="wa_reason_socket_failed">تعذّر فتح اتصال بواتساب</string>
+    <string name="wa_reason_pairing_failed">لم يكتمل الربط — ابدأ جلسة جديدة من شاشة الاتصال</string>
+    <string name="wa_reason_pairing_unsupported">رمز الربط غير متاح — استخدم رمز QR بدلًا منه</string>
+    <string name="wa_reason_init_failed">تعذّر إكمال تهيئة جلسة واتساب</string>
+    <string name="wa_reason_activation_unsafe">استعادة بيانات الحساب غير مكتملة — أعد تشغيل المساعد قبل الاتصال</string>
+    <string name="wa_reason_unlink_incomplete">لم يكتمل إلغاء الربط السابق — افتح الاتصال وأعد إلغاء الربط</string>
+    <string name="wa_reason_retry_exhausted">فشلت إعادة الاتصال التلقائية بعد عدة محاولات</string>
+    <string name="wa_reason_unknown">انقطع الاتصال بواتساب</string>
 </resources>
