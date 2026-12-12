@@ -15,8 +15,14 @@ const brand = require("../config/brand.cjs");
 const { ensureDataDir } = require("../config/paths.cjs");
 const logger = require("../utils/logger.cjs");
 const { StickerError } = require("./errors.cjs");
-const { EXISTING_MAX_SIDE, STICKER_MAX_BYTES, VIDEO_MAX_SOURCE_SECONDS } = require("./limits.cjs");
+const {
+  AUDIO_KEEP_MAX_BYTES,
+  EXISTING_MAX_SIDE,
+  STICKER_MAX_BYTES,
+  VIDEO_MAX_SOURCE_SECONDS,
+} = require("./limits.cjs");
 const { isDefaultOptions, normalizeOptions } = require("./options.cjs");
+const sound = require("./sound.cjs");
 const { zipStore } = require("./zip.cjs");
 
 const SOURCES = new Set(["BOT_COMMAND", "PANEL_UPLOAD", "WHATSAPP_STICKER", "MEDIA_HUB"]);
@@ -185,6 +191,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
     name,
     maxSourceSeconds,
     removeInput,
+    soundBuffer,
   }) {
     const med = useMedia();
     const lib = useLibrary();
@@ -214,9 +221,13 @@ function createStudio({ media, jobs, library, uploads } = {}) {
             });
             const thumb = await med.makeThumbnail(produced.buffer, { signal });
             const audio =
-              opts.sound && inputPath
-                ? await med.extractAudio(inputPath, sniffed, { trim: opts.trim, signal })
-                : null;
+              Buffer.isBuffer(soundBuffer) &&
+              soundBuffer.length > 0 &&
+              soundBuffer.length <= AUDIO_KEEP_MAX_BYTES
+                ? soundBuffer
+                : opts.sound && inputPath
+                  ? await med.extractAudio(inputPath, sniffed, { trim: opts.trim, signal })
+                  : null;
             const saved = lib.saveSticker(owner, {
               buffer: produced.buffer,
               thumbBuffer: thumb,
@@ -274,6 +285,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
       name: input.name,
       maxSourceSeconds: input.maxSourceSeconds,
       removeInput: inputPath != null,
+      soundBuffer: input.soundBuffer,
     });
   }
 
@@ -445,18 +457,20 @@ function createStudio({ media, jobs, library, uploads } = {}) {
     for (const id of ids) stickers.push(lib.getSticker(owner, id));
     for (const sticker of stickers) {
       const raw = lib.readStickerFile(owner, sticker.id);
-      const packed = med.withStickerMetadata(raw, {
-        packName: firstPackName(owner, sticker) || "Levix",
-        publisher: brand.name,
-      });
-      await sock.sendMessage(jid, { sticker: packed });
+      const packName = firstPackName(owner, sticker) || "Levix";
       if (sticker.hasAudio) {
-        await sock.sendMessage(jid, {
-          audio: lib.readAudio(owner, sticker.id),
-          mimetype: "audio/ogg; codecs=opus",
-          ptt: true,
-        });
+        // One native sound sticker, not a sticker followed by a voice note.
+        await sock.sendMessage(
+          jid,
+          sound.soundContent(raw, lib.readAudio(owner, sticker.id), {
+            packName,
+            publisher: brand.name,
+          }),
+        );
+        continue;
       }
+      const packed = med.withStickerMetadata(raw, { packName, publisher: brand.name });
+      await sock.sendMessage(jid, { sticker: packed });
     }
     lib.touch(
       owner,

@@ -734,7 +734,12 @@ async function makeThumbnail(buffer, { signal } = {}) {
 // silent clip still becomes a plain sticker.
 async function extractAudio(inputPath, sniffed, { trim, signal } = {}) {
   if (sniffed?.kind !== "video") return null;
-  const seconds = Math.min(trim?.duration || L.STICKER_MAX_SECONDS, L.STICKER_MAX_SECONDS);
+  // The audio ends 0.1 s before the picture: WhatsApp plays it more reliably
+  // when it is not longer than the animation.
+  const seconds = Math.max(
+    0.5,
+    Math.min(trim?.duration || L.STICKER_MAX_SECONDS, L.STICKER_MAX_SECONDS) - 0.1,
+  );
   const args = [];
   if (trim?.start) args.push("-ss", String(trim.start));
   args.push(

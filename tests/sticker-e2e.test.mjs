@@ -269,6 +269,7 @@ try {
   const sent = [];
   const studioModule = require("./src/stickers/studio.cjs");
   const ownerModule = require("./src/stickers/owner.cjs");
+  const webpModule = require("./src/stickers/webp.cjs");
   const fakeSock = { sendMessage: async (jid, message) => sent.push({ jid, message }) };
   await studioModule.sendStickers(
     ownerModule.forPanel(),
@@ -276,14 +277,21 @@ try {
     "120363000000000001@g.us",
     fakeSock,
   );
-  equal("two stickers and one voice note go out", sent.length, 3);
-  ok("the sticker is first", Boolean(sent[0].message.sticker));
-  ok(
-    "the sound follows as a voice note",
-    sent[1].message.ptt === true && Boolean(sent[1].message.audio),
+  equal("two stickers go out, the sound rides inside the first", sent.length, 2);
+  const soundSticker = sent[0].message.soundSticker;
+  ok("the loud sticker goes out as a sound sticker", Boolean(soundSticker));
+  ok("it carries the Ogg audio", soundSticker.audio.toString("ascii", 0, 4) === "OggS");
+  ok("it says how long the audio is", soundSticker.seconds > 0 && soundSticker.seconds < 10);
+  equal(
+    "the WebP names the sound hash",
+    webpModule.readMetadata(soundSticker.sticker)["sound-sha256"],
+    createHash("sha256").update(soundSticker.audio).digest("base64"),
   );
-  equal("the voice note is Opus", sent[1].message.mimetype, "audio/ogg; codecs=opus");
-  ok("the silent sticker sends alone", Boolean(sent[2].message.sticker));
+  ok(
+    "no voice note follows",
+    sent.every((entry) => !entry.message.ptt && !entry.message.audio),
+  );
+  ok("the silent sticker sends alone", Boolean(sent[1].message.sticker));
 
   section("a pack previews its first four stickers");
 

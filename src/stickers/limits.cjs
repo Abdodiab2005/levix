@@ -32,6 +32,9 @@ module.exports = Object.freeze({
   THUMB_SIZE: 160,
   // The sound of a video sticker: mono Opus in Ogg, the voice-note format.
   AUDIO_MAX_BYTES: 512 * 1024,
+  // A sound sticker received from WhatsApp carries its own audio (about 950 KB
+  // at most); it is kept as it came.
+  AUDIO_KEEP_MAX_BYTES: 1024 * 1024,
   AUDIO_BITRATE: "32k",
 
   // The conversion queue.

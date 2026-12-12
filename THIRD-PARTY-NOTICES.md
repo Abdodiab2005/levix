@@ -195,7 +195,7 @@ distribution is worth a sentence rather than a shrug.
 
 ## Rust and WebAssembly
 
-`baileys-core` 0.6.1 is the Rust/WebAssembly Signal core that Baileys 7.2.0
+`baileys-core` 0.6.1 is the Rust/WebAssembly Signal core that Baileys 7.2.1
 runs on. It is MIT, and it ships its own
 `node_modules/baileys-core/THIRD_PARTY_LICENSES.md` with the full text for
 every crate it links, 4225 lines of it. That file travels with the package in
