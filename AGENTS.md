@@ -1243,7 +1243,9 @@ carries `hasAudio` and `audioUrl` (`GET /stickers/:id/audio`), and sending
 (`studio.sendStickers`, `sendLibrarySticker`) follows the sticker with that
 file as a voice note. A source with no audio track makes a plain sticker. The
 file goes with the sticker (`removeIfOrphan`), the unlink wipe and the backup
-(`kind: "sticker"`). Off by default, so no existing send changes.
+(`kind: "sticker"`). Off by default, so no existing send changes. The detail
+dialog plays it and, in the Android app, saves or shares it through the export
+bridge (`audio/ogg` is on `PanelFiles.SHARED_MIMES`).
 
 **Pack previews.** `listPacks` and `getPack` return `previewUrls` (the first
 four stickers in pack order, `coverUrl` is the first). A sticker with no

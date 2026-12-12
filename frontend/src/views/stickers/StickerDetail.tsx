@@ -28,6 +28,7 @@ interface StickerDetailProps {
   onRemoveFromPack: (packId: string) => void;
   onDownload: (format: "webp" | "png" | "gif") => void;
   onShare: () => void;
+  onSound: (share: boolean) => void;
   onSend: () => void;
   onDelete: () => void;
   onOpenInCreate: () => void;
@@ -48,6 +49,7 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
   onRemoveFromPack,
   onDownload,
   onShare,
+  onSound,
   onSend,
   onDelete,
   onOpenInCreate,
@@ -146,6 +148,12 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
                 >
                   {t("downloadGif")}
                 </MenuItem>
+              )}
+              {sticker.hasAudio && (
+                <MenuItem onSelect={() => onSound(false)}>{t("downloadSound")}</MenuItem>
+              )}
+              {sticker.hasAudio && (
+                <MenuItem onSelect={() => onSound(true)}>{t("shareSound")}</MenuItem>
               )}
               <MenuItem onSelect={onOpenInCreate}>{t("openInCreate")}</MenuItem>
               <MenuSeparator />

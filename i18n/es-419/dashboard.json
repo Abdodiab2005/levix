@@ -1045,6 +1045,8 @@
   "soundBadge": "Sonido",
   "stickerSound": "Sonido del sticker",
   "soundNone": "Este video no tiene pista de audio, así que el sticker se crea sin sonido.",
+  "downloadSound": "Descargar el sonido",
+  "shareSound": "Compartir el sonido",
   "gifTrimNote": "El recorte de GIF se aplica al crear y puede no coincidir fotograma por fotograma con la vista previa.",
   "animatedUnavailable": "Este servidor no puede codificar stickers animados.",
   "targetPack": "Agregar a un paquete",

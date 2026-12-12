@@ -1045,6 +1045,8 @@
   "soundBadge": "Sound",
   "stickerSound": "Sticker sound",
   "soundNone": "This video has no sound track, so the sticker is created without sound.",
+  "downloadSound": "Download sound",
+  "shareSound": "Share sound",
   "gifTrimNote": "GIF trim is applied on create and may not match the preview frame for frame.",
   "animatedUnavailable": "This server cannot encode animated stickers.",
   "targetPack": "Add to pack",

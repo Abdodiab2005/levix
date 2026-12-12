@@ -8,6 +8,7 @@ const MIME = {
   png: "image/png",
   gif: "image/gif",
   zip: "application/zip",
+  ogg: "audio/ogg",
 } as const;
 
 function named(fileName: string | null, fallback: string, blob: Blob, mime: string) {
@@ -88,6 +89,17 @@ export async function shareZip(ids: string[], format: "webp" | "png"): Promise<D
   const file = await api.exportStickers(ids, format);
   const saved = named(file.fileName, `stickers-${format}.zip`, file.blob, MIME.zip);
   return shareBlob(saved.blob, saved.name, saved.mime);
+}
+
+/** The sound of a video sticker, as the voice-note file the bot sends. */
+export async function deliverSound(sticker: Sticker, share: boolean): Promise<Delivered> {
+  const path = `/dashboard/api/stickers/${encodeURIComponent(sticker.id)}/audio`;
+  const fileName = stickerFileName(sticker.name, "ogg");
+  if (canHostExport()) return deliverHost(share ? "share" : "save", path, "GET", "", fileName, MIME.ogg);
+  const res = await fetch(path, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("sound unavailable");
+  const blob = await res.blob();
+  return share ? shareBlob(blob, fileName, MIME.ogg) : saveBlob(blob, fileName);
 }
 
 /** Last-used is best-effort. The file was already handed to the user. */

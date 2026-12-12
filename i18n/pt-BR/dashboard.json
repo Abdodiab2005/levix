@@ -1045,6 +1045,8 @@
   "soundBadge": "Som",
   "stickerSound": "Som da figurinha",
   "soundNone": "Este vídeo não tem faixa de áudio, então a figurinha é criada sem som.",
+  "downloadSound": "Baixar o som",
+  "shareSound": "Compartilhar o som",
   "gifTrimNote": "O corte de GIF é aplicado ao criar e pode não corresponder quadro a quadro à pré-visualização.",
   "animatedUnavailable": "Este servidor não pode codificar figurinhas animadas.",
   "targetPack": "Adicionar ao pacote",
