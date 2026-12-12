@@ -909,4 +909,40 @@ try {
   equal("ffmpeg abort", e.code, "TIMEOUT");
 }
 slow.destroy();
+
+section("sticker sound");
+const talking = make("talking.mp4", [
+  "-f",
+  "lavfi",
+  "-i",
+  "testsrc=s=64x64:r=5:d=3",
+  "-f",
+  "lavfi",
+  "-i",
+  "sine=frequency=440:duration=3",
+  "-t",
+  "3",
+  "-c:v",
+  "mpeg4",
+  "-c:a",
+  "aac",
+]);
+const talkingSniff = media.sniff(talking.bytes);
+const sound = await media.extractAudio(talking.file, talkingSniff, {});
+ok("a video with audio yields an Ogg Opus voice note", sound?.toString("ascii", 0, 4) === "OggS");
+ok("the Ogg stream is Opus", sound?.includes(Buffer.from("OpusHead")));
+ok("the sound stays under the cap", sound.length <= L.AUDIO_MAX_BYTES);
+const cut = await media.extractAudio(talking.file, talkingSniff, {
+  trim: { start: 1, duration: 1 },
+});
+ok("a trim shortens the sound", cut.length < sound.length);
+equal(
+  "a silent video has no sound",
+  await media.extractAudio(mp4.file, media.sniff(mp4.bytes), {}),
+  null,
+);
+equal("a GIF has no sound", await media.extractAudio(gif.file, media.sniff(gif.bytes), {}), null);
+equal("sound is off by default", normalizeOptions(null).sound, false);
+equal("sound can be turned on", normalizeOptions({ sound: true }).sound, true);
+throws("sound must be a boolean", () => normalizeOptions({ sound: "yes" }), "INVALID_OPTIONS");
 finish();

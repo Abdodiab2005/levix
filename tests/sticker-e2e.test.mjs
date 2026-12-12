@@ -82,6 +82,22 @@ try {
     "-c:v",
     "libwebp",
   ]);
+  const talking = make("talking.mp4", [
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc=s=64x64:r=5:d=3",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=frequency=440:duration=3",
+    "-t",
+    "3",
+    "-c:v",
+    "mpeg4",
+    "-c:a",
+    "aac",
+  ]);
   const overlay = make("overlay.png", [
     "-f",
     "lavfi",
@@ -223,6 +239,75 @@ try {
   equal("the animated sticker is 512 tall", motionInfo.height, 512);
   equal("describeWebp agrees it is animated", motionInfo.animated, true);
   const animatedId = motion.done.body.sticker.id;
+
+  section("a video keeps its sound only when asked");
+
+  const loud = await runJob(talking.bytes, "talking.mp4", { options: { sound: true } });
+  ok("the sound job finishes", loud.done.body?.state === "done", JSON.stringify(loud.done.body));
+  const loudSticker = loud.done.body.sticker;
+  equal("the sticker reports its sound", loudSticker.hasAudio, true);
+  res = await http.call(loudSticker.audioUrl);
+  const soundBytes = Buffer.from(await res.arrayBuffer());
+  equal("the audio route answers", res.status, 200);
+  equal("the audio is ogg", res.headers.get("content-type"), "audio/ogg");
+  equal("the audio is an Ogg stream", soundBytes.toString("ascii", 0, 4), "OggS");
+  const listed = await bodyOf(await http.call("/dashboard/api/stickers"));
+  ok(
+    "the library lists the sound",
+    listed.items?.some((item) => item.id === loudSticker.id && item.hasAudio === true),
+  );
+
+  const quiet = await runJob(talking.bytes, "quiet.mp4", {
+    options: { trim: { start: 1, duration: 1 } },
+  });
+  const quietSticker = quiet.done.body.sticker;
+  equal("sound is off by default", quietSticker.hasAudio, false);
+  res = await http.call(`/dashboard/api/stickers/${quietSticker.id}/audio`);
+  equal("a silent sticker has no audio route", res.status, 404);
+  await res.arrayBuffer();
+
+  const sent = [];
+  const studioModule = require("./src/stickers/studio.cjs");
+  const ownerModule = require("./src/stickers/owner.cjs");
+  const webpModule = require("./src/stickers/webp.cjs");
+  const fakeSock = { sendMessage: async (jid, message) => sent.push({ jid, message }) };
+  await studioModule.sendStickers(
+    ownerModule.forPanel(),
+    [loudSticker.id, quietSticker.id],
+    "120363000000000001@g.us",
+    fakeSock,
+  );
+  equal("two stickers go out, the sound rides inside the first", sent.length, 2);
+  const soundSticker = sent[0].message.soundSticker;
+  ok("the loud sticker goes out as a sound sticker", Boolean(soundSticker));
+  ok("it carries the Ogg audio", soundSticker.audio.toString("ascii", 0, 4) === "OggS");
+  ok("it says how long the audio is", soundSticker.seconds > 0 && soundSticker.seconds < 10);
+  equal(
+    "the WebP names the sound hash",
+    webpModule.readMetadata(soundSticker.sticker)["sound-sha256"],
+    createHash("sha256").update(soundSticker.audio).digest("base64"),
+  );
+  ok(
+    "no voice note follows",
+    sent.every((entry) => !entry.message.ptt && !entry.message.audio),
+  );
+  ok("the silent sticker sends alone", Boolean(sent[1].message.sticker));
+
+  section("a pack previews its first four stickers");
+
+  const packRes = await http.json("/dashboard/api/sticker-packs", { name: "Preview pack" });
+  const created = await bodyOf(packRes);
+  const pack = created.pack || created;
+  const first = [loudSticker.id, quietSticker.id, sticker.id];
+  const libraryModule = require("./src/stickers/library.cjs");
+  libraryModule.addToPack(ownerModule.forPanel(), pack.id, first);
+  const packs = await bodyOf(await http.call("/dashboard/api/sticker-packs"));
+  const listedPack = packs.packs.find((item) => item.name === "Preview pack");
+  equal("the pack previews all three", listedPack.previewUrls.length, 3);
+  equal("the cover is the first preview", listedPack.coverUrl, listedPack.previewUrls[0]);
+  res = await http.call(listedPack.previewUrls[2]);
+  equal("every preview loads", res.status, 200);
+  await res.arrayBuffer();
 
   section("a fitting webp is kept byte for byte");
 

@@ -4,6 +4,7 @@ import { createRequire } from "module";
 import { invalidateReactionMessage } from "../automation/reactions.js";
 import { useDatabaseAuthState } from "../auth/use-database-auth-state.js";
 import { getBaileysConfig, setRecentMessageGetter } from "../config/baileys.config.js";
+import { sendSoundSticker } from "./soundSticker.js";
 import {
   getMessageFromRecent,
   getRecentCacheEpoch,
@@ -125,6 +126,7 @@ export function withOutboundSavers(sock) {
 
   sock.sendMessage = async function sendMessageWithOutboundSavers(jid, content, options) {
     const sendEpoch = getRecentCacheEpoch();
+    if (content?.soundSticker) return sendSoundStickerSaved(sock, jid, content, options, sendEpoch);
     if (content?.delete) invalidateReactionMessage(sock, { ...content.delete, remoteJid: jid });
     const signal = options?.signal;
     signal?.throwIfAborted();
@@ -195,6 +197,37 @@ export function withOutboundSavers(sock) {
   };
 
   return sock;
+}
+
+// `{ soundSticker: { sticker, audio, seconds } }` is a Levix content form, not a
+// Baileys one. It keeps the same guards and registrations as sendMessage:
+// cancellation, the delivery guard, the echo id and the retry cache.
+async function sendSoundStickerSaved(sock, jid, content, options, sendEpoch) {
+  const signal = options?.signal;
+  signal?.throwIfAborted();
+  if (options?.deliveryGuard) {
+    await options.deliveryGuard.refresh();
+    options.deliveryGuard.assert();
+  }
+  signal?.throwIfAborted();
+  const messageId =
+    typeof options?.messageId === "string" && options.messageId
+      ? options.messageId
+      : localMessageId(sock.user?.id);
+  rememberOutboundId(messageId);
+  const result = await sendSoundSticker(sock, jid, content.soundSticker, {
+    messageId,
+    quoted: options?.quoted,
+    logger,
+  });
+  try {
+    if (getRecentCacheEpoch() === sendEpoch && result?.key?.id && result.message) {
+      rememberMessage(result.key, result.message, sendEpoch);
+    }
+  } catch (err) {
+    logger.debug({ err: err?.message }, "[Socket] recent message cache step skipped");
+  }
+  return result;
 }
 
 /**

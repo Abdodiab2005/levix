@@ -108,7 +108,7 @@ to all v5 work and add to the rules below; they remove none of them.
 
 - **Core**: Node.js 24 with ES Modules (`"type": "module"`); a newer major
   starts with an unsupported-version warning
-- **WhatsApp**: `@whiskeysockets/baileys@7.2.0` (ESM), on `libsignal@7` and
+- **WhatsApp**: `@whiskeysockets/baileys@7.2.1` (ESM), on `libsignal@7` and
   the Rust/WebAssembly `baileys-core`
 - **Database**: SQLite through **`node:sqlite`** — Node's own module, so the
   datastore costs zero dependencies and there is no server to install
@@ -571,7 +571,7 @@ module.exports = {
 
 ### Baileys v7 (IMPORTANT)
 
-This project uses **Baileys v7.2.0**, which has breaking changes from v6:
+This project uses **Baileys v7.2.1**, which has breaking changes from v6:
 
 1. **LID System**: WhatsApp now uses LIDs (Local Identifiers) for privacy
    - Database: `lid_mapping` table stores LID ↔ Phone Number mappings
@@ -1234,6 +1234,44 @@ bytes. Sending puts the metadata back (`webp.metadata`, through
 first pack, or the product name from `brand.cjs`, and the publisher is the
 product name. The file is removed only when no row, of any owner, still points
 at that hash (`removeIfOrphan`).
+
+**Sound.** WebP cannot carry audio, so a sound sticker is WhatsApp's native
+`audioStickerMessage` (proto field 134), which wraps a `stickerMessage` whose
+`audioMessage` (field 26) is a second, separately uploaded and encrypted file.
+A video source with `options.sound: true` (panel "Keep the sound", bot
+`!sticker sound` / `صوت`) also stores its audio track, trimmed like the picture
+and 0.1 s shorter, as mono 48 kHz Opus in Ogg (about 32 kbps, at most
+`AUDIO_MAX_BYTES`) at `<sha>.audio.ogg` beside the WebP. The DTO carries
+`hasAudio` and `audioUrl` (`GET /stickers/:id/audio`).
+
+Sending (`studio.sendStickers`, `sendLibrarySticker`) passes
+`src/stickers/sound.cjs` `soundContent()` to `sock.sendMessage` as
+`{ soundSticker: { sticker, audio, seconds, ... } }`. That is a Levix content
+form, not a Baileys one: `withOutboundSavers` (`src/core/socket.js`) catches it
+and `src/core/soundSticker.js` uploads both files, sets `premium = 0`,
+`emojis = "🔊"`, the audio mimetype `audio/ogg; codecs=opus` with `ptt: false`,
+and relays it with `relayMessage`. The same guards as a normal send apply
+(cancellation, delivery guard, echo id, retry cache), and the command proxy
+passes the content through unchanged, so the Reply Router still decides the
+destination. The WebP EXIF carries `sound-sha256`, the base64 SHA-256 of the
+Ogg. Baileys 7.2.1 is the first version that unwraps `audioStickerMessage` for
+the media type and for `normalizeMessageContent`; do not go below it. A client
+that does not support sound stickers yet shows a silent sticker.
+
+A received sound sticker is unwrapped by `messageContent.unwrapMessage`
+(`pickMedia` returns the sticker; `soundOf` returns its `audioMessage`).
+`!pack` downloads that audio (`stickerBot.downloadSound`, at most
+`AUDIO_KEEP_MAX_BYTES`) and saves it with the sticker (`soundBuffer` on
+`studio.createFromBuffer`). A source with no audio track makes a plain sticker;
+with a full library `!sticker` sends without saving and so without sound. The
+file goes with the sticker (`removeIfOrphan`), the unlink wipe and the backup
+(`kind: "sticker"`). Off by default, so no existing send changes. The detail
+dialog plays it and, in the Android app, saves or shares it through the export
+bridge (`audio/ogg` is on `PanelFiles.SHARED_MIMES`).
+
+**Pack previews.** `listPacks` and `getPack` return `previewUrls` (the first
+four stickers in pack order, `coverUrl` is the first). A sticker with no
+thumbnail file previews as its own WebP instead of a 404.
 
 **Packs and deletion.** A pack name is 1–40 graphemes, unique per owner
 ignoring case, and it cannot be a `!pack` sub-command word

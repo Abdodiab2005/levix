@@ -4,7 +4,7 @@ import { useToast } from "../../components/Toasts";
 import { useI18n } from "../../context/I18nContext";
 import type { Pack, Sticker } from "../../types";
 import { fill } from "../../utils/fill";
-import { markUsed, saveOne, saveZip, shareOne, shareZip } from "../../utils/stickerDelivery";
+import { deliverSound, markUsed, saveOne, saveZip, shareOne, shareZip } from "../../utils/stickerDelivery";
 import { explainError } from "./errors";
 import type { Delivered } from "../../utils/stickerFiles";
 import { EXPORT_MAX_IDS, SEND_MAX_IDS, STICKER_NAME_MAX } from "../../utils/stickerLimits";
@@ -282,6 +282,12 @@ export function useStickerCommands({
           }}
           onShare={() => {
             if (detail) void deliver([detail.id], "webp", true);
+          }}
+          onSound={(share) => {
+            if (!detail) return;
+            void guard(async () => {
+              announce(await deliverSound(detail, share));
+            });
           }}
           onSend={() => {
             if (detail && isConnected) setSendIds([detail.id]);

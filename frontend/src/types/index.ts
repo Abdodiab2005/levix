@@ -283,6 +283,8 @@ export interface Sticker {
   packIds: string[];
   url: string;
   thumbUrl: string;
+  hasAudio?: boolean;
+  audioUrl?: string | null;
 }
 
 export interface Pack {
@@ -290,6 +292,7 @@ export interface Pack {
   name: string;
   count: number;
   coverUrl: string | null;
+  previewUrls?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -303,6 +306,7 @@ export interface EditOptions {
   background?: string;
   removeBackground?: { mode: "plain"; tolerance?: number } | null;
   trim?: { start: number; duration: number } | null;
+  sound?: boolean;
 }
 
 /** Panel create job. `MEDIA_HUB` is the Android handoff; everything else is an upload. */

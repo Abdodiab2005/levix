@@ -2,11 +2,12 @@ const { downloadContentFromMessage } = require("@whiskeysockets/baileys");
 const brand = require("../config/brand.cjs");
 const runtimeConfig = require("../config/runtime-config.cjs");
 const { downloadMedia } = require("./geminiMedia.cjs");
-const { pickMedia, quotedOf } = require("./messageContent.cjs");
+const { pickMedia, quotedOf, soundOf } = require("./messageContent.cjs");
 const media = require("../stickers/media.cjs");
 const library = require("../stickers/library.cjs");
+const sound = require("../stickers/sound.cjs");
 const { StickerError, isStickerError, userMessage } = require("../stickers/errors.cjs");
-const { WHATSAPP_MEDIA_MAX_BYTES } = require("../stickers/limits.cjs");
+const { AUDIO_KEEP_MAX_BYTES, WHATSAPP_MEDIA_MAX_BYTES } = require("../stickers/limits.cjs");
 const { t, currentLang } = require("./i18n.cjs");
 
 function targetOf(msg, { quotedOnly = false } = {}) {
@@ -31,6 +32,23 @@ async function downloadTarget(target) {
   return buffer;
 }
 
+// The audio a received WhatsApp sound sticker carries, or null for any other
+// media. A failed or oversized download keeps the sticker and loses the sound.
+async function downloadSound(target) {
+  const audio = soundOf(target);
+  if (!audio) return null;
+  const size = Number(audio.fileLength?.toString?.() ?? audio.fileLength);
+  if (Number.isFinite(size) && size > AUDIO_KEEP_MAX_BYTES) return null;
+  try {
+    const buffer = await downloadMedia(downloadContentFromMessage, audio, "audio", {
+      maxBytes: AUDIO_KEEP_MAX_BYTES,
+    });
+    return buffer.length > 0 && buffer.length <= AUDIO_KEEP_MAX_BYTES ? buffer : null;
+  } catch {
+    return null;
+  }
+}
+
 function firstPackName(owner, sticker) {
   if (!sticker?.packIds?.length) return brand.name;
   return library.getPack(owner, sticker.packIds[0]).pack.name;
@@ -42,7 +60,18 @@ function packedSticker(buffer, name = brand.name) {
 
 async function sendLibrarySticker(sock, jid, owner, sticker) {
   const buffer = library.readStickerFile(owner, sticker.id);
-  await sock.sendMessage(jid, { sticker: packedSticker(buffer, firstPackName(owner, sticker)) });
+  const packName = firstPackName(owner, sticker);
+  if (sticker.hasAudio) {
+    await sock.sendMessage(
+      jid,
+      sound.soundContent(buffer, library.readAudio(owner, sticker.id), {
+        packName,
+        publisher: brand.name,
+      }),
+    );
+  } else {
+    await sock.sendMessage(jid, { sticker: packedSticker(buffer, packName) });
+  }
   library.touch(owner, [sticker.id]);
 }
 
@@ -77,6 +106,7 @@ function errorText(error) {
 module.exports = {
   targetOf,
   downloadTarget,
+  downloadSound,
   packedSticker,
   firstPackName,
   sendLibrarySticker,
