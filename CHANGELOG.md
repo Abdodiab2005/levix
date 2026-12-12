@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.2.2
+
+- A reaction rule can now work in all chats or only in the chats you select, independently of who can trigger it. Existing single-chat rules keep their scope, and a rule you edit stays off until you turn it on again.
+- Levix recognizes reactions more reliably when WhatsApp names the same chat or person by a phone number in one event and by a LID in another, including a contact who reacts to their own new message. Equivalent emoji variants match too.
+- Progress reactions stay visible while a slow send finishes, and the answer still goes to the chat that asked.
+- Before it replies or removes a member, Levix checks your current WhatsApp rights. In an admins-only group, both the person who reacted and the linked account must be group admins. Kick needs both roles in every group.
+- The dashboard shows the latest reaction result with a refresh button and a plain reason when a reaction was skipped. It keeps only a fixed code, reason and local time, never message text or chat identifiers.
+- The control panel now asks browsers to leave its page alone, so automatic translation cannot break it, and the built-in language selector still works. If the main interface fails to render, a reload button appears in the panel language.
+
 ## 5.2.1
 
 - Commands arriving in the same WhatsApp batch right after a reaction are no longer dropped: Levix handles every message in the batch in order.
