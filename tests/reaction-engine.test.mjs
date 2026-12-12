@@ -151,7 +151,7 @@ async function fixture({
     user: { id: bot },
     async groupMetadata(chat) {
       state.metadataCalls++;
-      return { id: chat, participants: structuredClone(state.participants) };
+      return { id: chat, announce: false, participants: structuredClone(state.participants) };
     },
     async sendPresenceUpdate() {},
     async sendMessage(chat, content, options) {

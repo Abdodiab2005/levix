@@ -1,0 +1,299 @@
+import { EventEmitter } from "node:events";
+import {
+  cleanMessage,
+  decodeMessageNode,
+  generateWAMessage,
+  makeEventBuffer,
+  proto,
+} from "@whiskeysockets/baileys";
+import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";
+
+useTempDataDir("levix-reaction-wire");
+const { default: processMessage } = await import(
+  new URL("./Utils/process-message.js", import.meta.resolve("@whiskeysockets/baileys"))
+);
+const store = require("./src/db/store.cjs");
+const { db } = require("./src/db/db.cjs");
+const settings = require("./src/config/settings.cjs");
+const { setupEventListeners } = await import("../src/core/events.js");
+const { withOutboundSavers } = await import("../src/core/socket.js");
+const { createReactionAutomation } = await import("../src/automation/engine.js");
+const { loadCommands } = await import("../src/handlers/command.handler.js");
+const { timing } = await import("../src/utils/sendBotMessage.esm.js");
+timing.sleep = async () => {};
+await require("./src/utils/permissions.cjs").primePermissions();
+await loadCommands();
+settings.set("bot_language", "en");
+store.setReactionAutomationEnabled(true);
+
+const me = { id: "201000000099:2@s.whatsapp.net", lid: "999999999:2@lid" };
+const peer = "201000000011@s.whatsapp.net";
+const lid = "888888888@lid";
+const group = "120363700000001@g.us";
+const quiet = { debug() {}, trace() {}, warn() {} };
+const roundTrip = (msg) => proto.Message.decode(proto.Message.encode(msg).finish());
+let time = 1_800_000_000_000;
+let seq = 0;
+
+function stanza(attrs, message) {
+  const node = { tag: "message", attrs: { id: `M${++seq}`, t: String(time / 1000), ...attrs } };
+  const msg = decodeMessageNode(node, me.id, me.lid).fullMessage;
+  msg.message = roundTrip(message);
+  cleanMessage(msg, me.id, me.lid);
+  return msg;
+}
+
+function fixture() {
+  const ev = makeEventBuffer(quiet);
+  const sent = [];
+  const sock = withOutboundSavers({
+    ev,
+    ws: new EventEmitter(),
+    user: me,
+    groupMetadata: async () => ({
+      id: group,
+      announce: false,
+      participants: [
+        { id: me.lid, phoneNumber: me.id },
+        { id: lid, phoneNumber: peer },
+      ],
+    }),
+    async sendPresenceUpdate() {},
+    async sendMessage(jid, content, options) {
+      const msg = await generateWAMessage(jid, content, { userJid: me.id, ...options });
+      sent.push({ jid, message: roundTrip(msg.message), id: msg.key.id });
+      return msg;
+    },
+  });
+  const engine = createReactionAutomation(sock, { now: () => time });
+  const dispose = setupEventListeners(sock, { automation: engine });
+  ev.emit("connection.update", { connection: "open" });
+  return {
+    sock,
+    sent,
+    engine,
+    async receive(msg, type = "notify") {
+      ev.buffer();
+      ev.emit("messages.upsert", { messages: [msg], type });
+      await processMessage(msg, { ev, creds: { me }, upsertType: type });
+      ev.flush();
+      await engine.settled();
+    },
+    close() {
+      dispose();
+      engine.close();
+      ev.destroy();
+    },
+  };
+}
+
+async function exercise({
+  chat,
+  wireChat,
+  scope,
+  alt,
+  participant,
+  text = "❤️",
+  expect = true,
+  own = false,
+  member = false,
+  role = "owner",
+  replay = false,
+}) {
+  time += 61_000;
+  db.exec("DELETE FROM reaction_rules");
+  store.saveReactionRule({
+    id: "rule",
+    ...(scope || { chatJid: chat }),
+    priority: 0,
+    definition: {
+      version: 2,
+      emoji: "❤️",
+      transitions: ["add"],
+      originalTypes: ["text"],
+      senders: { role, ids: [] },
+      command: { name: "ping", args: [] },
+      destination: { mode: "same_chat" },
+      allowOthersOnLinkedMessages: false,
+    },
+  });
+  store.setReactionRuleEnabled("rule", true, time);
+  const f = fixture();
+  try {
+    time += 2000;
+    const original = stanza(
+      chat === group
+        ? own
+          ? { from: group, participant: me.lid }
+          : { from: group, participant: lid, participant_pn: peer }
+        : own
+          ? { from: me.lid, recipient: wireChat, sender_pn: me.id }
+          : { from: wireChat, sender_pn: alt },
+      { conversation: "test" },
+    );
+    await f.receive(original);
+    time += 2000;
+    const reaction = stanza(
+      chat === group
+        ? { from: group, participant: me.lid, participant_pn: me.id }
+        : member
+          ? { from: wireChat }
+          : { from: me.lid, recipient: wireChat, sender_pn: me.id },
+      {
+        reactionMessage: {
+          key: {
+            remoteJid: member ? me.id : wireChat,
+            fromMe: member ? !own : own,
+            id: original.key.id,
+            participant,
+          },
+          text,
+          senderTimestampMs: time,
+        },
+      },
+    );
+    await f.receive(reaction, replay ? "append" : "notify");
+    equal("reply count", f.sent.length, expect ? 1 : 0);
+    if (expect) {
+      equal("command delivered", f.engine.stats().lastCode, "DELIVERED");
+      equal("source address retained", f.sent[0]?.jid, wireChat);
+      const reply = f.sent[0]?.message.extendedTextMessage;
+      equal("quotes original", reply?.contextInfo?.stanzaId, original.key.id);
+      ok("ping result", reply?.text?.startsWith("Pong!"));
+      await f.receive(reaction);
+      equal("duplicate does not send twice", f.sent.length, 1);
+    }
+  } finally {
+    f.close();
+  }
+}
+
+section("Global and selected sources use the real event pipeline");
+await exercise({ chat: peer, wireChat: peer, scope: { scope: "all" } });
+await exercise({ chat: group, wireChat: group, participant: peer, scope: { scope: "all" } });
+const chosen = { scope: "selected", chatJids: [group, peer] };
+await exercise({ chat: peer, wireChat: lid, alt: peer, scope: chosen });
+await exercise({ chat: group, wireChat: group, participant: peer, scope: chosen });
+await exercise({
+  chat: peer,
+  wireChat: peer,
+  expect: false,
+  scope: { scope: "selected", chatJids: [group, "201000000055@s.whatsapp.net"] },
+});
+
+section("Direct control");
+await exercise({ chat: peer, wireChat: peer });
+section("A rule configured by phone sees a LID-addressed message");
+await exercise({ chat: peer, wireChat: lid, alt: peer });
+section("The peer can react without repeating the original's alternate address");
+await exercise({ chat: peer, wireChat: lid, alt: peer, member: true, role: "any" });
+section("A chat alias does not make the peer the owner");
+await exercise({ chat: peer, wireChat: lid, alt: peer, member: true, expect: false });
+section("No action on an offline replay");
+await exercise({ chat: peer, wireChat: lid, alt: peer, replay: true, expect: false });
+section("A conflicting directory mapping blocks the pair");
+store.storeLidPnMapping(lid, "201000000044@s.whatsapp.net");
+await exercise({ chat: peer, wireChat: lid, alt: peer, expect: false });
+db.exec("DELETE FROM lid_mapping");
+section("Group target names the verified phone alias of the original author");
+await exercise({ chat: group, wireChat: group, participant: peer });
+section("The phone reacts to its own group message with no alternate participant");
+await exercise({ chat: group, wireChat: group, own: true });
+section("A foreign participant cannot claim the linked message");
+await exercise({ chat: group, wireChat: group, own: true, participant: peer, expect: false });
+section("An unrelated group author is refused");
+await exercise({
+  chat: group,
+  wireChat: group,
+  participant: "201000000022@s.whatsapp.net",
+  expect: false,
+});
+section("Heart reaction without the emoji presentation selector");
+await exercise({ chat: peer, wireChat: peer, text: "❤" });
+section("A different emoji is not a match");
+await exercise({ chat: peer, wireChat: peer, text: "🧡", expect: false });
+
+section("Signal store mappings must agree in both directions");
+{
+  const { useDatabaseAuthState } = await import("../src/auth/use-database-auth-state.js");
+  const { state } = await useDatabaseAuthState();
+  const { LIDMappingStore } = await import(
+    new URL("./Signal/lid-mapping.js", import.meta.resolve("@whiskeysockets/baileys"))
+  );
+  const mappings = new LIDMappingStore({ ...state.keys, transaction: (fn) => fn() }, quiet);
+  await mappings.storeLIDPNMappings([{ lid, pn: peer }]);
+  await exercise({ chat: peer, wireChat: lid });
+  await exercise({ chat: peer, wireChat: lid, own: true });
+  await exercise({ chat: lid, wireChat: peer });
+  await mappings.storeLIDPNMappings([{ lid: "77777777@lid", pn: peer }]);
+  await exercise({ chat: peer, wireChat: lid, expect: false });
+}
+
+section("No persistent identities learned from reaction stanzas");
+equal("no mapping rows", db.prepare("SELECT count(*) n FROM lid_mapping").get().n, 0);
+
+section("Progress reaction on a private message and its clear");
+{
+  const f = fixture();
+  try {
+    const target = stanza({ from: lid, sender_pn: peer }, { conversation: "test" });
+    const { createStatus } = require("./src/utils/statusMessage.cjs");
+    const status = await createStatus(f.sock, lid, "working", {
+      phase: "thinking",
+      replyTo: target,
+    });
+    await status.finish("done");
+    equal("set, clear, and final result", f.sent.length, 3);
+    for (const [i, text] of ["🧠", ""].entries()) {
+      const reaction = f.sent[i]?.message.reactionMessage;
+      equal("reaction text", reaction?.text, text);
+      const id = f.sent[i]?.id;
+      for (const attrs of [{ id: "other" }, { id, error: "479" }, { id }, { id }])
+        f.sock.ws.emit("CB:ack,class:message", { attrs });
+      equal("targets original", reaction?.key.id, target.key.id);
+      equal("no empty participant encoded in a DM", reaction?.key.participant, null);
+    }
+    const log = require("./src/diagnostics/debugLog.cjs").readDebugTail();
+    const acks = log
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((row) => row.msg === "[Progress reaction] server acknowledged");
+    equal(
+      "one positive acknowledgement per send",
+      acks.map((row) => row.action).join(","),
+      "set,clear",
+    );
+    ok(
+      "no stanza ids in acknowledgements",
+      f.sent.every(({ id }) => !JSON.stringify(acks).includes(id)),
+    );
+    equal("original key unchanged", target.key.participant, "");
+  } finally {
+    f.close();
+  }
+}
+section("Presentation changes preserve reaction state without a second trigger");
+{
+  function claim(emoji) {
+    time += 1000;
+    return store.claimReactionEvent(
+      {
+        eventKey: `selector-${time}`,
+        slotKeys: ["selector"],
+        timestampMs: time,
+        emoji,
+        expiresAt: time + 60_000,
+      },
+      time,
+      true,
+    );
+  }
+  equal("heart added", claim("❤️")?.type, "add");
+  equal("plain heart is the same reaction", claim("❤"), null);
+  const removed = claim("");
+  equal("removing the plain heart clears the slot", removed?.type, "remove");
+  equal("the last wire spelling is preserved", removed?.previousEmoji, "❤");
+  equal("thumbs up added", claim("👍")?.type, "add");
+  equal("skin tones remain distinct", claim("👍🏽")?.type, "change");
+}
+finish();

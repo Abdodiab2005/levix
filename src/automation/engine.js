@@ -10,6 +10,8 @@ import {
 
 const require = createRequire(import.meta.url);
 const store = require("../db/store.cjs");
+const { decodeScope } = require("./scope.cjs");
+const { emojiKey } = require("./emoji.cjs");
 const runtime = require("../config/runtime-config.cjs");
 const settings = require("../config/settings.cjs");
 const status = require("./status.cjs");
@@ -398,19 +400,18 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
   }
   function candidatesFor(event) {
     const candidates = [];
-    const rows = store.reactionRulesForChats(
-      store.reactionIdentityAliases(event.original.key.remoteJid),
-      {
-        emoji: event.type === "remove" ? event.previousEmoji : event.emoji,
-        type: event.type,
-        originalType: originalType(event.original),
-      },
-    );
+    const emoji = event.type === "remove" ? event.previousEmoji : event.emoji;
+    const rows = store.reactionRulesForChats(event.chatAliases, {
+      emoji,
+      type: event.type,
+      originalType: originalType(event.original),
+    });
     if (rows.length > REACTION_ACTION_LIMITS.candidateLimit) fail("REACTION_CAPACITY");
     const sentAt = event.original.messageTimestamp * 1000;
     for (const row of rows) {
       let definition;
       try {
+        decodeScope(row.chat_jid);
         definition = normalizeDefinition(validateDefinition(JSON.parse(row.definition)));
       } catch {
         continue;
@@ -424,7 +425,7 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
         sentAt + 1000 <= row.enabled_at ||
         event.timestampMs <= row.enabled_at ||
         !definition.transitions.includes(event.type) ||
-        definition.emoji !== (event.type === "remove" ? event.previousEmoji : event.emoji) ||
+        emojiKey(definition.emoji) !== emojiKey(emoji) ||
         !definition.originalTypes.includes(originalType(event.original))
       )
         continue;
@@ -791,9 +792,10 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
     const actor = verifiedIdentityAliases(actorOf(event.actorKey));
     const budgets = [
       ...actor.map((id) => ({ key: hash("actor", id), limit: REACTION_ACTION_LIMITS.perReactor })),
-      ...store
-        .reactionIdentityAliases(event.original.key.remoteJid)
-        .map((id) => ({ key: hash("chat", id), limit: REACTION_ACTION_LIMITS.perChat })),
+      ...event.chatAliases.map((id) => ({
+        key: hash("chat", id),
+        limit: REACTION_ACTION_LIMITS.perChat,
+      })),
     ];
     const admission = store.admitReactionAttempt(budgets, now());
     if (admission !== "ADMITTED") {

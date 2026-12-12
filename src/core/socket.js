@@ -177,6 +177,12 @@ export function withOutboundSavers(sock) {
     // Progress must never relay without a registered echo id, including when
     // another send filled the cache after the helper's earlier capacity check.
     if (!registered && options?.progressReaction) return { key: null, refused: true };
+    // cleanMessage sets an absent DM participant to "". Protobuf encodes
+    // that as a present, empty JID. Only groups have a participant.
+    if (payload?.react?.key?.participant === "" && !jid.endsWith("@g.us")) {
+      const { participant, ...key } = payload.react.key;
+      payload = { ...payload, react: { ...payload.react, key } };
+    }
     const result = await original(jid, payload, wireOptions);
     try {
       if (

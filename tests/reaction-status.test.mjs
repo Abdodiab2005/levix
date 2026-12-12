@@ -250,7 +250,7 @@ status.reset();
 const sock = {
   user: { id: bot },
   async groupMetadata(jid) {
-    return { id: jid, participants: [{ id: bot }, { id: author }, { id: reactor }] };
+    return { id: jid, announce: false, participants: [{ id: bot }, { id: author }, { id: reactor }] };
   },
   sendMessage() {
     throw new Error("all sends must use fake helper");

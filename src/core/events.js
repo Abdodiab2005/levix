@@ -125,6 +125,12 @@ export function setupEventListeners(
     } catch {}
   });
 
+  listen(sock.ws, "CB:ack,class:message", (node) => {
+    try {
+      if (isLive()) require("../utils/progressReaction.cjs").observeAck(node?.attrs);
+    } catch {}
+  });
+
   // A handshake the server answered with an HTTP status instead of an upgrade.
   //
   // This has to be listened for or the connection hangs silently forever: ws

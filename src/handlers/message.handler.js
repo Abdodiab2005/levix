@@ -39,6 +39,7 @@ function holdsCommands(sock) {
 const NON_CONTENT_KEYS = new Set([
   "protocolMessage",
   "reactionMessage",
+  "encReactionMessage",
   "pollUpdateMessage",
   "secretEncryptedMessage",
   "senderKeyDistributionMessage",

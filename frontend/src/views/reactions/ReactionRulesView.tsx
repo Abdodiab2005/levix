@@ -139,9 +139,15 @@ function fallbackChatLabel(t: TFn, chatJid: string): string {
   return chatJid.endsWith("@g.us") ? t("recipientUnnamedGroup") : t("recipientUnknownContact");
 }
 
+function scopeLabel(t: TFn, rule: ReactionRule, names: ReadonlyMap<string, string>): string {
+  if (rule.scope === "all") return t("reactionAllChats");
+  if (rule.chatJids?.length > 1) return fill(t("reactionChatCount"), { n: rule.chatJids.length });
+  return ruleChatLabel(rule, names, fallbackChatLabel(t, rule.chatJid));
+}
+
 function ruleTitle(t: TFn, rule: ReactionRule, names: ReadonlyMap<string, string>): string {
   const meta = displayRuleMeta(rule);
-  const chat = ruleChatLabel(rule, names, fallbackChatLabel(t, rule.chatJid));
+  const chat = scopeLabel(t, rule, names);
   return `${meta.emoji} ${chat}`.trim();
 }
 
@@ -654,7 +660,7 @@ export const ReactionRulesView: React.FC = () => {
                 const lastAt = rule.runtime?.lastAt ?? null;
                 const meta = displayRuleMeta(rule);
                 const commandToken = formatCommandToken(meta.action, prefix);
-                const chatTitle = ruleChatLabel(rule, names, fallbackChatLabel(t, rule.chatJid));
+                const chatTitle = scopeLabel(t, rule, names);
                 const overlaps = Array.isArray(rule.overlaps) ? rule.overlaps : [];
                 return (
                   <Card key={rule.id} className="flex flex-col gap-3">
