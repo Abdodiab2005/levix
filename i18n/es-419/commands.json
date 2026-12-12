@@ -66,7 +66,7 @@
   "status.description": "Muestra si Levix está en ejecución.",
   "status.usage": "status\nstatus debug",
   "sticker.description": "Crea un sticker a partir de una imagen, un GIF o un video.",
-  "sticker.usage": "sticker [crop] [nobg] (adjunta una imagen, un GIF o un video)\nsticker [crop] [nobg] (responde a un archivo multimedia)\nsticker (responde a un sticker para PNG)",
+  "sticker.usage": "sticker [crop] [nobg] [sound] (adjunta una imagen, un GIF o un video)\nsticker [crop] [nobg] [sound] (responde a un archivo multimedia)\nsticker (responde a un sticker para PNG)",
   "stickers.description": "Muestra tus stickers recientes, favoritos o de un paquete.",
   "stickers.usage": "stickers [página]\nstickers recent [página]\nstickers favorites [página]\nstickers pack <nombre> [página]",
   "stopbot.description": "Pausa la conexión de WhatsApp (el proceso del bot y el panel siguen en ejecución).",

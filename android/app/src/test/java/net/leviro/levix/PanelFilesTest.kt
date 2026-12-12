@@ -14,7 +14,7 @@ import org.junit.Test
 class PanelFilesTest {
     @Test
     fun sharedMimeAcceptsOnlyTheStickerAllowlist() {
-        for (mime in listOf("application/zip", "image/gif", "image/png", "image/webp", "video/mp4")) {
+        for (mime in listOf("application/zip", "audio/ogg", "image/gif", "image/png", "image/webp", "video/mp4")) {
             assertEquals(mime, PanelFiles.sharedMime(mime))
         }
         // Case and surrounding whitespace come straight off a File.blob.type.
@@ -124,6 +124,7 @@ class PanelFilesTest {
         assertFalse(PanelFiles.validCallId("x".repeat(65)))
         assertTrue(PanelFiles.exportAllowed("/dashboard/api/stickers/export", "POST"))
         assertTrue(PanelFiles.exportAllowed("/dashboard/api/stickers/a/export?format=webp", "GET"))
+        assertTrue(PanelFiles.exportAllowed("/dashboard/api/stickers/a/audio?v=0123456789ab", "GET"))
         assertFalse(PanelFiles.exportAllowed("/dashboard/api/stickers/../settings", "GET"))
         assertFalse(PanelFiles.exportAllowed("/dashboard/api/settings/export", "GET"))
         assertFalse(PanelFiles.exportAllowed("/dashboard/api/stickers/export", "DELETE"))

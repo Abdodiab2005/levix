@@ -4,6 +4,7 @@ const { createStatus } = require("../utils/statusMessage.cjs");
 const {
   targetOf,
   downloadTarget,
+  downloadSound,
   commandHint,
   countLabel,
   errorText,
@@ -125,6 +126,7 @@ module.exports = {
             const { promise } = studio.createFromBuffer({
               owner: who,
               buffer,
+              soundBuffer: await downloadSound(target),
               source: target.type === "sticker" ? "WHATSAPP_STICKER" : "BOT_COMMAND",
               packId: pack.id,
               maxSourceSeconds: BOT_VIDEO_MAX_SECONDS,

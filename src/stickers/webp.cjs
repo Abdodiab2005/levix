@@ -164,7 +164,7 @@ function canonical(buffer) {
   return riff(needsExtended ? [chunk("VP8X", payload), ...body] : body);
 }
 
-function metadata(buffer, { packId, packName, publisher, emojis = [] }) {
+function metadata(buffer, { packId, packName, publisher, emojis = [], soundSha256 }) {
   const meta = parse(buffer);
   const id =
     packId ??
@@ -178,6 +178,8 @@ function metadata(buffer, { packId, packName, publisher, emojis = [] }) {
       "sticker-pack-name": packName,
       "sticker-pack-publisher": publisher,
       emojis,
+      // Sound stickers: base64 SHA-256 of the Ogg that rides in the message.
+      ...(soundSha256 ? { "sound-sha256": soundSha256 } : {}),
     }),
     "utf8",
   );

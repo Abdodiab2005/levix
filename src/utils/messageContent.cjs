@@ -12,6 +12,8 @@ function unwrapMessage(message) {
     else if (inner.documentWithCaptionMessage?.message)
       inner = inner.documentWithCaptionMessage.message;
     else if (inner.editedMessage?.message) inner = inner.editedMessage.message;
+    // A sound sticker: the sticker (with its audioMessage) sits one level down.
+    else if (inner.audioStickerMessage?.message) inner = inner.audioStickerMessage.message;
     else break;
   }
   return inner;
@@ -54,6 +56,13 @@ function pickMedia(message) {
   return null;
 }
 
+// The audio of a received sound sticker, or null for any other media.
+function soundOf(target) {
+  return target?.type === "sticker" && target.media?.audioMessage
+    ? target.media.audioMessage
+    : null;
+}
+
 function quotedOf(msg) {
   const inner = unwrapMessage(msg?.message);
   for (const key of [
@@ -69,4 +78,4 @@ function quotedOf(msg) {
   return null;
 }
 
-module.exports = { unwrapMessage, visibleText, mediaType, pickMedia, quotedOf };
+module.exports = { unwrapMessage, visibleText, mediaType, pickMedia, quotedOf, soundOf };

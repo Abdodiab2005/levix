@@ -19,10 +19,32 @@ import {
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { Pack, Sticker } from "../../types";
+import { cn } from "../../utils/cn";
 import { fill } from "../../utils/fill";
 import { explainError } from "./errors";
 import { PACK_NAME_MAX, packNameLengthError } from "../../utils/stickerLimits";
 import { PackDetail } from "./PackDetail";
+
+// Up to four stickers in one tile, whole and uncropped. A pack of one shows it large.
+const PackPreview: React.FC<{ urls: string[] }> = ({ urls }) => (
+  <span
+    className={cn(
+      "grid size-14 shrink-0 overflow-hidden rounded-xl bg-panel-hover",
+      urls.length > 1 ? "grid-cols-2 grid-rows-2 gap-px" : "grid-cols-1",
+    )}
+  >
+    {urls.slice(0, 4).map((url) => (
+      <img
+        key={url}
+        src={url}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        className="size-full object-contain"
+      />
+    ))}
+  </span>
+);
 
 interface PacksViewProps {
   isConnected: boolean;
@@ -213,13 +235,8 @@ export const PacksView: React.FC<PacksViewProps> = ({
               className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-3 px-1"
               aria-label={t("openPack")}
             >
-              {pack.coverUrl ? (
-                <img
-                  src={pack.coverUrl}
-                  alt=""
-                  loading="lazy"
-                  className="w-14 h-14 rounded-xl object-cover bg-panel-hover shrink-0"
-                />
+              {pack.previewUrls && pack.previewUrls.length > 0 ? (
+                <PackPreview urls={pack.previewUrls} />
               ) : (
                 <span className="w-14 h-14 rounded-xl bg-panel-hover text-muted flex items-center justify-center shrink-0">
                   <Package size={20} />

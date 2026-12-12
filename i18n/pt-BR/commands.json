@@ -66,7 +66,7 @@
   "status.description": "Mostra se o Levix está em execução.",
   "status.usage": "status\nstatus debug",
   "sticker.description": "Cria uma figurinha a partir de uma imagem, GIF ou vídeo.",
-  "sticker.usage": "sticker [crop] [nobg] (anexe uma imagem, GIF ou vídeo)\nsticker [crop] [nobg] (responda a uma mídia)\nsticker (responda a uma figurinha para PNG)",
+  "sticker.usage": "sticker [crop] [nobg] [sound] (anexe uma imagem, GIF ou vídeo)\nsticker [crop] [nobg] [sound] (responda a uma mídia)\nsticker (responda a uma figurinha para PNG)",
   "stickers.description": "Mostra suas figurinhas recentes, favoritas ou de um pacote.",
   "stickers.usage": "stickers [página]\nstickers recent [página]\nstickers favorites [página]\nstickers pack <nome> [página]",
   "stopbot.description": "Pausa a conexão do WhatsApp (o processo do bot e o painel continuam em execução).",

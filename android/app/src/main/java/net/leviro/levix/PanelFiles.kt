@@ -43,12 +43,13 @@ object PanelFiles {
 
     /**
      * What Sticker Studio can hand back out of the panel: an exported sticker,
-     * its PNG/GIF form, an MP4 preview, or a pack ZIP. Nothing else may leave
+     * its PNG/GIF form, an MP4 preview, the Opus sound of a video sticker, or a pack ZIP. Nothing else may leave
      * the app through the bridge — a share sheet that accepted
      * `application/octet-stream` would be a file dropper in disguise.
      */
     val SHARED_MIMES = setOf(
         "application/zip",
+        "audio/ogg",
         "image/gif",
         "image/png",
         "image/webp",

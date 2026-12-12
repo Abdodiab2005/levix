@@ -39,6 +39,7 @@ const DEFAULT_OPTIONS: EditOptions = {
   background: "transparent",
   removeBackground: null,
   trim: null,
+  sound: false,
 };
 
 interface CreateViewProps {

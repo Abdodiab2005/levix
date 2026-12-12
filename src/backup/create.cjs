@@ -97,6 +97,9 @@ function referencedFiles(database, paired) {
     const thumb = library.thumbPath(sha);
     if (fs.existsSync(thumb)) files.push({ source: thumb,
       entry: `stickers/${sha.slice(0, 2)}/${sha}.thumb.webp`, kind: "sticker", stable: true });
+    const audio = library.audioPath(sha);
+    if (fs.existsSync(audio)) files.push({ source: audio,
+      entry: `stickers/${sha.slice(0, 2)}/${sha}.audio.ogg`, kind: "sticker", stable: true });
   }
   for (const { id } of database.prepare("SELECT id FROM schedules WHERE media IS NOT NULL AND media != '' ORDER BY id").all()) {
     if (!mediaIdRe.test(id)) throw new BackupError("IO", "Invalid schedule media reference");

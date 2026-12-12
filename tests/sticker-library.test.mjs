@@ -2,7 +2,7 @@
 // Media conversion is not involved here — saving takes WebP bytes directly.
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { equal, finish, ok, require, section, throws, useTempDataDir } from "./harness.mjs";
 
@@ -850,6 +850,49 @@ section("a write the disk refuses is storage unavailable");
       chmodSync(dir, 0o755);
     }
   }
+}
+
+section("sound rides beside the sticker, and a missing thumbnail still previews");
+{
+  const who = self();
+  const voice = Buffer.from("OggS-voice-note");
+  const loud = save(who, "loud-sticker", { audioBuffer: voice, name: "Loud" });
+  ok("a sticker with sound reports it", loud.sticker.hasAudio === true);
+  ok("its audio url is versioned", /\/audio\?v=[0-9a-f]{12}$/.test(loud.sticker.audioUrl));
+  equal(
+    "the sound reads back",
+    library.readAudio(who, loud.sticker.id).toString(),
+    voice.toString(),
+  );
+  const mute = save(who, "mute-sticker", { name: "Mute" });
+  equal("a silent sticker has no sound", mute.sticker.hasAudio, false);
+  equal("a silent sticker has no audio url", mute.sticker.audioUrl, null);
+  throws("reading a missing sound is NOT_FOUND", () => library.readAudio(who, mute.sticker.id));
+
+  const loudFile = library.audioPath(loud.sticker.sha256 || sha256(Buffer.from("loud-sticker")));
+  ok("the sound file exists", existsSync(loudFile));
+  library.deleteStickers(who, [loud.sticker.id], { confirm: true });
+  ok("deleting the sticker removes its sound", !existsSync(loudFile));
+
+  rmSync(library.thumbPath(sha256(Buffer.from("mute-sticker"))), { force: true });
+  equal(
+    "no thumbnail falls back to the sticker image",
+    library.readThumbnail(who, mute.sticker.id).toString(),
+    "mute-sticker",
+  );
+
+  const names = ["p1", "p2", "p3", "p4", "p5"].map((n) => save(who, `preview-${n}`).sticker.id);
+  const pack = library.createPack(who, "Preview four");
+  library.addToPack(who, pack.id, names);
+  const listed = library.listPacks(who).find((item) => item.id === pack.id);
+  equal("a pack previews four stickers at most", listed.previewUrls.length, 4);
+  equal("the first preview is the cover", listed.previewUrls[0], listed.coverUrl);
+  const empty = library.createPack(who, "Nothing here");
+  equal(
+    "an empty pack previews nothing",
+    library.listPacks(who).find((item) => item.id === empty.id).previewUrls.length,
+    0,
+  );
 }
 
 section("unlink clears every sticker, pack, and file");

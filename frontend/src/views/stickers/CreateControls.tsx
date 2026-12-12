@@ -228,6 +228,16 @@ export const TrimControls: React.FC<{
   };
   return (
     <Card className="flex flex-col gap-2">
+      {kind === "video" && (
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            checked={Boolean(options.sound)}
+            onChange={(event) => onChange({ sound: event.target.checked })}
+            label={<span className="font-bold">{t("soundKeep")}</span>}
+          />
+          <p className="text-xs text-muted">{t("soundKeepNote")}</p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Checkbox
           checked={Boolean(options.trim)}

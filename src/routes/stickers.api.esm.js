@@ -444,6 +444,16 @@ router.get(
 );
 
 router.get(
+  "/stickers/:id/audio",
+  asyncRoute(async (req, res) => {
+    const buffer = library.readAudio(panelOwner(), requireStickerId(req.params.id));
+    res.set("Cache-Control", "private, no-cache");
+    res.set("Content-Type", "audio/ogg");
+    res.send(buffer);
+  }),
+);
+
+router.get(
   "/stickers/:id/export",
   asyncRoute(async (req, res) => {
     const format = req.query.format;

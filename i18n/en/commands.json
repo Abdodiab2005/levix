@@ -66,7 +66,7 @@
   "status.description": "Shows whether Levix is running.",
   "status.usage": "status\nstatus debug",
   "sticker.description": "Create a sticker from an image, GIF or video.",
-  "sticker.usage": "sticker [crop] [nobg] (attach an image, GIF or video)\nsticker [crop] [nobg] (reply to media)\nsticker (reply to a sticker for PNG)",
+  "sticker.usage": "sticker [crop] [nobg] [sound] (attach an image, GIF or video)\nsticker [crop] [nobg] [sound] (reply to media)\nsticker (reply to a sticker for PNG)",
   "stickers.description": "Browse your recent, favorite or packed stickers.",
   "stickers.usage": "stickers [page]\nstickers recent [page]\nstickers favorites [page]\nstickers pack <name> [page]",
   "stopbot.description": "Pauses the WhatsApp connection (the bot process and panel keep running).",

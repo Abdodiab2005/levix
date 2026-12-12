@@ -28,6 +28,7 @@ interface StickerDetailProps {
   onRemoveFromPack: (packId: string) => void;
   onDownload: (format: "webp" | "png" | "gif") => void;
   onShare: () => void;
+  onSound: (share: boolean) => void;
   onSend: () => void;
   onDelete: () => void;
   onOpenInCreate: () => void;
@@ -48,6 +49,7 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
   onRemoveFromPack,
   onDownload,
   onShare,
+  onSound,
   onSend,
   onDelete,
   onOpenInCreate,
@@ -97,6 +99,18 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
           </div>
         </div>
 
+        {sticker.hasAudio && sticker.audioUrl && (
+          // biome-ignore lint/a11y/useMediaCaption: a sticker's sound is a short clip with no speech to caption
+          <audio
+            key={sticker.audioUrl}
+            controls
+            preload="none"
+            src={sticker.audioUrl}
+            aria-label={t("stickerSound")}
+            className="w-full"
+          />
+        )}
+
         <div className="flex min-w-0 items-center gap-2">
           <Button
             variant="primary"
@@ -134,6 +148,12 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
                 >
                   {t("downloadGif")}
                 </MenuItem>
+              )}
+              {sticker.hasAudio && (
+                <MenuItem onSelect={() => onSound(false)}>{t("downloadSound")}</MenuItem>
+              )}
+              {sticker.hasAudio && (
+                <MenuItem onSelect={() => onSound(true)}>{t("shareSound")}</MenuItem>
               )}
               <MenuItem onSelect={onOpenInCreate}>{t("openInCreate")}</MenuItem>
               <MenuSeparator />

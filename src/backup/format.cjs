@@ -79,7 +79,7 @@ function validPath(entry) {
   if (entry.kind === "schedule-media")
     return segments.length === 3 && segments[0] === "media" && segments[1] === "schedules";
   if (entry.kind === "sticker") {
-    const match = /^stickers\/([0-9a-f]{2})\/([0-9a-f]{64})(?:\.thumb)?\.webp$/.exec(entry.path);
+    const match = /^stickers\/([0-9a-f]{2})\/([0-9a-f]{64})(?:\.thumb\.webp|\.audio\.ogg|\.webp)$/.exec(entry.path);
     return !!match && match[1] === match[2].slice(0, 2);
   }
   return false;
