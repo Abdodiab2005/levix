@@ -167,4 +167,13 @@ section("unknown values");
   equal("a page language sets rtl", booted.root.dir, "rtl");
 }
 
+section("The translated panel protects the shell as well as individual views");
+const shell = readFileSync(join(ROOT, "frontend/index.html"), "utf8");
+const main = readFileSync(join(ROOT, "frontend/src/main.tsx"), "utf8");
+const app = readFileSync(join(ROOT, "frontend/src/App.tsx"), "utf8");
+equal("document opts out of machine translation", /<html[^>]*translate="no"/.test(shell), true);
+equal("Google translation opt-out", shell.includes('<meta name="google" content="notranslate"'), true);
+equal("outer boundary wraps App", /<ErrorBoundary>\s*<App \/>\s*<\/ErrorBoundary>/.test(main), true);
+equal("inner boundary still protects views", app.includes("<ErrorBoundary>"), true);
+
 finish();
