@@ -209,7 +209,7 @@ export const PackDetail: React.FC<PackDetailProps> = ({
                     dropOn(item.id);
                   }}
                 >
-                  <div className="w-16 shrink-0">
+                  <div className="w-28 shrink-0">
                     <StickerTile
                       sticker={item}
                       selected={selection.selected.has(item.id)}

@@ -30,6 +30,9 @@ module.exports = Object.freeze({
   // A saved WhatsApp sticker is kept byte for byte when it fits these.
   EXISTING_MAX_SIDE: 1024,
   THUMB_SIZE: 160,
+  // The sound of a video sticker: mono Opus in Ogg, the voice-note format.
+  AUDIO_MAX_BYTES: 512 * 1024,
+  AUDIO_BITRATE: "32k",
 
   // The conversion queue.
   JOB_CONCURRENCY: 2,

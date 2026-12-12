@@ -1235,6 +1235,20 @@ first pack, or the product name from `brand.cjs`, and the publisher is the
 product name. The file is removed only when no row, of any owner, still points
 at that hash (`removeIfOrphan`).
 
+**Sound.** WebP cannot carry audio. A video source with `options.sound: true`
+(panel "Keep the sound", bot `!sticker sound` / `صوت`) also stores its audio
+track, trimmed like the picture, as mono Opus in Ogg (at most
+`AUDIO_MAX_BYTES`) at `<sha>.audio.ogg` beside the WebP. The sticker DTO
+carries `hasAudio` and `audioUrl` (`GET /stickers/:id/audio`), and sending
+(`studio.sendStickers`, `sendLibrarySticker`) follows the sticker with that
+file as a voice note. A source with no audio track makes a plain sticker. The
+file goes with the sticker (`removeIfOrphan`), the unlink wipe and the backup
+(`kind: "sticker"`). Off by default, so no existing send changes.
+
+**Pack previews.** `listPacks` and `getPack` return `previewUrls` (the first
+four stickers in pack order, `coverUrl` is the first). A sticker with no
+thumbnail file previews as its own WebP instead of a 404.
+
 **Packs and deletion.** A pack name is 1–40 graphemes, unique per owner
 ignoring case, and it cannot be a `!pack` sub-command word
 (`PACK_SUBCOMMANDS`). It may hold letters, marks, digits, spaces, `- _ ' . & ,`,

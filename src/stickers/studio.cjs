@@ -213,9 +213,14 @@ function createStudio({ media, jobs, library, uploads } = {}) {
               progress,
             });
             const thumb = await med.makeThumbnail(produced.buffer, { signal });
+            const audio =
+              opts.sound && inputPath
+                ? await med.extractAudio(inputPath, sniffed, { trim: opts.trim, signal })
+                : null;
             const saved = lib.saveSticker(owner, {
               buffer: produced.buffer,
               thumbBuffer: thumb,
+              audioBuffer: audio,
               width: produced.width,
               height: produced.height,
               animated: !!produced.animated,
@@ -445,6 +450,13 @@ function createStudio({ media, jobs, library, uploads } = {}) {
         publisher: brand.name,
       });
       await sock.sendMessage(jid, { sticker: packed });
+      if (sticker.hasAudio) {
+        await sock.sendMessage(jid, {
+          audio: lib.readAudio(owner, sticker.id),
+          mimetype: "audio/ogg; codecs=opus",
+          ptt: true,
+        });
+      }
     }
     lib.touch(
       owner,

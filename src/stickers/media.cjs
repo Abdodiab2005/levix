@@ -729,8 +729,48 @@ async function makeThumbnail(buffer, { signal } = {}) {
   ).buffer;
 }
 
+// The audio track of a video source as a mono Opus/Ogg voice note, cut to the
+// same window as the sticker. Resolves null when the source has no audio, so a
+// silent clip still becomes a plain sticker.
+async function extractAudio(inputPath, sniffed, { trim, signal } = {}) {
+  if (sniffed?.kind !== "video") return null;
+  const seconds = Math.min(trim?.duration || L.STICKER_MAX_SECONDS, L.STICKER_MAX_SECONDS);
+  const args = [];
+  if (trim?.start) args.push("-ss", String(trim.start));
+  args.push(
+    ...sourceArgs(sniffed, inputPath),
+    "-map",
+    "0:a:0",
+    "-vn",
+    "-t",
+    String(seconds),
+    "-ac",
+    "1",
+    "-ar",
+    "48000",
+    "-c:a",
+    "libopus",
+    "-b:a",
+    L.AUDIO_BITRATE,
+    "-f",
+    "ogg",
+    "pipe:1",
+  );
+  try {
+    const { buffer } = await ffmpeg.run(args, { signal, maxOutputBytes: L.AUDIO_MAX_BYTES });
+    return buffer.length ? buffer : null;
+  } catch (error) {
+    if (error instanceof StickerError && error.code === "TIMEOUT") throw error;
+    if (signal?.aborted) throw new StickerError("TIMEOUT", {}, { cause: error });
+    // `-map 0:a:0` fails when the clip has no audio stream, and an over-long
+    // result overflows the cap. Either way the sticker itself is still fine.
+    return null;
+  }
+}
+
 module.exports = {
   sniff,
+  extractAudio,
   inspect,
   createSticker,
   toPng,

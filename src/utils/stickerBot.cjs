@@ -43,6 +43,13 @@ function packedSticker(buffer, name = brand.name) {
 async function sendLibrarySticker(sock, jid, owner, sticker) {
   const buffer = library.readStickerFile(owner, sticker.id);
   await sock.sendMessage(jid, { sticker: packedSticker(buffer, firstPackName(owner, sticker)) });
+  if (sticker.hasAudio) {
+    await sock.sendMessage(jid, {
+      audio: library.readAudio(owner, sticker.id),
+      mimetype: "audio/ogg; codecs=opus",
+      ptt: true,
+    });
+  }
   library.touch(owner, [sticker.id]);
 }
 

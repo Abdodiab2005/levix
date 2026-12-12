@@ -1,4 +1,4 @@
-import { Check, Star } from "lucide-react";
+import { Check, Star, Volume2 } from "lucide-react";
 import type React from "react";
 import { Badge, Button, IconButton } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
@@ -78,6 +78,16 @@ export const StickerTile: React.FC<StickerTileProps> = ({
           className="pointer-events-none absolute bottom-1 start-1 z-10 px-1.5 py-0.5 text-[10px] font-bold"
         >
           {t("gifBadge")}
+        </Badge>
+      )}
+      {sticker.hasAudio && (
+        <Badge
+          tone="neutral"
+          className="pointer-events-none absolute bottom-1 end-1 z-10 px-1.5 py-0.5"
+          title={t("soundBadge")}
+        >
+          <Volume2 size={12} aria-hidden="true" />
+          <span className="sr-only">{t("soundBadge")}</span>
         </Badge>
       )}
       <IconButton

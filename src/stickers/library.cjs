@@ -220,6 +220,20 @@ function thumbPath(sha) {
   return path.join(bucket(sha), `${sha}.thumb.webp`);
 }
 
+// The sound of a video sticker. WebP cannot carry audio, so it rides beside
+// the image under the same hash and goes out as a voice note after the sticker.
+function audioPath(sha) {
+  return path.join(bucket(sha), `${sha}.audio.ogg`);
+}
+
+function hasAudioFile(sha) {
+  try {
+    return fs.statSync(audioPath(sha)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function writeAtomic(target, buffer) {
   const dir = path.dirname(target);
   const tmp = path.join(
@@ -265,6 +279,7 @@ function removeIfOrphan(sha) {
   if (!sha || store.stickerShaCount(sha) > 0) return;
   rmQuiet(webpPath(sha));
   rmQuiet(thumbPath(sha));
+  rmQuiet(audioPath(sha));
   try {
     fs.rmdirSync(bucket(sha));
   } catch {
@@ -278,6 +293,7 @@ function versionOf(sha) {
 
 function stickerDto(row, packIds) {
   const version = versionOf(row.sha256);
+  const hasAudio = hasAudioFile(row.sha256);
   return {
     id: row.id,
     name: row.name,
@@ -295,19 +311,34 @@ function stickerDto(row, packIds) {
     packIds: packIds || [],
     url: `/dashboard/api/stickers/${row.id}/file?v=${version}`,
     thumbUrl: `/dashboard/api/stickers/${row.id}/thumb?v=${version}`,
+    hasAudio,
+    audioUrl: hasAudio ? `/dashboard/api/stickers/${row.id}/audio?v=${version}` : null,
   };
 }
 
-function packDto(row) {
-  const coverUrl =
-    row.cover_id && row.cover_sha
-      ? `/dashboard/api/stickers/${row.cover_id}/thumb?v=${versionOf(row.cover_sha)}`
-      : null;
+const PACK_PREVIEW_COUNT = 4;
+
+function toPreview(row) {
+  return { sticker_id: row.id, sha256: row.sha256 };
+}
+
+function thumbUrlOf(id, sha) {
+  return `/dashboard/api/stickers/${id}/thumb?v=${versionOf(sha)}`;
+}
+
+// previews: the first few stickers of the pack, in pack order. Without them a
+// pack shows its cover alone.
+function packDto(row, previews) {
+  const coverUrl = row.cover_id && row.cover_sha ? thumbUrlOf(row.cover_id, row.cover_sha) : null;
+  const previewUrls = (previews || [])
+    .slice(0, PACK_PREVIEW_COUNT)
+    .map((item) => thumbUrlOf(item.sticker_id, item.sha256));
   return {
     id: row.id,
     name: row.name,
     count: row.item_count,
     coverUrl,
+    previewUrls: previewUrls.length ? previewUrls : coverUrl ? [coverUrl] : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -376,6 +407,8 @@ function saveSticker(owner, input) {
   const sha = crypto.createHash("sha256").update(buffer).digest("hex");
   const thumb =
     Buffer.isBuffer(input.thumbBuffer) && input.thumbBuffer.length ? input.thumbBuffer : null;
+  const audio =
+    Buffer.isBuffer(input.audioBuffer) && input.audioBuffer.length ? input.audioBuffer : null;
 
   const existing = store.stickerFindBySha(bound.key, sha);
   if (existing) {
@@ -383,6 +416,7 @@ function saveSticker(owner, input) {
     // one copy, and hand the original sticker back.
     writeIfAbsent(webpPath(sha), buffer);
     if (thumb) writeIfAbsent(thumbPath(sha), thumb);
+    if (audio) writeIfAbsent(audioPath(sha), audio);
     return {
       sticker: present(bound, store.stickerGet(bound.key, existing.id)),
       created: false,
@@ -399,6 +433,7 @@ function saveSticker(owner, input) {
   try {
     writeIfAbsent(webpPath(sha), buffer);
     if (thumb) writeIfAbsent(thumbPath(sha), thumb);
+    if (audio) writeIfAbsent(audioPath(sha), audio);
     store.stickerInsert({
       id,
       owner: bound.key,
@@ -447,11 +482,22 @@ function getSticker(owner, id) {
 function readBytes(owner, id, which) {
   const bound = bind(owner);
   const row = requireStickerRow(bound, id);
-  const file = which === "thumb" ? thumbPath(row.sha256) : webpPath(row.sha256);
+  const file =
+    which === "thumb"
+      ? thumbPath(row.sha256)
+      : which === "audio"
+        ? audioPath(row.sha256)
+        : webpPath(row.sha256);
   try {
     return fs.readFileSync(file);
   } catch (error) {
-    logger.error({ err: error, stickerId: id }, "[Stickers] library row has no file");
+    // A sticker without a thumbnail (an older row, a restored backup) previews
+    // as its own image instead of a broken one.
+    if (which === "thumb" && error?.code === "ENOENT") return readBytes(owner, id, "file");
+    // A sticker without sound is an ordinary "no audio", not a damaged library.
+    if (which !== "audio") {
+      logger.error({ err: error, stickerId: id }, "[Stickers] library row has no file");
+    }
     throw new StickerError("NOT_FOUND");
   }
 }
@@ -462,6 +508,10 @@ function readStickerFile(owner, id) {
 
 function readThumbnail(owner, id) {
   return readBytes(owner, id, "thumb");
+}
+
+function readAudio(owner, id) {
+  return readBytes(owner, id, "audio");
 }
 
 function listStickers(owner, query = {}) {
@@ -600,14 +650,15 @@ function createPack(owner, name) {
 
 function listPacks(owner) {
   const bound = bind(owner);
-  return store.stickerPackList(bound.key).map(packDto);
+  const previews = store.stickerPackPreviews(bound.key, PACK_PREVIEW_COUNT);
+  return store.stickerPackList(bound.key).map((row) => packDto(row, previews.get(row.id)));
 }
 
 function getPack(owner, id) {
   const bound = bind(owner);
   const pack = requirePack(bound, id);
   const rows = store.stickerPackItems(pack.id);
-  return { pack: packDto(pack), items: presentMany(bound, rows) };
+  return { pack: packDto(pack, rows.slice(0, PACK_PREVIEW_COUNT).map(toPreview)), items: presentMany(bound, rows) };
 }
 
 function updatePack(owner, id, name) {
@@ -821,4 +872,6 @@ module.exports = {
   fileNameFor,
   webpPath,
   thumbPath,
+  audioPath,
+  readAudio,
 };

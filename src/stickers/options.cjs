@@ -12,6 +12,8 @@
 //                     keys out the colour of the top-left pixel (flat backdrops)
 //   trim              null | { start: s >= 0, duration: 0.5..STICKER_MAX_SECONDS }
 //                     video and GIF only
+//   sound             boolean; keep the audio of a video source as a voice note
+//                     that follows the sticker (WebP itself has no sound)
 
 const { StickerError } = require("./errors.cjs");
 const { CANVAS, STICKER_MAX_SECONDS, VIDEO_MAX_SOURCE_SECONDS } = require("./limits.cjs");
@@ -25,6 +27,7 @@ const DEFAULTS = Object.freeze({
   background: "transparent",
   removeBackground: null,
   trim: null,
+  sound: false,
 });
 
 const FITS = new Set(["contain", "cover"]);
@@ -85,6 +88,10 @@ function normalizeOptions(raw) {
       duration: number(raw.trim.duration ?? STICKER_MAX_SECONDS, "trim", 0.5, STICKER_MAX_SECONDS),
     };
   }
+  if (raw.sound !== undefined) {
+    if (typeof raw.sound !== "boolean") throw invalid("sound");
+    out.sound = raw.sound;
+  }
   return out;
 }
 
@@ -99,7 +106,8 @@ function isDefaultOptions(options) {
     o.rotate === 0 &&
     o.background === "transparent" &&
     o.removeBackground === null &&
-    o.trim === null
+    o.trim === null &&
+    o.sound === false
   );
 }
 

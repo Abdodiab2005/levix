@@ -2733,6 +2733,27 @@ function stickerPackItems(packId) {
   ).all(packId);
 }
 
+// The first `limit` stickers of every pack the owner has, in pack order, as a
+// Map of pack id -> [{ sticker_id, sha256 }]. One query for the whole list.
+function stickerPackPreviews(owner, limit = 4) {
+  const out = new Map();
+  if (!owner) return out;
+  const rows = q(
+    `SELECT i.pack_id, i.sticker_id, s.sha256
+       FROM sticker_pack_items i
+       JOIN sticker_packs p ON p.id = i.pack_id
+       JOIN stickers s ON s.id = i.sticker_id
+      WHERE p.owner = ?
+      ORDER BY i.pack_id ASC, i.position ASC, i.added_at ASC, s.id ASC`,
+  ).all(owner);
+  for (const row of rows) {
+    const list = out.get(row.pack_id) || [];
+    if (list.length < limit) list.push({ sticker_id: row.sticker_id, sha256: row.sha256 });
+    out.set(row.pack_id, list);
+  }
+  return out;
+}
+
 function stickerPackAdd(packId, stickerId, now) {
   const exists = q(
     "SELECT 1 AS x FROM sticker_pack_items WHERE pack_id = ? AND sticker_id = ?",
@@ -3222,6 +3243,7 @@ module.exports = {
   stickerPackRename,
   stickerPackDelete,
   stickerPackItems,
+  stickerPackPreviews,
   stickerPackAdd,
   stickerPackRemoveItem,
   stickerPackRenumber,

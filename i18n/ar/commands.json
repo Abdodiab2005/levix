@@ -66,7 +66,7 @@
   "status.description": "يعرض هل يعمل Levix.",
   "status.usage": "status\nstatus debug",
   "sticker.description": "ينشئ ملصقًا من صورة أو صورة متحركة أو فيديو.",
-  "sticker.usage": "sticker [قص] [بدون-خلفية] (أرفق صورة أو صورة متحركة أو فيديو)\nsticker [قص] [بدون-خلفية] (رد على وسائط)\nsticker (رد على ملصق لصورة PNG)",
+  "sticker.usage": "sticker [قص] [بدون-خلفية] [صوت] (أرفق صورة أو صورة متحركة أو فيديو)\nsticker [قص] [بدون-خلفية] [صوت] (رد على وسائط)\nsticker (رد على ملصق لصورة PNG)",
   "stickers.description": "يعرض ملصقاتك الحديثة أو المفضلة أو الموجودة في حزمة.",
   "stickers.usage": "stickers [الصفحة]\nstickers الأحدث [الصفحة]\nstickers المفضلة [الصفحة]\nstickers حزمة <الاسم> [الصفحة]",
   "stopbot.description": "يوقف اتصال واتساب مؤقتًا (مع استمرار تشغيل البوت ولوحة التحكم).",

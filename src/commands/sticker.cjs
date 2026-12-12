@@ -19,7 +19,7 @@ const toimage = require("./toimage.cjs");
 module.exports = {
   name: "sticker",
   aliases: ["s", "ملصق", "tosticker"],
-  keywords: ["crop", "قص", "nobg", "بدون-خلفية"],
+  keywords: ["crop", "قص", "nobg", "بدون-خلفية", "sound", "صوت"],
   chat: "all",
   async execute(sock, msg, args = []) {
     const jid = msg.key.remoteJid;
@@ -45,6 +45,7 @@ module.exports = {
       const words = new Set(args.map((arg) => String(arg).toLowerCase()));
       const options = {};
       if (words.has("crop") || words.has("قص")) options.fit = "cover";
+      if (words.has("sound") || words.has("صوت")) options.sound = true;
       if (words.has("nobg") || words.has("بدون-خلفية")) {
         const cap = await media.capabilities();
         if (!cap.backgroundRemoval.includes("plain")) throw new StickerError("ENCODER_MISSING");

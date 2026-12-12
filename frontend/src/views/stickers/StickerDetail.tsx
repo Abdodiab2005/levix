@@ -97,6 +97,18 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
           </div>
         </div>
 
+        {sticker.hasAudio && sticker.audioUrl && (
+          // biome-ignore lint/a11y/useMediaCaption: a sticker's sound is a short clip with no speech to caption
+          <audio
+            key={sticker.audioUrl}
+            controls
+            preload="none"
+            src={sticker.audioUrl}
+            aria-label={t("stickerSound")}
+            className="w-full"
+          />
+        )}
+
         <div className="flex min-w-0 items-center gap-2">
           <Button
             variant="primary"

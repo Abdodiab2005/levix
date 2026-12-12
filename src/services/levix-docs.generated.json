@@ -20,19 +20,19 @@
     },
     {
       "file": "i18n/en/commands.json",
-      "sha256": "9fb5584cd7b81b531c69b57bcc13cfdefa5eb546f1b5f0bd401976289ad8b1ed"
+      "sha256": "4961825a360321850c2e45cd66e0f2e61c0f19fb31d5edc824166dac40c44005"
     },
     {
       "file": "i18n/ar/commands.json",
-      "sha256": "d627161e473efb638044eda0a8bec013288569eef248850affbedc03570a8ed8"
+      "sha256": "e6ab16b218ae2ba3fd1bc78ba556ade9e71eba2959d588c843c7d7914f582543"
     },
     {
       "file": "i18n/pt-BR/commands.json",
-      "sha256": "56eaa65131eaee969bd65016b40edbc16ec108f89069b686776ed1546bc25ca9"
+      "sha256": "06d283f4b853da65d96bf1bd84ff9bc02e730947a31cf675461b0aaecdb4717c"
     },
     {
       "file": "i18n/es-419/commands.json",
-      "sha256": "950368187b217da8f9c2ab1962b033a3e5287680f471a220a1f455c77ecadcd8"
+      "sha256": "6d300cfad3df65514c8c44f7b52773dbf338ddcba0b4a25a2c6d7b1dc42c42ef"
     }
   ],
   "sections": [
@@ -1077,7 +1077,7 @@
       "source": "i18n/en/commands.json",
       "title": "!sticker",
       "locale": "en",
-      "text": "Create a sticker from an image, GIF or video.\nsticker [crop] [nobg] (attach an image, GIF or video)\nsticker [crop] [nobg] (reply to media)\nsticker (reply to a sticker for PNG)"
+      "text": "Create a sticker from an image, GIF or video.\nsticker [crop] [nobg] [sound] (attach an image, GIF or video)\nsticker [crop] [nobg] [sound] (reply to media)\nsticker (reply to a sticker for PNG)"
     },
     {
       "id": "i18n/en/commands.json#stickers",
@@ -1567,7 +1567,7 @@
       "source": "i18n/ar/commands.json",
       "title": "!sticker",
       "locale": "ar",
-      "text": "ينشئ ملصقًا من صورة أو صورة متحركة أو فيديو.\nsticker [قص] [بدون-خلفية] (أرفق صورة أو صورة متحركة أو فيديو)\nsticker [قص] [بدون-خلفية] (رد على وسائط)\nsticker (رد على ملصق لصورة PNG)"
+      "text": "ينشئ ملصقًا من صورة أو صورة متحركة أو فيديو.\nsticker [قص] [بدون-خلفية] [صوت] (أرفق صورة أو صورة متحركة أو فيديو)\nsticker [قص] [بدون-خلفية] [صوت] (رد على وسائط)\nsticker (رد على ملصق لصورة PNG)"
     },
     {
       "id": "i18n/ar/commands.json#stickers",
@@ -2057,7 +2057,7 @@
       "source": "i18n/pt-BR/commands.json",
       "title": "!sticker",
       "locale": "pt-BR",
-      "text": "Cria uma figurinha a partir de uma imagem, GIF ou vídeo.\nsticker [crop] [nobg] (anexe uma imagem, GIF ou vídeo)\nsticker [crop] [nobg] (responda a uma mídia)\nsticker (responda a uma figurinha para PNG)"
+      "text": "Cria uma figurinha a partir de uma imagem, GIF ou vídeo.\nsticker [crop] [nobg] [sound] (anexe uma imagem, GIF ou vídeo)\nsticker [crop] [nobg] [sound] (responda a uma mídia)\nsticker (responda a uma figurinha para PNG)"
     },
     {
       "id": "i18n/pt-BR/commands.json#stickers",
@@ -2547,7 +2547,7 @@
       "source": "i18n/es-419/commands.json",
       "title": "!sticker",
       "locale": "es-419",
-      "text": "Crea un sticker a partir de una imagen, un GIF o un video.\nsticker [crop] [nobg] (adjunta una imagen, un GIF o un video)\nsticker [crop] [nobg] (responde a un archivo multimedia)\nsticker (responde a un sticker para PNG)"
+      "text": "Crea un sticker a partir de una imagen, un GIF o un video.\nsticker [crop] [nobg] [sound] (adjunta una imagen, un GIF o un video)\nsticker [crop] [nobg] [sound] (responde a un archivo multimedia)\nsticker (responde a un sticker para PNG)"
     },
     {
       "id": "i18n/es-419/commands.json#stickers",
