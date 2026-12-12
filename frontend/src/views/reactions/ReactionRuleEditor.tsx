@@ -37,6 +37,7 @@ import {
   DEFAULT_REACTION_COMMANDS,
   EMOJI_PALETTE,
   ORIGINAL_TYPES,
+  CHATS_MAX,
   SENDERS_MAX,
   TRANSITIONS,
   TRIGGER_MODES,
@@ -96,6 +97,7 @@ function issueMessage(t: TFn, field: string, code: string): string {
   const name = issueFieldName(field);
   const root = name.split(".")[0];
   if (code === "owner_unlinked") return t("reactionDestOwnerDisabled");
+  if (root === "chatJid" && code === "too_many") return t("reactionChatLimit");
   if (root === "chatJid" && code === "required") return t("reactionChatRequired");
   if (root === "emoji" && code === "required") return t("reactionEmojiRequired");
   if (root === "senders" && code === "required") return t("reactionSendersRequired");
@@ -294,7 +296,7 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
       [key]: typeof value === "function" ? value(prev[key]) : value,
     }));
     const bucket =
-      key === "chatJid" || key === "chatName"
+      key === "chatJids" || key === "scope" || key === "chatName"
         ? "chatJid"
         : key === "senderIds" ||
             key === "role" ||
@@ -489,14 +491,17 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
     .filter(Boolean)
     .join(" ");
   const allTypes = allowedOriginalTypes.every((type) => draft.originalTypes.includes(type));
+  const chatLabel = (jid: string) =>
+    peerLabel(jid, mergedNames) ||
+    (jid === frozenSourceRef.current?.chatJid && draft.chatName) ||
+    (jid.endsWith("@g.us") ? t("recipientUnnamedGroup") : t("recipientUnknownContact"));
+  const removeChat = (jid: string) => setField("chatJids", (ids) => ids.filter((id) => id !== jid));
   const resolvedChatName =
-    peerLabel(draft.chatJid, mergedNames) ||
-    (!isRawJid(draft.chatName) ? draft.chatName : "") ||
-    (draft.chatJid
-      ? draft.chatJid.endsWith("@g.us")
-        ? t("recipientUnnamedGroup")
-        : t("recipientUnknownContact")
-      : t("reactionPreviewChat"));
+    draft.scope === "all"
+      ? t("reactionAllChats")
+      : draft.chatJids.length > 3
+        ? fill(t("reactionChatCount"), { n: draft.chatJids.length })
+        : draft.chatJids.map(chatLabel).join(t("reactionListJoin")) || t("reactionPreviewChat");
   const close = () => {
     if (!submitPending.current) onClose();
   };
@@ -556,21 +561,50 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
             <h3 id="rx-chat-heading" className="text-sm font-bold text-text-main">
               1. {t("reactionChat")}
             </h3>
-            <Field htmlFor="rx-chat" error={fieldErrors.chatJid}>
-              {draft.chatJid && (
-                <UserText className="text-sm font-semibold">{resolvedChatName}</UserText>
-              )}
-              <Button
-                id="rx-chat"
-                type="button"
-                variant="secondary"
-                aria-invalid={fieldErrors.chatJid ? true : undefined}
-                aria-describedby={describedBy(fieldErrors.chatJid ? "rx-chat-message" : undefined)}
-                onClick={() => setChatPickerOpen(true)}
-              >
-                {draft.chatJid ? t("reactionChangeChat") : t("reactionChooseChat")}
-              </Button>
-            </Field>
+            <RadioGroup<ReactionDraft["scope"]>
+              name="rx-scope"
+              value={draft.scope}
+              onChange={(scope) => setField("scope", scope)}
+              options={[
+                {
+                  value: "all",
+                  label: t("reactionAllChats"),
+                  description: t("reactionAllChatsHint"),
+                },
+                {
+                  value: "selected",
+                  label: t("reactionSelectedChats"),
+                  description: t("reactionSelectedChatsHint"),
+                },
+              ]}
+            />
+            {draft.scope === "selected" && (
+              <Field htmlFor="rx-chat" error={fieldErrors.chatJid}>
+                <div className="flex flex-wrap gap-1.5">
+                  {draft.chatJids.map((jid) => (
+                    <Chip
+                      key={jid}
+                      removeLabel={fill(t("reactionRemoveChat"), { name: chatLabel(jid) })}
+                      onRemove={() => removeChat(jid)}
+                    >
+                      <UserText>{chatLabel(jid)}</UserText>
+                    </Chip>
+                  ))}
+                </div>
+                <Button
+                  id="rx-chat"
+                  type="button"
+                  variant="secondary"
+                  aria-invalid={fieldErrors.chatJid ? true : undefined}
+                  aria-describedby={describedBy(
+                    fieldErrors.chatJid ? "rx-chat-message" : undefined,
+                  )}
+                  onClick={() => setChatPickerOpen(true)}
+                >
+                  {t("reactionChooseChat")}
+                </Button>
+              </Field>
+            )}
           </section>
 
           <section className="flex flex-col gap-2" aria-labelledby="rx-emoji-heading">
@@ -889,34 +923,38 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
             <h3 id="rx-destination-heading" className="text-sm font-bold text-text-main">
               7. {t("reactionDestination")}
             </h3>
-            <Field htmlFor="rx-destination" error={fieldErrors.destination}>
-              <fieldset
-                id="rx-destination"
-                className="min-w-0"
-                aria-labelledby="rx-destination-heading"
-                aria-invalid={fieldErrors.destination ? true : undefined}
-                aria-describedby={describedBy(
-                  fieldErrors.destination ? "rx-destination-message" : undefined,
-                )}
-              >
-                <RadioGroup
-                  name="rx-destination"
-                  value={draft.destination}
-                  onChange={(mode) => {
-                    if (mode === "owner_private" && !ownerLinked) return;
-                    setField("destination", mode);
-                  }}
-                  options={[
-                    { value: "same_chat", label: t("reactionDestSame") },
-                    {
-                      value: "owner_private",
-                      label: t("reactionDestOwner"),
-                      description: ownerLinked ? undefined : t("reactionDestOwnerDisabled"),
-                    },
-                  ]}
-                />
-              </fieldset>
-            </Field>
+            {isDestructive ? (
+              <p className="text-sm text-muted">{t("reactionGroupReceipt")}</p>
+            ) : (
+              <Field htmlFor="rx-destination" error={fieldErrors.destination}>
+                <fieldset
+                  id="rx-destination"
+                  className="min-w-0"
+                  aria-labelledby="rx-destination-heading"
+                  aria-invalid={fieldErrors.destination ? true : undefined}
+                  aria-describedby={describedBy(
+                    fieldErrors.destination ? "rx-destination-message" : undefined,
+                  )}
+                >
+                  <RadioGroup
+                    name="rx-destination"
+                    value={draft.destination}
+                    onChange={(mode) => {
+                      if (mode === "owner_private" && !ownerLinked) return;
+                      setField("destination", mode);
+                    }}
+                    options={[
+                      { value: "same_chat", label: t("reactionDestSame") },
+                      {
+                        value: "owner_private",
+                        label: t("reactionDestOwner"),
+                        description: ownerLinked ? undefined : t("reactionDestOwnerDisabled"),
+                      },
+                    ]}
+                  />
+                </fieldset>
+              </Field>
+            )}
           </section>
 
           <Disclosure
@@ -965,19 +1003,18 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
         onClose={() => setChatPickerOpen(false)}
         title={t("reactionChooseChat")}
         includeGroups
-        selectedIds={draft.chatJid ? [draft.chatJid] : []}
+        multiSelect
+        selectedIds={draft.chatJids}
         emptyText={t("reactionNoChats")}
+        onToggle={removeChat}
         onPick={(jid, _item, displayTitle) => {
+          if (draft.chatJids.length >= CHATS_MAX) {
+            setFieldErrors((prev) => ({ ...prev, chatJid: t("reactionChatLimit") }));
+            setChatPickerOpen(false);
+            return;
+          }
           rememberName(jid, displayTitle);
-          const cleanTitle =
-            displayTitle && !isRawJid(displayTitle) ? displayTitle : peerLabel(jid, mergedNames);
-          updateDraft((prev) => ({
-            ...prev,
-            chatJid: jid,
-            chatName: cleanTitle,
-          }));
-          clearBuckets("chatJid");
-          setChatPickerOpen(false);
+          setField("chatJids", (ids) => (ids.includes(jid) ? ids : [...ids, jid]));
         }}
       />
 

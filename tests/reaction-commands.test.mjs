@@ -172,6 +172,7 @@ async function fixture({
   const state = {
     participants: [{ id: author }, { id: reactor }, { id: bot }],
     metadataCalls: 0,
+    announce: false,
     updates: [],
     attempts: [],
     sent: [],
@@ -183,7 +184,7 @@ async function fixture({
     async groupMetadata(chatId) {
       state.metadataCalls += 1;
       if (state.onMetadata) await state.onMetadata();
-      return { id: chatId, participants: structuredClone(state.participants) };
+      return { id: chatId, announce: state.announce, isCommunityAnnounce: state.community, participants: structuredClone(state.participants) };
     },
     async groupParticipantsUpdate(chatId, ids, action) {
       state.updates.push({ chat: chatId, ids, action });
@@ -294,6 +295,39 @@ function quotedAudio(msg) {
 }
 
 try {
+  section("WhatsApp posting restrictions apply before dispatch and again before sending");
+  for (const [label, admins, announce, community] of [
+    ["ordinary reactor", [bot], true, false],
+    ["ordinary linked account", [reactor], true, false],
+    ["community announcements", [], false, true],
+    ["unknown posting rights", [], undefined, false],
+  ]) {
+    const f = await fixture();
+    f.state.announce = announce;
+    f.state.community = community;
+    markAdmins(f, admins);
+    receive(f, remember(f));
+    equal(label, await completed(f), "REACTION_COMMAND_DENIED");
+    equal("no command executed", calls.length, 0);
+    equal("no send attempted", f.state.attempts.length, 0);
+    equal("no execution claim", count("reaction_executions"), 0);
+  }
+  {
+    const f = await fixture();
+    f.state.announce = true;
+    markAdmins(f);
+    receive(f, remember(f));
+    equal("two group admins can use Ping", await completed(f), "DELIVERED");
+    equal("one reply", f.state.attempts.length, 1);
+  }
+  {
+    const f = await fixture();
+    f.state.onMetadata = () => { if (f.state.metadataCalls > 1) f.state.announce = true; };
+    receive(f, remember(f));
+    await completed(f);
+    equal("posting rights revoked during dispatch prevent every send", f.state.attempts.length, 0);
+  }
+
   section("typed !ping and a ping reaction run the loaded ping command");
   {
     equal("loader holds the ping module", getLoadedCommands().get("ping"), ping);
@@ -902,6 +936,30 @@ try {
       status.get("kick")?.lastCode,
       "REACTION_COMMAND_DENIED",
     );
+  }
+
+  section("A Levix admin role cannot grant WhatsApp group moderation rights");
+  {
+    const f = await fixture({
+      rules: [{ id: "kick", definition: commandDefinition("group:kick") }],
+    });
+    store.saveUserMetadata({ jid: reactor, isOwner: false, isAdmin: true });
+    markAdmins(f, [bot]);
+    receive(f, remember(f));
+    equal("reactor lacks group admin", await completed(f), "REACTION_COMMAND_DENIED");
+    equal("no removal", f.state.updates.length, 0);
+    equal("no attempted announcement", f.state.attempts.length, 0);
+    equal("no destructive claim", count("reaction_executions"), 0);
+  }
+
+  {
+    const f = await fixture({ rules: [{ id: "kick", definition: commandDefinition("group:kick") }] });
+    markAdmins(f);
+    store.saveBotSetting("disabled_commands", ["group:kick"]);
+    receive(f, remember(f));
+    equal("disabled group command is blocked", await completed(f), "REACTION_COMMAND_DENIED");
+    equal("disabled kick has no removal", f.state.updates.length, 0);
+    equal("disabled kick has no message", f.state.attempts.length, 0);
   }
 
   section("protected kick targets are refused before removal");

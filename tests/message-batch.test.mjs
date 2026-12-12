@@ -69,6 +69,17 @@ async function deliver(sock, type, messages) {
 
 const replyIds = (sock) => sock.sent.map(({ options }) => options?.quoted?.key?.id).join(",");
 
+section("Encrypted reaction stanzas stay out of ordinary message processing");
+{
+  const sock = socket();
+  const chat = "201000000044@s.whatsapp.net";
+  const msg = ping("encrypted-reaction", chat);
+  msg.message = { encReactionMessage: { targetMessageKey: { id: "target" } } };
+  await deliver(sock, "notify", [msg]);
+  equal("no sender metadata written", store.getUserMetadata(chat), null);
+  equal("no normal reply", sock.sent.length, 0);
+}
+
 section("A1: a reaction before a command does not hide it");
 {
   const sock = socket();

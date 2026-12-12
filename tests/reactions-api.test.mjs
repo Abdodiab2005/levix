@@ -109,6 +109,7 @@ try {
   equal("no session is disconnected", overview.connection.connected, false);
   equal("unpaired owner is not linked", overview.owner.linked, false);
   equal("initial rules empty", overview.rules.length, 0);
+  equal("no prior reaction at startup", overview.latest, null);
   let result = await json("/rules/check", draft());
   equal("valid draft check succeeds", result.status, 200);
   equal("valid draft issues empty", result.body.issues.length, 0);
@@ -400,6 +401,34 @@ try {
         : await http.json(prefix + path, body, method);
     equal(`${method} missing rule`, response.status, 404);
     equal("missing rule code", (await response.json()).error, "REACTION_RULE_MISSING");
+  }
+
+  section("Global and selected chats require explicit, mutually exclusive scopes");
+  {
+    const base = { priority: 0, definition: definition() };
+    for (const bad of [
+      {}, { scope: "*" }, { chatJid: "*" }, { scope: "all", chatJid: chat },
+      { scope: "all", chatJids: [] }, { scope: "selected", chatJids: [] },
+      { scope: "selected", chatJids: [chat, chat] },
+      { scope: "selected", chatJids: [author, "status@broadcast"] },
+      { scope: "selected", chatJids: Array.from({ length: 101 }, (_, i) => `${i}@g.us`) },
+    ]) await invalid("bad scope", "/rules", { ...base, ...bad }, "POST", "chatJid");
+    let result = await json("/rules", { ...base, scope: "all" });
+    equal("global create", result.status, 201);
+    const global = result.body.rule;
+    equal("global rule", global.scope, "all");
+    equal("global rule has no contact", global.chatJids.length, 0);
+    equal("global rule starts off", global.enabled, false);
+    const path = `/rules/${global.id}`;
+    const enabled = await json(path + "/enabled", { enabled: true, revision: global.revision });
+    equal("global enabled", enabled.body.rule.enabled, true);
+    const selected = { ...base, scope: "selected", chatJids: [chat, author] };
+    result = await json(path, { ...selected, revision: enabled.body.rule.revision }, "PUT");
+    equal("changing scope disables the rule", result.body.rule.enabled, false);
+    const reloaded = (await (await http.call(prefix)).json()).rules.find((r) => r.id === global.id);
+    equal("selected chats retained", reloaded.chatJids.join(), selected.chatJids.join());
+    equal("selected scope retained", reloaded.scope, "selected");
+    await http.call(prefix + path + "?revision=" + reloaded.revision, { method: "DELETE" });
   }
 
   section("legacy group rule create, reload, edit, enable and delete");
@@ -841,6 +870,29 @@ try {
 } finally {
   store.listReactionRules = savedRuleList;
   store.reactionIdentityAliases = savedAliasLookup;
+}
+
+section("Global and multi-chat rules share a single ordered match per event");
+db.exec("DELETE FROM reaction_rules");
+{
+  const input = { definition: definition(), priority: 5 };
+  const global = manage.createRule({ ...input, scope: "all" });
+  const local = manage.createRule({ ...input, priority: 10, scope: "selected", chatJids: [author, chat] });
+  for (const rule of [global, local]) manage.setRuleEnabled(rule.id, { enabled: true, revision: rule.revision });
+  const matches = (ids) => store.reactionRulesForChats(ids, { emoji: "😀", type: "add", originalType: "text" })
+    .map((row) => row.id).join();
+  equal("both cover a selected group", matches([chat]), [global.id, local.id].join());
+  equal("both cover a selected DM", matches([author]), [global.id, local.id].join());
+  equal("one match per rule even on two aliases", matches([author, chat]), [global.id, local.id].join());
+  equal("unselected chat matches global only", matches([bot]), global.id);
+  equal("local warns of earlier global", manage.overview().rules.find((r) => r.id === local.id).overlaps.join(), global.id);
+  store.deleteReactionRule(global.id);
+  equal("removing global narrows intake", store.isReactionChatEnabled(bot), false);
+  equal("second selected chat still enabled", store.isReactionChatEnabled(chat), true);
+  store.setReactionRuleEnabled(local.id, false);
+  equal("disabled chat still tracks deletes", store.isReactionChatConfigured(chat), true);
+  equal("disabled rule cannot run", store.isReactionChatEnabled(chat), false);
+  store.deleteReactionRule(local.id);
 }
 
 section("every facade write notifies a running engine and cancels pending work");

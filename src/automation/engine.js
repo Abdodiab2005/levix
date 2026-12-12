@@ -10,6 +10,8 @@ import {
 
 const require = createRequire(import.meta.url);
 const store = require("../db/store.cjs");
+const { decodeScope } = require("./scope.cjs");
+const { emojiKey } = require("./emoji.cjs");
 const runtime = require("../config/runtime-config.cjs");
 const settings = require("../config/settings.cjs");
 const status = require("./status.cjs");
@@ -99,12 +101,16 @@ function senderMatches(definition, sender) {
   );
 }
 
-export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiveSocket = () => true } = {}) {
+export function createReactionAutomation(
+  sock,
+  { now = Date.now, dispatch, isLiveSocket = () => true } = {},
+) {
   const active = new Set();
   let closed = false;
   let lastCode = null;
   let completed = 0;
-  const outcome = (code, job = null) => {
+  const outcome = (code, job = null, reason = null) => {
+    if (code === "NO_MATCH" && job) reason = job.missReason;
     lastCode = code;
     completed++;
     const ruleId =
@@ -112,8 +118,8 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
         ? job.rule.id
         : null;
     // Account clearing disables rows without rotating their revisions.
-    status.record(ruleId, code, now(), job?.statusEpoch ?? status.epoch());
-    logger.debug({ code }, "[Reactions] action outcome");
+    status.record(ruleId, code, now(), job?.statusEpoch ?? status.epoch(), reason);
+    logger.debug({ code, ...(reason && { reason }) }, "[Reactions] action outcome");
   };
   const cancel = (predicate = () => true) => {
     for (const job of active)
@@ -174,7 +180,11 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
   }
   function sessionAvailable(job) {
     if (!isLiveSocket()) {
-      intake.recordDrop({ key: job.event.original.key }, "REACTION_STALE_GENERATION", job.statusEpoch);
+      intake.recordDrop(
+        { key: job.event.original.key },
+        "REACTION_STALE_GENERATION",
+        job.statusEpoch,
+      );
       fail("REACTION_CANCELLED");
     }
     if (store.accountEpoch() !== job.accountEpoch) fail("REACTION_STALE");
@@ -398,19 +408,22 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
   }
   function candidatesFor(event) {
     const candidates = [];
-    const rows = store.reactionRulesForChats(
-      store.reactionIdentityAliases(event.original.key.remoteJid),
-      {
-        emoji: event.type === "remove" ? event.previousEmoji : event.emoji,
-        type: event.type,
-        originalType: originalType(event.original),
-      },
-    );
+    const emoji = event.type === "remove" ? event.previousEmoji : event.emoji;
+    const filter = {
+      emoji,
+      type: event.type,
+      originalType: originalType(event.original),
+    };
+    const rows = store.reactionRulesForChats(event.chatAliases, filter);
+    if (!rows.length)
+      return { candidates, reason: store.reactionMissReason(event.chatAliases, filter) };
+    let missReason;
     if (rows.length > REACTION_ACTION_LIMITS.candidateLimit) fail("REACTION_CAPACITY");
     const sentAt = event.original.messageTimestamp * 1000;
     for (const row of rows) {
       let definition;
       try {
+        decodeScope(row.chat_jid);
         definition = normalizeDefinition(validateDefinition(JSON.parse(row.definition)));
       } catch {
         continue;
@@ -418,34 +431,55 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
       if (
         event.configurationRevision !== store.getBotSetting("reaction:revision", "") ||
         !Number.isSafeInteger(row.enabled_at) ||
-        event.receivedAt <= row.enabled_at ||
-        sentAt <= event.connectionAt ||
-        sentAt > event.receivedAt ||
-        sentAt + 1000 <= row.enabled_at ||
-        event.timestampMs <= row.enabled_at ||
         !definition.transitions.includes(event.type) ||
-        definition.emoji !== (event.type === "remove" ? event.previousEmoji : event.emoji) ||
-        !definition.originalTypes.includes(originalType(event.original))
-      )
+        emojiKey(definition.emoji) !== emojiKey(emoji) ||
+        !definition.originalTypes.includes(filter.originalType)
+      ) {
+        missReason ??= "config_changed";
         continue;
+      }
+      if (sentAt <= event.connectionAt) {
+        missReason ??= "before_connection";
+        continue;
+      }
+      if (
+        event.receivedAt <= row.enabled_at ||
+        sentAt + 1000 <= row.enabled_at ||
+        event.timestampMs <= row.enabled_at
+      ) {
+        missReason ??= "before_activation";
+        continue;
+      }
       // The sock.ws "CB:message" ingress stamp captures arrival before decryption.
       // A server timestamp can be ahead of the local arrival time.
       const knownArrival = Number.isSafeInteger(event.arrivedAt);
       let reason;
       if (knownArrival && event.arrivedAt <= row.enabled_at) {
         reason = "arrival_before_activation";
+      } else if (sentAt > event.receivedAt) {
+        // Accept a fast server clock only with independent, unambiguous
+        // evidence that this live stanza arrived after open and activation.
+        if (
+          !knownArrival ||
+          event.arrivalAmbiguous ||
+          event.arrivedAt <= event.connectionAt ||
+          event.arrivedAt > event.receivedAt ||
+          sentAt - event.receivedAt > REACTION_LIMITS.futureSkewMs
+        )
+          reason = "clock_unverified";
       } else if (sentAt <= row.enabled_at) {
         if (!knownArrival) reason = "arrival_unknown";
         else if (event.arrivalAmbiguous === true) reason = "arrival_ambiguous";
       }
       if (reason) {
         logger.debug({ ruleId: row.id, reason }, "[Reactions] original arrival rejected");
-        status.record(row.id, "REACTION_NOT_LIVE", now());
+        missReason ??= reason;
+        status.record(row.id, "REACTION_NOT_LIVE", now(), status.epoch(), reason);
         continue;
       }
       candidates.push({ row, definition });
     }
-    return candidates;
+    return { candidates, reason: missReason };
   }
   function commandText(name, args) {
     const prefix = runtime.getPrefix();
@@ -703,10 +737,18 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
     for (const candidate of job.candidates) {
       const key = commandKeyOf(candidate.definition);
       const spec = classify(key);
-      if (spec.mode === "unsupported") continue;
-      if (spec.destructive && event.type !== "add") continue;
-      if (!senderMatches(candidate.definition, subject)) continue;
-      if (!admitsLinkedOriginal(candidate.definition, event)) continue;
+      if (spec.mode === "unsupported" || (spec.destructive && event.type !== "add")) {
+        job.missReason ??= "unsupported";
+        continue;
+      }
+      if (!senderMatches(candidate.definition, subject)) {
+        job.missReason ??= "sender";
+        continue;
+      }
+      if (!admitsLinkedOriginal(candidate.definition, event)) {
+        job.missReason ??= "linked_messages";
+        continue;
+      }
       job.rule = candidate.row;
       job.definition = candidate.definition;
       break;
@@ -766,14 +808,15 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
     const event = intake.resolveTransition(token);
     if (!event || closed || store.getBotSetting("reaction:enabled", false) !== true) return;
     let candidates;
+    let reason;
     try {
-      candidates = candidatesFor(event);
+      ({ candidates, reason } = candidatesFor(event));
     } catch {
       outcome("REACTION_CAPACITY");
       return;
     }
     if (!candidates.length) {
-      outcome("NO_MATCH");
+      outcome("NO_MATCH", null, reason);
       return;
     }
     if (holdsCommands(sock)) {
@@ -791,9 +834,10 @@ export function createReactionAutomation(sock, { now = Date.now, dispatch, isLiv
     const actor = verifiedIdentityAliases(actorOf(event.actorKey));
     const budgets = [
       ...actor.map((id) => ({ key: hash("actor", id), limit: REACTION_ACTION_LIMITS.perReactor })),
-      ...store
-        .reactionIdentityAliases(event.original.key.remoteJid)
-        .map((id) => ({ key: hash("chat", id), limit: REACTION_ACTION_LIMITS.perChat })),
+      ...event.chatAliases.map((id) => ({
+        key: hash("chat", id),
+        limit: REACTION_ACTION_LIMITS.perChat,
+      })),
     ];
     const admission = store.admitReactionAttempt(budgets, now());
     if (admission !== "ADMITTED") {

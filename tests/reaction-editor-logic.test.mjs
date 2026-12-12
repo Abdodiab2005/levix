@@ -31,18 +31,35 @@ const allTypes = ["text", "voice", "audio", "image", "video", "document", "stick
 const selected = ["text", "image"];
 const draft = {
   ...emptyReactionDraft(),
-  chatJid: "201000000001-1600000000@g.us",
+  chatJids: ["201000000001-1600000000@g.us"],
   chatName: "Family",
   emoji: "👍🏽",
   action: "ping",
   originalTypes: [...selected],
 };
 const stored = (definition) => ({
-  chatJid: draft.chatJid,
+  chatJid: draft.chatJids[0],
   chatName: draft.chatName,
   priority: draft.priority,
   definition,
 });
+
+section("Chat scope is independent of who reacts");
+{
+  const global = { ...draft, scope: "all", chatJids: [] };
+  equal("all chats requires no contact", reactionDraftIssues(global).length, 0);
+  const body = draftToWrite({ ...global, chatJids: draft.chatJids });
+  equal("hidden choices cannot narrow a global rule", Object.hasOwn(body, "chatJids"), false);
+  equal("global rule keeps owner-only", body.definition.senders.role, "owner");
+  equal("global round trip", draftFromRule(body).scope, "all");
+  const selected = { ...draft, chatJids: [...draft.chatJids, "20123456789@s.whatsapp.net"] };
+  const reloaded = draftFromRule(draftToWrite(selected));
+  equal("selected round trip", reloaded.chatJids.join(), selected.chatJids.join());
+  equal("legacy single chat stays selected", draftFromRule(stored(body.definition)).scope, "selected");
+  throws("clearing selection cannot make a rule global", () => draftToWrite({ ...draft, chatJids: [] }));
+  equal("kick locks the receipt to the group", selectReactionCommand(
+    { ...draft, destination: "owner_private" }, "group:kick").destination, "same_chat");
+}
 
 section("new drafts require an action and offer all seven message types");
 {
@@ -182,12 +199,12 @@ section("empty message types and transitions are errors in their own sections");
 }
 
 section("unknown peer labels never display raw WhatsApp identifiers");
-equal("unnamed legacy group has no raw fallback", peerLabel(draft.chatJid), "");
+equal("unnamed legacy group has no raw fallback", peerLabel(draft.chatJids[0]), "");
 equal("unnamed LID has no raw fallback", peerLabel("123@lid"), "");
 equal("phone numbers are readable", peerLabel("201000000001@s.whatsapp.net"), "+201000000001");
 equal(
   "known names remain available",
-  peerLabel(draft.chatJid, new Map([[draft.chatJid, "Family"]])),
+  peerLabel(draft.chatJids[0], new Map([[draft.chatJids[0], "Family"]])),
   "Family",
 );
 
@@ -484,7 +501,7 @@ section("previewText renders natural prose without form labels");
     emoji: "👍",
     transitions: ["add"],
     originalTypes: [...ORIGINAL_TYPES],
-    chatJid: "12036302@g.us",
+    chatJids: ["12036302@g.us"],
     chatName: "Family",
     action: "weather",
     destination: "same_chat",

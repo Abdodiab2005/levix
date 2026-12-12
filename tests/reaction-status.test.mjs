@@ -108,6 +108,22 @@ equal("invalid timestamp is not stored", typeof status.get("codes").lastAt, "num
 status.record({ message: privateText }, "DELIVERED", 3);
 equal("non-id data cannot become a rule key", status.get({ message: privateText }), null);
 
+section("latest outcome is a fixed, account-local snapshot");
+status.record(null, "NO_MATCH", 400, status.epoch(), "clock_unverified");
+const snapshot = status.latest();
+equal("only safe outcome fields", Object.keys(snapshot).sort().join(","), "at,code,reason");
+equal("fixed reason is visible", snapshot.reason, "clock_unverified");
+snapshot.reason = "sender";
+equal("snapshot cannot mutate status", status.latest().reason, "clock_unverified");
+status.record(null, "NO_MATCH", 401, status.epoch(), privateText);
+equal("no free text in diagnostic", status.latest().reason, null);
+status.record("rule", "DELIVERED", 402);
+equal("rule result replaces global miss", status.latest().code, "DELIVERED");
+const savedEpoch = status.epoch();
+status.reset();
+status.record(null, "NO_MATCH", 403, savedEpoch, "emoji");
+equal("old account cannot repopulate latest", status.latest(), null);
+
 section("status clears on edits, enablement, disablement and deletion");
 store.saveReactionRule({ id: "editable", chatJid: group, priority: 0, definition });
 status.record("unrelated", "BUSY", 1);
@@ -118,6 +134,7 @@ for (const action of ["edit", "enable", "disable", "delete"]) {
   if (action === "enable") store.setReactionRuleEnabled("editable", true);
   if (action === "disable") store.setReactionRuleEnabled("editable", false);
   if (action === "delete") store.deleteReactionRule("editable");
+  equal(`${action} clears latest`, status.latest(), null);
   equal(`${action} clears status`, status.get("editable"), null);
   equal(`${action} preserves unrelated status`, status.get("unrelated").lastCode, "BUSY");
 }
@@ -250,7 +267,7 @@ status.reset();
 const sock = {
   user: { id: bot },
   async groupMetadata(jid) {
-    return { id: jid, participants: [{ id: bot }, { id: author }, { id: reactor }] };
+    return { id: jid, announce: false, participants: [{ id: bot }, { id: author }, { id: reactor }] };
   },
   sendMessage() {
     throw new Error("all sends must use fake helper");

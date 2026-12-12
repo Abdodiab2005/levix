@@ -35,11 +35,27 @@ const CODES = new Set([
   "EVENT_MISSING",
   "DUPLICATE",
 ]);
+const REASONS = new Set([
+  "emoji",
+  "transition",
+  "message_type",
+  "sender",
+  "linked_messages",
+  "before_connection",
+  "before_activation",
+  "clock_unverified",
+  "arrival_before_activation",
+  "arrival_unknown",
+  "arrival_ambiguous",
+  "config_changed",
+  "unsupported",
+]);
+let latestEntry = null;
 const entries = new Map();
 let globalEntry = null;
 let accountEpoch = 0;
 
-function record(ruleId, code, at = Date.now(), expectedEpoch = accountEpoch) {
+function record(ruleId, code, at = Date.now(), expectedEpoch = accountEpoch, reason = null) {
   if (expectedEpoch !== accountEpoch) return;
   if (ruleId !== null && (typeof ruleId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(ruleId)))
     return;
@@ -51,6 +67,7 @@ function record(ruleId, code, at = Date.now(), expectedEpoch = accountEpoch) {
   };
   entry.lastCode = safeCode;
   entry.lastAt = Number.isSafeInteger(at) && at >= 0 ? at : Date.now();
+  latestEntry = { code: safeCode, at: entry.lastAt, reason: REASONS.has(reason) ? reason : null };
   entry.counts[safeCode] = (entry.counts[safeCode] || 0) + 1;
   if (ruleId === null) globalEntry = entry;
   else {
@@ -62,6 +79,9 @@ function record(ruleId, code, at = Date.now(), expectedEpoch = accountEpoch) {
 function get(ruleId) {
   return structuredClone(entries.get(ruleId) || null);
 }
+function latest() {
+  return structuredClone(latestEntry);
+}
 function global() {
   return structuredClone(globalEntry);
 }
@@ -72,14 +92,16 @@ function reset() {
   accountEpoch++;
   entries.clear();
   globalEntry = null;
+  latestEntry = null;
 }
 function epoch() {
   return accountEpoch;
 }
 
 store.subscribeReactionChanges((change) => {
+  latestEntry = null;
   if (change.type === "rule") clear(change.id);
   if (change.account === true) reset();
 });
 
-module.exports = { record, get, global, clear, reset, epoch };
+module.exports = { record, get, latest, global, clear, reset, epoch };

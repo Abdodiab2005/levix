@@ -51,6 +51,7 @@ export const TRIGGER_MODES: readonly Exclude<ReactionSenderMode, "custom">[] = [
 
 export const LEGACY_SENDER_ROLES: readonly ReactionSenderRole[] = ["bot_admin", "member"];
 
+export const CHATS_MAX = 100;
 export const SENDERS_MAX = 100;
 export const PRIORITY_MIN = 0;
 export const PRIORITY_MAX = 1000;
@@ -232,7 +233,8 @@ export const EMPTY_REACTION_FILTERS: ReactionFilters = {
 };
 
 export interface ReactionDraft {
-  chatJid: string;
+  scope: "all" | "selected";
+  chatJids: string[];
   chatName: string;
   emoji: string;
   transitions: ReactionTransition[];
@@ -497,6 +499,7 @@ export function selectReactionCommand(
   return {
     ...draft,
     action: spec.key,
+    destination: spec.destructive ? "same_chat" : draft.destination,
     commandArgs,
     originalTypes: allowedTypes,
     transitions,
@@ -508,6 +511,7 @@ export function reuseUnchangedDraftArrays(next: ReactionDraft, base: ReactionDra
     a.length === b.length && a.every((item, idx) => item === b[idx]);
   return {
     ...next,
+    chatJids: sameList(next.chatJids, base.chatJids) ? base.chatJids : next.chatJids,
     transitions: sameList(next.transitions, base.transitions) ? base.transitions : next.transitions,
     originalTypes: sameList(next.originalTypes, base.originalTypes)
       ? base.originalTypes
@@ -533,7 +537,8 @@ export function isReactionEmoji(value: string): boolean {
 
 export function emptyReactionDraft(): ReactionDraft {
   return {
-    chatJid: "",
+    scope: "selected",
+    chatJids: [],
     chatName: "",
     emoji: "",
     transitions: ["add"],
@@ -600,7 +605,12 @@ export function draftFromRule(
     spec?.mode === "args" ? spec.fields.map((_, idx) => rawArgs[idx] ?? "") : rawArgs;
   const mode = destination?.mode;
   return {
-    chatJid: typeof rule.chatJid === "string" ? rule.chatJid : "",
+    scope: rule.scope === "all" ? "all" : "selected",
+    chatJids: Array.isArray(rule.chatJids)
+      ? stringList(rule.chatJids)
+      : typeof rule.chatJid === "string" && rule.chatJid
+        ? [rule.chatJid]
+        : [],
     chatName:
       typeof rule.chatName === "string" &&
       rule.chatName !== rule.chatJid &&
@@ -622,7 +632,7 @@ export function draftFromRule(
     action: name,
     commandArgs,
     allowOthersOnLinkedMessages: definition?.allowOthersOnLinkedMessages === true,
-    destination: mode === "owner_private" || mode === "same_chat" ? mode : "same_chat",
+    destination: !spec?.destructive && mode === "owner_private" ? mode : "same_chat",
     priority: Number.isInteger(rule.priority) ? rule.priority : PRIORITY_DEFAULT,
   };
 }
@@ -654,7 +664,12 @@ export function displayRuleMeta(rule: ReactionRule): {
     emoji: typeof emoji === "string" && emoji ? emoji : rule.valid === false ? "?" : "—",
     action,
     args,
-    destination: typeof mode === "string" ? mode : "",
+    destination:
+      action === "group:kick"
+        ? "same_chat"
+        : typeof mode === "string"
+          ? mode
+          : "",
     role: rawRole,
     senderMode,
     senderCount: ids.length,
@@ -715,14 +730,14 @@ export function draftToWrite(
     originalTypes,
     senders,
     command: { name: draft.action, args },
-    destination: { mode: draft.destination },
+    destination: { mode: spec.destructive ? "same_chat" : draft.destination },
     ...(draft.allowOthersOnLinkedMessages === true ? { allowOthersOnLinkedMessages: true } : {}),
   };
-  return {
-    chatJid: draft.chatJid,
-    priority: draft.priority,
-    definition,
-  };
+  const base = { priority: draft.priority, definition };
+  if (draft.scope === "all") return { ...base, scope: "all" };
+  if (!draft.chatJids.length || draft.chatJids.length > CHATS_MAX)
+    throw new Error("REACTION_CHATS_REQUIRED");
+  return { ...base, scope: "selected", chatJids: [...draft.chatJids] };
 }
 
 export function clampPriority(value: number): number {
@@ -771,7 +786,10 @@ export function reactionDraftIssues(
   catalog?: readonly ReactionCommandSpec[],
 ): ReactionIssue[] {
   const issues: ReactionIssue[] = [];
-  if (!draft.chatJid) issues.push({ field: "chatJid", code: "required" });
+  if (draft.scope !== "all") {
+    if (!draft.chatJids.length) issues.push({ field: "chatJid", code: "required" });
+    if (draft.chatJids.length > CHATS_MAX) issues.push({ field: "chatJid", code: "too_many" });
+  }
   if (!isReactionEmoji(draft.emoji))
     issues.push({ field: "definition.emoji", code: draft.emoji ? "invalid" : "required" });
 
