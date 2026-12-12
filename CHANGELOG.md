@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.2.3
+
+- A video sticker can keep its sound. Turn on "Keep the sound" in Sticker Studio, or send `!sticker sound`, and Levix sends it as a native WhatsApp sound sticker. Clients without sound sticker support show a silent sticker.
+- Received sound stickers keep their audio when you add them to a pack with `!pack`, and the sticker detail view plays, saves and shares the sound.
+- Sticker pack previews show up to four stickers without cropping, the pack detail tiles are wider and no longer covered by buttons, and a missing thumbnail falls back to the full sticker.
+- Levix updates its WhatsApp library to Baileys 7.2.1, which sound stickers need.
+
 ## 5.2.2
 
 - A reaction rule can now work in all chats or only in the chats you select, independently of who can trigger it. Existing single-chat rules keep their scope, and a rule you edit stays off until you turn it on again.
