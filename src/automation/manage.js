@@ -4,8 +4,10 @@ import { REACTION_LIMITS } from "./reactions.js";
 
 const require = createRequire(import.meta.url);
 const store = require("../db/store.cjs");
+const { emojiKey } = require("./emoji.cjs");
 const { MAX_IDENTITY_ALIASES } = require("./limits.cjs");
-const { definitionIssues, exactJid, normalizeDefinition } = require("./rules.cjs");
+const { encodeScope, decodeScope } = require("./scope.cjs");
+const { definitionIssues, normalizeDefinition } = require("./rules.cjs");
 const { listReactionCommands } = require("./commandEligibility.cjs");
 const COMMAND_LANGS = new Set(["ar", "en", "pt-BR", "es-419"]);
 const { linkedIdentity } = require("../messaging/identity.cjs");
@@ -38,13 +40,15 @@ function bodyIssues(body, keys) {
 function draftIssues(body, update = false) {
   const issues = bodyIssues(body, [
     "chatJid",
+    "scope",
+    "chatJids",
     "priority",
     "definition",
     ...(update ? ["revision"] : []),
   ]);
   if (!body || typeof body !== "object" || Array.isArray(body)) return issues;
   try {
-    exactJid(body.chatJid);
+    encodeScope(body);
   } catch {
     issues.push({ field: "chatJid", code: "invalid" });
   }
@@ -91,7 +95,9 @@ function write(fn) {
 
 function parsedRule(row) {
   let definition = null;
+  let address = {};
   try {
+    address = decodeScope(row.chat_jid);
     definition = JSON.parse(row.definition);
   } catch {
     // Corrupt rows remain visible so the operator can replace or delete them.
@@ -99,7 +105,9 @@ function parsedRule(row) {
   return {
     row,
     definition,
-    valid: draftIssues({ chatJid: row.chat_jid, priority: row.priority, definition }).length === 0,
+    address,
+    chats: address.chatJids || (address.chatJid ? [address.chatJid] : []),
+    valid: draftIssues({ ...address, priority: row.priority, definition }).length === 0,
   };
 }
 
@@ -119,44 +127,72 @@ function triggerKeys(definition) {
   const keys = [];
   const types = values(definition.originalTypes);
   for (const transition of values(definition.transitions))
-    for (const type of types) keys.push(JSON.stringify([definition.emoji, transition, type]));
+    for (const type of types)
+      keys.push(JSON.stringify([emojiKey(definition.emoji), transition, type]));
   return keys;
 }
 
 function triggerIndex(items) {
-  const byChat = new Map();
+  const global = new Map();
+  const local = new Map();
+  const aliases = new Map();
+  function bucket(index, key) {
+    if (!index.has(key)) index.set(key, { enabled: 0, first: [] });
+    return index.get(key);
+  }
+  function insert(target, row) {
+    if (target.first.includes(row)) return;
+    target.first.push(row);
+    target.first.sort(compareRules);
+    if (target.first.length > 20) target.first.pop();
+  }
   for (const item of items) {
-    const chat = item.row.chat_jid;
-    if (!byChat.has(chat)) byChat.set(chat, []);
-    byChat.get(chat).push(item);
-  }
-  const byAliases = new Map();
-  const index = new Map();
-  for (const chat of byChat.keys()) {
-    const aliases = store.reactionIdentityAliases(chat);
-    const aliasKey = JSON.stringify([...aliases].sort());
-    let buckets = byAliases.get(aliasKey);
-    if (!buckets) {
-      buckets = new Map();
-      // reactionRulesForChats refuses an alias expansion above four chats.
-      for (const alias of aliases.length <= MAX_IDENTITY_ALIASES ? aliases : []) {
-        for (const item of byChat.get(alias) || []) {
-          for (const key of triggerKeys(item.definition)) {
-            if (!buckets.has(key)) buckets.set(key, { enabled: 0, first: [] });
-            const bucket = buckets.get(key);
-            if (item.row.enabled === 1) bucket.enabled++;
-            // Later rows cannot enter the capped list of earlier overlaps.
-            bucket.first.push(item.row);
-            bucket.first.sort(compareRules);
-            if (bucket.first.length > 20) bucket.first.pop();
-          }
-        }
+    const indexes = new Set();
+    if (item.address.scope === "all") indexes.add(global);
+    for (const chat of item.chats) {
+      if (!aliases.has(chat)) {
+        const ids = store.reactionIdentityAliases(chat);
+        const key =
+          ids.length && ids.length <= MAX_IDENTITY_ALIASES ? JSON.stringify([...ids].sort()) : null;
+        if (key && !local.has(key)) local.set(key, new Map());
+        aliases.set(chat, local.get(key));
       }
-      byAliases.set(aliasKey, buckets);
+      if (aliases.get(chat)) indexes.add(aliases.get(chat));
     }
-    index.set(chat, buckets);
+    for (const index of indexes)
+      for (const key of triggerKeys(item.definition)) {
+        const target = bucket(index, key);
+        if (item.row.enabled === 1) target.enabled++;
+        insert(target, item.row);
+      }
   }
-  return index;
+  // A global rule competes with the busiest single chat, never the sum of
+  // unrelated chats. Keep the earlier overlaps bounded for each trigger.
+  const busiest = new Map();
+  for (const index of local.values())
+    for (const [key, group] of index) {
+      const target = bucket(busiest, key);
+      target.enabled = Math.max(target.enabled, group.enabled);
+      for (const row of group.first) insert(target, row);
+    }
+  return (item) => {
+    const indexes =
+      item.address.scope === "all"
+        ? [busiest]
+        : [...new Set(item.chats.map((chat) => aliases.get(chat)))];
+    const result = [];
+    for (const key of triggerKeys(item.definition)) {
+      const all = global.get(key);
+      for (const index of indexes) {
+        const group = index?.get(key);
+        result.push({
+          enabled: (all?.enabled || 0) + (group?.enabled || 0),
+          first: [...(all?.first || []), ...(group?.first || [])],
+        });
+      }
+    }
+    return result;
+  };
 }
 
 function shownDefinition(definition) {
@@ -178,9 +214,7 @@ function ruleView(item, index, context) {
     if (shown?.destination?.mode === "owner_private" && !context.owner.linked)
       statuses.push("OWNER_NOT_LINKED");
   }
-  const buckets = triggerKeys(definition)
-    .map((key) => index.get(row.chat_jid).get(key))
-    .filter(Boolean);
+  const buckets = index(item);
   if (buckets.some((bucket) => bucket.enabled > REACTION_ACTION_LIMITS.candidateLimit))
     statuses.push("CANDIDATE_LIMIT");
   if (!statuses.length) statuses.push("READY");
@@ -195,8 +229,12 @@ function ruleView(item, index, context) {
   return {
     id: row.id,
     revision: row.revision,
-    chatJid: row.chat_jid,
-    chatName: getCached(row.chat_jid)?.subject || store.describePeer(row.chat_jid).label,
+    scope: item.address.scope === "all" ? "all" : "selected",
+    chatJids: item.chats,
+    chatJid: item.address.chatJid || "",
+    chatName: item.address.chatJid
+      ? getCached(row.chat_jid)?.subject || store.describePeer(row.chat_jid).label
+      : "",
     priority: row.priority,
     enabled: row.enabled === 1,
     enabledAt: row.enabled_at,
@@ -231,6 +269,7 @@ export function overview() {
   const index = triggerIndex(items);
   return {
     ...state,
+    latest: status.latest(),
     limits: { ...REACTION_LIMITS, ...REACTION_ACTION_LIMITS },
     rules: items.map((item) => ruleView(item, index, state)),
   };
@@ -273,11 +312,7 @@ export function createRule(body) {
   const prepared = prepareBody(body);
   assertValid(draftIssues(prepared));
   return write(() => {
-    const row = store.saveReactionRule({
-      chatJid: prepared.chatJid,
-      priority: prepared.priority,
-      definition: prepared.definition,
-    });
+    const row = store.saveReactionRule(prepared);
     return view(row.id);
   });
 }
@@ -285,14 +320,10 @@ export function createRule(body) {
 export function updateRule(id, body) {
   const prepared = prepareBody(body);
   assertValid(draftIssues(prepared, true));
-  currentRule(id, prepared.revision);
+  const { revision, ...input } = prepared;
+  currentRule(id, revision);
   return write(() => {
-    const row = store.saveReactionRule({
-      id,
-      chatJid: prepared.chatJid,
-      priority: prepared.priority,
-      definition: prepared.definition,
-    });
+    const row = store.saveReactionRule({ id, ...input });
     return view(row.id);
   });
 }
@@ -304,12 +335,9 @@ export function setRuleEnabled(id, body) {
   assertValid(issues);
   const row = currentRule(id, body.revision);
   if (body.enabled === true) {
+    const parsed = parsedRule(row);
     assertValid(
-      draftIssues({
-        chatJid: row.chat_jid,
-        priority: row.priority,
-        definition: parsedRule(row).definition,
-      }),
+      draftIssues({ ...parsed.address, priority: row.priority, definition: parsed.definition }),
     );
   }
   return write(() => view(store.setReactionRuleEnabled(id, body.enabled).id));

@@ -2,7 +2,7 @@ import { readdirSync } from "fs";
 import { createRequire } from "module";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { checkBotAdmin, checkCommandPermission } from "../middleware/permissions.middleware.js";
+import { checkBotAdmin, checkCommandPermission, verifiedParticipant } from "../middleware/permissions.middleware.js";
 import { getCached, getRosterVersion, resolveGroupMetadata } from "../utils/groupMetadataCache.cjs";
 import { accountEpoch as readAccountEpoch } from "../utils/storage.esm.js";
 
@@ -575,6 +575,30 @@ function deny(status, reason) {
   return { status, reason };
 }
 
+// A bot-level role cannot confer WhatsApp posting or moderation rights.
+// The reaction engine invokes this gate at preflight, before delivery and
+// on the fresh roster immediately preceding a removal or its receipt.
+function reactionGroupAllowed(sock, command, msg, metadata) {
+  if (
+    metadata?.id !== msg.key.remoteJid ||
+    !Array.isArray(metadata?.participants) ||
+    typeof metadata.announce !== "boolean"
+  )
+    return false;
+  const linked = [sock.user?.id, sock.user?.lid]
+    .filter(Boolean)
+    .map((id) => verifiedParticipant(metadata, id))
+    .filter(Boolean);
+  const bot = linked[0];
+  const reactor = msg.key.fromMe ? bot : verifiedParticipant(metadata, msg.key.participant);
+  if (!bot || !reactor || linked.some((row) => row !== bot)) return false;
+  const restricted = metadata.announce || metadata.isCommunityAnnounce;
+  const admin = (row) => row.admin === "admin" || row.admin === "superadmin";
+  if ((restricted || command.userAdminRequired) && !admin(reactor)) return false;
+  if ((restricted || command.botAdminRequired) && !admin(bot)) return false;
+  return true;
+}
+
 /**
  * Sync command gates. Reaction delivery re-checks this after media preparation
  * using the roster `refresh` just loaded. Typed commands call it after their
@@ -592,6 +616,12 @@ export function evaluateCommandGates(sock, invocation, authMetadata) {
   if (chatScope === "group" && !isGroup) return deny("denied", "scope");
   if (chatScope === "private" && isGroup) return deny("denied", "scope");
   const permissionKey = command.__category === "group" ? `group:${command.name}` : command.name;
+  if (options.source === "reaction" || msg.reactionTriggered) {
+    if (permissionKey !== command.name && runtimeConfig.isDisabled(permissionKey))
+      return deny("disabled", "disabled");
+    if (isGroup && !reactionGroupAllowed(sock, command, msg, authMetadata))
+      return deny("denied", "groupPermission");
+  }
   const permissionCheck = checkCommandPermission(permissionKey, msg, authMetadata, sock);
   if (!permissionCheck.hasPermission) return deny("denied", "permission");
   if (command.userAdminRequired && !permissionCheck.isSenderAdmin) return deny("denied", "admin");

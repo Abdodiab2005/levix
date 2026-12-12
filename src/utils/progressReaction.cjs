@@ -109,6 +109,16 @@ function settleSend(id, tracked) {
   acceptedSends.set(id, tracked);
 }
 
+// For regular chats Baileys 7.2 emits messages.update for a rejection,
+// but a successful server acknowledgement is only on the socket.
+function observeAck(attrs) {
+  if (!attrs?.id || attrs.error || attrs.edit) return;
+  const tracked = acceptedSends.get(attrs.id);
+  if (!tracked || tracked.rejected) return;
+  forgetSend(attrs.id);
+  logger.debugOnly.debug({ action: tracked.action }, "[Progress reaction] server acknowledged");
+}
+
 function observeUpdates(updates) {
   try {
     if (!Array.isArray(updates)) return;
@@ -173,7 +183,7 @@ async function wire(op, phase) {
   }
   const beforeWait = wireBlock(op, cache);
   if (beforeWait) return skippedSend(beforeWait, phase);
-  const previous = targetSends.get(op.slot);
+  const previous = op.lastSend ?? targetSends.get(op.slot);
   const delay = previous == null ? 0 : LIMITS.gap - (op.clock.now() - previous);
   if (delay > 0) await wait(op.clock, delay);
   const afterWait = wireBlock(op, cache);
@@ -194,8 +204,8 @@ async function wire(op, phase) {
   if (!targetSends.has(op.slot) && targetSends.size >= LIMITS.targets) {
     return skippedSend("target_capacity", phase);
   }
-  targetSends.set(op.slot, op.clock.now());
   op.lastSend = op.clock.now();
+  targetSends.set(op.slot, op.lastSend);
   const emoji = phase === null ? "" : PHASES[phase];
   const epoch = accountEpoch();
   let id, tracked;
@@ -244,7 +254,11 @@ async function wire(op, phase) {
     logger.debug({ reason: "stale_after_send" }, "[Progress reaction] send bookkeeping skipped");
     return null;
   }
+  // Preparing and relaying the set can take longer than the gap. Start the
+  // display interval when the send finishes, including for an immediate clear.
+  op.lastSend = op.clock.now();
   settleSend(id, tracked);
+  logger.debugOnly.debug({ action: tracked.action }, "[Progress reaction] relayed");
   // A simultaneous phone reaction can race this reset; WhatsApp exposes no ordering token.
   try {
     resetLinkedReactionSlot(op.sock, op.key);
@@ -257,7 +271,7 @@ async function pump(op) {
       op.pending = null;
       continue;
     }
-    const last = targetSends.get(op.slot);
+    const last = op.lastSend ?? targetSends.get(op.slot);
     const delay = last == null ? 0 : LIMITS.gap - (op.clock.now() - last);
     if (delay > 0) await wait(op.clock, delay);
     if (op.terminal || owners.get(op.slot) !== op) break;
@@ -281,7 +295,7 @@ function request(op, phase) {
       if (op.pending && !op.terminal && owners.get(op.slot) === op) void request(op, op.pending);
     });
   }
-  return op.running.then(() => true);
+  return op.running.then(() => op.phase === phase);
 }
 async function end(op) {
   if (!op || op.terminal || owners.get(op.slot) !== op) return false;
@@ -316,7 +330,7 @@ async function begin(sock, jid, msg, phase, clock = defaultClock) {
   };
   if (!alive(sock)) return omit("socket_unavailable");
   const address = target(jid, msg);
-  if (!address) return null;
+  if (!address) return omit("invalid_target");
   if (owners.has(address.slot)) return omit("superseded");
   if (owners.size >= LIMITS.targets) return omit("target_capacity");
   let cache;
@@ -350,4 +364,4 @@ async function begin(sock, jid, msg, phase, clock = defaultClock) {
   release(op);
   return null;
 }
-module.exports = { PHASES, LIMITS, begin, request, end, observeUpdates };
+module.exports = { PHASES, LIMITS, begin, request, end, observeUpdates, observeAck };

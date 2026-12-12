@@ -23,7 +23,7 @@ async function scenario(label, change) {
   let live = true, effects = 0, dispatches = 0, admin = true;
   const entered = deferred(), release = deferred();
   const sock = { ev: new EventEmitter(), user: { id: bot }, [ready]: true,
-    async groupMetadata() { return { id: group, participants: [{ id: author }, { id: actor, ...(admin ? { admin: "admin" } : {}) }, { id: bot }] }; } };
+    async groupMetadata() { return { id: group, announce: false, participants: [{ id: author }, { id: actor, ...(admin ? { admin: "admin" } : {}) }, { id: bot }] }; } };
   const engine = createReactionAutomation(sock, { now: () => clock, dispatch: async (_socket, invocation) => {
     dispatches++;
     if (invocation.options.preflight) {

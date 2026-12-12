@@ -19,6 +19,7 @@ const crypto = require("node:crypto");
 const logger = require("../utils/logger.cjs");
 const normalizeJid = require("../utils/normalizeJid.cjs");
 const { db, q, parseJson, sweepExpired, checkpoint, DB_PATH } = require("./db.cjs");
+const { emojiKey } = require("../automation/emoji.cjs");
 const { candidateLimit, MAX_IDENTITY_ALIASES } = require("../automation/limits.cjs");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -328,13 +329,30 @@ const REACTION_LEDGER_CAP = 10_000;
 // cluster of PN/LID forms cannot fill the ledger on its own.
 const REACTION_ALIAS_CAP = REACTION_LEDGER_CAP * 4;
 
+// One predicate for intake, deletion invalidation and candidate selection.
+// The prefix narrows array parsing to multi-chat rows. EXISTS gives a rule
+// just one place in priority order even if both PN and LID were selected.
+function reactionScopeSql(chats) {
+  const placeholders = sqlIn(chats);
+  return `(chat_jid IN ('*', ${placeholders}) OR chat_jid IN (
+    SELECT chat_jid FROM reaction_rules
+    WHERE chat_jid >= '[' AND chat_jid < ']' AND EXISTS (
+      SELECT 1 FROM json_each(CASE WHEN json_valid(chat_jid) THEN chat_jid ELSE '[]' END)
+      WHERE value IN (${placeholders})
+    )
+  ))`;
+}
 function isReactionChatEnabled(chatJid) {
   return Boolean(
-    q("SELECT 1 FROM reaction_rules WHERE chat_jid = ? AND enabled = 1 LIMIT 1").get(chatJid),
+    q(`SELECT 1 FROM reaction_rules WHERE enabled=1 AND ${reactionScopeSql([chatJid])} LIMIT 1`)
+      .get(chatJid, chatJid),
   );
 }
 function isReactionChatConfigured(chatJid) {
-  return Boolean(q("SELECT 1 FROM reaction_rules WHERE chat_jid = ? LIMIT 1").get(chatJid));
+  return Boolean(
+    q(`SELECT 1 FROM reaction_rules WHERE ${reactionScopeSql([chatJid])} LIMIT 1`)
+      .get(chatJid, chatJid),
+  );
 }
 
 // Bound trusted alias expansion. Excess/ambiguous aliases fail closed at intake.
@@ -467,7 +485,7 @@ function claimReactionEvent(
       state_key=excluded.state_key, expires_at=excluded.expires_at`);
     for (const key of keys) alias.run(key, target, expiresAt);
     q("UPDATE reaction_slot_aliases SET expires_at = ? WHERE state_key = ?").run(expiresAt, target);
-    if (previous?.emoji === emoji) return null;
+    if (previous && emojiKey(previous.emoji) === emojiKey(emoji)) return null;
     const type = !emoji ? "remove" : previous?.emoji ? "change" : "add";
     return details ? { type, previousEmoji: previous?.emoji || "" } : type;
   });
@@ -493,16 +511,16 @@ function resetReactionSlots(slotKeys) {
 // Internal rule writes only; Phase 07c must put authenticated management over
 // these methods. Every edit disables execution and rotates the revision.
 function saveReactionRule(input) {
-  const { validateDefinition, exactJid } = require("../automation/rules.cjs");
+  const { validateDefinition } = require("../automation/rules.cjs");
   if (
     !input ||
-    Object.keys(input).some((key) => !["id", "chatJid", "priority", "definition"].includes(key))
+    Object.keys(input).some((key) => !["id", "chatJid", "scope", "chatJids", "priority", "definition"].includes(key))
   )
     throw new Error("REACTION_RULE_INVALID");
   const id = input.id || crypto.randomUUID();
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id))
     throw new Error("REACTION_RULE_INVALID");
-  const chat = exactJid(input.chatJid);
+  const chat = require("../automation/scope.cjs").encodeScope(input);
   const priority = input.priority ?? 0;
   if (!Number.isInteger(priority) || priority < 0 || priority > 1000)
     throw new Error("REACTION_RULE_INVALID");
@@ -531,7 +549,10 @@ function setReactionRuleEnabled(id, enabled, now = Date.now()) {
     throw new Error("REACTION_RULE_INVALID");
   const rule = getReactionRule(id);
   if (!rule) throw new Error("REACTION_RULE_MISSING");
-  if (enabled) require("../automation/rules.cjs").validateDefinition(JSON.parse(rule.definition));
+  if (enabled) {
+    require("../automation/scope.cjs").decodeScope(rule.chat_jid);
+    require("../automation/rules.cjs").validateDefinition(JSON.parse(rule.definition));
+  }
   q("UPDATE reaction_rules SET enabled=?,enabled_at=?,revision=? WHERE id=?").run(
     enabled ? 1 : 0,
     enabled ? now : null,
@@ -570,18 +591,32 @@ function setReactionAutomationEnabled(enabled, expectedRevision) {
     return getReactionAutomation();
   });
 }
+// Only on a miss. Report the furthest matching filter without materializing
+// all enabled rules or any sender or chat identifiers in the result.
+function reactionMissReason(chats, { emoji, type }) {
+  if (!chats.length || chats.length > MAX_IDENTITY_ALIASES) return null;
+  const { stage } = q(`WITH rules AS (
+      SELECT CASE WHEN json_valid(definition) THEN definition ELSE '{}' END AS config
+      FROM reaction_rules WHERE enabled=1 AND ${reactionScopeSql(chats)}
+    ) SELECT MAX(CASE
+      WHEN replace(json_extract(config,'$.emoji'),char(65039),'') IS NOT ? THEN 1
+      WHEN NOT EXISTS (SELECT 1 FROM json_each(config,'$.transitions') WHERE value=?) THEN 2
+      ELSE 3 END) AS stage FROM rules`).get(...chats, ...chats, emojiKey(emoji), type);
+  return [null, "emoji", "transition", "message_type"][stage] ?? null;
+}
 function reactionRulesForChats(chats, { emoji, type, originalType }) {
   if (!chats.length || chats.length > MAX_IDENTITY_ALIASES) return [];
   return q(`WITH rules AS (
       SELECT *, CASE WHEN json_valid(definition) THEN definition ELSE '{}' END AS config
-      FROM reaction_rules WHERE enabled=1 AND chat_jid IN (${sqlIn(chats)})
+      FROM reaction_rules WHERE enabled=1 AND ${reactionScopeSql(chats)}
     ) SELECT id,chat_jid,enabled,definition,revision,enabled_at,priority FROM rules
-    WHERE json_extract(config,'$.emoji')=?
+    WHERE replace(json_extract(config,'$.emoji'),char(65039),'')=?
       AND EXISTS (SELECT 1 FROM json_each(config,'$.transitions') WHERE value=?)
       AND EXISTS (SELECT 1 FROM json_each(config,'$.originalTypes') WHERE value=?)
     ORDER BY priority ASC,id COLLATE BINARY ASC LIMIT ?`).all(
     ...chats,
-    emoji,
+    ...chats,
+    emojiKey(emoji),
     type,
     originalType,
     candidateLimit + 1,
@@ -3054,6 +3089,7 @@ module.exports = {
   deleteReactionRule,
   setReactionAutomationEnabled,
   reactionRulesForChats,
+  reactionMissReason,
   verifiedUserRoles,
   claimReactionExecution,
   claimDestructiveReaction,

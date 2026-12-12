@@ -494,6 +494,8 @@ export interface ReactionLimits {
 }
 
 export interface ReactionRule {
+  scope: "all" | "selected";
+  chatJids: string[];
   id: string;
   revision: string;
   chatJid: string;
@@ -513,13 +515,16 @@ export interface ReactionIssue {
   code: string;
 }
 
-export interface ReactionRuleWrite {
-  chatJid: string;
+export type ReactionRuleWrite = (
+  | { scope: "all" }
+  | { scope: "selected"; chatJids: string[] }
+) & {
   priority: number;
   definition: ReactionDefinition;
 }
 
 export interface ReactionOverview {
+  latest?: { code: string; at: number; reason: string | null } | null;
   success: boolean;
   automation: { enabled: boolean; revision: string };
   connection: { connected: boolean };

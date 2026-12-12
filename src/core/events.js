@@ -121,7 +121,13 @@ export function setupEventListeners(
   listen(sock.ws, "CB:message", (node) => {
     try {
       if (!isLive() || node?.attrs?.offline) return;
-      reactions.noteArrival?.(node?.attrs?.id);
+      reactions.noteArrival?.(node?.attrs?.id, node?.attrs);
+    } catch {}
+  });
+
+  listen(sock.ws, "CB:ack,class:message", (node) => {
+    try {
+      if (isLive()) require("../utils/progressReaction.cjs").observeAck(node?.attrs);
     } catch {}
   });
 

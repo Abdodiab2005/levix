@@ -123,6 +123,36 @@ function dmChatAlt(key, linked) {
   // Baileys can use either the linked sender's alt or the peer recipient's alt.
   return isLinkedActor(linked, alt) ? null : alt;
 }
+// Baileys 7.2 stores normal message mappings in its Signal key store without
+// emitting lid-mapping.update. Only use a round-tripping pair for chat lookup.
+// Never promote it to an account role or a persistent Levix mapping.
+function storedPeerAlt(chat, linked) {
+  if (!chat || isLinkedActor(linked, chat)) return null;
+  const lid = chat.endsWith("@lid");
+  const digits = chat.split("@")[0];
+  const read = (id) => JSON.parse(store.authRead(`lid-mapping-${id}`));
+  try {
+    const other = read(lid ? `${digits}_reverse` : digits);
+    if (typeof other !== "string" || !/^\d{1,30}$/.test(other)) return null;
+    if (read(lid ? other : `${other}_reverse`) !== digits) return null;
+    const alt = other + (lid ? "@s.whatsapp.net" : "@lid");
+    return isLinkedActor(linked, alt) ? null : alt;
+  } catch {
+    return null;
+  }
+}
+
+// A direct peer is the other end of a one-to-one chat. When Levix has
+// directory evidence, only its own verified role lookup may resolve a
+// selection. Never use a stale, conflicting or one-way Signal mapping.
+function currentPeerAlt(chat, linked) {
+  const alt = storedPeerAlt(chat, linked);
+  if (!alt) return null;
+  const [lid, pn] = dmPair(chat, alt);
+  if (store.getPnForLid(lid) || store.getLidsForPn(pn).length) return null;
+  return alt;
+}
+
 // Baileys alts are evidence for their stanza. A verified DM pair can be reused
 // for that original during its RAM cache lifetime only.
 function expand(primary, alts) {
@@ -156,7 +186,8 @@ function linkedReactionSlots(linked, key) {
   const actors = [...new Set(linked.flatMap((id) => expand(id)))];
   let authors = chats;
   if (key.fromMe) authors = actors;
-  else if (key.remoteJid.endsWith("@g.us")) authors = expand(user(key.participant), key.participantAlt);
+  else if (key.remoteJid.endsWith("@g.us"))
+    authors = expand(user(key.participant), key.participantAlt);
   return reactionSlots(linked[0], key, chats, authors, actors);
 }
 const slotTarget = (entry) => ({
@@ -232,8 +263,7 @@ function messageKey(key, linked, chatAlt, enforce) {
   if (enforce && fromMe) {
     if (outboundIdsSaturated(enforce.now ?? Date.now())) return null;
     const stamp = enforce.timestampMs;
-    if (!Number.isSafeInteger(stamp) || stamp < enforce.connectionAt)
-      return null;
+    if (!Number.isSafeInteger(stamp) || stamp < enforce.connectionAt) return null;
   }
   return {
     remoteJid: chat,
@@ -255,6 +285,16 @@ function dmPair(a, b) {
 }
 function pairsConflict(a, b) {
   return a && b && (a[0] === b[0]) !== (a[1] === b[1]);
+}
+
+function chatAliases(chat, counterpart) {
+  if (!counterpart) return aliases(chat);
+  const pair = dmPair(chat, counterpart);
+  if (!pair) return [];
+  const [lid, phone] = pair;
+  const mapped = store.getPnForLid(lid);
+  if (mapped && user(mapped) !== phone) return [];
+  return expand(chat, counterpart);
 }
 
 function counterpartFor(entry, chat) {
@@ -356,7 +396,7 @@ export function createReactionIntake(
       arrivals.delete(id);
     }
   }
-  function noteArrival(id) {
+  function noteArrival(id, attrs) {
     // Baileys can dispatch stanzas before it reports the socket open.
     if (closed || typeof id !== "string" || !idPattern.test(id)) return;
     const at = now();
@@ -367,7 +407,22 @@ export function createReactionIntake(
       return;
     }
     const ambiguous = arrivalOverflowAt !== null && at - arrivalOverflowAt < arrivalRetention;
-    arrivals.set(id, { at, ambiguous });
+    const stamp = { at, ambiguous };
+    arrivals.set(id, stamp);
+    // For linked phone echoes Baileys puts the sender's alternate address on
+    // the decoded key. Keep only the matching recipient pair until decryption.
+    if (!active || ambiguous || attrs?.participant || !attrs?.recipient) return;
+    const recipient = user(attrs.recipient);
+    const alt = user(recipient?.endsWith("@lid") ? attrs.recipient_pn : attrs.recipient_lid);
+    if (!dmPair(recipient, alt) || store.getBotSetting("reaction:enabled", false) !== true) return;
+    const linked = linkedIdsFor(sock);
+    if (
+      linked.includes(user(attrs.from)) &&
+      !isLinkedActor(linked, recipient) &&
+      !isLinkedActor(linked, alt) &&
+      enabled(recipient, alt)
+    )
+      stamp.peer = { recipient, alt };
   }
   function arrivalFor(id) {
     const time = now();
@@ -391,10 +446,20 @@ export function createReactionIntake(
     onInvalidate();
     store.invalidateReactionLookup(null, now() + limits.ttlMs + limits.futureSkewMs, now());
   }
-  const enabled = (chat) => aliases(chat).some((id) => store.isReactionChatEnabled(id));
-  function recordDrop(entry, code, expectedEpoch = status.epoch()) {
+  function enabled(chat, counterpart) {
+    return chatAliases(chat, counterpart).some((id) => store.isReactionChatEnabled(id));
+  }
+  // Fixed reason codes only. Avoid one log write per stanza during a burst.
+  const lastDiagnostic = new Map();
+  function recordDrop(entry, code, expectedEpoch = status.epoch(), reason) {
     const chat = jid(entry?.key?.remoteJid);
-    if (chat && enabled(chat)) status.record(null, code, now(), expectedEpoch);
+    if (!chat || expectedEpoch !== status.epoch() || !enabled(chat, cachedCounterpart(entry.key)))
+      return;
+    const time = now();
+    status.record(null, code, time, expectedEpoch, reason);
+    if (time - (lastDiagnostic.get(code) ?? -Infinity) < 10_000) return;
+    lastDiagnostic.set(code, time);
+    logger.debug({ code }, "[Reactions] intake refused");
   }
   const fresh = (timestamp, time) =>
     Number.isSafeInteger(timestamp) &&
@@ -411,8 +476,9 @@ export function createReactionIntake(
     const time = now();
     const scopes = new Map();
     for (const [key, entry] of cache) {
-      if (!scopes.has(entry.chat)) scopes.set(entry.chat, enabled(entry.chat));
-      if (entry.expiresAt <= time || !scopes.get(entry.chat)) drop(key);
+      const scope = JSON.stringify([entry.chat, entry.counterpart]);
+      if (!scopes.has(scope)) scopes.set(scope, enabled(entry.chat, entry.counterpart));
+      if (entry.expiresAt <= time || !scopes.get(scope)) drop(key);
     }
   }
   function invalidated(chat, id, ...alternates) {
@@ -426,14 +492,24 @@ export function createReactionIntake(
   function invalidate(chatValue, id, relatedChats = []) {
     const chat = jid(chatValue);
     if (!active || !chat) return;
-    const chats = [...new Set([chat, ...relatedChats])];
+    // A deletion can use a LID first learned after the phone-only original.
+    const phone = chat.endsWith("@lid") ? currentPeerAlt(chat, linkedIdsFor(sock)) : null;
+    const chats = [...new Set([chat, ...relatedChats, ...(phone ? [phone] : [])])];
     for (const address of chats) onInvalidate(address, id);
     // A configured but disabled chat still needs negative lookup state: a
     // delete during disablement must not revive when the rule is re-enabled.
     // A pair conflict also invalidates addresses with no rule or cached entry yet.
     if (!relatedChats.length) {
-      const tracked = [...cache.values()].some((entry) => matchesChat(entry, chat));
-      if (!tracked && !aliases(chat).some((alias) => store.isReactionChatConfigured(alias))) return;
+      const tracked = [...cache.values()].some((entry) =>
+        chats.some((address) => matchesChat(entry, address)),
+      );
+      if (
+        !tracked &&
+        !chats.some((address) =>
+          aliases(address).some((alias) => store.isReactionChatConfigured(alias)),
+        )
+      )
+        return;
     }
     sweep();
     const keys = new Set(chats.flatMap((address) => invalidationKeys(address, id)));
@@ -442,7 +518,8 @@ export function createReactionIntake(
       for (const address of chats) keys.add(hash([address, id]));
     }
     for (const [key, entry] of cache) {
-      if ((id && entry.id !== id) || !chats.some((address) => matchesChat(entry, address))) continue;
+      if ((id && entry.id !== id) || !chats.some((address) => matchesChat(entry, address)))
+        continue;
       if (entry.counterpart) {
         // Retain only the normal hashed markers after dropping the pair.
         for (const address of [entry.chat, entry.counterpart])
@@ -491,7 +568,12 @@ export function createReactionIntake(
         entry.id === key.id &&
         entry.fromMe === wanted &&
         matchesChat(entry, key.remoteJid) &&
-        (sameIdentity(entry.author, author) || (!entry.fromMe && counterpartFor(entry, author))),
+        (sameIdentity(entry.author, author) ||
+          // A linked phone can omit its own group participant on the target.
+          // messageKey already checked any stated participant against the socket.
+          (wanted && isLinkedActor(linkedIdsFor(sock), entry.author)) ||
+          (entry.participantAlt === author && chatAliases(entry.author, author).length) ||
+          (!entry.fromMe && counterpartFor(entry, author))),
     );
   }
   function linkedSlotTarget(key, linked) {
@@ -507,7 +589,21 @@ export function createReactionIntake(
     if (!linked.length) return false;
     const stamp = numberOf(msg.messageTimestamp) * 1000;
     const time = now();
-    const chatAlt = dmChatAlt(msg?.key, linked);
+    const chat = user(msg?.key?.remoteJid);
+    const statedAlt = dmChatAlt(msg?.key, linked);
+    const linkedAlt = msg?.key?.fromMe && isLinkedActor(linked, user(msg.key.remoteJidAlt));
+    const arrival = arrivalFor(msg?.key?.id);
+    const peer = arrival?.peer;
+    if (peer) delete arrival.peer;
+    const recipientAlt = peer && msg?.key?.fromMe && peer.recipient === chat ? peer.alt : null;
+    const fallback = chat && !statedAlt && (msg.key.remoteJidAlt == null || linkedAlt);
+    const mapped = fallback || recipientAlt ? storedPeerAlt(chat, linked) : null;
+    if (
+      recipientAlt &&
+      ((statedAlt && statedAlt !== recipientAlt) || (mapped && mapped !== recipientAlt))
+    )
+      return false;
+    const chatAlt = statedAlt || (fallback ? recipientAlt || mapped : null);
     const key = messageKey(msg?.key, linked, chatAlt, {
       inbound: true,
       timestampMs: stamp,
@@ -533,7 +629,7 @@ export function createReactionIntake(
       }
     }
     if (
-      !enabled(key.remoteJid) ||
+      !enabled(key.remoteJid, counterpart) ||
       invalidated(key.remoteJid, key.id, counterpart) ||
       !fresh(numberOf(msg.messageTimestamp) * 1000, time) ||
       msg.messageStubType != null ||
@@ -550,10 +646,18 @@ export function createReactionIntake(
     // Redelivery never extends retention or replaces a verified snapshot.
     if (findOriginal(key)) return false;
     const configurationRevision = store.getBotSetting("reaction:revision", "");
-    const arrival = arrivalFor(key.id);
     const arrivedAt = arrival?.at ?? null;
     const arrivalAmbiguous = arrival?.ambiguous === true;
-    const participantAlt = key.remoteJid.endsWith("@g.us") ? user(msg.key.participantAlt) : null;
+    // Only the original stanza can establish its author's alternate address.
+    const alt = user(msg.key.participantAlt);
+    const participantAlt =
+      key.participant &&
+      alt &&
+      dmPair(key.participant, alt) &&
+      isLinkedActor(linked, alt) === key.fromMe &&
+      chatAliases(key.participant, alt).length
+        ? alt
+        : null;
     const size =
       data.byteLength +
       serialize([configurationRevision, counterpart, arrivedAt, arrivalAmbiguous, participantAlt])
@@ -639,6 +743,11 @@ export function createReactionIntake(
   }
   function reaction(entry) {
     if (!active) return null;
+    // Our progress reactions may return as append. They must not replace
+    // the latest real result with a history warning.
+    const stanzaKey = entry?.reaction?.key;
+    const target = entry?.key;
+    if (isOutboundId(stanzaKey?.id) || isOutboundId(target?.id)) return null;
     const linked = linkedIdsFor(sock);
     if (!linked.length) return null;
     const reason = intakeBlockReason();
@@ -649,12 +758,38 @@ export function createReactionIntake(
     sweep();
     // The original was vetted when it was cached. Re-checking its provenance
     // here would drop it. Outbound ids are still rejected.
-    const target = entry?.key;
     const targetAlt = dmChatAlt(target, linked);
-    const remoteJidAlt = target?.remoteJidAlt == null ? cachedCounterpart(target) : targetAlt;
+    let remoteJidAlt = target?.remoteJidAlt == null ? cachedCounterpart(target) : targetAlt;
+    // A text can arrive by phone number before WhatsApp learns its LID.
+    // cleanMessage then rewrites the target to the LID on the reaction.
+    // Only bridge a peer's own message, with an exact cached phone key.
+    const chat = user(target?.remoteJid);
+    let latePeer = null;
+    if (
+      !remoteJidAlt &&
+      target?.remoteJidAlt == null &&
+      target?.fromMe === false &&
+      stanzaKey?.fromMe === false &&
+      chat?.endsWith("@lid") &&
+      user(stanzaKey.remoteJid) === chat &&
+      typeof target.id === "string" &&
+      idPattern.test(target.id)
+    ) {
+      const pn = currentPeerAlt(chat, linked);
+      if (pn) {
+        const original = cache.get(lookupKey({ remoteJid: pn, id: target.id, fromMe: false }));
+        if (original && !original.counterpart && original.author === pn) {
+          latePeer = original;
+          remoteJidAlt = pn;
+        }
+      }
+    }
     const originalKey = messageKey(target, linked, remoteJidAlt);
-    const stanzaKey = entry?.reaction?.key;
-    const actorAlt = dmChatAlt(stanzaKey, linked);
+    const stored = originalKey && (latePeer || findOriginal(originalKey));
+    const actorAlt =
+      stored && stanzaKey?.remoteJidAlt == null
+        ? latePeer?.chat || counterpartFor(stored, user(stanzaKey?.remoteJid))
+        : dmChatAlt(stanzaKey, linked);
     const actorId = stanzaKey?.id;
     const noted = typeof actorId === "string" ? provenance.get(actorId) : undefined;
     const inbound = noted === "notify";
@@ -666,21 +801,26 @@ export function createReactionIntake(
       connectionAt,
       now: time,
     });
-    if (!actorKey && !inbound) recordDrop(entry, "REACTION_NOT_LIVE");
-    const emoji = entry?.reaction?.text ?? "";
-    if (
-      !originalKey ||
-      !actorKey ||
-      typeof emoji !== "string" ||
-      emoji.length > 32 ||
-      (emoji && !isReactionEmoji(emoji)) ||
-      !fresh(timestampMs, time)
-    )
+    if (!inbound) {
+      recordDrop(entry, "REACTION_NOT_LIVE");
       return null;
-    const stored = findOriginal(originalKey);
+    }
+    if (!fresh(timestampMs, time)) {
+      recordDrop(entry, "REACTION_STALE");
+      return null;
+    }
+    if (!originalKey || !actorKey) {
+      recordDrop(entry, "REACTION_IDENTITY_INVALID");
+      return null;
+    }
+    const emoji = entry?.reaction?.text ?? "";
+    if (typeof emoji !== "string" || emoji.length > 32 || (emoji && !isReactionEmoji(emoji))) {
+      recordDrop(entry, "NO_MATCH", status.epoch(), "emoji");
+      return null;
+    }
     const dm = !originalKey.remoteJid.endsWith("@g.us");
     if (dm) {
-      const storedPair = dmPair(stored?.chat, stored?.counterpart);
+      const storedPair = dmPair(stored?.chat, latePeer ? chat : stored?.counterpart);
       const targetPair = dmPair(target.remoteJid, targetAlt);
       const actorPair = dmPair(actorKey.remoteJid, actorAlt);
       if (
@@ -688,16 +828,21 @@ export function createReactionIntake(
         pairsConflict(storedPair, actorPair) ||
         pairsConflict(targetPair, actorPair)
       ) {
+        recordDrop(entry, "REACTION_IDENTITY_INVALID");
         logger.debug({ reason: "pair_conflict" }, "[Reactions] reaction refused");
         return null;
       }
     }
-    const originalChats = stored ? expand(stored.chat, stored.counterpart) : [];
+    const originalChats = stored
+      ? chatAliases(stored.chat, latePeer ? chat : stored.counterpart)
+      : [];
     if (
       !originalChats.includes(actorKey.remoteJid) &&
       !sameIdentity(originalKey.remoteJid, actorKey.remoteJid)
-    )
+    ) {
+      recordDrop(entry, "REACTION_IDENTITY_INVALID");
       return null;
+    }
     if (invalidated(originalKey.remoteJid, originalKey.id, stored?.chat, stored?.counterpart)) {
       recordDrop(entry, "REACTION_INVALIDATED");
       return null;
@@ -712,13 +857,18 @@ export function createReactionIntake(
     const eventKey = hash([account, actorKey.id]);
     const targetChats = expand(originalKey.remoteJid, remoteJidAlt);
     const chatIds = [...new Set([...targetChats, ...originalChats])];
-    if (!targetChats.length || !originalChats.length || chatIds.length > MAX_IDENTITY_ALIASES)
+    if (!targetChats.length || !originalChats.length || chatIds.length > MAX_IDENTITY_ALIASES) {
+      recordDrop(entry, "REACTION_CAPACITY");
       return null;
-    const authorIds = expand(originalKey.author, [
-      target.participantAlt,
+    }
+    const authorIds = expand(stored.author, [
+      stored.participantAlt,
       ...(dm && !originalKey.fromMe ? chatIds : []),
     ]);
-    if (!authorIds.length) return null;
+    if (!authorIds.length) {
+      recordDrop(entry, "REACTION_CAPACITY");
+      return null;
+    }
     const actor = actorKey.author || actorKey.participant || actorKey.remoteJid;
     const slotKeys = actorKey.fromMe
       ? linkedReactionSlots(linked, slotTarget(stored))
@@ -733,7 +883,10 @@ export function createReactionIntake(
             dm ? counterpartFor(stored, actor) : null,
           ]),
         );
-    if (!slotKeys.length || slotKeys.length > 64) return null;
+    if (!slotKeys.length || slotKeys.length > 64) {
+      recordDrop(entry, "REACTION_CAPACITY");
+      return null;
+    }
     const transition = store.claimReactionEvent(
       {
         eventKey,
@@ -760,10 +913,11 @@ export function createReactionIntake(
       configurationRevision: stored.configurationRevision,
       connectionAt,
       slotKeys,
+      chatAliases: originalChats,
       authorAliases: authorIds,
       ...(pushName ? { pushName } : {}),
     };
-    verified.set(value, { stored, data: serialize(value) });
+    verified.set(value, { stored, lateLid: latePeer ? chat : null, data: serialize(value) });
     onTransition(value);
     return value;
   }
@@ -819,7 +973,16 @@ export function createReactionIntake(
     linkedSlotTarget,
     resetLookup() {
       // A stanza can arrive before activation and reach its upsert after it.
+      for (const stamp of arrivals.values()) delete stamp.peer;
       for (const key of cache.keys()) drop(key);
+    },
+    // Used only to compare selected DM contacts, never to set roles. Both
+    // addresses must belong to the verified chat and still round-trip now.
+    selectedPeerAlt(value) {
+      const actor = value.actorKey;
+      if (actor.fromMe || !actor.remoteJid.endsWith("@lid")) return null;
+      const alt = currentPeerAlt(actor.remoteJid, linkedIdsFor(sock));
+      return alt && value.chatAliases.includes(alt) ? alt : null;
     },
     resolveTransition(value) {
       const record = verified.get(value);
@@ -827,7 +990,10 @@ export function createReactionIntake(
         !active ||
         !record ||
         record.stored.expiresAt <= now() ||
-        !enabled(record.stored.chat) ||
+        (record.lateLid &&
+          (currentPeerAlt(record.lateLid, linkedIdsFor(sock)) !== record.stored.chat ||
+            invalidated(record.lateLid, record.stored.id))) ||
+        !enabled(record.stored.chat, record.stored.counterpart) ||
         invalidated(record.stored.chat, record.stored.id, record.stored.counterpart) ||
         findOriginal(deserialize(record.stored.data).key) !== record.stored
       )

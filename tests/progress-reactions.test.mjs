@@ -175,6 +175,24 @@ section("P4: target gap and chat cap");
   await c.advance(60001);
   for (const h of handles) await terminal(h.cancel(), c);
 }
+section("Slow relay time does not consume the display interval");
+{
+  const c = clock();
+  const sock = socket();
+  const send = sock.sendMessage;
+  sock.sendMessage = async function (...args) {
+    if (args[1]?.react?.text) await c.advance(1500);
+    return send.apply(this, args);
+  };
+  const status = await createStatus(sock, CHAT, "start", opts(c));
+  const done = status.finish("result");
+  await c.advance(999);
+  equal("a slow set remains visible after relay", reactions(sock).length, 1);
+  await c.advance(1);
+  await done;
+  equal("clear follows the display interval", reactions(sock)[1], "");
+}
+
 section("P5: legacy bytes");
 {
   const sock = socket(),
@@ -803,7 +821,7 @@ section("A3: a rejected later phase stops the pump and a rejected clear fails en
   const handle = await begin(sock, ACK_CHAT, message(ACK_CHAT), "thinking", c);
   const update = request(handle, "searching");
   await c.advance(1000);
-  await update;
+  equal("a rejected update returns false", await update, false);
   equal("the pump stopped after the rejection", handle?.running, null);
   equal("the rejected phase does not replace the installed phase", handle?.phase, "thinking");
   equal(
@@ -811,7 +829,11 @@ section("A3: a rejected later phase stops the pump and a rejected clear fails en
     reactions(sock).join(","),
     [PHASES.thinking, PHASES.searching].join(","),
   );
-  equal("end reports the rejected clear as false", await terminal(end(handle), c), false);
+  const ending = end(handle);
+  await c.advance(999);
+  equal("a rejected attempt still counts toward the target gap", reactions(sock).length, 2);
+  await c.advance(1);
+  equal("end reports the rejected clear as false", await ending, false);
   equal("end attempted an empty reaction", reactions(sock).at(-1), "");
 }
 

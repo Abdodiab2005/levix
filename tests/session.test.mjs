@@ -4716,6 +4716,7 @@ section("readiness: reaction-triggered commands wait for it");
     sock.user = { id: botJid };
     sock.groupMetadata = async (chatId) => ({
       id: chatId,
+      announce: false,
       participants: [{ id: authorJid }, { id: reactorJid }, { id: botJid }],
     });
     sock.sendPresenceUpdate = async () => {};
