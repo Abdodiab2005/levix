@@ -124,6 +124,10 @@ function latestLabel(t: TFn, latest: ReactionOverview["latest"]): string {
       return t("reactionMissEmoji");
     case "transition":
       return t("reactionMissTransition");
+    case "transition_change":
+      return t("reactionMissChange");
+    case "transition_remove":
+      return t("reactionMissRemove");
     case "message_type":
       return t("reactionMissType");
     case "sender":

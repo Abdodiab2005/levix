@@ -88,19 +88,6 @@ function commandKeyOf(definition) {
   return definition?.command?.name || definition?.action || "";
 }
 
-function senderMatches(definition, sender) {
-  const { role, ids } = definition.senders;
-  if (ids.length && !ids.some((id) => same(sender.senderId, id))) return false;
-  return (
-    role === "any" ||
-    (role === "owner" && sender.isOwner) ||
-    (role === "bot_admin" && (sender.isOwner || sender.isBotAdmin)) ||
-    (role === "group_admin" && sender.isGroupAdmin) ||
-    (role === "owner_group_admin" && (sender.isOwner || sender.isGroupAdmin)) ||
-    (role === "member" && !sender.isOwner && !sender.isBotAdmin && !sender.isGroupAdmin)
-  );
-}
-
 export function createReactionAutomation(
   sock,
   { now = Date.now, dispatch, isLiveSocket = () => true } = {},
@@ -282,14 +269,30 @@ export function createReactionAutomation(
     }
     return subject;
   }
+  function senderMatches(definition, sender, event) {
+    const { role, ids } = definition.senders;
+    if (ids.length && !ids.some((id) => same(sender.senderId, id))) {
+      if (role !== "any" || sender.isGroup || !ids.includes(intake.selectedPeerAlt(event)))
+        return false;
+    }
+    return (
+      role === "any" ||
+      (role === "owner" && sender.isOwner) ||
+      (role === "bot_admin" && (sender.isOwner || sender.isBotAdmin)) ||
+      (role === "group_admin" && sender.isGroupAdmin) ||
+      (role === "owner_group_admin" && (sender.isOwner || sender.isGroupAdmin)) ||
+      (role === "member" && !sender.isOwner && !sender.isBotAdmin && !sender.isGroupAdmin)
+    );
+  }
+
   function authorize(job) {
     const subject = sender(job);
-    if (!senderMatches(job.definition, subject)) fail("REACTION_FORBIDDEN");
+    if (!senderMatches(job.definition, subject, job.event)) fail("REACTION_FORBIDDEN");
     return subject;
   }
   function authorizeReceipt(job) {
     const subject = sender(job, { requireOriginalAuthor: false });
-    if (!senderMatches(job.definition, subject)) fail("REACTION_FORBIDDEN");
+    if (!senderMatches(job.definition, subject, job.event)) fail("REACTION_FORBIDDEN");
     return subject;
   }
   function superseded(job) {
@@ -415,8 +418,11 @@ export function createReactionAutomation(
       originalType: originalType(event.original),
     };
     const rows = store.reactionRulesForChats(event.chatAliases, filter);
-    if (!rows.length)
-      return { candidates, reason: store.reactionMissReason(event.chatAliases, filter) };
+    if (!rows.length) {
+      let reason = store.reactionMissReason(event.chatAliases, filter);
+      if (reason === "transition" && event.type !== "add") reason = `transition_${event.type}`;
+      return { candidates, reason };
+    }
     let missReason;
     if (rows.length > REACTION_ACTION_LIMITS.candidateLimit) fail("REACTION_CAPACITY");
     const sentAt = event.original.messageTimestamp * 1000;
@@ -741,7 +747,7 @@ export function createReactionAutomation(
         job.missReason ??= "unsupported";
         continue;
       }
-      if (!senderMatches(candidate.definition, subject)) {
+      if (!senderMatches(candidate.definition, subject, event)) {
         job.missReason ??= "sender";
         continue;
       }

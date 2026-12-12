@@ -125,7 +125,7 @@ function dmChatAlt(key, linked) {
 }
 // Baileys 7.2 stores normal message mappings in its Signal key store without
 // emitting lid-mapping.update. Only use a round-tripping pair for chat lookup.
-// Never promote it to a role, a sender grant or a persistent Levix mapping.
+// Never promote it to an account role or a persistent Levix mapping.
 function storedPeerAlt(chat, linked) {
   if (!chat || isLinkedActor(linked, chat)) return null;
   const lid = chat.endsWith("@lid");
@@ -140,6 +140,17 @@ function storedPeerAlt(chat, linked) {
   } catch {
     return null;
   }
+}
+
+// A direct peer is the other end of a one-to-one chat. When Levix has
+// directory evidence, only its own verified role lookup may resolve a
+// selection. Never use a stale, conflicting or one-way Signal mapping.
+function currentPeerAlt(chat, linked) {
+  const alt = storedPeerAlt(chat, linked);
+  if (!alt) return null;
+  const [lid, pn] = dmPair(chat, alt);
+  if (store.getPnForLid(lid) || store.getLidsForPn(pn).length) return null;
+  return alt;
 }
 
 // Baileys alts are evidence for their stanza. A verified DM pair can be reused
@@ -481,14 +492,24 @@ export function createReactionIntake(
   function invalidate(chatValue, id, relatedChats = []) {
     const chat = jid(chatValue);
     if (!active || !chat) return;
-    const chats = [...new Set([chat, ...relatedChats])];
+    // A deletion can use a LID first learned after the phone-only original.
+    const phone = chat.endsWith("@lid") ? currentPeerAlt(chat, linkedIdsFor(sock)) : null;
+    const chats = [...new Set([chat, ...relatedChats, ...(phone ? [phone] : [])])];
     for (const address of chats) onInvalidate(address, id);
     // A configured but disabled chat still needs negative lookup state: a
     // delete during disablement must not revive when the rule is re-enabled.
     // A pair conflict also invalidates addresses with no rule or cached entry yet.
     if (!relatedChats.length) {
-      const tracked = [...cache.values()].some((entry) => matchesChat(entry, chat));
-      if (!tracked && !aliases(chat).some((alias) => store.isReactionChatConfigured(alias))) return;
+      const tracked = [...cache.values()].some((entry) =>
+        chats.some((address) => matchesChat(entry, address)),
+      );
+      if (
+        !tracked &&
+        !chats.some((address) =>
+          aliases(address).some((alias) => store.isReactionChatConfigured(alias)),
+        )
+      )
+        return;
     }
     sweep();
     const keys = new Set(chats.flatMap((address) => invalidationKeys(address, id)));
@@ -722,6 +743,11 @@ export function createReactionIntake(
   }
   function reaction(entry) {
     if (!active) return null;
+    // Our progress reactions may return as append. They must not replace
+    // the latest real result with a history warning.
+    const stanzaKey = entry?.reaction?.key;
+    const target = entry?.key;
+    if (isOutboundId(stanzaKey?.id) || isOutboundId(target?.id)) return null;
     const linked = linkedIdsFor(sock);
     if (!linked.length) return null;
     const reason = intakeBlockReason();
@@ -732,15 +758,37 @@ export function createReactionIntake(
     sweep();
     // The original was vetted when it was cached. Re-checking its provenance
     // here would drop it. Outbound ids are still rejected.
-    const target = entry?.key;
     const targetAlt = dmChatAlt(target, linked);
-    const remoteJidAlt = target?.remoteJidAlt == null ? cachedCounterpart(target) : targetAlt;
+    let remoteJidAlt = target?.remoteJidAlt == null ? cachedCounterpart(target) : targetAlt;
+    // A text can arrive by phone number before WhatsApp learns its LID.
+    // cleanMessage then rewrites the target to the LID on the reaction.
+    // Only bridge a peer's own message, with an exact cached phone key.
+    const chat = user(target?.remoteJid);
+    let latePeer = null;
+    if (
+      !remoteJidAlt &&
+      target?.remoteJidAlt == null &&
+      target?.fromMe === false &&
+      stanzaKey?.fromMe === false &&
+      chat?.endsWith("@lid") &&
+      user(stanzaKey.remoteJid) === chat &&
+      typeof target.id === "string" &&
+      idPattern.test(target.id)
+    ) {
+      const pn = currentPeerAlt(chat, linked);
+      if (pn) {
+        const original = cache.get(lookupKey({ remoteJid: pn, id: target.id, fromMe: false }));
+        if (original && !original.counterpart && original.author === pn) {
+          latePeer = original;
+          remoteJidAlt = pn;
+        }
+      }
+    }
     const originalKey = messageKey(target, linked, remoteJidAlt);
-    const stored = originalKey && findOriginal(originalKey);
-    const stanzaKey = entry?.reaction?.key;
+    const stored = originalKey && (latePeer || findOriginal(originalKey));
     const actorAlt =
       stored && stanzaKey?.remoteJidAlt == null
-        ? counterpartFor(stored, user(stanzaKey?.remoteJid))
+        ? latePeer?.chat || counterpartFor(stored, user(stanzaKey?.remoteJid))
         : dmChatAlt(stanzaKey, linked);
     const actorId = stanzaKey?.id;
     const noted = typeof actorId === "string" ? provenance.get(actorId) : undefined;
@@ -757,7 +805,6 @@ export function createReactionIntake(
       recordDrop(entry, "REACTION_NOT_LIVE");
       return null;
     }
-    if (isOutboundId(actorId) || isOutboundId(target?.id)) return null;
     if (!fresh(timestampMs, time)) {
       recordDrop(entry, "REACTION_STALE");
       return null;
@@ -773,7 +820,7 @@ export function createReactionIntake(
     }
     const dm = !originalKey.remoteJid.endsWith("@g.us");
     if (dm) {
-      const storedPair = dmPair(stored?.chat, stored?.counterpart);
+      const storedPair = dmPair(stored?.chat, latePeer ? chat : stored?.counterpart);
       const targetPair = dmPair(target.remoteJid, targetAlt);
       const actorPair = dmPair(actorKey.remoteJid, actorAlt);
       if (
@@ -786,7 +833,9 @@ export function createReactionIntake(
         return null;
       }
     }
-    const originalChats = stored ? chatAliases(stored.chat, stored.counterpart) : [];
+    const originalChats = stored
+      ? chatAliases(stored.chat, latePeer ? chat : stored.counterpart)
+      : [];
     if (
       !originalChats.includes(actorKey.remoteJid) &&
       !sameIdentity(originalKey.remoteJid, actorKey.remoteJid)
@@ -868,7 +917,7 @@ export function createReactionIntake(
       authorAliases: authorIds,
       ...(pushName ? { pushName } : {}),
     };
-    verified.set(value, { stored, data: serialize(value) });
+    verified.set(value, { stored, lateLid: latePeer ? chat : null, data: serialize(value) });
     onTransition(value);
     return value;
   }
@@ -927,12 +976,23 @@ export function createReactionIntake(
       for (const stamp of arrivals.values()) delete stamp.peer;
       for (const key of cache.keys()) drop(key);
     },
+    // Used only to compare selected DM contacts, never to set roles. Both
+    // addresses must belong to the verified chat and still round-trip now.
+    selectedPeerAlt(value) {
+      const actor = value.actorKey;
+      if (actor.fromMe || !actor.remoteJid.endsWith("@lid")) return null;
+      const alt = currentPeerAlt(actor.remoteJid, linkedIdsFor(sock));
+      return alt && value.chatAliases.includes(alt) ? alt : null;
+    },
     resolveTransition(value) {
       const record = verified.get(value);
       if (
         !active ||
         !record ||
         record.stored.expiresAt <= now() ||
+        (record.lateLid &&
+          (currentPeerAlt(record.lateLid, linkedIdsFor(sock)) !== record.stored.chat ||
+            invalidated(record.lateLid, record.stored.id))) ||
         !enabled(record.stored.chat, record.stored.counterpart) ||
         invalidated(record.stored.chat, record.stored.id, record.stored.counterpart) ||
         findOriginal(deserialize(record.stored.data).key) !== record.stored

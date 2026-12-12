@@ -38,6 +38,8 @@ const CODES = new Set([
 const REASONS = new Set([
   "emoji",
   "transition",
+  "transition_change",
+  "transition_remove",
   "message_type",
   "sender",
   "linked_messages",

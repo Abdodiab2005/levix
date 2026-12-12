@@ -111,6 +111,11 @@ async function exercise({
   code,
   transitions = ["add", "change", "remove"],
   originalTypes = ["text"],
+  senderIds = [],
+  folded = false,
+  reactionChat = wireChat,
+  beforeReaction,
+  previous,
 }) {
   time += 61_000;
   db.exec("DELETE FROM reaction_rules");
@@ -123,7 +128,7 @@ async function exercise({
       emoji: trigger,
       transitions,
       originalTypes,
-      senders: { role, ids: [] },
+      senders: { role, ids: senderIds },
       command: { name: command, args: [] },
       destination: { mode: "same_chat" },
       allowOthersOnLinkedMessages: allowOthers,
@@ -141,7 +146,19 @@ async function exercise({
         : own
           ? { from: me.lid, recipient: wireChat, sender_pn: me.id, recipient_pn: alt }
           : { from: wireChat, sender_pn: alt },
-      { conversation: "test" },
+      command === "stt"
+        ? {
+            audioMessage: {
+              ptt: true,
+              mimetype: "audio/ogg; codecs=opus",
+              seconds: 4,
+              fileLength: 4500,
+              directPath: "/synthetic",
+              mediaKey: Buffer.alloc(32),
+              waveform: Buffer.alloc(64),
+            },
+          }
+        : { conversation: "test" },
     );
     original.messageTimestamp += skew;
     if (ingress)
@@ -153,13 +170,16 @@ async function exercise({
             : {}),
         },
       });
-    await f.receive(original);
+    if (!folded) await f.receive(original);
+    if (beforeReaction) await beforeReaction(f, original);
     time += 2000;
     const reaction = stanza(
       chat === group
-        ? { from: group, participant: me.lid, participant_pn: me.id }
+        ? member
+          ? { from: group, participant: lid, participant_pn: peer }
+          : { from: group, participant: me.lid, participant_pn: me.id }
         : member
-          ? { from: wireChat }
+          ? { from: reactionChat }
           : { from: me.lid, recipient: wireChat, sender_pn: me.id },
       {
         reactionMessage: {
@@ -174,7 +194,25 @@ async function exercise({
         },
       },
     );
+    if (folded) {
+      f.sock.ev.buffer();
+      f.sock.ev.emit("messages.upsert", { messages: [original], type: "notify" });
+    }
+    if (previous) {
+      const first = stanza(
+        { from: reactionChat },
+        {
+          reactionMessage: {
+            key: { remoteJid: me.id, fromMe: true, id: original.key.id },
+            text: previous,
+            senderTimestampMs: time - 500,
+          },
+        },
+      );
+      await f.receive(first);
+    }
     await f.receive(reaction, replay ? "append" : "notify");
+
     equal("reply count", f.sent.length, expect ? 1 : 0);
     if (reason) equal("specific refusal", statusLog.latest()?.reason, reason);
     if (code) equal("visible outcome", statusLog.latest()?.code, code);
@@ -184,6 +222,7 @@ async function exercise({
       const reply = f.sent[0]?.message.extendedTextMessage;
       equal("quotes original", reply?.contextInfo?.stanzaId, original.key.id);
       if (command === "ping") ok("ping result", reply?.text?.startsWith("Pong!"));
+      else if (command === "stt") ok("transcript", reply?.text?.includes("fixture transcript"));
       else ok("help result", reply?.text?.includes("ping"));
       await f.receive(reaction);
       equal("duplicate does not send twice", f.sent.length, 1);
@@ -192,6 +231,47 @@ async function exercise({
     f.close();
   }
 }
+
+section("Peer adds a heart to their own fresh message with linked messages disabled");
+const heart = {
+  chat: peer,
+  wireChat: lid,
+  alt: peer,
+  scope: { scope: "all" },
+  member: true,
+  role: "any",
+  transitions: ["add"],
+};
+await exercise(heart);
+await exercise({ ...heart, folded: true, text: "❤" });
+await exercise({ ...heart, chat: group, wireChat: group });
+await exercise({ ...heart, previous: "👍", expect: false, reason: "transition_change" });
+await exercise({ ...heart, previous: "👍", transitions: ["change"] });
+await exercise({ ...heart, role: "owner", expect: false, reason: "sender" });
+await exercise({ ...heart, own: true, expect: false, reason: "linked_messages" });
+await exercise({ ...heart, own: true, allowOthers: true });
+await exercise({ ...heart, senderIds: [peer], expect: false, reason: "sender" });
+section("Friend reacts to their own voice note");
+settings.set("ai_stt_enabled", true);
+settings.set("ai_stt_provider", "gemini");
+settings.set("gemini_api_key", "isolated-test-key");
+require("./src/utils/geminiMedia.cjs").downloadMedia = async () => Buffer.from("OggS-synthetic");
+require("./src/commands/stt.cjs").transcribe = async () => "fixture transcript";
+const voice = {
+  chat: peer,
+  wireChat: lid,
+  alt: peer,
+  scope: { scope: "all" },
+  member: true,
+  role: "any",
+  text: "👍",
+  trigger: "👍",
+  command: "stt",
+  originalTypes: ["voice"],
+};
+await exercise(voice);
+await exercise({ ...voice, folded: true });
+await exercise({ ...voice, chat: group, wireChat: group, participant: lid });
 
 section("All four author and reactor pairings on a live global rule");
 for (const own of [false, true]) {
@@ -335,11 +415,39 @@ section("Signal store mappings must agree in both directions");
     new URL("./Signal/lid-mapping.js", import.meta.resolve("@whiskeysockets/baileys"))
   );
   const mappings = new LIDMappingStore({ ...state.keys, transaction: (fn) => fn() }, quiet);
-  await mappings.storeLIDPNMappings([{ lid, pn: peer }]);
+  await exercise({
+    ...heart,
+    wireChat: peer,
+    alt: undefined,
+    reactionChat: lid,
+    beforeReaction: () => mappings.storeLIDPNMappings([{ lid, pn: peer }]),
+  });
+  await exercise({ ...heart, senderIds: [peer] });
+  await exercise({
+    ...heart,
+    wireChat: peer,
+    alt: undefined,
+    reactionChat: lid,
+    expect: false,
+    beforeReaction: (f, original) =>
+      f.sock.ev.emit("messages.delete", { keys: [{ ...original.key, remoteJid: lid }] }),
+  });
+  store.storeLidPnMapping("66666666@lid", peer);
+  await exercise({ ...heart, senderIds: [peer], expect: false, reason: "sender" });
+  db.exec("DELETE FROM lid_mapping");
+  await exercise({ ...voice, senderIds: [peer] });
+  await exercise({
+    ...heart,
+    senderIds: ["201000000077@s.whatsapp.net"],
+    expect: false,
+    reason: "sender",
+  });
+  await exercise({ ...heart, senderIds: [peer], role: "owner", expect: false, reason: "sender" });
   await exercise({ chat: peer, wireChat: lid });
   await exercise({ chat: peer, wireChat: lid, own: true });
   await exercise({ chat: lid, wireChat: peer });
   await mappings.storeLIDPNMappings([{ lid: "77777777@lid", pn: peer }]);
+  await exercise({ ...heart, senderIds: [peer], expect: false, reason: "sender" });
   await exercise({ chat: peer, wireChat: lid, expect: false });
 }
 
