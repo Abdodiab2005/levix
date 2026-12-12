@@ -121,7 +121,7 @@ export function setupEventListeners(
   listen(sock.ws, "CB:message", (node) => {
     try {
       if (!isLive() || node?.attrs?.offline) return;
-      reactions.noteArrival?.(node?.attrs?.id);
+      reactions.noteArrival?.(node?.attrs?.id, node?.attrs);
     } catch {}
   });
 

@@ -14,6 +14,7 @@ const { default: processMessage } = await import(
 );
 const store = require("./src/db/store.cjs");
 const { db } = require("./src/db/db.cjs");
+const statusLog = require("./src/automation/status.cjs");
 const settings = require("./src/config/settings.cjs");
 const { setupEventListeners } = await import("../src/core/events.js");
 const { withOutboundSavers } = await import("../src/core/socket.js");
@@ -99,6 +100,17 @@ async function exercise({
   member = false,
   role = "owner",
   replay = false,
+  command = "ping",
+  trigger = "❤️",
+  allowOthers = false,
+  skew = 0,
+  ingress = true,
+  rawSender = me.lid,
+  rawRecipient = wireChat,
+  reason,
+  code,
+  transitions = ["add", "change", "remove"],
+  originalTypes = ["text"],
 }) {
   time += 61_000;
   db.exec("DELETE FROM reaction_rules");
@@ -108,13 +120,13 @@ async function exercise({
     priority: 0,
     definition: {
       version: 2,
-      emoji: "❤️",
-      transitions: ["add"],
-      originalTypes: ["text"],
+      emoji: trigger,
+      transitions,
+      originalTypes,
       senders: { role, ids: [] },
-      command: { name: "ping", args: [] },
+      command: { name: command, args: [] },
       destination: { mode: "same_chat" },
-      allowOthersOnLinkedMessages: false,
+      allowOthersOnLinkedMessages: allowOthers,
     },
   });
   store.setReactionRuleEnabled("rule", true, time);
@@ -127,10 +139,20 @@ async function exercise({
           ? { from: group, participant: me.lid }
           : { from: group, participant: lid, participant_pn: peer }
         : own
-          ? { from: me.lid, recipient: wireChat, sender_pn: me.id }
+          ? { from: me.lid, recipient: wireChat, sender_pn: me.id, recipient_pn: alt }
           : { from: wireChat, sender_pn: alt },
       { conversation: "test" },
     );
+    original.messageTimestamp += skew;
+    if (ingress)
+      f.sock.ws.emit("CB:message", {
+        attrs: {
+          id: original.key.id,
+          ...(own && chat !== group
+            ? { from: rawSender, recipient: rawRecipient, recipient_pn: alt }
+            : {}),
+        },
+      });
     await f.receive(original);
     time += 2000;
     const reaction = stanza(
@@ -154,12 +176,15 @@ async function exercise({
     );
     await f.receive(reaction, replay ? "append" : "notify");
     equal("reply count", f.sent.length, expect ? 1 : 0);
+    if (reason) equal("specific refusal", statusLog.latest()?.reason, reason);
+    if (code) equal("visible outcome", statusLog.latest()?.code, code);
     if (expect) {
       equal("command delivered", f.engine.stats().lastCode, "DELIVERED");
       equal("source address retained", f.sent[0]?.jid, wireChat);
       const reply = f.sent[0]?.message.extendedTextMessage;
       equal("quotes original", reply?.contextInfo?.stanzaId, original.key.id);
-      ok("ping result", reply?.text?.startsWith("Pong!"));
+      if (command === "ping") ok("ping result", reply?.text?.startsWith("Pong!"));
+      else ok("help result", reply?.text?.includes("ping"));
       await f.receive(reaction);
       equal("duplicate does not send twice", f.sent.length, 1);
     }
@@ -168,6 +193,95 @@ async function exercise({
   }
 }
 
+section("All four author and reactor pairings on a live global rule");
+for (const own of [false, true]) {
+  for (const member of [false, true]) {
+    for (const [trigger, command] of [
+      ["👍", "help"],
+      ["❤️", "ping"],
+    ]) {
+      await exercise({
+        chat: peer,
+        wireChat: lid,
+        alt: peer,
+        scope: { scope: "all" },
+        own,
+        member,
+        role: "any",
+        allowOthers: true,
+        trigger,
+        text: trigger,
+        command,
+      });
+    }
+  }
+}
+section("Only a matching linked phone envelope can establish a recipient pair");
+for (const invalid of [
+  { rawSender: peer },
+  { rawRecipient: "55555555@lid" },
+  { alt: undefined },
+  { alt: me.id },
+]) {
+  await exercise({
+    chat: peer,
+    wireChat: lid,
+    alt: peer,
+    scope: { scope: "all" },
+    own: true,
+    member: true,
+    role: "any",
+    allowOthers: true,
+    expect: false,
+    ...invalid,
+  });
+}
+section("Small clock skew between a live WhatsApp stanza and Android");
+await exercise({
+  chat: peer,
+  wireChat: peer,
+  scope: { scope: "all" },
+  trigger: "👍",
+  text: "👍",
+  command: "help",
+  skew: 1,
+});
+await exercise({
+  chat: peer,
+  wireChat: peer,
+  skew: 1,
+  ingress: false,
+  expect: false,
+  reason: "clock_unverified",
+});
+await exercise({
+  chat: peer,
+  wireChat: peer,
+  skew: -4,
+  expect: false,
+  reason: "before_connection",
+});
+await exercise({ chat: peer, wireChat: peer, member: true, expect: false, reason: "sender" });
+await exercise({
+  chat: peer,
+  wireChat: peer,
+  member: true,
+  own: true,
+  role: "any",
+  expect: false,
+  reason: "linked_messages",
+});
+await exercise({ chat: peer, wireChat: peer, text: "👍", expect: false, reason: "emoji" });
+
+section("Visible intake and matching reasons");
+for (const refusal of [
+  { skew: 31, code: "REACTION_ORIGINAL_UNAVAILABLE" },
+  { replay: true, code: "REACTION_NOT_LIVE" },
+  { transitions: ["remove"], reason: "transition" },
+  { originalTypes: ["image"], reason: "message_type" },
+]) {
+  await exercise({ chat: peer, wireChat: peer, expect: false, ...refusal });
+}
 section("Global and selected sources use the real event pipeline");
 await exercise({ chat: peer, wireChat: peer, scope: { scope: "all" } });
 await exercise({ chat: group, wireChat: group, participant: peer, scope: { scope: "all" } });

@@ -109,6 +109,7 @@ try {
   equal("no session is disconnected", overview.connection.connected, false);
   equal("unpaired owner is not linked", overview.owner.linked, false);
   equal("initial rules empty", overview.rules.length, 0);
+  equal("no prior reaction at startup", overview.latest, null);
   let result = await json("/rules/check", draft());
   equal("valid draft check succeeds", result.status, 200);
   equal("valid draft issues empty", result.body.issues.length, 0);

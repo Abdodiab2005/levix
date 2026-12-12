@@ -591,6 +591,19 @@ function setReactionAutomationEnabled(enabled, expectedRevision) {
     return getReactionAutomation();
   });
 }
+// Only on a miss. Report the furthest matching filter without materializing
+// all enabled rules or any sender or chat identifiers in the result.
+function reactionMissReason(chats, { emoji, type }) {
+  if (!chats.length || chats.length > MAX_IDENTITY_ALIASES) return null;
+  const { stage } = q(`WITH rules AS (
+      SELECT CASE WHEN json_valid(definition) THEN definition ELSE '{}' END AS config
+      FROM reaction_rules WHERE enabled=1 AND ${reactionScopeSql(chats)}
+    ) SELECT MAX(CASE
+      WHEN replace(json_extract(config,'$.emoji'),char(65039),'') IS NOT ? THEN 1
+      WHEN NOT EXISTS (SELECT 1 FROM json_each(config,'$.transitions') WHERE value=?) THEN 2
+      ELSE 3 END) AS stage FROM rules`).get(...chats, ...chats, emojiKey(emoji), type);
+  return [null, "emoji", "transition", "message_type"][stage] ?? null;
+}
 function reactionRulesForChats(chats, { emoji, type, originalType }) {
   if (!chats.length || chats.length > MAX_IDENTITY_ALIASES) return [];
   return q(`WITH rules AS (
@@ -3076,6 +3089,7 @@ module.exports = {
   deleteReactionRule,
   setReactionAutomationEnabled,
   reactionRulesForChats,
+  reactionMissReason,
   verifiedUserRoles,
   claimReactionExecution,
   claimDestructiveReaction,

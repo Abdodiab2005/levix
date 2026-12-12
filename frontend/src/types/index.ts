@@ -524,6 +524,7 @@ export type ReactionRuleWrite = (
 }
 
 export interface ReactionOverview {
+  latest?: { code: string; at: number; reason: string | null } | null;
   success: boolean;
   automation: { enabled: boolean; revision: string };
   connection: { connected: boolean };

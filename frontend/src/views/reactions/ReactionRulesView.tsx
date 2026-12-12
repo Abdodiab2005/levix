@@ -29,7 +29,12 @@ import {
   usePagination,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
-import type { ReactionCommandSpec, ReactionRule, ReactionSenderMode } from "../../types";
+import type {
+  ReactionOverview,
+  ReactionCommandSpec,
+  ReactionRule,
+  ReactionSenderMode,
+} from "../../types";
 import { fill } from "../../utils/fill";
 import {
   DEFAULT_REACTION_COMMANDS,
@@ -112,6 +117,42 @@ function outcomeLabel(t: TFn, code: string | null | undefined): string {
   return t(reactionOutcomeKey(code));
 }
 
+function latestLabel(t: TFn, latest: ReactionOverview["latest"]): string {
+  if (!latest) return t("reactionWaiting");
+  switch (latest.reason ?? latest.code) {
+    case "emoji":
+      return t("reactionMissEmoji");
+    case "transition":
+      return t("reactionMissTransition");
+    case "message_type":
+      return t("reactionMissType");
+    case "sender":
+      return t("reactionMissSender");
+    case "linked_messages":
+      return t("reactionMissLinked");
+    case "before_connection":
+      return t("reactionMissConnection");
+    case "before_activation":
+    case "arrival_before_activation":
+      return t("reactionMissActivation");
+    case "clock_unverified":
+      return t("reactionMissTime");
+    case "arrival_unknown":
+    case "arrival_ambiguous":
+    case "REACTION_NOT_LIVE":
+      return t("reactionMissLive");
+    case "REACTION_ORIGINAL_UNAVAILABLE":
+    case "REACTION_INVALIDATED":
+      return t("reactionMissOriginal");
+    case "unsupported":
+      return t("reactionOutcomeReactionCommandUnsupported");
+    case "config_changed":
+      return t("reactionErrorRuleChanged");
+    default:
+      return outcomeLabel(t, latest.code);
+  }
+}
+
 function destinationLabel(t: TFn, mode: string): string {
   if (mode === "owner_private") return t("reactionDestOwner");
   if (mode === "same_chat") return t("reactionDestSame");
@@ -163,6 +204,7 @@ export const ReactionRulesView: React.FC = () => {
   const [automationBusy, setAutomationBusy] = useState(false);
   const [connected, setConnected] = useState(true);
   const [ownerLinked, setOwnerLinked] = useState(false);
+  const [latest, setLatest] = useState<ReactionOverview["latest"]>(null);
   const [limitsText, setLimitsText] = useState("");
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [loading, setLoading] = useState(true);
@@ -204,6 +246,7 @@ export const ReactionRulesView: React.FC = () => {
       automation?: { enabled?: boolean; revision?: string };
       connection?: { connected?: boolean };
       owner?: { linked?: boolean };
+      latest?: ReactionOverview["latest"];
       limits?: unknown;
       rules?: ReactionRule[];
     }) => {
@@ -214,6 +257,7 @@ export const ReactionRulesView: React.FC = () => {
       setAutomation(Boolean(res.automation?.enabled));
       setConnected(Boolean(res.connection?.connected));
       setOwnerLinked(Boolean(res.owner?.linked));
+      setLatest(res.latest ?? null);
       const limits = readLimits(res.limits);
       setLimitsText(
         fill(t("reactionLimits"), {
@@ -442,6 +486,7 @@ export const ReactionRulesView: React.FC = () => {
     setRules((list) => list.map((item) => (item.id === rule.id ? { ...item, enabled } : item)));
     try {
       const res = await api.setReactionRuleEnabled(rule.id, { revision: rule.revision, enabled });
+      setLatest(null);
       setRules((list) => list.map((item) => (item.id === rule.id ? res.rule : item)));
     } catch (err) {
       inflight.current.delete(rule.id);
@@ -527,6 +572,26 @@ export const ReactionRulesView: React.FC = () => {
             description={t("reactionAutomationHint")}
           />
           {limitsText ? <p className="text-xs text-muted">{limitsText}</p> : null}
+          {automation && connected && rules.some((rule) => rule.enabled) && (
+            <div className="flex items-center justify-between gap-3">
+              <div role="status" className="flex flex-col gap-1 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong>{t("reactionLatest")}</strong>
+                  {latest && <RelativeTime value={latest.at} className="text-xs text-muted" />}
+                </div>
+                <span>{latestLabel(t, latest)}</span>
+              </div>
+              <Button
+                variant="secondary"
+                icon={<RotateCcw size={16} />}
+                onClick={async () => {
+                  if ((await refresh()) === "failed") toast(t("reactionLoadFailed"), "error");
+                }}
+              >
+                {t("refresh")}
+              </Button>
+            </div>
+          )}
           {!connected && (
             <div className="flex items-center gap-1.5">
               <Badge tone="warn">{t("reactionStatusNotConnected")}</Badge>

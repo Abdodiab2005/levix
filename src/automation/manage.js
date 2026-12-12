@@ -269,6 +269,7 @@ export function overview() {
   const index = triggerIndex(items);
   return {
     ...state,
+    latest: status.latest(),
     limits: { ...REACTION_LIMITS, ...REACTION_ACTION_LIMITS },
     rules: items.map((item) => ruleView(item, index, state)),
   };
