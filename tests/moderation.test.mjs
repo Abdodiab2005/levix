@@ -2045,12 +2045,24 @@ section("prototype keys are an unknown field, not a lookup crash");
       prototypeError?.message,
       "Refusing a prototype path",
     );
+    const leafError = throws("assignPath rejects a __proto__ leaf", () => {
+      policyCommand.assignPath({}, "flag.__proto__", 1);
+    });
+    equal("the leaf rejection names the guard", leafError?.message, "Refusing a prototype path");
     ok("assignPath did not pollute Object.prototype", Object.prototype[marker] === undefined);
+    const inherited = {};
+    policyCommand.assignPath(inherited, `toString.${marker}`, 1);
+    ok(
+      "an inherited key becomes an own object",
+      Object.hasOwn(inherited, "toString") && inherited.toString[marker] === 1,
+    );
+    ok("the shared toString is untouched", Object.prototype.toString[marker] === undefined);
     const nested = {};
     policyCommand.assignPath(nested, "decay.days", 12);
     equal("assignPath still writes an INTS path", nested.decay.days, 12);
   } finally {
     delete Object.prototype[marker];
+    delete Object.prototype.toString[marker];
   }
 }
 
