@@ -312,4 +312,21 @@ equal(
 );
 equal("warn protection does not attempt a kick", kicks, 0);
 
+section("page text drops scripts whatever the end tag looks like");
+{
+  const { stripHtml } = require("./src/utils/textDecode.cjs");
+  for (const end of ["</script>", "</script >", "</script\n>", "</SCRIPT foo>"])
+    ok(`script body removed before ${JSON.stringify(end)}`,
+      !stripHtml(`<p>before</p><script>steal()${end}after`).includes("steal"));
+  ok("text after the script is kept", stripHtml("<script>x()</script >after").includes("after"));
+}
+
+section("certbot output is matched as a literal domain");
+{
+  const nginx = await import("../src/domain/nginx.js");
+  const system = (stdout) => ({ exists: () => false, run: () => ({ status: 0, stdout }) });
+  ok("the listed domain is found", nginx.hasCertificate(system("Domains: bot.example.com"), "bot.example.com"));
+  ok("a dot is not a wildcard", !nginx.hasCertificate(system("Domains: botxexample.com"), "bot.example.com"));
+}
+
 finish();

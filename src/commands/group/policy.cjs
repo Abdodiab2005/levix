@@ -68,7 +68,8 @@ function assignPath(patch, path, value) {
   }
   let cursor = patch;
   for (let i = 0; i < parts.length - 1; i += 1) {
-    cursor[parts[i]] ||= {};
+    // An own property only: an inherited one (toString) is a shared builtin.
+    if (!Object.hasOwn(cursor, parts[i])) cursor[parts[i]] = {};
     cursor = cursor[parts[i]];
   }
   cursor[parts[parts.length - 1]] = value;

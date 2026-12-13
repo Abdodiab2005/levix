@@ -51,6 +51,11 @@ sudo_if_needed() {
   fi
 }
 
+# Everything that acts runs inside main, called on the last line. A download
+# cut off part way through defines functions and exits; it never runs half a
+# command.
+main() {
+
 # --- 1. Node ---------------------------------------------------------------
 
 node_major() {
@@ -199,10 +204,17 @@ sudo_if_needed chmod 750 "$DATA_DIR"
 
 say "Installing the systemd service…"
 
+# The unit comes from the package installed above, so it is looked up with the
+# same npm and the same identity that installed it. A user's own npm prefix
+# (nvm, ~/.npm-global) is another tree. Run from a checkout, the unit beside
+# this file also works. A piped script has no file, so the current directory,
+# which anyone may have written to, is never searched.
 UNIT_SOURCE=""
-for candidate in \
-  "$(npm root -g 2>/dev/null)/${PACKAGE}/deploy/levix.service" \
-  "$(dirname "$0")/levix.service"; do
+candidates=("$(sudo_if_needed npm root -g 2>/dev/null)/${PACKAGE}/deploy/levix.service")
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  candidates+=("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/levix.service")
+fi
+for candidate in "${candidates[@]}"; do
   if [ -f "$candidate" ]; then UNIT_SOURCE="$candidate"; break; fi
 done
 [ -n "$UNIT_SOURCE" ] || die "Couldn't find the unit file to install."
@@ -280,3 +292,6 @@ fi
 
 printf '  If this server is on the public internet, do that (or put it behind\n'
 printf '  your own reverse proxy) before sharing the panel address.\n\n'
+}
+
+main "$@"

@@ -168,9 +168,9 @@ function stripHtml(html) {
   if (!html || typeof html !== "string") return "";
   return decodeHtmlEntities(
     html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+      .replace(/<script[\s\S]*?<\/script[^>]*>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style[^>]*>/gi, " ")
+      .replace(/<noscript[\s\S]*?<\/noscript[^>]*>/gi, " ")
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/<\/(p|div|li|tr|h[1-6]|br)>/gi, "\n")
       .replace(/<br\s*\/?>/gi, "\n")

@@ -134,5 +134,6 @@ export function hasCertificate(system, domain) {
   // the domain; certbot knows.
   const listed = system.run("certbot", ["certificates"]);
   if (listed.status !== 0) return false;
-  return new RegExp(`Domains:.*\\b${domain.replace(/\./g, "\\.")}\\b`).test(listed.stdout);
+  const literal = domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`Domains:.*\\b${literal}\\b`).test(listed.stdout);
 }

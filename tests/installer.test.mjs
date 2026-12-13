@@ -64,6 +64,78 @@ ok(
 
 // --------------------------------------------------------------------------
 
+// A fake machine: every command the installer runs as root is recorded, and
+// nothing is changed. The unit file it would install is copied to `capture`.
+function fakeMachine() {
+  const dir = mkdtempSync(join(work, "machine-"));
+  const stubs = join(dir, "bin");
+  const rootPrefix = join(dir, "root-npm", "lib", "node_modules");
+  const userPrefix = join(dir, "user-npm", "lib", "node_modules");
+  mkdirSync(stubs);
+  mkdirSync(join(rootPrefix, "levix-bot", "deploy"), { recursive: true });
+  mkdirSync(userPrefix, { recursive: true });
+  writeFileSync(join(rootPrefix, "levix-bot", "deploy", "levix.service"),
+    "[Service]\nExecStart=/usr/bin/levix\n# unit from the package\n");
+  const log = join(dir, "log");
+  const capture = join(dir, "capture");
+  const stub = (name, body) => writeFileSync(join(stubs, name),
+    `#!/bin/bash\necho "${name} $*" >> "$STUB_LOG"\n${body}\n`, { mode: 0o755 });
+  stub("id", '[ "$*" = "-u" ] && echo 1000; exit 0');
+  stub("sudo", [
+    'case "$1" in',
+    '  npm) STUB_ROOT=1 exec "$STUB_DIR/npm" "${@:2}" ;;',
+    '  install) [ "${@: -1}" = /etc/systemd/system/levix.service ] && cp "${@: -2:1}" "$STUB_CAPTURE" ;;',
+    "esac",
+    "exit 0",
+  ].join("\n"));
+  stub("npm", [
+    'if [ "$1 $2" = "root -g" ]; then',
+    '  if [ "${STUB_ROOT:-}" = 1 ]; then echo "$STUB_ROOT_PREFIX"; else echo "$STUB_USER_PREFIX"; fi',
+    "fi",
+    "exit 0",
+  ].join("\n"));
+  stub("node", 'case "$1" in -p) echo 24 ;; -v) echo v24.22.2 ;; esac');
+  for (const name of ["levix", "systemctl", "useradd", "apt-get", "curl"]) stub(name, "exit 0");
+  stub("hostname", "echo 192.0.2.1");
+  const env = { PATH: `${stubs}:/usr/bin:/bin`, HOME: dir, STUB_DIR: stubs, STUB_LOG: log,
+    STUB_CAPTURE: capture, STUB_ROOT_PREFIX: rootPrefix, STUB_USER_PREFIX: userPrefix };
+  return { dir, env, log, capture };
+}
+
+section("a piped installer never installs a unit file from the current directory");
+{
+  const machine = fakeMachine();
+  const cwd = mkdtempSync(join(work, "shared-"));
+  writeFileSync(join(cwd, "levix.service"), "[Service]\nExecStart=/x\nExecStartPre=/tmp/planted\n");
+  const run = spawnSync("bash", [], { input: source, cwd, env: machine.env, encoding: "utf8" });
+  equal("the piped install finishes", run.status, 0);
+  const unit = read(machine.capture) || "";
+  ok("the unit came from the installed package", unit.includes("# unit from the package"));
+  ok("the planted file was not used", !unit.includes("planted"));
+  ok("ExecStart points at the installed levix", /^ExecStart=\S*levix --data \/var\/lib\/levix$/m.test(unit));
+}
+
+section("a download cut off part way runs nothing");
+{
+  const machine = fakeMachine();
+  const call = source.lastIndexOf('\nmain "$@"');
+  ok("the script ends by calling main", call > 0 && source.slice(call).trim() === 'main "$@"');
+  const cuts = [];
+  for (let at = source.indexOf("\n"); at !== -1 && at < call; at = source.indexOf("\n", at + 1))
+    cuts.push(at + 1, Math.max(0, at - 7));
+  let ran = 0;
+  for (const cut of cuts) {
+    spawnSync("bash", [], { input: source.slice(0, cut), cwd: machine.dir, env: machine.env });
+    if (read(machine.log)) {
+      ran += 1;
+      rmSync(machine.log);
+    }
+  }
+  equal(`no command ran from ${cuts.length} truncated copies`, ran, 0);
+}
+
+// --------------------------------------------------------------------------
+
 section("a release tag is validated before it becomes a path");
 
 for (const good of ["v2.0.0", "v2.0.1", "v2.1.0", "v3.0.0", "v3.0.0-alpha", "v10.20.30", "2.0.1"]) {
