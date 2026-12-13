@@ -163,19 +163,76 @@ function decodeBuffer(buffer, contentType) {
   }
 }
 
-/** HTML -> readable plain text (used when the agent opens a page). */
+// Elements whose content is code or styling, never page text.
+const HIDDEN_ELEMENTS = new Set(["script", "style", "noscript"]);
+// Closing tags that end a line of text.
+const LINE_ENDS = new Set(["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "br"]);
+const TAG_NAME = /^(\/?)([a-z][^\s/]*)/;
+
+/** Where the closing tag of a hidden element starts, or -1 when it has none. */
+function closingTag(lower, name, from) {
+  const marker = `</${name}`;
+  for (let at = lower.indexOf(marker, from); at !== -1; at = lower.indexOf(marker, at + 1)) {
+    const next = lower[at + marker.length];
+    if (next === undefined || next === "/" || next === ">" || /\s/.test(next)) return at;
+  }
+  return -1;
+}
+
+/**
+ * HTML -> readable plain text (used when the agent opens a page).
+ *
+ * One pass that only moves forward, so the cost is linear in the page size.
+ * The regular expressions this replaces rescanned the rest of the page from
+ * every `<`, `<!--` and `<script`, and a 640 KB page of `<script ` held the
+ * bot for 34 seconds. An element that hides its content (script, style,
+ * noscript) and never closes hides the rest of the page, as in a browser.
+ */
 function stripHtml(html) {
   if (!html || typeof html !== "string") return "";
-  return decodeHtmlEntities(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<\/(p|div|li|tr|h[1-6]|br)>/gi, "\n")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]+>/g, " "),
-  )
+  // Lowercasing ASCII letters only keeps every index equal to the original's.
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+  const parts = [];
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    if (open === -1) {
+      parts.push(html.slice(at));
+      break;
+    }
+    parts.push(html.slice(at, open));
+    if (lower.startsWith("<!--", open)) {
+      const close = lower.indexOf("-->", open + 4);
+      parts.push(" ");
+      at = close === -1 ? html.length : close + 3;
+      continue;
+    }
+    const end = html.indexOf(">", open + 1);
+    if (end === -1) {
+      // No tag can close after this point, so the rest is text.
+      parts.push(html.slice(open));
+      break;
+    }
+    at = end + 1;
+    const inner = lower.slice(open + 1, end);
+    if (!inner) {
+      parts.push("<>");
+      continue;
+    }
+    const [, slash, name] = TAG_NAME.exec(inner) ?? [];
+    if (name && !slash && HIDDEN_ELEMENTS.has(name)) {
+      const close = closingTag(lower, name, at);
+      parts.push(" ");
+      if (close === -1) break;
+      const closeEnd = html.indexOf(">", close);
+      at = closeEnd === -1 ? html.length : closeEnd + 1;
+      continue;
+    }
+    if (slash && LINE_ENDS.has(name) && inner.length === name.length + 1) parts.push("\n");
+    else if (!slash && name === "br" && /^br\s*\/?$/.test(inner)) parts.push("\n");
+    else parts.push(" ");
+  }
+  return decodeHtmlEntities(parts.join(""))
     .replace(NOISE_SPACE, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

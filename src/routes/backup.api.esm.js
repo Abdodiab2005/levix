@@ -13,7 +13,6 @@ const { readPairedAccount, maskAccount, accountsMatch } = require("../backup/acc
 const { buildPlan, publicPlan } = require("../backup/plan.cjs");
 const secrets = require("../config/secrets.cjs");
 const { blockedFor, recordFailure, clearAttempts } = require("../panel/login-throttle.cjs");
-const { clientAddress } = require("../utils/requestOrigin.cjs");
 
 const router = Router();
 const tokenRe = /^[0-9a-f]{64}$/;
@@ -38,19 +37,18 @@ function respondError(res, error) {
 }
 
 function requireCurrent(req, res) {
-  const peer = clientAddress(req);
-  const retryAfter = blockedFor(peer);
+  const retryAfter = blockedFor(req);
   if (retryAfter) {
     res.set("Retry-After", String(retryAfter));
     res.status(429).json({ success: false, code: "throttled", retryAfter });
     return false;
   }
   if (!secrets.verifyDashboardPassword(req.body?.current)) {
-    recordFailure(peer);
+    recordFailure(req);
     res.status(403).json({ success: false, code: "wrong_password" });
     return false;
   }
-  clearAttempts(peer);
+  clearAttempts(req);
   return true;
 }
 
@@ -122,17 +120,16 @@ router.post("/backup/exports", (req, res) => {
   if (password !== confirm) return res.status(400).json({ success: false, code: "BAD_PASSWORD" });
   try { validatePassword(password); }
   catch (error) { return respondError(res, error); }
-  const peer = clientAddress(req);
-  const retryAfter = blockedFor(peer);
+  const retryAfter = blockedFor(req);
   if (retryAfter) {
     res.set("Retry-After", String(retryAfter));
     return res.status(429).json({ success: false, code: "throttled", retryAfter });
   }
   if (!secrets.verifyDashboardPassword(current)) {
-    recordFailure(peer);
+    recordFailure(req);
     return res.status(403).json({ success: false, code: "wrong_password" });
   }
-  clearAttempts(peer);
+  clearAttempts(req);
   try { return res.json({ jobId: jobs.startExport(password) }); }
   catch (error) { return respondError(res, error); }
 });

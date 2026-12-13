@@ -200,6 +200,7 @@ const SETTINGS = [
   },
   {
     key: "gemini_base_url",
+    sendsSecret: true,
     type: "string",
     default: "https://generativelanguage.googleapis.com",
     group: "ai",
@@ -374,6 +375,7 @@ const SETTINGS = [
   },
   {
     key: "openai_base_url",
+    sendsSecret: true,
     type: "string",
     default: "https://api.openai.com/v1",
     group: "ai",
@@ -398,6 +400,7 @@ const SETTINGS = [
   },
   {
     key: "anthropic_base_url",
+    sendsSecret: true,
     type: "string",
     default: "https://api.anthropic.com",
     group: "ai",
@@ -487,6 +490,7 @@ const SETTINGS = [
   },
   {
     key: "ffmpeg_path",
+    local: true,
     type: "string",
     default: "",
     group: "media",
@@ -515,6 +519,7 @@ const SETTINGS = [
   // the moment somebody opens Settings.
   {
     key: "whatsapp_proxy_enabled",
+    sendsSecret: true,
     type: "bool",
     default: false,
     group: "whatsapp",
@@ -523,6 +528,7 @@ const SETTINGS = [
   },
   {
     key: "whatsapp_proxy_protocol",
+    sendsSecret: true,
     type: "string",
     default: "http",
     choices: ["http", "https", "socks5"],
@@ -531,6 +537,7 @@ const SETTINGS = [
   },
   {
     key: "whatsapp_proxy_host",
+    sendsSecret: true,
     type: "string",
     default: "",
     group: "whatsapp",
@@ -539,6 +546,7 @@ const SETTINGS = [
   },
   {
     key: "whatsapp_proxy_port",
+    sendsSecret: true,
     type: "int",
     default: 0,
     min: 0,
@@ -548,6 +556,7 @@ const SETTINGS = [
   },
   {
     key: "whatsapp_proxy_username",
+    sendsSecret: true,
     type: "string",
     default: "",
     group: "whatsapp",
@@ -583,6 +592,7 @@ const SETTINGS = [
   // --- Server ------------------------------------------------------------
   {
     key: "port",
+    local: true,
     type: "int",
     default: 3001,
     min: 1,
@@ -594,6 +604,7 @@ const SETTINGS = [
   },
   {
     key: "trust_proxy",
+    local: true,
     type: "string",
     default: "",
     group: "server",
@@ -603,6 +614,7 @@ const SETTINGS = [
   },
   {
     key: "public_domain",
+    local: true,
     type: "string",
     default: "",
     group: "server",
@@ -611,6 +623,7 @@ const SETTINGS = [
   },
   {
     key: "bind_address",
+    local: true,
     type: "string",
     default: "",
     group: "server",
@@ -620,6 +633,7 @@ const SETTINGS = [
   },
   {
     key: "dashboard_origin",
+    local: true,
     type: "string",
     default: "",
     group: "server",
@@ -651,6 +665,20 @@ const SETTINGS = [
 const BY_KEY = new Map(SETTINGS.map((definition) => [definition.key, definition]));
 const SECRET_SETTING_KEYS = SETTINGS.filter((definition) => definition.type === "secret").map(
   (definition) => definition.key,
+);
+// `local`: describes this machine (its port, proxy hops, domain, ffmpeg
+// binary). Settings files and backups never carry it to another install.
+const DEVICE_SETTING_KEYS = Object.freeze(
+  SETTINGS.filter((definition) => definition.local === true).map((definition) => definition.key),
+);
+// `sendsSecret`: decides where a secret goes. A provider's base URL receives
+// that provider's API key; the WhatsApp proxy receives the proxy password and
+// every WhatsApp connection. A shared settings file never carries these, so it
+// cannot point the importer's own key at another server.
+const SECRET_DESTINATION_KEYS = Object.freeze(
+  SETTINGS.filter((definition) => definition.sendsSecret === true).map(
+    (definition) => definition.key,
+  ),
 );
 
 const ROUTE_MODES = ["same_chat", "owner_private", "authorized_chat"];
@@ -909,6 +937,8 @@ module.exports = {
   sourceOf,
   SETTING_KEYS: [...BY_KEY.keys()],
   SECRET_SETTING_KEYS: [...SECRET_SETTING_KEYS],
+  DEVICE_SETTING_KEYS,
+  SECRET_DESTINATION_KEYS,
   RESTART_SETTING_KEYS: SETTINGS.filter((definition) => definition.restart === true).map(
     (definition) => definition.key,
   ),

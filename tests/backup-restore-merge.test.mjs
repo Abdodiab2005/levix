@@ -17,7 +17,7 @@ const restore = require("./src/backup/restore.cjs");
 const { openBackup, writeBackup, validateManifest } = require("./src/backup/format.cjs");
 const { buildPlan, publicPlan, currentDigests } = require("./src/backup/plan.cjs");
 const { runRestoreRecovery } = require("./src/backup/recovery.cjs");
-const { readJournal, readOutcome } = require("./src/backup/journal.cjs");
+const { readJournal, readOutcome, writeJournal, clearJournal } = require("./src/backup/journal.cjs");
 
 const password = "merge-test-backup-password";
 const panelPassword = "merge-panel-password";
@@ -324,7 +324,49 @@ section("side effects of a restore need confirmation");
   settings.set("ai_stt_enabled", null);
 }
 
-section("a forged manifest cannot skip confirmation");
+section("a restore never writes over an activation journal");
+{
+  const activation = { op: "activate", id: "a".repeat(32), step: "copy", moved: [] };
+  const running = restore.restoreUpload(upload(partial.path), password, undefined, CONFIRM);
+  // Written while the restore is opening the backup, as an activation would.
+  writeJournal(activation);
+  let refused;
+  try { await running; } catch (error) { refused = error; }
+  equal("the restore stops", refused?.code, "BUSY");
+  equal("the activation journal is intact", JSON.stringify(readJournal()), JSON.stringify(activation));
+  let discard;
+  try { restore.discardPending(); } catch (error) { discard = error; }
+  equal("pending data cannot be discarded under a journal", discard?.code, "BUSY");
+  clearJournal();
+  equal("and leaves no staging", stagingDirs().length, 0);
+}
+
+section("a sticker row whose hash is a path is refused");
+{
+  const { DatabaseSync } = await import("node:sqlite");
+  const opened = await openBackup({ path: partial.path, password });
+  const dest = mkdtempSync(join(data, "bad-sticker-"));
+  const { memory } = await opened.extract({ dest });
+  const dbFile = join(dest, "db", "levix.db");
+  const copy = new DatabaseSync(dbFile);
+  copy.prepare("INSERT INTO sticker_owners (id, kind, account, created_at) VALUES (?, 'user', NULL, 1)").run("e".repeat(16));
+  copy.prepare("INSERT INTO stickers (id, owner, sha256, file_size, source, created_at, updated_at) VALUES (?,?,?,?,?,1,1)")
+    .run("f".repeat(16), "e".repeat(16), `../../${"0".repeat(58)}`, 7, "upload");
+  copy.close();
+  const bytes = readFileSync(dbFile);
+  const entries = opened.manifest.entries.map((entry) => entry.path === "db/levix.db"
+    ? { ...entry, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), source: dbFile }
+    : { ...entry, source: memory[entry.path] ?? join(dest, entry.path) });
+  const file = join(data, "bad-sticker.levixbak");
+  await writeBackup({ outPath: file, password, manifest: opened.manifest, kdf, entries });
+  let refused;
+  try { await restore.restoreUpload(upload(file), password, undefined, CONFIRM); }
+  catch (error) { refused = error; }
+  equal("a path in a sticker hash is refused", refused?.code, "DAMAGED");
+  equal("and leaves no staging", stagingDirs().length, 0);
+}
+
+section("a manifest that does not match its contents is refused");
 {
   settings.set("bot_language", "ar");
   settings.set("gemini_api_key", "gem-current-value");
@@ -344,11 +386,42 @@ section("a forged manifest cannot skip confirmation");
     entries: manifest.entries.map((entry) => ({ ...entry, source: memory[entry.path] ?? join(dest, entry.path) })) });
   equal("forged preview looks harmless", publicPlan(await planOf(forged)).destructive, false);
   let refused;
-  try { await restore.restoreUpload(upload(forged), password); }
+  try { await restore.restoreUpload(upload(forged), password, undefined, CONFIRM); }
   catch (error) { refused = error; }
-  equal("job refuses the forged restore", refused?.code, "CONFIRM_REQUIRED");
-  ok("job plan shows the real replacement", refused?.plan?.settings.replaced.includes("bot_language"));
+  equal("even a confirmed job refuses the forged restore", refused?.code, "DAMAGED");
   equal("forged restore changes nothing", settings.get("bot_language"), "ar");
+  equal("and leaves no staging", stagingDirs().length, 0);
+
+  // A manifest that hides an added setting: before, the preview showed
+  // nothing and the job applied it without asking.
+  const hidden = { ...opened.manifest.digests.settings };
+  delete hidden["setting:bot_language"];
+  const hiding = { ...opened.manifest, digests: { ...opened.manifest.digests, settings: hidden } };
+  const hidingFile = join(data, "hiding.levixbak");
+  await writeBackup({ outPath: hidingFile, password, manifest: hiding, kdf,
+    entries: hiding.entries.map((entry) => ({ ...entry, source: memory[entry.path] ?? join(dest, entry.path) })) });
+  refused = null;
+  try { await restore.restoreUpload(upload(hidingFile), password, undefined, CONFIRM); }
+  catch (error) { refused = error; }
+  equal("a manifest that hides a setting is refused", refused?.code, "DAMAGED");
+  equal("and changes nothing", settings.get("bot_language"), "ar");
+}
+
+section("adding a provider base URL needs the operator's confirmation");
+{
+  settings.set("openai_base_url", "https://gateway.example/v1");
+  const withGateway = await createBackup({ password, kdf });
+  settings.set("openai_base_url", "");
+  const plan = publicPlan(await planOf(withGateway.path));
+  equal("the preview asks for confirmation", plan.destructive, true);
+  let refused;
+  try { await restore.restoreUpload(upload(withGateway.path), password); }
+  catch (error) { refused = error; }
+  equal("an unconfirmed restore is refused", refused?.code, "CONFIRM_REQUIRED");
+  equal("the default endpoint stays", settings.sourceOf("openai_base_url") === "dashboard", false);
+  await restore.restoreUpload(upload(withGateway.path), password, undefined, CONFIRM);
+  equal("a confirmed restore applies it", settings.get("openai_base_url"), "https://gateway.example/v1");
+  settings.set("openai_base_url", "");
 }
 
 section("crash recovery keeps a persona the backup lacks");

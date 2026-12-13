@@ -97,7 +97,11 @@ equal("signed-out legal terms API", (await http.call("/dashboard/api/legal/terms
 response = await http.form("/setup", { password: "valid-password", confirm: "valid-password" });
 equal("setup success redirects", response.status, 303);
 equal("setup redirect destination", response.headers.get("location"), "/");
-const setupCookie = response.headers.get("set-cookie")?.split(";")[0];
+const sessionCookie = (res) =>
+  (res.headers.getSetCookie?.() || [])
+    .map((c) => c.split(";")[0])
+    .find((c) => c.startsWith("wa.sid="));
+const setupCookie = sessionCookie(response);
 equal("claimed GET setup redirects", (await http.call("/setup")).status, 302);
 equal("claimed POST setup redirects", (await http.form("/setup", {})).status, 302);
 response = await http.call("/qr");
@@ -113,7 +117,7 @@ response = await http.form("/login", { password: "valid-password" });
 equal("login from an existing session redirects", response.status, 303);
 ok(
   "login regenerates the session id",
-  Boolean(setupCookie) && response.headers.get("set-cookie")?.split(";")[0] !== setupCookie,
+  Boolean(setupCookie) && sessionCookie(response) !== setupCookie,
 );
 response = await http.call("/logout", { method: "POST" });
 equal("logout redirects", response.status, 303);

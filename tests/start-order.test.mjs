@@ -236,6 +236,8 @@ section("sudo CLI database identity");
   const calls = [];
   const proc = {
     getuid() { calls.push("getuid"); return 0; },
+    getgroups() { return [0, 4, 27]; },
+    setgroups(list) { calls.push(`groups:${list.join(",")}`); },
     setegid(gid) { calls.push(`gid:${gid}`); },
     seteuid(uid) { calls.push(`uid:${uid}`); },
   };
@@ -252,9 +254,9 @@ section("sudo CLI database identity");
   await asDataOwner(async () => { calls.push("close"); });
   equal("database opens and closes as owner; domain work runs as root", calls.join("|"), [
     "getuid", `lstat:${dir}`,
-    "gid:1001", "uid:1000", "prepare", "uid:0", "gid:0",
+    "groups:1001", "gid:1001", "uid:1000", "prepare", "uid:0", "gid:0", "groups:0,4,27",
     "domain",
-    "gid:1001", "uid:1000", "close", "uid:0", "gid:0",
+    "groups:1001", "gid:1001", "uid:1000", "close", "uid:0", "gid:0", "groups:0,4,27",
   ].join("|"));
 
   const nonRootCalls = [];

@@ -55,23 +55,27 @@ const FIELD_LIST = [
 
 function assignPath(patch, path, value) {
   const parts = path.split(".");
-  // CodeQL js/prototype-pollution-utility. `cursor[part] ||= {}` follows
-  // inherited keys. Paths come from INTS today, so a message cannot reach
-  // this. Still reject __proto__, constructor, or prototype so a later caller
-  // cannot walk them. The reproduced crash is the field lookup:
+  // CodeQL js/prototype-pollution-utility. Paths come from INTS today, so a
+  // message cannot reach this. Each key is still checked where it is read or
+  // written, so a later caller cannot walk __proto__, constructor or
+  // prototype. The reproduced crash is the field lookup:
   // `!group policy set __proto__ 5` threw
   // TypeError: ENUMS[field].find is not a function.
-  if (
-    parts.some((part) => part === "__proto__" || part === "constructor" || part === "prototype")
-  ) {
-    throw new Error("Refusing a prototype path");
-  }
+  // A throw can leave part of `patch` built; callers discard it.
   let cursor = patch;
-  for (let i = 0; i < parts.length - 1; i += 1) {
-    cursor[parts[i]] ||= {};
-    cursor = cursor[parts[i]];
+  for (let i = 0; i < parts.length; i += 1) {
+    const key = parts[i];
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      throw new Error("Refusing a prototype path");
+    }
+    if (i === parts.length - 1) {
+      cursor[key] = value;
+      return;
+    }
+    // An own property only: an inherited one (toString) is a shared builtin.
+    if (!Object.hasOwn(cursor, key)) cursor[key] = {};
+    cursor = cursor[key];
   }
-  cursor[parts[parts.length - 1]] = value;
 }
 
 function allowedReply(sock, groupId, allowed) {

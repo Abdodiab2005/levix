@@ -16,6 +16,7 @@
 //      configured — this is where the forged header actually gets rejected
 //   3. the same over a real non-loopback interface, when the machine has one
 
+import http from "node:http";
 import os from "node:os";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,10 +39,33 @@ assets.fallback();
 
 const {
   isLoopbackAddress,
+  isLoopbackHost,
   hasForwardingHeader,
   clientAddress,
   isDirectLocalRequest,
 } = require("./src/utils/requestOrigin.cjs");
+
+// fetch() always sends the URL's own host, so a request that names another
+// Host (what a DNS-rebinding page sends) needs node:http.
+function rawRequest(base, path, { method = "GET", headers = {}, body } = {}) {
+  const url = new URL(path, base);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: url.hostname, port: url.port, path: url.pathname, method, headers },
+      (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          text += chunk;
+        });
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text }));
+      },
+    );
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
 
 // --- 1. the classifier ----------------------------------------------------
 
@@ -122,7 +146,7 @@ ok(
   isDirectLocalRequest(forged, { proxyConfigured: false }) === false,
 );
 
-const direct = { headers: {}, socket: { remoteAddress: "127.0.0.1" } };
+const direct = { headers: { host: "127.0.0.1:3001" }, socket: { remoteAddress: "127.0.0.1" } };
 ok("a genuine direct loopback request is local", isDirectLocalRequest(direct) === true);
 ok(
   "…but not once a proxy is configured",
@@ -131,21 +155,60 @@ ok(
 ok(
   "…and not if it carries a forwarding header",
   isDirectLocalRequest(
-    { headers: { "x-forwarded-for": "8.8.8.8" }, socket: { remoteAddress: "127.0.0.1" } },
+    {
+      headers: { host: "localhost:3001", "x-forwarded-for": "8.8.8.8" },
+      socket: { remoteAddress: "127.0.0.1" },
+    },
     { proxyConfigured: false },
   ) === false,
 );
 ok(
   "an IPv6 loopback request is local",
-  isDirectLocalRequest({ headers: {}, socket: { remoteAddress: "::1" } }) === true,
+  isDirectLocalRequest({ headers: { host: "[::1]:3001" }, socket: { remoteAddress: "::1" } }) ===
+    true,
 );
 ok(
   "an IPv4-mapped loopback request is local",
-  isDirectLocalRequest({ headers: {}, socket: { remoteAddress: "::ffff:127.0.0.1" } }) === true,
+  isDirectLocalRequest({
+    headers: { host: "localhost" },
+    socket: { remoteAddress: "::ffff:127.0.0.1" },
+  }) === true,
 );
 ok(
   "a plain remote request is not local",
   isDirectLocalRequest({ headers: {}, socket: { remoteAddress: "203.0.113.9" } }) === false,
+);
+
+section("DNS rebinding: a loopback peer that names another host is not local");
+
+for (const host of ["localhost", "LOCALHOST:3001", "127.0.0.1", "127.0.0.1:3001", "127.9.9.9:80", "[::1]", "[::1]:3001"]) {
+  ok(`loopback Host: ${host}`, isLoopbackHost(host) === true);
+}
+for (const host of [
+  "rebind.attacker.example:3001",
+  "localhost.attacker.example",
+  "127.0.0.1.nip.io",
+  "foo.localhost",
+  "localhost:0",
+  "localhost:65536",
+  "0x7f.1",
+  "2130706433",
+  "[::ffff:127.0.0.1]",
+  "",
+  undefined,
+]) {
+  ok(`not a loopback Host: ${JSON.stringify(host)}`, isLoopbackHost(host) === false);
+}
+ok(
+  "a rebinding request from the loopback peer is not local",
+  isDirectLocalRequest({
+    headers: { host: "rebind.attacker.example:3001" },
+    socket: { remoteAddress: "127.0.0.1" },
+  }) === false,
+);
+ok(
+  "a loopback request without a Host header is not local",
+  isDirectLocalRequest({ headers: {}, socket: { remoteAddress: "127.0.0.1" } }) === false,
 );
 
 // --- 2. the live boundary -------------------------------------------------
@@ -196,6 +259,25 @@ section("no proxy configured: loopback claims it, a forged header does not");
     const forgedFwd = await claimAttempt(server.base, { forwarded: "for=127.0.0.1" });
     equal("React forged Forwarded needs code", forgedFwd.reactNeedsCode, true);
     equal("a forged Forwarded header is refused", forgedFwd.status, 401);
+
+    // A page on an attacker's domain that resolves to 127.0.0.1: the browser
+    // connects from loopback, and Origin matches the Host it sends.
+    const rebindHost = `rebind.attacker.example:${new URL(server.base).port}`;
+    const rebindPage = await rawRequest(server.base, "/setup", { headers: { host: rebindHost } });
+    ok("a rebinding page is asked for the code", rebindPage.text.includes("Setup code"));
+    const rebindClaim = await rawRequest(server.base, "/setup", {
+      method: "POST",
+      headers: {
+        host: rebindHost,
+        origin: `http://${rebindHost}`,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+      },
+      body: "password=a-good-password&confirm=a-good-password",
+    });
+    equal("a rebinding claim without the code is refused", rebindClaim.status, 401);
+    ok("and gets no session cookie", !String(rebindClaim.headers["set-cookie"] || "").includes("wa.sid"));
 
     const honest = await claimAttempt(server.base, {});
     ok("a plain loopback request is not asked for a code", honest.asksForCode === false);

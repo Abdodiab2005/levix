@@ -24,8 +24,13 @@ const secrets = require("./src/config/secrets.cjs");
 const { renderFallbackPage } = require("./src/panel/fallback-page.cjs");
 const { PanelSessionStore } = require("./src/panel/session-store.cjs");
 const { getQrCode } = require("./src/utils/storage.cjs");
-const { clientAddress, isDirectLocalRequest } = require("./src/utils/requestOrigin.cjs");
-const { blockedFor, recordFailure, clearAttempts } = require("./src/panel/login-throttle.cjs");
+const { clientKey, isDirectLocalRequest } = require("./src/utils/requestOrigin.cjs");
+const {
+  blockedFor,
+  recordFailure,
+  clearAttempts,
+  rememberDevice,
+} = require("./src/panel/login-throttle.cjs");
 const { isPanelSessionValid, stampPanelSession } = require("./src/panel/session-auth.cjs");
 const { requestResetCode, completeReset } = require("./src/panel/password-reset.cjs");
 const recoveryEmail = require("./src/panel/recovery-email.cjs");
@@ -67,9 +72,9 @@ function isAllowedMutationRequest(req) {
   if (fetchSite === "cross-site") return false;
 
   // Real Chromium can submit a top-level auth form with Origin:null and no
-  // Sec-Fetch-Site header. Login is still protected by the password and
-  // TCP-peer throttling. Do not generalize this exception to setup, dashboard
-  // APIs, or logout.
+  // Sec-Fetch-Site header. Login is still protected by the password and the
+  // guess budget (src/panel/login-throttle.cjs). Do not generalize this
+  // exception to setup, dashboard APIs, or logout.
   if (origin === "null" && !fetchSite && OPAQUE_ORIGIN_AUTH_PATHS.has(req.path)) {
     return true;
   }
@@ -307,8 +312,8 @@ app.post("/setup", (req, res, next) => {
   if (secrets.hasDashboardPassword())
     return json ? res.status(409).json({ ok: false, redirect: "/" }) : res.redirect("/");
 
-  const peer = clientAddress(req);
-  const retryAfter = blockedFor(peer);
+  const peer = clientKey(req);
+  const retryAfter = blockedFor(req);
   if (retryAfter) {
     res.set("Retry-After", String(retryAfter));
     const error = { code: "tooManyAttempts", message: "Too many attempts. Try again later." };
@@ -318,7 +323,7 @@ app.post("/setup", (req, res, next) => {
   const { password, confirm, code } = req.body || {};
 
   if (!isLocalRequest(req) && !secrets.setupCodeMatches(code)) {
-    recordFailure(peer);
+    recordFailure(req);
     logger.warn({ ip: peer }, "[dashboard] Setup attempted with a wrong code");
     const error = { code: "wrongSetupCode", message: "Wrong setup code." };
     return gatewayError(req, res, 401, error, () => renderSetup(req, res, error, 401));
@@ -336,7 +341,8 @@ app.post("/setup", (req, res, next) => {
     return gatewayError(req, res, 400, detail, () => renderSetup(req, res, detail, 400));
   }
 
-  clearAttempts(peer);
+  clearAttempts(req);
+  rememberDevice(req, res);
   logger.info({ ip: peer }, "[dashboard] Password set — first run complete");
 
   req.session.regenerate((err) => {
@@ -409,8 +415,8 @@ app.post("/login", (req, res, next) => {
   if (!secrets.hasDashboardPassword())
     return json ? res.status(409).json({ ok: false, redirect: "/setup" }) : res.redirect("/setup");
 
-  const peer = clientAddress(req);
-  const retryAfter = blockedFor(peer);
+  const peer = clientKey(req);
+  const retryAfter = blockedFor(req);
   if (retryAfter) {
     res.set("Retry-After", String(retryAfter));
     const error = { code: "tooManyAttempts", message: "Too many attempts. Try again later." };
@@ -425,7 +431,7 @@ app.post("/login", (req, res, next) => {
   }
 
   if (!secrets.verifyDashboardPassword(req.body?.password)) {
-    recordFailure(peer);
+    recordFailure(req);
     logger.warn({ ip: peer }, "[dashboard] Failed login attempt");
     const error = { code: "incorrectPassword", message: "Incorrect Password" };
     return gatewayError(req, res, 401, error, () =>
@@ -439,7 +445,8 @@ app.post("/login", (req, res, next) => {
     );
   }
 
-  clearAttempts(peer);
+  clearAttempts(req);
+  rememberDevice(req, res);
 
   // A fresh id after login, or the id an attacker planted beforehand still works.
   req.session.regenerate((err) => {
@@ -468,8 +475,16 @@ app.post("/reset/request", async (req, res) => {
   if (!secrets.hasDashboardPassword()) {
     return res.status(400).json({ ok: false, reason: "no_password" });
   }
+  // A browser locked out of /reset/confirm could not use a code before it
+  // expires, so none is sent: the answer says how long to wait instead.
+  const blocked = blockedFor(req);
+  if (blocked) {
+    res.set("Retry-After", String(blocked));
+    res.set("Cache-Control", "no-store");
+    return res.status(429).json({ ok: false, reason: "throttled", retryAfter: blocked });
+  }
   const body = req.body || {};
-  const result = await requestResetCode(clientAddress(req), {
+  const result = await requestResetCode(clientKey(req), {
     channel: body.channel,
     lang: body.lang,
   });
@@ -497,8 +512,7 @@ app.post("/reset/confirm", (req, res) => {
   }
   // The lockout works both ways: a peer locked out of /login by wrong
   // passwords or wrong codes cannot keep guessing codes here either.
-  const peer = clientAddress(req);
-  const blocked = blockedFor(peer);
+  const blocked = blockedFor(req);
   if (blocked) {
     res.set("Retry-After", String(blocked));
     return res.status(429).json({ ok: false, reason: "throttled", retryAfter: blocked });
@@ -510,7 +524,7 @@ app.post("/reset/confirm", (req, res) => {
     // A wrong code counts toward the login lockout, so spraying guesses at
     // this door locks the same peer out of /login too.
     if (result.reason === "wrong_code" || result.reason === "too_many_attempts") {
-      recordFailure(peer);
+      recordFailure(req);
     }
     if (result.reason === "locked") {
       res.set("Retry-After", String(result.retryAfter));
@@ -566,6 +580,19 @@ function installFinalHandlers() {
       err?.name === "SyntaxError" ||
       err?.type === "entity.parse.failed" ||
       (typeof err?.message === "string" && err.message.includes("is not valid JSON"));
+
+    // A body the client got wrong (bad JSON, too large) is the client's
+    // error. The body parsers run before the login and origin checks, so at
+    // error level anyone could fill the size-capped error log with these and
+    // rotate real failures out of it.
+    if (status >= 400 && status < 500) {
+      logger.debug(
+        { type: err?.type || err?.name, status, method: req.method },
+        "[http] Rejected request body",
+      );
+      if (res.headersSent) return;
+      return res.status(status).json({ error: isSyntax ? "Invalid request body" : "Bad request" });
+    }
 
     if (isSyntax) {
       logger.error(

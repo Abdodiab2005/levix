@@ -428,7 +428,7 @@ try {
 
   res = await http.form("/setup", { password: "a-good-password", confirm: "a-good-password" });
   equal("setup signs the operator in", res.status, 303);
-  rawCookie = res.headers.get("set-cookie")?.split(";")[0] || "";
+  rawCookie = (res.headers.getSetCookie?.() || []).map((c) => c.split(";")[0]).join("; ");
   const sessionCookie = rawCookie;
   await bodyOf(res);
 

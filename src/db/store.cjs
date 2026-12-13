@@ -2576,6 +2576,10 @@ function stickerShaCount(sha) {
   return q("SELECT COUNT(*) AS n FROM stickers WHERE sha256 = ?").get(sha).n;
 }
 
+function stickerOwnersBySha(sha) {
+  return q("SELECT owner FROM stickers WHERE sha256 = ? ORDER BY owner").all(sha).map((row) => row.owner);
+}
+
 const STICKER_SORTS = {
   newest: "s.created_at DESC, s.id DESC",
   oldest: "s.created_at ASC, s.id ASC",
@@ -3266,6 +3270,7 @@ module.exports = {
   stickerUpdate,
   stickerDelete,
   stickerShaCount,
+  stickerOwnersBySha,
   stickerQuery,
   stickerPackMembership,
   stickerPacksUsing,

@@ -1,6 +1,21 @@
 (function () {
   if (!window.LevixHost || typeof window.LevixHost.request !== "function") return;
 
+  // Node listens on a unix socket here, reached only through request
+  // interception, which never sees a WebSocket. A WebSocket from this page
+  // would open a real TCP connection to 127.0.0.1, where any other app on the
+  // phone may listen; the WebView would send it the session cookie and show
+  // whatever QR code it pushed. Nothing in the app needs one.
+  try {
+    Object.defineProperty(window, "WebSocket", {
+      configurable: false,
+      writable: false,
+      value: function WebSocket() {
+        throw new Error("WebSocket is disabled in the Levix app");
+      },
+    });
+  } catch (e) {}
+
   function isLocal(url) {
     try {
       var u = new URL(url, location.href);

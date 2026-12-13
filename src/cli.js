@@ -139,9 +139,14 @@ export function createCliDataIdentity({
   if (owner.uid === 0) return direct;
 
   return async (fn) => {
-    proc.setegid(owner.gid);
+    // Supplementary groups count in every permission check too. Under sudo
+    // they are root's, so they are narrowed to the owner's group first and
+    // restored once root is back.
+    const groups = proc.getgroups();
+    proc.setgroups([owner.gid]);
     let changedUid = false;
     try {
+      proc.setegid(owner.gid);
       proc.seteuid(owner.uid);
       changedUid = true;
       return await fn();
@@ -150,6 +155,7 @@ export function createCliDataIdentity({
         if (changedUid) proc.seteuid(0);
       } finally {
         proc.setegid(0);
+        proc.setgroups(groups);
       }
     }
   };

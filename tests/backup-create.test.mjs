@@ -15,7 +15,7 @@ const { createBackup, describeBackupContents, setCaptureHookForTest } = require(
 const { maskAccount } = require("./src/backup/account.cjs");
 const { openBackup } = require("./src/backup/format.cjs");
 const { scheduleMediaPath } = require("./scheduler.cjs");
-const { webpPath, thumbPath } = require("./src/stickers/library.cjs");
+const { webpPath, thumbPath, audioPath } = require("./src/stickers/library.cjs");
 const { ROOT: memoryRoot } = require("./src/utils/memory.cjs");
 const kdf = { N: 32768, r: 8, p: 1 };
 const password = "backup-create-password-123";
@@ -73,6 +73,10 @@ for (const [id, sha] of [["c".repeat(16), shaA], ["d".repeat(16), shaB]]) {
   writeFileSync(webpPath(sha), `webp-${sha.slice(0, 2)}`, { mode: 0o600 });
   writeFileSync(thumbPath(sha), `thumb-${sha.slice(0, 2)}`, { mode: 0o600 });
 }
+// A sound sticker: the sound file is named by the image and its owner.
+const soundFile = audioPath(shaA, owner);
+writeFileSync(soundFile, "OggS-sound", { mode: 0o600 });
+const soundEntry = `stickers/ab/${soundFile.split(/[\\/]/).pop()}`;
 db.prepare("INSERT INTO sticker_packs (id, owner, name, name_key, created_at, updated_at) VALUES (?,?, 'Pack', 'pack',1,1)").run(pack, owner);
 db.prepare("INSERT INTO schedules (id,type,target_jid,message,status,created_at,media) VALUES (?, 'once', ?, 'hi', 'pending',1,?)")
   .run("schedule-one", "chat@g.us", JSON.stringify({ kind: "image", mimeType: "image/png" }));
@@ -106,9 +110,10 @@ try { file = await createBackup({ password, kdf }); }
 finally { setCaptureHookForTest(null); }
 equal("stage contains only filtered database and selected files", stagedFiles?.join(","), [
   "filtered.db", "media/schedules/schedule-one", "memory/chats/chat.md", "memory/global.md", "persona.md",
-  `stickers/ab/${shaA}.thumb.webp`, `stickers/ab/${shaA}.webp`,
+  `stickers/ab/${shaA}.thumb.webp`, `stickers/ab/${shaA}.webp`, soundEntry,
   `stickers/cd/${shaB}.thumb.webp`, `stickers/cd/${shaB}.webp`,
 ].sort().join(","));
+ok("the sound entry carries the owner tag", /^stickers\/ab\/[0-9a-f]{64}\.[0-9a-f]{16}\.audio\.ogg$/.test(soundEntry));
 const first = await unpack(file);
 for (const table of ["reaction_events", "reaction_state", "reaction_slot_aliases", "reaction_invalidations"])
   equal(`${table} excluded`, first.copy.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0);
@@ -129,7 +134,7 @@ equal("secrets plaintext", JSON.stringify(JSON.parse(first.memory["secrets.json"
   JSON.stringify({ gemini_api_key: "gemini-plain-test-key", openai_api_key: "openai-plain-test-key" }));
 ok("secrets.json absent from extract folder", !existsSync(join(first.dest, "secrets.json")));
 for (const entry of ["persona.md", "memory/global.md", "memory/chats/chat.md",
-  `stickers/ab/${shaA}.webp`, `stickers/cd/${shaB}.thumb.webp`, "media/schedules/schedule-one"])
+  `stickers/ab/${shaA}.webp`, `stickers/cd/${shaB}.thumb.webp`, "media/schedules/schedule-one", soundEntry])
   ok(`${entry} copied`, readFileSync(join(first.dest, entry)).equals(readFileSync(join(data,
     entry === "persona.md" ? "ai-persona.md" : entry))));
 first.copy.close();
@@ -161,7 +166,7 @@ const withApiNote = await createBackup({ password, kdf });
 ok("plain API key note permitted", existsSync(withApiNote.path));
 const sourceFiles = [join(data, "ai-persona.md"), join(memoryRoot, "global.md"),
   join(memoryRoot, "chats", "chat.md"), webpPath(shaA), thumbPath(shaA),
-  webpPath(shaB), thumbPath(shaB), scheduleMediaPath("schedule-one")];
+  webpPath(shaB), thumbPath(shaB), scheduleMediaPath("schedule-one"), soundFile];
 const sourceBytes = sourceFiles.reduce((sum, filePath) => sum + statSync(filePath).size, 0);
 const databaseBytes = statSync(join(data, "levix.db")).size +
   (existsSync(join(data, "levix.db-wal")) ? statSync(join(data, "levix.db-wal")).size : 0);

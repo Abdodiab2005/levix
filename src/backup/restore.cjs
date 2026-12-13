@@ -15,7 +15,8 @@ const { readPairedAccount, maskAccount, accountsMatch } = require("./account.cjs
 const { writeJournal, readJournal, clearJournal, writeOutcome, readOutcome, atomicJson } = require("./journal.cjs");
 const uploads = require("./uploads.cjs");
 const extensions = require("./extensions.cjs");
-const { buildPlan, appliedPlan, currentDigests, digestsFrom, restorableRows, publicPlan } = require("./plan.cjs");
+const { buildPlan, appliedPlan, currentDigests, digestsFrom, restorableRows, publicPlan,
+  manifestMatches } = require("./plan.cjs");
 
 const root = () => {
   const folder = ensureDataDir("restore");
@@ -350,6 +351,10 @@ async function restorePinnedUpload(id, file, password, onProgress, { confirmDest
   const opened = await openBackup({ path: file, password });
   schemaCheck(opened.manifest);
   const total = spaceCheck(opened.manifest);
+  // Activation can run while the backup is being opened. Its journal is what
+  // recovery needs after a crash, so it is checked again here, synchronously,
+  // before this restore writes its own.
+  if (readJournal()) throw new BackupError("BUSY", "A restore is awaiting recovery");
   onProgress?.({ phase: "verify", bytes: 0, totalBytes: total });
   const restoreId = crypto.randomBytes(16).toString("hex");
   const dir = stageRoot(restoreId);
@@ -390,7 +395,15 @@ async function restorePinnedUpload(id, file, password, onProgress, { confirmDest
       if (copy.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
         throw new BackupError("DAMAGED", "Backup database failed integrity check");
       classifyTables(copy);
+      // Before migrating: the manifest describes the rows as they were written.
+      if (opened.manifest.digests && !manifestMatches(opened.manifest.digests,
+        digestsFrom(restorableRows(copy), secretsPayload?.settings ?? {})))
+        throw new BackupError("DAMAGED", "Backup manifest does not match its contents");
       migrate(copy);
+      // A sticker hash names that sticker's files on disk.
+      if (copy.prepare(`SELECT 1 FROM stickers WHERE sha256 IS NULL OR length(sha256) != 64
+        OR sha256 GLOB '*[^0-9a-f]*' LIMIT 1`).get())
+        throw new BackupError("DAMAGED", "Backup holds an invalid sticker reference");
       // Persona and account parts of the plan; applySettings adds the exact
       // settings and API key changes inside its transaction and decides there.
       plan = buildPlan({
@@ -449,6 +462,9 @@ function pendingStatus() {
   } catch (error) { if (error.code === "ENOENT") return { waiting: false, lastOutcome }; throw error; }
 }
 function discardPending() {
+  // A journal means a restore or an activation is using the pending data, or
+  // recovery will need it after a restart.
+  if (readJournal()) throw new BackupError("BUSY", "A restore is awaiting recovery");
   const pending = dataPath("restore", "pending");
   if (!fs.existsSync(pending)) return;
   const trash = dataPath("restore", `${crypto.randomBytes(16).toString("hex")}.trash`);

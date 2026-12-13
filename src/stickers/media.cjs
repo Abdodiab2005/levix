@@ -61,10 +61,48 @@ function sniff(buffer) {
   return null;
 }
 
+// Every input goes through here. `-max_pixels` makes the decoder itself refuse
+// a frame over the input limit before allocating it, whatever the container
+// headers or the probe said: a small file can declare a 16384x16384 picture.
 function sourceArgs(sniffed, input) {
   const demux = DEMUX[sniffed?.mime];
   if (!demux) throw new StickerError("UNSUPPORTED_TYPE");
-  return ["-f", demux, "-protocol_whitelist", "file,pipe", "-i", input];
+  return [
+    "-max_pixels",
+    String(L.MAX_INPUT_PIXELS),
+    "-f",
+    demux,
+    "-protocol_whitelist",
+    "file,pipe",
+    "-i",
+    input,
+  ];
+}
+
+// FFmpeg prints real stream and duration lines indented by two spaces. A
+// metadata value the file carries (a title, a comment) is printed indented
+// further, so text that imitates these lines cannot match. Every video stream
+// is returned: by default FFmpeg converts the largest one, not the first.
+const VIDEO_STREAM_RE =
+  /^ {2}Stream #\d+:\d+[^\n]*?: Video:[^\n]*?,\s*(\d{1,5})x(\d{1,5})(?=\s|,)/gm;
+const DURATION_RE = /^ {2}Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/m;
+
+// libavutil's refusal under -max_pixels. A codec that stores its size only in
+// the bitstream is refused while probing, before any stream line has a size.
+const MAX_PIXELS_RE = /exceeds specified max pixel count/;
+
+function probedVideoStreams(stderr) {
+  if (MAX_PIXELS_RE.test(String(stderr)))
+    throw new StickerError("DIMENSIONS_TOO_LARGE", { limit: L.MAX_INPUT_SIDE });
+  return [...String(stderr).matchAll(VIDEO_STREAM_RE)].map((m) => ({
+    width: Number(m[1]),
+    height: Number(m[2]),
+  }));
+}
+
+function probedDurationMs(stderr) {
+  const t = DURATION_RE.exec(String(stderr));
+  return t ? Math.round((Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])) * 1000) : null;
 }
 
 function dimensions(width, height) {
@@ -148,12 +186,12 @@ async function inspect(filePath, sniffed, maxSourceSeconds = L.VIDEO_MAX_SOURCE_
       if (error.code === "TIMEOUT") throw error;
       stderr = String(error.cause || "");
     }
-    const d = /Stream #\d+:\d+[^\n]*Video:[^\n]*?,\s*(\d{1,5})x(\d{1,5})(?=\s|,)/.exec(stderr);
-    const t = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
-    if (!d || !t) throw new StickerError("CORRUPT");
-    width = Number(d[1]);
-    height = Number(d[2]);
-    durationMs = Math.round((Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])) * 1000);
+    const streams = probedVideoStreams(stderr);
+    const probed = probedDurationMs(stderr);
+    if (!streams.length || probed === null) throw new StickerError("CORRUPT");
+    for (const stream of streams) dimensions(stream.width, stream.height);
+    ({ width, height } = streams[0]);
+    durationMs = probed;
     animated = true;
   } else {
     const meta = readImageMeta(b);
@@ -176,16 +214,11 @@ async function inspect(filePath, sniffed, maxSourceSeconds = L.VIDEO_MAX_SOURCE_
         if (error.code === "TIMEOUT") throw error;
         throw new StickerError("CORRUPT", {}, { cause: error });
       }
-      const stream = /Stream #\d+:\d+[^\n]*Video:[^\n]*?,\s*(\d{1,5})x(\d{1,5})(?=\s|,)/.exec(
-        stderr,
-      );
-      if (!stream || Number(stream[1]) !== width || Number(stream[2]) !== height)
+      const streams = probedVideoStreams(stderr);
+      if (!streams.length || streams.some((s) => s.width !== width || s.height !== height))
         throw new StickerError("CORRUPT");
-      const time = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
-      if (time)
-        durationMs = Math.round(
-          (Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3])) * 1000,
-        );
+      const probed = probedDurationMs(stderr);
+      if (probed !== null) durationMs = probed;
     }
   }
   dimensions(width, height);
@@ -620,6 +653,9 @@ async function createSticker({
 
 async function toPng(buffer, { signal } = {}) {
   const meta = webp.parse(buffer);
+  // A received sticker is somebody else's file: its canvas is checked before
+  // anything decodes it.
+  dimensions(meta.width, meta.height);
   let result;
   if (meta.animated) {
     result = await renderAnimatedWebp(
@@ -790,4 +826,5 @@ module.exports = {
   filterGraph,
   validateOverlay,
   compositeWebpFrames: webpFrames,
+  sourceArgsForTest: sourceArgs,
 };

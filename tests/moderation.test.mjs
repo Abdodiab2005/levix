@@ -306,6 +306,46 @@ section("anti-link deletes, warns, and kicks at the group limit");
   equal("link warnings cleared after kick", store.getUserWarnings(groupId, USER_PN).length, 0);
 }
 
+section("anti-link judges every link, in linear time");
+{
+  const { detectAntiLink } = require("./src/commands/group/antilink.cjs");
+  const groupId = "120363-links@g.us";
+  const check = (text, antilink) =>
+    detectAntiLink(groupMsg(groupId, { text }), { antilink: { enabled: true, ...antilink } });
+  const whitelist = { mode: "WHITELIST", allowed_domains: ["example.com"] };
+  equal("an allowed link passes", check("see https://example.com/a", whitelist), null);
+  equal(
+    "an allowed link in front does not carry a forbidden one",
+    check("https://example.com/a and https://spam.example/b", whitelist)?.detail,
+    "spam.example",
+  );
+  equal(
+    "a blacklisted domain after another link is caught",
+    check("www.ok.example then bad.example/x", { mode: "BLACKLIST", blocked_domains: ["bad.example"] })?.detail,
+    "bad.example",
+  );
+  equal("an uppercase scheme is a link", check("HTTP://SPAM.EXAMPLE/x", { mode: "ALL" })?.detail, "spam.example");
+  equal("plain text has no link", check("no links here", { mode: "ALL" }), null);
+  equal(
+    "a price after an allowed link is not a link",
+    check("https://example.com/item costs 12.50 USD", whitelist),
+    null,
+  );
+  equal("a price alone is not a link", check("costs 12.50, or 3.14.", { mode: "ALL" }), null);
+  equal("a dotted-quad address is a link", check("see 192.0.2.1/x", { mode: "ALL" })?.detail, "192.0.2.1");
+  equal("a number with a scheme is a link", check("http://12.50/x", { mode: "ALL" })?.detail, "12.0.0.50");
+  for (const [name, body] of [
+    ["letters", "a".repeat(65536)],
+    ["digits", "1".repeat(65536)],
+    ["a scheme and letters", `http://${"a".repeat(65529)}`],
+  ]) {
+    const started = process.hrtime.bigint();
+    check(body, { mode: "ALL" });
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    ok(`${name}: ${ms.toFixed(1)} ms`, ms < 250);
+  }
+}
+
 section("media control and forbidden words share the same warn/kick path");
 {
   const groupId = "120363-media@g.us";
@@ -2005,12 +2045,24 @@ section("prototype keys are an unknown field, not a lookup crash");
       prototypeError?.message,
       "Refusing a prototype path",
     );
+    const leafError = throws("assignPath rejects a __proto__ leaf", () => {
+      policyCommand.assignPath({}, "flag.__proto__", 1);
+    });
+    equal("the leaf rejection names the guard", leafError?.message, "Refusing a prototype path");
     ok("assignPath did not pollute Object.prototype", Object.prototype[marker] === undefined);
+    const inherited = {};
+    policyCommand.assignPath(inherited, `toString.${marker}`, 1);
+    ok(
+      "an inherited key becomes an own object",
+      Object.hasOwn(inherited, "toString") && inherited.toString[marker] === 1,
+    );
+    ok("the shared toString is untouched", Object.prototype.toString[marker] === undefined);
     const nested = {};
     policyCommand.assignPath(nested, "decay.days", 12);
     equal("assignPath still writes an INTS path", nested.decay.days, 12);
   } finally {
     delete Object.prototype[marker];
+    delete Object.prototype.toString[marker];
   }
 }
 

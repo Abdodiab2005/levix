@@ -61,10 +61,33 @@ function currentDigests() {
   return { settings: rows.settings, apiKeys, effective, plus: rows.plus ?? {} };
 }
 
-// Command permissions decide who may run what, so even adding overrides to an
-// install that has none needs the operator's confirmation.
-const ACCESS_KEYS = Object.freeze(["command_permissions"]);
+// Command permissions decide who may run what, and a provider base URL or the
+// WhatsApp proxy decides where an API key, the proxy password and every
+// WhatsApp connection go. Even adding one to an install that has none needs
+// the operator's confirmation.
+const ACCESS_KEYS = Object.freeze([
+  "command_permissions",
+  ...settings.SECRET_DESTINATION_KEYS.map((key) => `setting:${key}`),
+]);
 const changesAccess = (part) => part.added.some((key) => ACCESS_KEYS.includes(key));
+
+/**
+ * Does the manifest describe the staged data? The preview is built from the
+ * manifest before anything is extracted, so a manifest that lies would show
+ * the operator one restore and apply another. Keys this build does not restore
+ * are left out on both sides, which keeps backups from older builds valid.
+ */
+function manifestMatches(claimed, staged) {
+  const restorable = (key) => RESTORABLE_BOT_KEYS.includes(key);
+  const apiKey = (key) => settings.SECRET_SETTING_KEYS.includes(key);
+  const same = (a = {}, b = {}, keep = () => true) => {
+    const left = Object.entries(a).filter(([key]) => keep(key)).sort(([x], [y]) => x.localeCompare(y));
+    const right = Object.entries(b).filter(([key]) => keep(key)).sort(([x], [y]) => x.localeCompare(y));
+    return JSON.stringify(left) === JSON.stringify(right);
+  };
+  return same(claimed.settings, staged.settings, restorable) &&
+    same(claimed.apiKeys, staged.apiKeys, apiKey) && same(claimed.plus, staged.plus);
+}
 
 function compare(source, target) {
   const result = { added: [], replaced: [], removed: [], unchanged: [], kept: [] };
@@ -220,4 +243,5 @@ function publicPlan(plan) {
     plus: plan.plus ?? emptyPlus() };
 }
 
-module.exports = { digest, digestsFrom, restorableRows, currentDigests, buildPlan, appliedPlan, publicPlan };
+module.exports = { digest, digestsFrom, restorableRows, currentDigests, buildPlan, appliedPlan, publicPlan,
+  manifestMatches };

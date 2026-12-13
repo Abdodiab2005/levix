@@ -88,18 +88,26 @@ function memorySources() {
 function referencedFiles(database, paired) {
   if (!paired) return [];
   const files = memorySources().map(([source, entry]) => ({ source, entry, kind: "memory", stable: false }));
-  const shas = database.prepare("SELECT DISTINCT sha256 FROM stickers ORDER BY sha256").all();
-  for (const { sha256: sha } of shas) {
+  const rows = database.prepare("SELECT sha256, owner FROM stickers ORDER BY sha256, owner").all();
+  const seen = new Set();
+  for (const { sha256: sha, owner } of rows) {
     if (!shaRe.test(sha)) throw new BackupError("IO", "Invalid sticker reference");
-    const webp = library.webpPath(sha);
-    if (fs.existsSync(webp)) files.push({ source: webp,
-      entry: `stickers/${sha.slice(0, 2)}/${sha}.webp`, kind: "sticker", stable: true });
-    const thumb = library.thumbPath(sha);
-    if (fs.existsSync(thumb)) files.push({ source: thumb,
-      entry: `stickers/${sha.slice(0, 2)}/${sha}.thumb.webp`, kind: "sticker", stable: true });
-    const audio = library.audioPath(sha);
+    const dir = `stickers/${sha.slice(0, 2)}`;
+    if (!seen.has(sha)) {
+      seen.add(sha);
+      const webp = library.webpPath(sha);
+      if (fs.existsSync(webp)) files.push({ source: webp,
+        entry: `${dir}/${sha}.webp`, kind: "sticker", stable: true });
+      const thumb = library.thumbPath(sha);
+      if (fs.existsSync(thumb)) files.push({ source: thumb,
+        entry: `${dir}/${sha}.thumb.webp`, kind: "sticker", stable: true });
+      const legacy = library.legacyAudioPath(sha);
+      if (fs.existsSync(legacy)) files.push({ source: legacy,
+        entry: `${dir}/${sha}.audio.ogg`, kind: "sticker", stable: true });
+    }
+    const audio = library.audioPath(sha, owner);
     if (fs.existsSync(audio)) files.push({ source: audio,
-      entry: `stickers/${sha.slice(0, 2)}/${sha}.audio.ogg`, kind: "sticker", stable: true });
+      entry: `${dir}/${path.basename(audio)}`, kind: "sticker", stable: true });
   }
   for (const { id } of database.prepare("SELECT id FROM schedules WHERE media IS NOT NULL AND media != '' ORDER BY id").all()) {
     if (!mediaIdRe.test(id)) throw new BackupError("IO", "Invalid schedule media reference");

@@ -22,7 +22,15 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
         HostLog.event("boot: starting host")
-        LevixHostService.start(context)
+        try {
+            LevixHostService.start(context)
+        } catch (error: IllegalStateException) {
+            // QUICKBOOT_POWERON is not a protected broadcast: any installed app
+            // can send it. Android 12+ refuses a foreground-service start from
+            // a broadcast it does not exempt, and an uncaught refusal here would
+            // crash the process that runs the bot.
+            HostLog.event("boot: start refused (${error.javaClass.simpleName})")
+        }
     }
 
     companion object {

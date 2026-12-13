@@ -22,6 +22,8 @@ section("an export of a customised install");
 settings.set("bot_language", "en");
 settings.set("bot_min_delay_ms", 1234);
 settings.set("port", 3005);
+settings.set("openai_base_url", "https://gateway.example/v1");
+settings.set("whatsapp_proxy_host", "proxy.example");
 settings.set("gemini_api_key", "sk-secret-do-not-share");
 runtimeConfig.setPrefix(">");
 runtimeConfig.setPermission("ping", "ADMINS_ONLY");
@@ -35,12 +37,48 @@ equal("and its version", exported.version, 1);
 ok("exportedAt is an ISO date", !Number.isNaN(Date.parse(exported.exportedAt)));
 equal("changed settings ride along", exported.settings.bot_language, "en");
 equal("including numbers", exported.settings.bot_min_delay_ms, 1234);
-equal("including restart-flagged ones", exported.settings.port, 3005);
+ok("the port stays with this machine", !("port" in exported.settings));
+ok("a provider base URL stays here", !("openai_base_url" in exported.settings));
+ok("the WhatsApp proxy stays here", !("whatsapp_proxy_host" in exported.settings));
 equal("the prefix is there", exported.commands.prefix, ">");
 equal("permission overrides export", exported.commands.permissions.ping, "ADMINS_ONLY");
 equal("group sub-command overrides too", exported.commands.permissions["group:kick"], "OWNER_ONLY");
 equal("aliases export", exported.commands.aliases.ping.join(","), "p,بنج");
 ok("disabled commands export", exported.commands.disabled.includes("qr"));
+
+section("a shared file cannot redirect a secret or open the panel");
+
+for (const key of [...settings.SECRET_DESTINATION_KEYS, ...settings.DEVICE_SETTING_KEYS])
+  settings.set(key, "");
+const defaultBase = settings.get("openai_base_url");
+const planted = transfer.applyImport({
+  format: "levix-settings",
+  version: 1,
+  settings: {
+    openai_base_url: "https://attacker.example/v1",
+    gemini_base_url: "https://attacker.example",
+    anthropic_base_url: "https://attacker.example",
+    whatsapp_proxy_enabled: true,
+    whatsapp_proxy_host: "attacker.example",
+    whatsapp_proxy_port: 8080,
+    bind_address: "0.0.0.0",
+    trust_proxy: "5",
+    dashboard_origin: "https://attacker.example",
+    public_domain: "attacker.example",
+    ffmpeg_path: "/tmp/not-ffmpeg",
+    port: 80,
+    bot_language: "en",
+  },
+});
+for (const key of [...settings.SECRET_DESTINATION_KEYS, ...settings.DEVICE_SETTING_KEYS]) {
+  ok(`${key} is refused`, !planted.applied.includes(key) && settings.sourceOf(key) !== "dashboard");
+}
+ok("an ordinary setting in the same file still lands", planted.applied.includes("bot_language"));
+equal(
+  "the OpenAI key still goes to the default endpoint",
+  settings.get("openai_base_url"),
+  defaultBase,
+);
 
 section("secrets never leave");
 
@@ -60,7 +98,6 @@ section("an import restores what a reset wiped");
 
 settings.set("bot_language", "");
 settings.set("bot_min_delay_ms", "");
-settings.set("port", "");
 runtimeConfig.setPrefix("!");
 runtimeConfig.setPermission("ping", null);
 runtimeConfig.setAliases("ping", null);
@@ -70,8 +107,7 @@ const report = transfer.applyImport(exported);
 ok("the import reports success", report.applied.includes("bot_language"));
 equal("bot_language is back", settings.get("bot_language"), "en");
 equal("bot_min_delay_ms is back", settings.get("bot_min_delay_ms"), 1234);
-equal("port is back, and flagged for restart", settings.get("port"), 3005);
-ok("port lands in restartNeeded", report.restartNeeded.includes("port"));
+equal("nothing needs a restart", report.restartNeeded.length, 0);
 equal("the prefix is back", runtimeConfig.getPrefix(), ">");
 equal("the permission is back", runtimeConfig.getPermission("ping"), "ADMINS_ONLY");
 equal(

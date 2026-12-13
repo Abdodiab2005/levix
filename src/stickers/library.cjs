@@ -208,7 +208,13 @@ function storageError(error) {
   return error;
 }
 
+// Every sticker file path is built here, from a hash read back from the
+// database. A restored backup carries its own rows, so the hash is checked
+// before it becomes part of a path.
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
 function bucket(sha) {
+  if (!SHA256_RE.test(String(sha))) throw new StickerError("NOT_FOUND");
   return dataPath("stickers", sha.slice(0, 2));
 }
 
@@ -220,17 +226,51 @@ function thumbPath(sha) {
   return path.join(bucket(sha), `${sha}.thumb.webp`);
 }
 
-// The sound of a video sticker. WebP cannot carry audio, so it rides beside
-// the image under the same hash and goes out as a voice note after the sticker.
-function audioPath(sha) {
+// The sound of a video sticker. WebP cannot carry audio, so it is a file beside
+// the image. Its name holds the owner as well as the image hash: two people can
+// save the same image, and each one's sticker plays only the sound that owner
+// gave it. The owner part is a hash of the owner key, so the name is always 16
+// hex characters whatever the key holds.
+function audioPath(sha, owner) {
+  const tag = crypto.createHash("sha256").update(`levix-sticker-owner|${owner}`).digest("hex");
+  return path.join(bucket(sha), `${sha}.${tag.slice(0, 16)}.audio.ogg`);
+}
+
+// The name Levix 5.2.3 used: the image hash alone, so the first sound saved
+// for an image played for every owner of that image. Never written now. It is
+// read only while one sticker uses the image, and handed to that sticker's
+// owner before a second owner saves the same image (claimLegacyAudio).
+function legacyAudioPath(sha) {
   return path.join(bucket(sha), `${sha}.audio.ogg`);
 }
 
-function hasAudioFile(sha) {
+function isFile(file) {
   try {
-    return fs.statSync(audioPath(sha)).isFile();
+    return fs.statSync(file).isFile();
   } catch {
     return false;
+  }
+}
+
+/** The sound file of one sticker row, or null when it has none. */
+function rowAudioPath(row) {
+  const own = audioPath(row.sha256, row.owner);
+  if (isFile(own)) return own;
+  const legacy = legacyAudioPath(row.sha256);
+  return isFile(legacy) && store.stickerShaCount(row.sha256) === 1 ? legacy : null;
+}
+
+function claimLegacyAudio(sha) {
+  const legacy = legacyAudioPath(sha);
+  if (!isFile(legacy)) return;
+  const owners = store.stickerOwnersBySha(sha);
+  if (owners.length !== 1) return;
+  const target = audioPath(sha, owners[0]);
+  try {
+    if (isFile(target)) fs.rmSync(legacy, { force: true });
+    else fs.renameSync(legacy, target);
+  } catch (error) {
+    throw storageError(error);
   }
 }
 
@@ -275,11 +315,20 @@ function rmQuiet(file) {
   }
 }
 
+/** Remove a file that must not survive; failing to is a storage error. */
+function removeOrFail(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch (error) {
+    throw storageError(error);
+  }
+}
+
 function removeIfOrphan(sha) {
   if (!sha || store.stickerShaCount(sha) > 0) return;
   rmQuiet(webpPath(sha));
   rmQuiet(thumbPath(sha));
-  rmQuiet(audioPath(sha));
+  rmQuiet(legacyAudioPath(sha));
   try {
     fs.rmdirSync(bucket(sha));
   } catch {
@@ -293,7 +342,7 @@ function versionOf(sha) {
 
 function stickerDto(row, packIds) {
   const version = versionOf(row.sha256);
-  const hasAudio = hasAudioFile(row.sha256);
+  const hasAudio = rowAudioPath(row) !== null;
   return {
     id: row.id,
     name: row.name,
@@ -416,7 +465,7 @@ function saveSticker(owner, input) {
     // one copy, and hand the original sticker back.
     writeIfAbsent(webpPath(sha), buffer);
     if (thumb) writeIfAbsent(thumbPath(sha), thumb);
-    if (audio) writeIfAbsent(audioPath(sha), audio);
+    if (audio && !rowAudioPath(existing)) writeIfAbsent(audioPath(sha, bound.key), audio);
     return {
       sticker: present(bound, store.stickerGet(bound.key, existing.id)),
       created: false,
@@ -431,9 +480,14 @@ function saveSticker(owner, input) {
   const id = newId();
   const now = Date.now();
   try {
+    claimLegacyAudio(sha);
     writeIfAbsent(webpPath(sha), buffer);
     if (thumb) writeIfAbsent(thumbPath(sha), thumb);
-    if (audio) writeIfAbsent(audioPath(sha), audio);
+    // No row of this owner uses this image yet, so a sound file under the
+    // owner's name is left over from a delete that could not remove it. The
+    // new row gets the sound it came with, or none.
+    if (audio) writeAtomic(audioPath(sha, bound.key), audio);
+    else removeOrFail(audioPath(sha, bound.key));
     store.stickerInsert({
       id,
       owner: bound.key,
@@ -456,6 +510,7 @@ function saveSticker(owner, input) {
       const raced = store.stickerFindBySha(bound.key, sha);
       if (raced) return { sticker: present(bound, raced), created: false };
     }
+    if (audio && !store.stickerFindBySha(bound.key, sha)) rmQuiet(audioPath(sha, bound.key));
     removeIfOrphan(sha);
     throw storageError(error);
   }
@@ -486,8 +541,10 @@ function readBytes(owner, id, which) {
     which === "thumb"
       ? thumbPath(row.sha256)
       : which === "audio"
-        ? audioPath(row.sha256)
+        ? rowAudioPath(row)
         : webpPath(row.sha256);
+  // A sticker without sound is an ordinary "no audio", not a damaged library.
+  if (file === null) throw new StickerError("NOT_FOUND");
   try {
     return fs.readFileSync(file);
   } catch (error) {
@@ -582,6 +639,7 @@ function deleteStickers(owner, ids, options = {}) {
     for (const packId of touched) store.stickerPackRenumber(packId);
     return rows.map((row) => row.sha256);
   });
+  for (const row of rows) rmQuiet(audioPath(row.sha256, row.owner));
   for (const sha of new Set(shas)) removeIfOrphan(sha);
   return { deleted: rows.map((row) => row.id) };
 }
@@ -680,7 +738,10 @@ function deletePack(owner, id, options = {}) {
     for (const item of exclusive) store.stickerDelete(item.id);
     return exclusive;
   });
-  for (const item of removed) removeIfOrphan(item.sha256);
+  for (const item of removed) {
+    rmQuiet(audioPath(item.sha256, bound.key));
+    removeIfOrphan(item.sha256);
+  }
   return { deletedPack: pack.id, deletedStickers: removed.map((item) => item.id) };
 }
 
@@ -873,5 +934,6 @@ module.exports = {
   webpPath,
   thumbPath,
   audioPath,
+  legacyAudioPath,
   readAudio,
 };

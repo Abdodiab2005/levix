@@ -1076,18 +1076,25 @@ try {
   }
   equal("the fifth wrong confirm burns the code", lastReason, "too_many_attempts");
 
-  const locked = httpClient(server2.base);
-  res = await locked.form("/login", { password: NEXT_PASSWORD });
-  equal("those guesses locked login", res.status, 429);
+  // The guesses came from a signed-in browser, so they spent that browser's
+  // own budget (src/panel/login-throttle.cjs).
+  res = await again.form("/login", { password: NEXT_PASSWORD });
+  equal("those guesses locked login for that browser", res.status, 429);
 
-  res = await locked.json("/reset/confirm", {
+  res = await again.json("/reset/confirm", {
     code: live,
     password: "another-good-1",
     confirm: "another-good-1",
   });
-  equal("and they lock /reset/confirm for the same peer", res.status, 429);
+  equal("and they lock /reset/confirm for the same browser", res.status, 429);
   equal("the reason is throttled", (await res.json()).reason, "throttled");
   ok("with Retry-After", Number(res.headers.get("retry-after")) > 0);
+
+  // Another browser keeps its own budget, so one browser's wrong codes do not
+  // lock the operator out of a second device.
+  const other = httpClient(server2.base);
+  res = await other.form("/login", { password: NEXT_PASSWORD });
+  equal("another browser can still sign in", res.status, 303);
 
   res = await again.json("/dashboard/api/recovery-email/start", {
     email: OTHER,
