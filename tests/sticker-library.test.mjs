@@ -852,6 +852,75 @@ section("a write the disk refuses is storage unavailable");
   }
 }
 
+section("each owner keeps only the sound they gave a sticker");
+{
+  const image = "shared-image";
+  const alice = person("1111111111111111");
+  const mallory = person("2222222222222222");
+  const bob = person("3333333333333333");
+  const a = save(alice, image, { audioBuffer: Buffer.from("OggS-alice-private") });
+  const b = save(bob, image);
+  equal("a second owner of the same image gets no sound", b.sticker.hasAudio, false);
+  throws("and cannot read the first owner's sound", () => library.readAudio(bob, b.sticker.id));
+  const m = save(mallory, image, { audioBuffer: Buffer.from("OggS-mallory-replacement") });
+  equal(
+    "the first owner's sound is untouched",
+    library.readAudio(alice, a.sticker.id).toString(),
+    "OggS-alice-private",
+  );
+  equal(
+    "the other owner plays their own",
+    library.readAudio(mallory, m.sticker.id).toString(),
+    "OggS-mallory-replacement",
+  );
+  equal("the silent owner stays silent", library.getSticker(bob, b.sticker.id).hasAudio, false);
+  library.deleteStickers(alice, [a.sticker.id], { confirm: true });
+  ok(
+    "deleting one owner's sticker removes only that sound",
+    !existsSync(library.audioPath(sha256(Buffer.from(image)), alice.key)),
+  );
+  equal(
+    "the other owner's sound remains",
+    library.readAudio(mallory, m.sticker.id).toString(),
+    "OggS-mallory-replacement",
+  );
+}
+
+section("a 5.2.3 sound file is used only while one sticker uses its image");
+{
+  const legacyImage = "legacy-image";
+  const sha = sha256(Buffer.from(legacyImage));
+  const dana = person("4444444444444444");
+  const erin = person("5555555555555555");
+  const d = save(dana, legacyImage);
+  writeFileSync(library.legacyAudioPath(sha), "OggS-legacy-dana");
+  equal(
+    "the only owner still hears a 5.2.3 sound",
+    library.readAudio(dana, d.sticker.id).toString(),
+    "OggS-legacy-dana",
+  );
+  const e = save(erin, legacyImage);
+  equal("a second owner does not get it", e.sticker.hasAudio, false);
+  equal(
+    "the first owner keeps it",
+    library.readAudio(dana, d.sticker.id).toString(),
+    "OggS-legacy-dana",
+  );
+  ok("the 5.2.3 file became the first owner's", !existsSync(library.legacyAudioPath(sha)));
+
+  const ambiguous = "ambiguous-image";
+  const shaB = sha256(Buffer.from(ambiguous));
+  const f = save(dana, ambiguous);
+  const g = save(erin, ambiguous);
+  writeFileSync(library.legacyAudioPath(shaB), "OggS-unknown-writer");
+  equal(
+    "a 5.2.3 sound shared by two owners plays for neither",
+    library.getSticker(dana, f.sticker.id).hasAudio,
+    false,
+  );
+  throws("not even when read directly", () => library.readAudio(erin, g.sticker.id));
+}
+
 section("sound rides beside the sticker, and a missing thumbnail still previews");
 {
   const who = self();
@@ -869,7 +938,7 @@ section("sound rides beside the sticker, and a missing thumbnail still previews"
   equal("a silent sticker has no audio url", mute.sticker.audioUrl, null);
   throws("reading a missing sound is NOT_FOUND", () => library.readAudio(who, mute.sticker.id));
 
-  const loudFile = library.audioPath(loud.sticker.sha256 || sha256(Buffer.from("loud-sticker")));
+  const loudFile = library.audioPath(sha256(Buffer.from("loud-sticker")), who.key);
   ok("the sound file exists", existsSync(loudFile));
   library.deleteStickers(who, [loud.sticker.id], { confirm: true });
   ok("deleting the sticker removes its sound", !existsSync(loudFile));

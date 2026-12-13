@@ -25,7 +25,18 @@ async function downloadTarget(target) {
   if (Number.isFinite(size) && size > WHATSAPP_MEDIA_MAX_BYTES) {
     throw new StickerError("TOO_LARGE", { limitBytes: WHATSAPP_MEDIA_MAX_BYTES });
   }
-  const buffer = await downloadMedia(downloadContentFromMessage, target.media, target.type);
+  // The declared size is the sender's claim; the download stops at the limit
+  // whatever the message says.
+  let buffer;
+  try {
+    buffer = await downloadMedia(downloadContentFromMessage, target.media, target.type, {
+      maxBytes: WHATSAPP_MEDIA_MAX_BYTES,
+    });
+  } catch (error) {
+    if (error?.message === "MEDIA_TOO_LARGE")
+      throw new StickerError("TOO_LARGE", { limitBytes: WHATSAPP_MEDIA_MAX_BYTES });
+    throw error;
+  }
   if (buffer.length > WHATSAPP_MEDIA_MAX_BYTES) {
     throw new StickerError("TOO_LARGE", { limitBytes: WHATSAPP_MEDIA_MAX_BYTES });
   }

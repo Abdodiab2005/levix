@@ -163,6 +163,68 @@ try {
 } catch (e) {
   equal("header size rejected", e.code, "DIMENSIONS_TOO_LARGE");
 }
+section("a file cannot talk its way past the size limit");
+{
+  // 6000x6000 in 100 KB, with a title that imitates a 64x64 stream line and a
+  // one-second duration. Before the fix the probe read the title.
+  const spoof = make("spoof.mp4", [
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=black:s=6000x6000:r=1:d=1",
+    "-c:v",
+    "mpeg4",
+    "-metadata",
+    "title=Stream #0:0: Video: h264, yuv420p, 64x64, 1 fps Duration: 00:00:01.00",
+  ]);
+  try {
+    await media.inspect(spoof.file, media.sniff(spoof.bytes));
+    ok("a title imitating a small stream is ignored", false);
+  } catch (e) {
+    equal("a title imitating a small stream is ignored", e.code, "DIMENSIONS_TOO_LARGE");
+  }
+  const second = make("two-streams.mp4", [
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=black:s=64x64:r=1:d=1",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=black:s=6000x6000:r=1:d=1",
+    "-map",
+    "0",
+    "-map",
+    "1",
+    "-c:v",
+    "mpeg4",
+  ]);
+  try {
+    await media.inspect(second.file, media.sniff(second.bytes));
+    ok("a large second video stream counts too", false);
+  } catch (e) {
+    equal("a large second video stream counts too", e.code, "DIMENSIONS_TOO_LARGE");
+  }
+  // The decoder refuses an oversized frame even if a probe were fooled.
+  const decoded = spawnSync(bin, [
+    "-hide_banner",
+    ...media.sourceArgsForTest({ mime: "video/mp4" }, spoof.file),
+    "-frames:v",
+    "1",
+    "-f",
+    "null",
+    "-",
+  ]);
+  ok("FFmpeg refuses to decode the 6000x6000 frame", decoded.status !== 0);
+  const bigWebp = make("big.webp", ["-f", "lavfi", "-i", "color=c=red:s=5000x5000:d=1", "-frames:v", "1"]);
+  try {
+    await media.toPng(bigWebp.bytes);
+    ok("!toimage refuses an oversized sticker before decoding", false);
+  } catch (e) {
+    equal("!toimage refuses an oversized sticker before decoding", e.code, "DIMENSIONS_TOO_LARGE");
+  }
+}
+
 section("graph");
 const opts = normalizeOptions({
   fit: "cover",
