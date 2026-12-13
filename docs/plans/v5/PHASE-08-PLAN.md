@@ -254,14 +254,12 @@ tokens at most 24 h. Offline beyond `exp` disables paid capabilities; Core is un
   "levix-plus-verifier", bodySha256, installation, method, nonce (16 random bytes), path, ts }`;
   headers `x-levix-installation`, `x-levix-key` (claim only), `x-levix-nonce`,
   `x-levix-timestamp`, `x-levix-signature`. Verifier rejects `|ts - now| > 5 min` and a reused nonce
-  (stored 10 min).
-- Verifier: `subscriptionsv2.get`; check `packageName`, product id in the configured set,
-  state, `expiryTime`, `testPurchase` (refused unless the deployment allows test purchases);
-  first binding requires `obfuscatedExternalAccountId === installationId`; acknowledge server-side
-  when `ACKNOWLEDGEMENT_STATE_PENDING`, after the binding is stored; return a token.
-- One active installation per purchase token. A claim from another installation (restore, new
-  phone) moves the binding; the old installation gets an `inactive` token (`rsn: "rebound"`) at
-  its next refresh. At most 3 moves per token per 30 days (D-08-3).
+  (server-side replay protection).
+- The private verifier validates Google Play purchases and enforces its installation-binding,
+  acknowledgement and abuse-prevention policies server-side. The public client relies on the
+  signed entitlement response, not local purchase state.
+- Restoring to another installation follows the verifier's device policy. The previous installation
+  is deactivated according to the public entitlement contract.
 - Refresh: signed `POST /v1/refresh` `{ seq }` (the installation is in the signed envelope and
   header) every 12 h with jitter, first one
   60 s after boot only if a record exists. Backoff 1 min, 5 min, 15 min, 1 h, 6 h cap; single
@@ -291,9 +289,9 @@ allowance, canceled 72 h, grace 24 h, never past `pexp` otherwise.
 
 Installation id and public key; SHA-256 of each purchase token plus the token sealed with a
 service key (needed to call Play); product id, state, expiry, acknowledgement; binding history
-(installation ids, timestamps, move count); used nonces for 10 minutes; RTDN message ids for 7
-days. No WhatsApp data, phone number, email, IP address in storage (IP only in transient rate
-limiting). Retention: rows deleted 90 days after subscription expiry or on support request.
+(installation ids, timestamps, move count); replay and notification deduplication records.
+No WhatsApp data, phone number, email, IP address in storage (IP only in transient rate
+limiting). Retention and deletion are governed by the published privacy policy.
 
 ### 4.6 Threat model
 
@@ -321,7 +319,7 @@ limiting). Retention: rows deleted 90 days after subscription expiry or on suppo
 | --- | --- | --- |
 | D-08-1 | Paid artifact: Play AAB built by a private pipeline that adds the runtime? | Yes; public builds stay Free |
 | D-08-2 | Verifier host name and deployment (VPS beside levix.leviro.net?) | `https://levix-plus.leviro.net`, owner deploys |
-| D-08-3 | Rebind policy: one active installation, 3 moves per 30 days | Accept |
+| D-08-3 | Installation-binding and abuse-prevention policy | Managed by the private verifier |
 | D-08-4 | Play product id and base plan id (Play Console), Egypt price | Owner creates; read from Play, not assumed |
 | D-08-5 | Entitlement signing key generation and custody | Owner generates offline like the Terms key |
 | D-08-6 | Plus customizations in backups (v1 excludes `ext:*`) | Exclude in v1, revisit |
