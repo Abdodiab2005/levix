@@ -35,7 +35,7 @@ jobs:
     env:
       GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -54,8 +54,10 @@ jobs:
     name: tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -76,8 +78,10 @@ jobs:
     name: package installs and boots
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -110,8 +114,10 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -135,8 +141,10 @@ jobs:
     name: container persists its volume
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: build, start, claim, restart, upgrade
@@ -162,8 +170,10 @@ jobs:
     name: android apk builds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -173,12 +183,12 @@ jobs:
       - run: npm ci
       - run: npm --prefix frontend ci
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: 'temurin'
           java-version: '17'
       - name: Cache Android build cache & Node runtime
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/levix-android
@@ -228,7 +238,7 @@ jobs:
           node -e 'JSON.parse(require("node:fs").readFileSync("android-r8.json", "utf8"))'
           cat android-r8.json
       - name: Upload R8 release evidence
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-r8-evidence
           retention-days: 7
@@ -252,7 +262,7 @@ jobs:
         run: ./gradlew :app:assembleDebug -PlevixIsolatedDebug=true --stacktrace
       - name: Upload the isolated QA APK
         if: github.event_name == 'workflow_dispatch' && inputs.qa_apk
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: levix-qa-apk
           retention-days: 7
@@ -262,10 +272,11 @@ jobs:
       # Baseline is the actual PR base, with the same Node/SDK/runtime and key.
       - name: Check out Phase 09 comparison baseline
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/v5-phase-09')
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: .phase09-baseline
+          persist-credentials: false
       - name: Measure Play dependency impact on the GitHub APK
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/v5-phase-09')
         shell: bash
@@ -283,7 +294,7 @@ jobs:
             phase09-play-impact.json
       - name: Save Phase 09 Play impact evidence
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/v5-phase-09')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase09-play-impact
           path: |
@@ -303,14 +314,14 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
       # Release-variant APKs and the AAB are signed with the debug key and are not kept as artifacts.
       - name: Upload size report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-size-report
           retention-days: 7
           path: |
             android-size.json
       - name: Upload Debug APKs
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-debug-apks
           path: |
