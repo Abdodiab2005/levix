@@ -93,6 +93,11 @@ The active development proposal is [docs/plans/v6/README.md](docs/plans/v6/READM
   dedicated test account only with the owner's authorization.
 - **No automatic release.** Never push to `main`, merge, tag, publish a GitHub
   release, or upload to Google Play without the owner's explicit approval.
+- **Workflow actions are pinned.** Every third-party `uses:` names a full
+  commit SHA followed by its `# vX.Y.Z` comment, which Dependabot updates, and
+  every `actions/checkout` sets `persist-credentials: false`. A moved tag
+  cannot change the code a release job runs with its secrets
+  (`tests/workflow-pinning.test.mjs`).
 - **Delegated implementers** (AI coding agents working under an orchestrator)
   change only the files their brief names and do not run tests or builds; the
   orchestrator runs every gate and reviews every diff.
@@ -1234,8 +1239,14 @@ at that hash (`removeIfOrphan`).
 A video source with `options.sound: true` (panel "Keep the sound", bot
 `!sticker sound` / `صوت`) also stores its audio track, trimmed like the picture
 and 0.1 s shorter, as mono 48 kHz Opus in Ogg (about 32 kbps, at most
-`AUDIO_MAX_BYTES`) at `<sha>.audio.ogg` beside the WebP. The DTO carries
-`hasAudio` and `audioUrl` (`GET /stickers/:id/audio`).
+`AUDIO_MAX_BYTES`) at `<sha>.<tag>.audio.ogg` beside the WebP, one file per
+owner: `<tag>` is the first 16 hex characters of a SHA-256 of the owner key
+(`library.audioPath(sha, owner)`), so two owners of the same image never share
+or replace each other's sound. A 5.2.3 file named `<sha>.audio.ogg` plays only
+while a single sticker row uses that image; when a second owner saves it, the
+file is renamed to the first owner's name (`claimLegacyAudio`). Every sticker
+path goes through `bucket()`, which refuses a hash that is not 64 lowercase hex
+characters. The DTO carries `hasAudio` and `audioUrl` (`GET /stickers/:id/audio`).
 
 Sending (`studio.sendStickers`, `sendLibrarySticker`) passes
 `src/stickers/sound.cjs` `soundContent()` to `sock.sendMessage` as
@@ -1368,7 +1379,16 @@ holds: a missing setting, API key or persona keeps its value. `src/backup/plan.c
 builds the restore plan (added, replaced, removed, unchanged, kept) for the
 preview from the manifest digests; the job decides from the before/after values
 inside the apply transaction, side effects included, and rolls back with
-`CONFIRM_REQUIRED` unless the request sent `confirmDestructive: true`. Account data waits until
+`CONFIRM_REQUIRED` unless the request sent `confirmDestructive: true`. The
+preview trusts the manifest, so the job recomputes the settings, API key and
+Plus digests from the staged database and refuses a backup whose manifest does
+not match (`DAMAGED`, `manifestMatches()` in `plan.cjs`). Adding or changing a
+setting that says where a secret is sent (`SECRET_DESTINATION_KEYS`: the
+provider base URLs and the WhatsApp proxy) counts as destructive, like
+`command_permissions`. A sticker row whose hash is not 64 hex characters is
+refused. A restore re-reads the journal after the backup is opened, and
+`DELETE /backup/pending` answers `BUSY` while a journal exists, so neither can
+overwrite an activation that recovery still needs. Account data waits until
 the matching WhatsApp account is paired, then activates before roles and
 schedules load. A different account cannot activate it.
 
@@ -1377,6 +1397,16 @@ Android's `PanelBridge` delegates `uploadBackup(callId, token, maxBytes)` and
 panel socket. Upload is pinned to `POST /dashboard/api/backup/restore/uploads`;
 save is pinned to `GET /dashboard/api/backup/exports/<64 lowercase hex>`.
 Only small results and progress cross the JavaScript bridge.
+
+On Android, Node listens only on `<data>/panel.sock`, so nothing of Levix's
+listens on 127.0.0.1:3001 and another app may. Every WebView request therefore
+goes through `shouldInterceptRequest`, which answers every path itself (a
+refusal included) and never returns `null`, because `null` lets the WebView
+fetch the URL over TCP. A WebSocket upgrade cannot be intercepted, so
+`panel-bridge.js` replaces `window.WebSocket` with a constructor that throws,
+and `dashboardSocketOptions()` uses polling only (`upgrade: false`) when
+`window.LevixHost` exists. The terminal QR printer is not attached on Android
+(`LEVIX_ANDROID=1`), so a pairing QR never reaches `host.log`.
 
 ## Dashboard (`frontend/` + `public/` + `src/routes/dashboard.api.esm.js`)
 
@@ -1405,7 +1435,12 @@ JSON file (`GET /dashboard/api/settings/export`, `src/services/
 settingsTransfer.cjs`) and imports a friend's file back
 (`POST .../settings/import`). The module enforces this: secrets never
 leave and an import can never plant one (API keys, the proxy password — every
-`type: "secret"` setting is skipped on both sides). The recovery email is
+`type: "secret"` setting is skipped on both sides). Settings that say where a
+secret is sent (`sendsSecret: true`: the provider base URLs and the WhatsApp
+proxy) and settings that belong to one machine (`local: true`: port, bind
+address, trust proxy, public domain, extra origin, FFmpeg path) are neither
+exported nor imported, so a shared file cannot point a saved API key at
+another server or open the panel on another address. The recovery email is
 account security (`auth:recovery-email`), sealed outside this file, so export
 omits it and import cannot plant it. Only settings whose
 source is the dashboard are exported, so untouched keys keep following the
@@ -1431,6 +1466,10 @@ setup code printed in the terminal at startup, so a bot that comes up on a
 public IP can't be claimed by whoever finds the port first. See "Configuration"
 for how a value resolves. Browser mutations must be same-origin; an opaque
 `Origin: null` request cannot use the localhost shortcut to claim first run.
+The shortcut also needs a loopback `Host` header (`localhost`, a 127/8
+address or `[::1]`, `isLoopbackHost()` in `src/utils/requestOrigin.cjs`): a
+page on another site that re-resolves its own name to 127.0.0.1 (DNS
+rebinding) sends its own name as `Host` and is asked for the setup code.
 
 **Language and theme.** `public/ui-boot.js` is the first element in the
 `<head>` of the SPA and every gateway page. It sets `lang`, `dir` and
@@ -1544,7 +1583,16 @@ used by `src/panel/password-reset.cjs`): the code is hashed, lives 10 minutes,
 allows five attempts, and requests are throttled per peer and globally across
 the two channels. An email code is bound to the address it was sent to;
 removing or replacing that address cancels it, and redeem refuses when the
-saved address differs. A WhatsApp code is not bound to the email. Wrong guesses count toward the login lockout, a peer that is locked out cannot
+saved address differs. A WhatsApp code is not bound to the email. Every
+password or code guess (`/setup`, `/login`, `/reset/confirm`, the password
+change, recovery email binding, backup password checks) goes through one guard,
+`src/panel/login-throttle.cjs`: five failures per 15 minutes for each client,
+counted per recognized browser, else per valid session, else per address (IPv4,
+or the IPv6 /64), and 20 shared by every client the panel does not recognize.
+A browser that signed in before carries `levix_device` (HttpOnly, SameSite=Lax,
+90 days, HMAC-signed with the session secret and bound to the password epoch),
+so it keeps its own five tries while strangers exhaust the shared 20. The
+cookie never authenticates anything. Wrong guesses count toward the login lockout, a peer that is locked out cannot
 keep guessing at `/reset/confirm`, and ten wrong codes in 24 hours lock reset
 for the whole process until the oldest ages out (`locked`). A successful
 reset bumps the password epoch so older panel sessions die. The email channel
@@ -1802,7 +1850,10 @@ logger.debug('Debug info');
     `VERSION=` line) and published by `scripts/publish-installer.sh`. Never
     commit a generated copy, never add a second installer, and keep that
     `VERSION="latest"` line exactly one assignment on one line — the generator
-    and `tests/installer.test.mjs` both require it.
+    and `tests/installer.test.mjs` both require it. Everything that acts runs
+    inside `main`, called on the last line, so a cut-off download runs nothing.
+    The unit file is found through root's `npm root -g`, never the current
+    directory.
 25. **Keep the loaders manifest-friendly.** `command.handler.js` and
     `group.cjs` read a directory, and fall back to a generated `_manifest.cjs`
     when there isn't one (that's how the single-executable build works). If you
