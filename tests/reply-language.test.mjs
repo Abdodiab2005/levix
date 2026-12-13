@@ -73,6 +73,28 @@ equal("a mention is not English", detectLang("@201234567890"), "ar");
 equal("an id is not English", detectLang("3fa85f64-5717-4562-b3fc-2c963f66afa6"), "ar");
 equal("2d6 is not English", detectLang("2d6"), "ar");
 equal("digits are not English", detectLang("12 + 30"), "ar");
+equal("an e-mail address is not English", detectLang("me@example.com"), "ar");
+equal("text before a link in the same token still counts", detectLang("hello عربي:https://example.com"), "ar");
+equal("English before a link counts", detectLang("look:https://example.com"), "en");
+
+section("auto detection is linear on a 65,536-character message");
+
+// detectLang runs on every incoming message. The regular expressions it used
+// before backtracked over long tokens: 2.5 s for 65,536 letters, 5 s for
+// dots or punctuation, blocking every chat while it ran.
+for (const [name, body] of [
+  ["letters", "a".repeat(65536)],
+  ["digits", "1".repeat(65536)],
+  ["dots", `a${".".repeat(65534)}a`],
+  ["punctuation", `a${"!?.,".repeat(16383)}a`],
+  ["Arabic letters", "ع".repeat(65536)],
+  ["mentions", "@".repeat(65536)],
+]) {
+  const started = process.hrtime.bigint();
+  detectLang(body);
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  ok(`${name}: ${ms.toFixed(1)} ms`, ms < 250);
+}
 
 section("a command's own keywords are syntax, not English");
 

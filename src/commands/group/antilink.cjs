@@ -137,9 +137,22 @@ const command = {
 };
 
 // --- The Message Handler Logic ---
-const linkRegex = new RegExp(
-  /(https?:\/\/(?:www\.|(?!www))[a-zA-Z0-9][a-zA-Z0-9-]+[a-zA-Z0-9]\.[^\s]{2,}|www\.[a-zA-Z0-9][a-zA-Z0-9-]+[a-zA-Z0-9]\.[^\s]{2,}|https?:\/\/[a-zA-Z0-9]+\.[^\s]{2,}|[a-zA-Z0-9]+\.[^\s]{2,})/i,
-);
+// Every alternative starts at a literal (`http`, `www.`) except the bare
+// domain, which may only start where a run of letters and digits starts.
+// Without that lookbehind the bare-domain branch re-scans the rest of a long
+// word from every position in it: a 65,536-letter message took 2.6 s.
+const LINK_PATTERN =
+  /(https?:\/\/(?:www\.|(?!www))[a-zA-Z0-9][a-zA-Z0-9-]+[a-zA-Z0-9]\.[^\s]{2,}|www\.[a-zA-Z0-9][a-zA-Z0-9-]+[a-zA-Z0-9]\.[^\s]{2,}|https?:\/\/[a-zA-Z0-9]+\.[^\s]{2,}|(?<![a-zA-Z0-9])[a-zA-Z0-9]+\.[^\s]{2,})/gi;
+
+/** The host a link points at, without a leading `www.`, or null when it does not parse. */
+function linkDomain(link) {
+  try {
+    const url = new URL(/^https?:\/\//i.test(link) ? link : `http://${link}`);
+    return url.hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
 
 function detectAntiLink(msg, settings) {
   const groupId = msg?.key?.remoteJid;
@@ -147,26 +160,21 @@ function detectAntiLink(msg, settings) {
   const antilinkConfig = settings?.antilink;
   if (!antilinkConfig?.enabled) return null;
 
-  const body = visibleText(msg.message);
-  if (!linkRegex.test(body)) return null;
-  const foundLinks = body.match(linkRegex);
-  let domain;
-  try {
-    domain = new URL(
-      foundLinks[0].startsWith("http") ? foundLinks[0] : `http://${foundLinks[0]}`,
-    ).hostname.replace("www.", "");
-  } catch {
-    return null;
-  }
-
   const allowed = Array.isArray(antilinkConfig.allowed_domains) ? antilinkConfig.allowed_domains : [];
   const blocked = Array.isArray(antilinkConfig.blocked_domains) ? antilinkConfig.blocked_domains : [];
   const mode = String(antilinkConfig.mode || "ALL").toUpperCase();
-  let shouldDelete = mode === "ALL";
-  if (mode === "WHITELIST") shouldDelete = !allowed.includes(domain);
-  else if (mode === "BLACKLIST") shouldDelete = blocked.includes(domain);
-  if (!shouldDelete) return null;
-  return { rule: "link", reason: `antilink:${domain}`, detail: domain };
+
+  // Every link counts. Judging only the first let an allowed link in front
+  // carry a forbidden one behind it.
+  for (const [link] of visibleText(msg.message).matchAll(LINK_PATTERN)) {
+    const domain = linkDomain(link);
+    if (domain === null) continue;
+    let offending = mode === "ALL";
+    if (mode === "WHITELIST") offending = !allowed.includes(domain);
+    else if (mode === "BLACKLIST") offending = blocked.includes(domain);
+    if (offending) return { rule: "link", reason: `antilink:${domain}`, detail: domain };
+  }
+  return null;
 }
 
 async function handleAntiLink(sock, msg, _legacyConfig, _normalizeJid) {
