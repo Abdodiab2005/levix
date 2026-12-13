@@ -1041,7 +1041,7 @@
   "mergeConfirmBody": "As figurinhas permanecem na biblioteca. Os itens deste pacote são adicionados ao final do outro pacote, duplicatas são ignoradas e este pacote é então excluído.",
   "trimApplied": "O corte é aplicado quando a figurinha é criada.",
   "soundKeep": "Manter o som",
-  "soundKeepNote": "Uma figurinha WebP é muda. O som é enviado como mensagem de voz logo após a figurinha.",
+  "soundKeepNote": "No WhatsApp, é enviada como uma única figurinha com som. O arquivo WebP baixado contém apenas a animação.",
   "soundBadge": "Som",
   "stickerSound": "Som da figurinha",
   "soundNone": "Este vídeo não tem faixa de áudio, então a figurinha é criada sem som.",

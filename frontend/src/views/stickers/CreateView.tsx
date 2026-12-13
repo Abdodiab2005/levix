@@ -229,8 +229,8 @@ export const CreateView: React.FC<CreateViewProps> = ({
   const done = job.job?.state === "done" ? job.job.sticker : null;
   if (done) {
     return (
-      <div className="flex flex-col gap-4 max-w-md mx-auto">
-        <div className="aspect-square overflow-hidden rounded-2xl border border-line bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:20px_20px]">
+      <div className="mx-auto flex max-w-lg flex-col gap-4">
+        <div className="aspect-square overflow-hidden rounded-2xl border border-line bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:6.25%_6.25%]">
           <img
             src={done.url}
             alt={done.name || t("stickerPreview")}
@@ -240,7 +240,26 @@ export const CreateView: React.FC<CreateViewProps> = ({
         {job.job?.created === false && <p className="text-sm text-ok">{t("alreadyInLibrary")}</p>}
         {job.job?.qualityReduced && <p className="text-sm text-warn">{t("qualityReduced")}</p>}
         {job.job?.created !== false && <p className="text-sm text-ok">{t("stickerCreated")}</p>}
-        <div className="flex flex-wrap items-center gap-2">
+        {done.hasAudio && done.audioUrl && (
+          // biome-ignore lint/a11y/useMediaCaption: a sticker's sound may be a non-speech clip
+          <audio
+            key={done.audioUrl}
+            controls
+            preload="none"
+            src={done.audioUrl}
+            aria-label={t("stickerSound")}
+            className="w-full"
+          />
+        )}
+        <div className="flex items-center gap-2">
+          <Button
+            className="h-auto min-w-0 flex-1 whitespace-normal py-2"
+            disabled={!isConnected}
+            title={isConnected ? undefined : t("notConnectedHint")}
+            onClick={() => setSendOpen(true)}
+          >
+            {t("sendViaWhatsapp")}
+          </Button>
           <IconButton
             label={t("downloadWebp")}
             icon={<Download size={18} />}
@@ -259,19 +278,19 @@ export const CreateView: React.FC<CreateViewProps> = ({
                 .catch((err) => toast(explainError(t, err), "error"));
             }}
           />
+        </div>
+        {!isConnected && <p className="text-xs text-muted">{t("notConnectedHint")}</p>}
+        <div className="flex items-center gap-2">
           <Button
-            disabled={!isConnected}
-            title={isConnected ? undefined : t("notConnectedHint")}
-            onClick={() => setSendOpen(true)}
+            variant="primary"
+            className="h-auto min-w-0 flex-1 whitespace-normal py-2"
+            onClick={reset}
           >
-            {t("sendViaWhatsapp")}
-          </Button>
-          <Button onClick={() => setPackOpen(true)}>{t("addToPack")}</Button>
-          <Button variant="primary" onClick={reset}>
             {t("createAnother")}
           </Button>
-          <Button onClick={onGoLibrary}>{t("goToLibrary")}</Button>
           <OverflowMenu label={t("moreActions")}>
+            <MenuItem onSelect={() => setPackOpen(true)}>{t("addToPack")}</MenuItem>
+            <MenuItem onSelect={onGoLibrary}>{t("goToLibrary")}</MenuItem>
             <MenuItem
               onSelect={() => {
                 if (done.animated) toast(t("firstFrameHint"), "info");
@@ -297,7 +316,6 @@ export const CreateView: React.FC<CreateViewProps> = ({
             )}
           </OverflowMenu>
         </div>
-        {!isConnected && <p className="text-xs text-muted">{t("notConnectedHint")}</p>}
         <RecipientPicker
           open={sendOpen}
           busy={false}
