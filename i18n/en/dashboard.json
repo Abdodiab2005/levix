@@ -1041,7 +1041,7 @@
   "mergeConfirmBody": "Stickers stay in the library. Items from this pack are appended to the other pack, duplicates are skipped, and this pack is then deleted.",
   "trimApplied": "The trim is applied when the sticker is created.",
   "soundKeep": "Keep the sound",
-  "soundKeepNote": "A WebP sticker is silent. The sound is sent as a voice note right after the sticker.",
+  "soundKeepNote": "Sent in WhatsApp as one sticker with sound. Downloaded WebP files contain only the animation.",
   "soundBadge": "Sound",
   "stickerSound": "Sticker sound",
   "soundNone": "This video has no sound track, so the sticker is created without sound.",

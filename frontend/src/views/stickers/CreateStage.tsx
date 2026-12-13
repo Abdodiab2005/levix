@@ -47,12 +47,14 @@ export const CreateStage: React.FC<CreateStageProps> = ({
   onMoveLayer,
   label,
 }) => {
-  const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hits = useRef<HitBox[]>([]);
   const drag = useRef<Drag | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const scaleRef = useRef(1);
+
+  // CreateView supplies a browser object URL for the uploaded media.
+  const previewUrl =
+    mediaUrl.startsWith("blob:") && !/["'&<>\s]/.test(mediaUrl) ? mediaUrl : undefined;
 
   const rotate = options.rotate ?? 0;
   const place =
@@ -74,20 +76,6 @@ export const CreateStage: React.FC<CreateStageProps> = ({
     options.background && options.background !== "transparent" ? options.background : null;
 
   useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-    const apply = () => {
-      const size = Math.min(wrap.clientWidth, 512);
-      scaleRef.current = size > 0 ? size / CANVAS : 1;
-      wrap.style.setProperty("--stage-scale", String(scaleRef.current));
-    };
-    apply();
-    const observer = new ResizeObserver(apply);
-    observer.observe(wrap);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
@@ -103,7 +91,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
   useEffect(() => {
     const video = videoRef.current;
     const trim = options.trim;
-    if (!video || !trim || kind !== "video" || !mediaUrl) return;
+    if (!video || !trim || kind !== "video" || !previewUrl) return;
     const start = trim.start;
     const end = trim.start + trim.duration;
     const jump = () => {
@@ -118,7 +106,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
       video.removeEventListener("timeupdate", jump);
       video.removeEventListener("ended", jump);
     };
-  }, [options.trim, kind, mediaUrl]);
+  }, [options.trim, kind, previewUrl]);
 
   const point = (event: React.PointerEvent) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -178,61 +166,48 @@ export const CreateStage: React.FC<CreateStageProps> = ({
     drag.current = null;
   };
 
+  // Encoder coordinates start at the physical top-left in both UI directions.
   const mediaStyle: React.CSSProperties = {
-    position: "absolute",
-    left: imgLeft,
-    top: imgTop,
-    width: imgW,
-    height: imgH,
+    insetInlineStart: `${(imgLeft / CANVAS) * 100}%`,
+    insetBlockStart: `${(imgTop / CANVAS) * 100}%`,
+    width: `${(imgW / CANVAS) * 100}%`,
+    height: `${(imgH / CANVAS) * 100}%`,
     transform: `rotate(${rotate}deg)`,
-    transformOrigin: "center center",
-    maxWidth: "none",
-    pointerEvents: "none",
   };
+  const mediaClass = "pointer-events-none absolute max-w-none";
 
   return (
-    <div ref={wrapRef} className="w-full">
-      <div
-        className="relative mx-auto overflow-hidden rounded-2xl border border-line"
-        style={{
-          width: `calc(512px * var(--stage-scale, 1))`,
-          height: `calc(512px * var(--stage-scale, 1))`,
-        }}
-      >
-        <div
-          role="img"
-          aria-label={label}
-          className="absolute top-0 start-0 origin-top-left bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:32px_32px]"
-          style={{
-            width: CANVAS,
-            height: CANVAS,
-            transform: "scale(var(--stage-scale, 1))",
-          }}
-        >
-          {background && <div className="absolute inset-0" style={{ background }} />}
-          {place && kind === "video" ? (
-            <video
-              ref={videoRef}
-              src={mediaUrl}
-              muted
-              autoPlay
-              playsInline
-              loop={!options.trim}
-              style={mediaStyle}
-            />
-          ) : (
-            place && <img src={mediaUrl} alt="" draggable={false} style={mediaStyle} />
-          )}
-          <canvas
-            ref={canvasRef}
-            className="absolute inset-0 w-full h-full touch-none"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-          />
-        </div>
-      </div>
+    <div
+      dir="ltr"
+      role="img"
+      aria-label={label}
+      className="relative mx-auto aspect-square w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:6.25%_6.25%]"
+    >
+      {background && <div className="absolute inset-0" style={{ background }} />}
+      {place && kind === "video" ? (
+        <video
+          ref={videoRef}
+          src={previewUrl}
+          muted
+          autoPlay
+          playsInline
+          loop={!options.trim}
+          className={mediaClass}
+          style={mediaStyle}
+        />
+      ) : (
+        place && (
+          <img src={previewUrl} alt="" draggable={false} className={mediaClass} style={mediaStyle} />
+        )
+      )}
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 w-full h-full touch-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
     </div>
   );
 };
