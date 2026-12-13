@@ -1,43 +1,155 @@
-// Guess-throttling for the panel password. Shared by /login, /setup, and
-// POST /dashboard/api/security/password so a locked-out peer cannot keep
-// trying the same secret on another door.
+// One guess budget for every panel door that checks a secret: the password
+// (/login, the password change, backup export and restore, binding a recovery
+// email), the first-run setup code and the reset code.
 //
-// Keyed on the TCP peer, never on `req.ip`: with `trust proxy` set, a client
-// picks its own `req.ip` by writing a header.
+// Three limits apply, each over a sliding 15 minutes:
+//
+//   * 5 failures per client. A client is a recognised browser (below) or,
+//     for everyone else, the address clientKey() reports. That key follows
+//     `trust_proxy`, so behind the reverse proxy `levix domain` configures,
+//     one visitor's wrong guesses do not lock out every other visitor.
+//   * 20 failures shared by every client that is not a recognised browser.
+//     A guesser that rotates through addresses, or forges a forwarding header
+//     under a wrong `trust_proxy`, still gets 20 guesses per 15 minutes (80 an
+//     hour; ASVS 2.2.1 allows 100). The same cap bounds the synchronous scrypt
+//     work strangers can cause to 20 hashes per window, because a refused
+//     request never reaches the password check.
+//   * A recognised browser is one with a valid panel session or the device
+//     cookie a successful sign-in leaves. It keeps its own 5 and is outside
+//     the shared 20, so a stranger who spends the shared budget cannot lock
+//     the owner's browser out. The cookie proves nothing else: it never signs
+//     anyone in, it carries no account data, and a password change voids it.
+//
+// Memory stays small without an eviction rule: an unrecognised failure also
+// spends the shared budget, so at most 20 unrecognised keys hold failures at
+// any time, and recognised keys exist only for browsers that signed in.
+
+const crypto = require("node:crypto");
+const secrets = require("../config/secrets.cjs");
+const { clientKey } = require("../utils/requestOrigin.cjs");
+const { isPanelSessionValid } = require("./session-auth.cjs");
 
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
-const attempts = new Map();
+const SHARED_ATTEMPTS = 20;
+const DEVICE_COOKIE = "levix_device";
+const DEVICE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-function blockedFor(ip) {
-  const now = Date.now();
-  for (const [key, entry] of attempts) {
-    if (now - entry.firstAt > ATTEMPT_WINDOW_MS) attempts.delete(key);
+const failures = new Map(); // key -> failure times, oldest first, at most MAX_ATTEMPTS
+const shared = []; // failure times of unrecognised clients, at most SHARED_ATTEMPTS
+
+function prune(now) {
+  const cutoff = now - ATTEMPT_WINDOW_MS;
+  while (shared.length && shared[0] <= cutoff) shared.shift();
+  for (const [key, times] of failures) {
+    while (times.length && times[0] <= cutoff) times.shift();
+    if (!times.length) failures.delete(key);
   }
-  const entry = attempts.get(ip);
-  if (!entry || entry.count < MAX_ATTEMPTS) return 0;
-  const remaining = ATTEMPT_WINDOW_MS - (now - entry.firstAt);
-  return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
 }
 
-function recordFailure(ip) {
-  const now = Date.now();
-  const entry = attempts.get(ip);
-  if (!entry || now - entry.firstAt > ATTEMPT_WINDOW_MS) {
-    attempts.set(ip, { count: 1, firstAt: now });
-    return;
-  }
-  entry.count += 1;
+function deviceMac(id, expires) {
+  return crypto
+    .createHmac("sha256", secrets.getSessionSecret())
+    .update(`levix-device-v1|${id}|${expires}|${secrets.getPasswordUpdatedAt()}`)
+    .digest("base64url");
 }
 
-function clearAttempts(ip) {
-  attempts.delete(ip);
+function cookieValue(req, name) {
+  const header = req?.headers?.cookie;
+  if (typeof header !== "string") return null;
+  for (const part of header.split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
+  }
+  return null;
+}
+
+/** The id of a valid device cookie on this request, or null. */
+function deviceId(req, now = Date.now()) {
+  if (!secrets.hasDashboardPassword()) return null;
+  const value = cookieValue(req, DEVICE_COOKIE);
+  const match = /^v1\.([A-Za-z0-9_-]{22})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(value ?? "");
+  if (!match) return null;
+  const [, id, expires, mac] = match;
+  if (Number(expires) * 1000 <= now) return null;
+  const want = Buffer.from(deviceMac(id, expires));
+  const got = Buffer.from(mac);
+  return want.length === got.length && crypto.timingSafeEqual(want, got) ? id : null;
+}
+
+/** Whose budget this request spends, and whether it is a recognised browser. */
+function identify(req, now = Date.now()) {
+  const device = deviceId(req, now);
+  if (device) return { key: `device:${device}`, recognised: true };
+  if (req?.sessionID && isPanelSessionValid(req.session)) {
+    return { key: `session:${req.sessionID}`, recognised: true };
+  }
+  return { key: `client:${clientKey(req)}`, recognised: false };
+}
+
+/** Seconds until this request may guess again; 0 when it may guess now. */
+function blockedFor(req, now = Date.now()) {
+  prune(now);
+  const who = identify(req, now);
+  let until = 0;
+  const own = failures.get(who.key);
+  if (own && own.length >= MAX_ATTEMPTS) until = own[own.length - MAX_ATTEMPTS] + ATTEMPT_WINDOW_MS;
+  if (!who.recognised && shared.length >= SHARED_ATTEMPTS) {
+    until = Math.max(until, shared[shared.length - SHARED_ATTEMPTS] + ATTEMPT_WINDOW_MS);
+  }
+  return until > now ? Math.ceil((until - now) / 1000) : 0;
+}
+
+function recordFailure(req, now = Date.now()) {
+  prune(now);
+  const who = identify(req, now);
+  const times = failures.get(who.key) ?? [];
+  times.push(now);
+  if (times.length > MAX_ATTEMPTS) times.splice(0, times.length - MAX_ATTEMPTS);
+  failures.set(who.key, times);
+  if (!who.recognised) {
+    shared.push(now);
+    if (shared.length > SHARED_ATTEMPTS) shared.splice(0, shared.length - SHARED_ATTEMPTS);
+  }
+}
+
+/** A correct secret clears this client's own failures, never the shared budget. */
+function clearAttempts(req, now = Date.now()) {
+  failures.delete(identify(req, now).key);
+}
+
+/**
+ * Leave (or renew) the device cookie after a successful sign-in, so this
+ * browser keeps its own budget while strangers spend the shared one. Call it
+ * after the password exists, because the cookie is bound to its epoch.
+ */
+function rememberDevice(req, res, now = Date.now()) {
+  const id = deviceId(req, now) ?? crypto.randomBytes(16).toString("base64url");
+  const expires = String(Math.floor((now + DEVICE_TTL_MS) / 1000));
+  res.cookie(DEVICE_COOKIE, `v1.${id}.${expires}.${deviceMac(id, expires)}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: Boolean(req.secure),
+    path: "/",
+    maxAge: DEVICE_TTL_MS,
+  });
+}
+
+/** Test hook: forget every recorded failure. */
+function resetForTest() {
+  failures.clear();
+  shared.length = 0;
 }
 
 module.exports = {
   ATTEMPT_WINDOW_MS,
   MAX_ATTEMPTS,
+  SHARED_ATTEMPTS,
+  DEVICE_COOKIE,
   blockedFor,
   recordFailure,
   clearAttempts,
+  rememberDevice,
+  deviceId,
+  resetForTest,
 };

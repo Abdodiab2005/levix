@@ -18,9 +18,10 @@
 //
 // The code lives only in this process's memory — hashed, 10 minutes, five
 // verification attempts, single use. A restart clears it, which is fine:
-// requesting a new one costs one message. Requests are throttled per TCP peer
-// (never `req.ip`, same discipline as login-throttle) and globally, and the
+// requesting a new one costs one message. Requests are throttled per client
+// (clientKey(), the same key the login throttle uses) and globally, and the
 // throttle is the same whether the message goes to WhatsApp or to the relay.
+// The global cooldown is what bounds a client that forges its key.
 //
 // Five guesses per code and one code a minute still add up to 7,200 guesses
 // a day against a 6-digit code. So wrong codes also count against one budget
@@ -121,7 +122,7 @@ function resolveChannel(channel) {
  * is sent to the relay; anything else is English. The WhatsApp text keeps
  * the bot's reply language.
  *
- * @param {string} peer TCP peer, from clientAddress() — never req.ip
+ * @param {string} peer the client key, from clientKey()
  * @param {{ channel?: string, lang?: string }} [options]
  * @returns {Promise<object>} { ok: true } or { ok: false, reason, ... }
  */

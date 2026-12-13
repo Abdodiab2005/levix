@@ -73,8 +73,13 @@ const settings = require("../config/settings.cjs");
 const { ffmpegInfo, probeFfmpegVersion } = require("../utils/thumbnail.cjs");
 const memory = require("../utils/memory.cjs");
 const secrets = require("../config/secrets.cjs");
-const { clientAddress } = require("../utils/requestOrigin.cjs");
-const { blockedFor, recordFailure, clearAttempts } = require("../panel/login-throttle.cjs");
+const { clientKey } = require("../utils/requestOrigin.cjs");
+const {
+  blockedFor,
+  recordFailure,
+  clearAttempts,
+  rememberDevice,
+} = require("../panel/login-throttle.cjs");
 const {
   ATTACHMENT_MAX: FEEDBACK_ATTACHMENT_MAX,
   TOPICS: FEEDBACK_TOPICS,
@@ -1607,8 +1612,7 @@ router.post(
 
 router.post("/security/password", (req, res) => {
   const { current, next } = req.body || {};
-  const peer = clientAddress(req);
-  const retryAfter = blockedFor(peer);
+  const retryAfter = blockedFor(req);
   if (retryAfter) {
     res.set("Retry-After", String(retryAfter));
     return res.status(429).json({ success: false, error: "Too many attempts. Try again later." });
@@ -1617,9 +1621,12 @@ router.post("/security/password", (req, res) => {
   // Being signed in isn't enough: an unattended browser shouldn't be able to
   // lock the real operator out.
   if (!secrets.verifyDashboardPassword(current)) {
-    recordFailure(peer);
+    recordFailure(req);
     return res.status(401).json({ success: false, error: "Current password is wrong" });
   }
+  // Before the change: the new epoch voids this browser's device cookie, so
+  // afterwards the failures would no longer be found under its key.
+  clearAttempts(req);
 
   try {
     secrets.setDashboardPassword(next);
@@ -1627,8 +1634,8 @@ router.post("/security/password", (req, res) => {
     return badRequest(res, error.message);
   }
 
-  clearAttempts(peer);
   stampPanelSession(req.session);
+  rememberDevice(req, res);
   req.session.save((err) => {
     if (err)
       return res.status(500).json({ success: false, error: "Could not refresh the session" });
@@ -1686,14 +1693,14 @@ router.get("/recovery-email", (req, res) => {
 router.post(
   "/recovery-email/start",
   asyncRoute(async (req, res) => {
-    const peer = clientAddress(req);
-    const retryAfter = blockedFor(peer);
+    const peer = clientKey(req);
+    const retryAfter = blockedFor(req);
     if (retryAfter) return recoveryFailure(res, { reason: "throttled", retryAfter });
     if (!secrets.verifyDashboardPassword(req.body?.current)) {
-      recordFailure(peer);
+      recordFailure(req);
       return recoveryFailure(res, { reason: "wrong_password" });
     }
-    clearAttempts(peer);
+    clearAttempts(req);
 
     const result = await recoveryEmail.startVerification(req.body?.email, req.body?.lang, peer);
     if (!result.ok) return recoveryFailure(res, result);
