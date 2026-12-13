@@ -133,6 +133,43 @@ throttle.resetForTest();
   ok("but not the shared budget", throttle.blockedFor(visitor("192.0.2.99"), T0) > 0);
 }
 
+section("the machine itself keeps its own five tries");
+throttle.resetForTest();
+{
+  for (let i = 1; i <= 20; i++) throttle.recordFailure(visitor(`203.0.113.${i}`), T0);
+  ok("strangers spent the shared budget", throttle.blockedFor(visitor("203.0.113.99"), T0) > 0);
+  const local = { headers: { host: "127.0.0.1:3001" }, socket: { remoteAddress: "127.0.0.1" } };
+  equal("a request from the machine itself may still guess", throttle.blockedFor(local, T0), 0);
+  for (let i = 0; i < 5; i++) throttle.recordFailure(local, T0);
+  ok("and stops after five failures of its own", throttle.blockedFor(local, T0) > 0);
+  throttle.resetForTest();
+  for (let i = 1; i <= 20; i++) throttle.recordFailure(visitor(`203.0.113.${i}`), T0);
+  const rebinding = {
+    headers: { host: "rebind.attacker.example:3001" },
+    socket: { remoteAddress: "127.0.0.1" },
+  };
+  ok(
+    "a rebinding page in the owner's browser is a stranger",
+    throttle.blockedFor(rebinding, T0) > 0,
+  );
+  const forwarded = {
+    headers: { host: "127.0.0.1:3001", "x-forwarded-for": "198.51.100.1" },
+    socket: { remoteAddress: "127.0.0.1" },
+  };
+  ok("a forwarded request is a stranger", throttle.blockedFor(forwarded, T0) > 0);
+  const proxied = { ...local, app: { get: (name) => (name === "trust proxy" ? 1 : undefined) } };
+  ok("behind a configured proxy, loopback is a stranger", throttle.blockedFor(proxied, T0) > 0);
+  const unproxied = {
+    ...local,
+    app: { get: (name) => (name === "trust proxy" ? false : undefined) },
+  };
+  equal(
+    "an app with no proxy configured still knows the machine",
+    throttle.blockedFor(unproxied, T0),
+    0,
+  );
+}
+
 section("a device cookie cannot be forged, kept past expiry or carried across a password change");
 throttle.resetForTest();
 {

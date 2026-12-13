@@ -19,14 +19,20 @@
 //     the shared 20, so a stranger who spends the shared budget cannot lock
 //     the owner's browser out. The cookie proves nothing else: it never signs
 //     anyone in, it carries no account data, and a password change voids it.
+//   * A request from the machine itself keeps its own 5 outside the shared 20
+//     too. It is the test that lets first run skip the setup code: a loopback
+//     address and Host, no forwarding header and no proxy configured. Nobody
+//     off the machine can send that, so strangers who spend the shared budget
+//     cannot lock out the owner sitting at it.
 //
 // Memory stays small without an eviction rule: an unrecognised failure also
 // spends the shared budget, so at most 20 unrecognised keys hold failures at
-// any time, and recognised keys exist only for browsers that signed in.
+// any time, and recognised keys exist only for browsers that signed in and for
+// the machine itself.
 
 const crypto = require("node:crypto");
 const secrets = require("../config/secrets.cjs");
-const { clientKey } = require("../utils/requestOrigin.cjs");
+const { clientKey, isDirectLocalRequest } = require("../utils/requestOrigin.cjs");
 const { isPanelSessionValid } = require("./session-auth.cjs");
 
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
@@ -77,13 +83,24 @@ function deviceId(req, now = Date.now()) {
   return want.length === got.length && crypto.timingSafeEqual(want, got) ? id : null;
 }
 
-/** Whose budget this request spends, and whether it is a recognised browser. */
+/**
+ * Is this request from the machine itself? Express keeps `trust proxy` false
+ * unless app.cjs configured a proxy, so this is the same test as app.cjs's
+ * isLocalRequest without importing the panel.
+ */
+function fromThisMachine(req) {
+  const proxyConfigured = (req?.app?.get?.("trust proxy") ?? false) !== false;
+  return isDirectLocalRequest(req, { proxyConfigured });
+}
+
+/** Whose budget this request spends, and whether it is a recognised client. */
 function identify(req, now = Date.now()) {
   const device = deviceId(req, now);
   if (device) return { key: `device:${device}`, recognised: true };
   if (req?.sessionID && isPanelSessionValid(req.session)) {
     return { key: `session:${req.sessionID}`, recognised: true };
   }
+  if (fromThisMachine(req)) return { key: "local", recognised: true };
   return { key: `client:${clientKey(req)}`, recognised: false };
 }
 

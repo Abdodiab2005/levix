@@ -1591,7 +1591,9 @@ counted per recognized browser, else per valid session, else per address (IPv4,
 or the IPv6 /64), and 20 shared by every client the panel does not recognize.
 A browser that signed in before carries `levix_device` (HttpOnly, SameSite=Lax,
 90 days, HMAC-signed with the session secret and bound to the password epoch),
-so it keeps its own five tries while strangers exhaust the shared 20. The
+so it keeps its own five tries while strangers exhaust the shared 20. A
+request from the machine itself (loopback address and Host, no forwarding
+header, no proxy configured) also keeps its own five outside the shared 20. The
 cookie never authenticates anything. Wrong guesses count toward the login lockout, a peer that is locked out cannot
 keep guessing at `/reset/confirm`, and ten wrong codes in 24 hours lock reset
 for the whole process until the oldest ages out (`locked`). A successful

@@ -475,6 +475,14 @@ app.post("/reset/request", async (req, res) => {
   if (!secrets.hasDashboardPassword()) {
     return res.status(400).json({ ok: false, reason: "no_password" });
   }
+  // A browser locked out of /reset/confirm could not use a code before it
+  // expires, so none is sent: the answer says how long to wait instead.
+  const blocked = blockedFor(req);
+  if (blocked) {
+    res.set("Retry-After", String(blocked));
+    res.set("Cache-Control", "no-store");
+    return res.status(429).json({ ok: false, reason: "throttled", retryAfter: blocked });
+  }
   const body = req.body || {};
   const result = await requestResetCode(clientKey(req), {
     channel: body.channel,

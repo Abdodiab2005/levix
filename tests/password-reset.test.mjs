@@ -150,6 +150,16 @@ try {
     confirm: "whatever-1",
   });
   equal("confirm with nothing pending is 401", res.status, 401);
+
+  // Five wrong passwords lock this browser out of /reset/confirm for up to
+  // 15 minutes, longer than a code lives, so it is not sent one.
+  const locked = httpClient(server.base);
+  for (let i = 0; i < 5; i++) await locked.form("/login", { password: `wrong-${i}` });
+  res = await locked.json("/reset/request", {});
+  equal("a locked-out browser is not sent a code", res.status, 429);
+  const body = await res.json();
+  equal("the reason is throttled", body.reason, "throttled");
+  ok("with the wait", body.retryAfter > 0 && Number(res.headers.get("retry-after")) > 0);
 } finally {
   server.stop();
 }
