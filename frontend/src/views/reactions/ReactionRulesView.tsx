@@ -20,6 +20,8 @@ import {
   Pagination,
   RadioGroup,
   RelativeTime,
+  SaveField,
+  Select,
   Skeleton,
   SortMenu,
   StatusPill,
@@ -27,6 +29,7 @@ import {
   Toolbar,
   UserText,
   usePagination,
+  useSavedValue,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type {
@@ -205,6 +208,8 @@ export const ReactionRulesView: React.FC = () => {
     useState<readonly ReactionCommandSpec[]>(DEFAULT_REACTION_COMMANDS);
   const [prefix, setPrefix] = useState("!");
   const [automation, setAutomation] = useState(false);
+  const [windowMinutes, setWindowMinutes] = useState(30);
+  const recovery = useSavedValue(windowMinutes);
   const [automationBusy, setAutomationBusy] = useState(false);
   const [connected, setConnected] = useState(true);
   const [ownerLinked, setOwnerLinked] = useState(false);
@@ -247,7 +252,7 @@ export const ReactionRulesView: React.FC = () => {
 
   const applyOverview = useCallback(
     (res: {
-      automation?: { enabled?: boolean; revision?: string };
+      automation?: Partial<ReactionOverview["automation"]>;
       connection?: { connected?: boolean };
       owner?: { linked?: boolean };
       latest?: ReactionOverview["latest"];
@@ -259,6 +264,7 @@ export const ReactionRulesView: React.FC = () => {
         automationRevision.current = nextRevision;
       }
       setAutomation(Boolean(res.automation?.enabled));
+      setWindowMinutes(res.automation?.windowMinutes ?? 30);
       setConnected(Boolean(res.connection?.connected));
       setOwnerLinked(Boolean(res.owner?.linked));
       setLatest(res.latest ?? null);
@@ -575,6 +581,40 @@ export const ReactionRulesView: React.FC = () => {
             label={t("reactionAutomation")}
             description={t("reactionAutomationHint")}
           />
+          <SaveField
+            label={t("recoveryWindow")}
+            description={t("recoveryWindowHint")}
+            htmlFor="recovery-window"
+            dirty={recovery.dirty && !automationBusy}
+            saving={recovery.status === "saving"}
+            justSaved={recovery.status === "saved"}
+            error={recovery.error}
+            onSave={() => recovery.save(async (minutes) => {
+              try {
+                const res = await api.setRecoveryWindow(minutes, automationRevision.current);
+                written.current += 1;
+                automationRevision.current = res.automation.revision;
+                setWindowMinutes(res.automation.windowMinutes);
+              } catch (err) {
+                await refresh();
+                throw err;
+              }
+            })}
+            onRevert={recovery.revert}
+            saveLabel={t("save")}
+            savedLabel={t("saved")}
+          >
+            <Select
+              id="recovery-window"
+              disabled={automationBusy || recovery.status === "saving"}
+              value={recovery.value}
+              onChange={(event) => recovery.setValue(Number(event.target.value))}
+            >
+              {[5, 10, 30, 60].map((minutes) => (
+                <option key={minutes} value={minutes}>{minutes}</option>
+              ))}
+            </Select>
+          </SaveField>
           {limitsText ? <p className="text-xs text-muted">{limitsText}</p> : null}
           {automation && connected && rules.some((rule) => rule.enabled) && (
             <div className="flex items-center justify-between gap-3">

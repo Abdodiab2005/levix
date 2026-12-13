@@ -16,6 +16,7 @@ const store = require("./src/db/store.cjs");
 const { db } = require("./src/db/db.cjs");
 const statusLog = require("./src/automation/status.cjs");
 const settings = require("./src/config/settings.cjs");
+const { ReconnectWindow } = await import("../src/core/reconnectWindow.js");
 const { setupEventListeners } = await import("../src/core/events.js");
 const { withOutboundSavers } = await import("../src/core/socket.js");
 const { createReactionAutomation } = await import("../src/automation/engine.js");
@@ -44,7 +45,7 @@ function stanza(attrs, message) {
   return msg;
 }
 
-function fixture() {
+function fixture(recovery) {
   const ev = makeEventBuffer(quiet);
   const sent = [];
   const sock = withOutboundSavers({
@@ -66,8 +67,8 @@ function fixture() {
       return msg;
     },
   });
-  const engine = createReactionAutomation(sock, { now: () => time });
-  const dispose = setupEventListeners(sock, { automation: engine });
+  const engine = createReactionAutomation(sock, { now: () => time, recovery });
+  const dispose = setupEventListeners(sock, { automation: engine, recovery });
   ev.emit("connection.update", { connection: "open" });
   return {
     sock,
@@ -451,6 +452,63 @@ section("Signal store mappings must agree in both directions");
   await exercise({ chat: peer, wireChat: lid, expect: false });
 }
 
+section("Reactions across socket generations on the same account");
+{
+  const recovery = new ReconnectWindow();
+  time += 61_000;
+  db.exec("DELETE FROM reaction_rules");
+  store.saveReactionRule({
+    id: "resume",
+    chatJid: peer,
+    priority: 0,
+    definition: {
+      version: 2,
+      emoji: "👍",
+      transitions: ["add"],
+      originalTypes: ["text"],
+      senders: { role: "any", ids: [] },
+      command: { name: "ping", args: [] },
+      destination: { mode: "same_chat" },
+    },
+  });
+  store.setReactionRuleEnabled("resume", true, time);
+  let f = fixture(recovery);
+  try {
+    time += 2000;
+    const original = stanza({ from: peer }, { conversation: "test" });
+    await f.receive(original);
+    const size = f.engine.intake.stats().bytes;
+    ok("captured original", size > 0);
+    for (let i = 0; i < 1000; i++) {
+      f.close();
+      f = fixture(recovery);
+    }
+    equal("one original after 1000 reconnects", f.engine.intake.stats().items, 1);
+    equal("no growth in retained bytes", f.engine.intake.stats().bytes, size);
+    time += 2000;
+    const reaction = stanza({ from: peer }, {
+      reactionMessage: {
+        key: { remoteJid: me.id, fromMe: true, id: original.key.id },
+        text: "👍",
+        senderTimestampMs: time,
+      },
+    });
+    await f.receive(reaction);
+    equal("new socket delivers one reply", f.sent.length, 1);
+    equal("reply quotes the pre-reconnect original",
+      f.sent[0]?.message.extendedTextMessage?.contextInfo?.stanzaId, original.key.id);
+    f.close();
+    f = fixture(recovery);
+    await f.receive(reaction);
+    equal("reconnect cannot execute twice", f.sent.length, 0);
+    f.sock.ev.emit("messages.delete", { keys: [original.key] });
+    equal("delete invalidates retained original", f.engine.intake.stats().items, 0);
+  } finally {
+    f.close();
+    recovery.clear();
+  }
+}
+
 section("No persistent identities learned from reaction stanzas");
 equal("no mapping rows", db.prepare("SELECT count(*) n FROM lid_mapping").get().n, 0);
 
@@ -517,5 +575,99 @@ section("Presentation changes preserve reaction state without a second trigger")
   equal("the last wire spelling is preserved", removed?.previousEmoji, "❤");
   equal("thumbs up added", claim("👍")?.type, "add");
   equal("skin tones remain distinct", claim("👍🏽")?.type, "change");
+}
+section("Only verified inbound offline deliveries are eligible on resume");
+{
+  const recovery = new ReconnectWindow();
+  const second = Math.floor(Date.now() / 1000) * 1000;
+  time = second - 50 * 60_000;
+  db.exec("DELETE FROM reaction_rules; DELETE FROM reaction_budgets");
+  store.setReactionWindow(60);
+  store.saveReactionRule({
+    id: "offline",
+    chatJid: peer,
+    priority: 0,
+    definition: {
+      version: 2,
+      emoji: "👍",
+      transitions: ["add"],
+      originalTypes: ["text"],
+      senders: { role: "any", ids: [] },
+      command: { name: "ping", args: [] },
+      destination: { mode: "same_chat" },
+    },
+  });
+  store.setReactionRuleEnabled("offline", true, time);
+  let f = fixture(recovery);
+  function stamp(msg, attrs = {}) {
+    f.sock.ws.emit("CB:message", {
+      tag: "message",
+      attrs: { id: msg.key.id, from: peer, offline: "1", t: String(msg.messageTimestamp), ...attrs },
+    });
+  }
+  try {
+    time += 2000;
+    const live = stanza({ from: peer }, { conversation: "live" });
+    await f.receive(live);
+    f.close();
+    time = second - 40 * 60_000;
+    const original = stanza({ from: peer }, { conversation: "offline" });
+    const history = stanza({ from: peer }, { conversation: "history" });
+    time += 2000;
+    const reaction = stanza({ from: peer }, {
+      reactionMessage: {
+        key: { remoteJid: me.id, fromMe: true, id: original.key.id },
+        text: "👍",
+        senderTimestampMs: time,
+      },
+    });
+    time = second;
+    f = fixture(recovery);
+    equal("60-minute window retains a 49-minute-old live original", f.engine.intake.stats().items, 1);
+    await f.receive(history, "append");
+    stamp(history, { from: lid });
+    await f.receive(history, "append");
+    stamp(history, { t: "0" });
+    await f.receive(history, "append");
+    const own = stanza({ from: me.id, recipient: peer }, { conversation: "!ping" });
+    stamp(own, { from: me.id, recipient: peer });
+    await f.receive(own, "append");
+    equal("unproven, mismatched and own append rejected", f.engine.intake.stats().items, 1);
+    stamp(original);
+    await f.receive(original, "append");
+    equal("verified offline original accepted", f.engine.intake.stats().items, 2);
+    stamp(reaction);
+    await f.receive(reaction, "append");
+    equal("verified offline reaction executes", f.sent.length, 1);
+    equal("action delivered", f.engine.stats().lastCode, "DELIVERED");
+    store.setReactionWindow(5);
+    equal("changing duration clears retained originals", f.engine.intake.stats().items, 0);
+    stamp(history);
+    await f.receive(history, "append");
+    equal("outside new window", f.engine.intake.stats().items, 0);
+    store.setReactionAutomationEnabled(false);
+    time -= 30_000;
+    const command = stanza({ from: peer }, { conversation: "!ping" });
+    time = second;
+    stamp(command);
+    await f.receive(command, "append");
+    stamp(command);
+    await f.receive(command, "append");
+    await f.receive(command, "notify");
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    equal("normal command runs once with automation off", f.sent.length, 2);
+    equal("command sent to source chat", f.sent[1]?.jid, peer);
+    store.setReactionAutomationEnabled(true);
+    time += 2000;
+    await f.receive(stanza({ from: peer }, { conversation: "fresh" }));
+    f.close();
+    store.advanceAccountEpoch();
+    f = fixture(recovery);
+    equal("account epoch change wipes originals", f.engine.intake.stats().items, 0);
+    equal("new account cannot accept backlog", recovery.resumed, false);
+  } finally {
+    f.close();
+    recovery.clear();
+  }
 }
 finish();

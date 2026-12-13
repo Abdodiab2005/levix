@@ -85,6 +85,7 @@ import {
   runConnectionBarrier,
   warmGroupMetadata,
 } from "./connection.js";
+import { ReconnectWindow } from "./reconnectWindow.js";
 import { setupEventListeners } from "./events.js";
 import { disposeReactionIntake } from "../automation/reactions.js";
 import {
@@ -309,6 +310,7 @@ function legacyStatus(state, pairingMethod, hasQr, hasPairingCode) {
  * or a phone; the defaults wire the real Baileys socket.
  */
 export class WhatsAppSession {
+  #recovery = new ReconnectWindow();
   #state = S.IDLE;
   #since = Date.now();
   #socket = null;
@@ -695,7 +697,7 @@ export class WhatsAppSession {
    * is bumped before the socket is told to end — its close event is already
    * stale by the time it fires.
    */
-  async stop({ reason = "manual", state = S.IDLE, detail = null } = {}) {
+  async stop({ reason = "manual", state = S.IDLE, detail = null, reconnecting = false } = {}) {
     this.#cancelRetry();
     this.#stopConsentWatch();
     this.#attempt = 0;
@@ -711,6 +713,7 @@ export class WhatsAppSession {
     this.#attempt = 0;
 
     await this.#destroySocket();
+    if (!reconnecting) this.#recovery.clear();
     this.#markNotReady();
     this.#clearQr();
     this.#pairing = false;
@@ -820,6 +823,7 @@ export class WhatsAppSession {
     this.#clearQr();
     // Reaction work for this socket must stop now, not after the logout wait below.
     if (sock) disposeReactionIntake(sock);
+    this.#recovery.clear();
     this.#fence(fence);
 
     if (sock) {
@@ -880,7 +884,7 @@ export class WhatsAppSession {
    */
   async reconnect({ reason = "reconnect" } = {}) {
     if (this.#shuttingDown) return this.getState();
-    await this.stop({ reason, state: S.IDLE });
+    await this.stop({ reason, state: S.IDLE, reconnecting: reason !== "restore-activation" });
     return this.start({ reason });
   }
 
@@ -893,6 +897,7 @@ export class WhatsAppSession {
     if (this.#loggingOut) await this.#loggingOut.catch(() => {});
     this.#cancelRetry();
     await this.#destroySocket();
+    this.#recovery.clear();
     this.#markNotReady();
     this.#pairing = false;
     this.#resetPairingIntent();
@@ -1028,6 +1033,7 @@ export class WhatsAppSession {
 
     const disposeListeners = this.attachListeners(sock, {
       generation,
+      recovery: this.#recovery,
       isLiveSocket,
       saveCreds,
       onConnectionUpdate: (update) => this.#onConnectionUpdate(generation, update),
@@ -1552,6 +1558,7 @@ export class WhatsAppSession {
     // classifyDisconnect stays the only thing that decides terminal vs
     // recoverable. A proxy only ever enriches the sentence next to it.
     const verdict = classifyDisconnect(statusCode);
+    if (verdict.terminal) this.#recovery.clear();
     const proxyNote = describeProxyFailure(lastDisconnect?.error, this.#proxyConfig);
     if (proxyNote && !verdict.terminal) {
       verdict.detail = verdict.detail ? `${proxyNote} ${verdict.detail}` : proxyNote;

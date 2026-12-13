@@ -603,6 +603,11 @@ export const api = {
     api.delete<{ success: boolean }>(
       `/reactions/rules/${encodeURIComponent(id)}?revision=${encodeURIComponent(revision)}`,
     ),
+  setRecoveryWindow: (windowMinutes: number, revision: string) =>
+    api.put<{ success: boolean; automation: ReactionOverview["automation"] }>(
+      "/reactions/automation",
+      { windowMinutes, revision },
+    ),
   setReactionAutomation: (enabled: boolean, revision: string) =>
     api.put<{ success: boolean; automation: ReactionOverview["automation"] }>(
       "/reactions/automation",

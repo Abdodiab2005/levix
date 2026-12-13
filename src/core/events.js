@@ -13,6 +13,7 @@ import {
   storeLidPnMappings,
   upsertGroupDirectory,
 } from "../utils/storage.esm.js";
+import { offlineDeliveries } from "./reconnectWindow.js";
 import { cleanOwnerName, updateOwnerDisplayName } from "./connection.js";
 
 const require = createRequire(import.meta.url);
@@ -48,6 +49,7 @@ export function setupEventListeners(
     onHandshakeRejected,
     isLiveSocket,
     automation: suppliedAutomation,
+    recovery,
   } = {},
 ) {
   // One disposer removes exactly the callbacks this call registered. Baileys
@@ -63,10 +65,12 @@ export function setupEventListeners(
   // A supplied engine must use the same generation predicate as the listener.
   const automation = suppliedAutomation || createReactionAutomation(sock, {
     dispatch: executeCommandInvocation,
+    recovery,
     isLiveSocket: isLive,
   });
   automation.setIsLiveSocket?.(isLive);
   const reactions = automation.intake;
+  const offline = recovery && offlineDeliveries(sock, recovery);
   const ownerNames = observeOwnerNames(sock, isLive);
   const rawUpdates = observeRawUpdates(sock, isLive);
   const bindings = [];
@@ -101,7 +105,7 @@ export function setupEventListeners(
       }
       return handler(...args);
     } catch {
-      reactions.close();
+      reactions.close(true);
       logger.warn({ event: label }, "[Events] reaction intake failed; paused until reconnect");
     }
   };
@@ -120,7 +124,8 @@ export function setupEventListeners(
   // Stanza dispatch precedes decryption and the buffered upsert.
   listen(sock.ws, "CB:message", (node) => {
     try {
-      if (!isLive() || node?.attrs?.offline) return;
+      if (!isLive()) return;
+      if (node?.attrs?.offline) return offline?.note(node);
       reactions.noteArrival?.(node?.attrs?.id, node?.attrs);
     } catch {}
   });
@@ -210,9 +215,36 @@ export function setupEventListeners(
   });
 
   // Incoming messages
+  const route = contained("messages.upsert", (payload) => handleIncomingMessage(sock, payload));
+  const observe = intake("messages.upsert", (payload, recovered) =>
+    reactions.observeUpsert(payload, recovered),
+  );
   listen(sock.ev, "messages.upsert", (m) => {
-    intake("messages.upsert", (payload) => reactions.observeUpsert(payload))(m);
-    contained("messages.upsert", (payload) => handleIncomingMessage(sock, payload))(m);
+    if (!isLive() || m?.requestId) return;
+    if (!offline || !Array.isArray(m?.messages) || !["append", "notify"].includes(m.type)) {
+      observe(m);
+      route(m);
+      return;
+    }
+    const accepted = [];
+    const replay = [];
+    const recovered = new Set();
+    const oversized = m.messages.length > REACTION_LIMITS.maxBatch;
+    if (oversized) observe(m); // Preserve the intake's fail-closed overflow handling.
+    for (const msg of m.messages) {
+      const type = offline.classify(msg, m.type, reactions.ttlMs);
+      if (type === "append") {
+        if (!oversized) replay.push(msg);
+        continue;
+      }
+      if (type === "offline") recovered.add(msg);
+      accepted.push(msg);
+    }
+    if (replay.length) observe({ type: "append", messages: replay });
+    if (!accepted.length) return;
+    const payload = { type: "notify", messages: accepted };
+    if (!oversized) observe(payload, recovered);
+    route(payload);
   });
 
   listen(

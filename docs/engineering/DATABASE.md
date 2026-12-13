@@ -56,11 +56,15 @@ when an auto-delete rule with `keepCopy` actually deletes a message — a
 text/caption copy in `auto_delete_log`. Deleted and edited messages are not
 captured otherwise.
 
-Phase 07a adds an opt-in RAM-only exception: enabled reaction-rule chats have a
-30-minute lookup capped at 500 sanitized originals and 8 MiB/64 KiB per entry.
-It downloads no media, strips quoted context and thumbnails, excludes hidden or
-disappearing content, and invalidates observed edits/deletes. Disconnect clears
-it. No original payload enters SQLite, logs or backups; 07a runs no actions.
+Enabled reaction-rule chats have a RAM-only lookup capped at 500 sanitized
+originals and 8 MiB/64 KiB per entry. It downloads no media, strips quoted
+context and thumbnails, excludes hidden or disappearing content, and
+invalidates observed edits/deletes. Same-account reconnects
+preserve originals for 5, 10, 30 (default) or 60 minutes. Stop, unlink,
+account change or process exit clears them. No original payload enters
+reaction tables, logs or backups. The same window applies to incoming
+offline commands independently of reaction rules. Require matching
+server-stanza evidence and reject history, unverified append and own echoes.
 
 Long-term AI memory is **not** in the database — it lives in `memory/*.md`
 inside the data directory.
