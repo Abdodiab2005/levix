@@ -1,18 +1,25 @@
 // Share settings as a file: export what the operator changed, import it back
 // on another install — the "my friend set their bot up like mine" flow.
 //
-// Two rules make the file safe to pass around:
+// Three rules make the file safe to pass around:
 //
 //   * Secrets never leave. API keys, the proxy password, the panel password —
 //     every `type: "secret"` setting is skipped on export AND refused on
 //     import, so a shared file can't carry a credential and can't overwrite
 //     the importer's own. Everyone fills their own keys in the panel.
+//   * Nothing that decides where a secret goes travels either (`sendsSecret`:
+//     each provider's base URL and the WhatsApp proxy). Otherwise a shared
+//     file could send the importer's own API key, or every WhatsApp
+//     connection, to the sharer's server.
+//   * Nothing that describes the machine travels (`local`: port, bind
+//     address, proxy hops, domain, extra origin, ffmpeg binary). Those widen
+//     who can reach the panel or pick the program that runs on media.
 //   * Only overrides are exported. A setting the operator never touched stays
 //     out of the file, so the importer keeps following their own shipped
 //     defaults wherever the sharer also hadn't changed anything.
 //
-// What is covered: every non-secret `setting:*` row (AI provider and models,
-// language, delays, thumbnails, port and proxy shape, …) plus the command
+// What is covered: every other `setting:*` row (AI provider and models,
+// language, delays, thumbnails, …) plus the command
 // table — prefix, permission overrides, alias overrides, disabled commands.
 // Not covered on purpose: per-group config and the memory files (they are
 // personal data, not settings), the AI persona (a behaviour file the
@@ -36,13 +43,24 @@ function isPlainObject(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Why a setting never travels in this file, or null when it may. */
+function refusal(key) {
+  // A hand-crafted file doesn't get to plant a credential.
+  if (settings.SECRET_SETTING_KEYS.includes(key)) return "Secret — set it in the panel";
+  if (settings.SECRET_DESTINATION_KEYS.includes(key))
+    return "Decides where a secret goes — set it in the panel";
+  if (settings.DEVICE_SETTING_KEYS.includes(key))
+    return "Belongs to this machine — set it in the panel";
+  return null;
+}
+
 /**
  * The file a friend shares. Hand the JSON straight to the importer UI.
  */
 function exportSettings() {
   const exported = {};
   for (const key of settings.SETTING_KEYS) {
-    if (settings.SECRET_SETTING_KEYS.includes(key)) continue;
+    if (refusal(key)) continue;
     if (settings.sourceOf(key) !== "dashboard") continue;
     exported[key] = settings.get(key);
   }
@@ -170,9 +188,9 @@ function applyImport(payload) {
       report.skipped.push({ key, reason: "Unknown setting" });
       continue;
     }
-    if (settings.SECRET_SETTING_KEYS.includes(key)) {
-      // A hand-crafted file doesn't get to plant a credential.
-      report.skipped.push({ key, reason: "Secret — set it in the panel" });
+    const reason = refusal(key);
+    if (reason) {
+      report.skipped.push({ key, reason });
       continue;
     }
     try {
