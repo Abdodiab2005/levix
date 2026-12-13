@@ -23,8 +23,33 @@ on:
         description: "Also build the isolated QA APK for device testing"
         type: boolean
         default: false
+      scan_history:
+        description: "Also scan all fetched Git history for secrets"
+        type: boolean
+        default: false
 
 jobs:
+  secret-scan:
+    name: secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked source
+        run: bash scripts/scan-secrets.sh source
+      - name: Scan commits introduced by the pull request or push
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/scan-secrets.sh introduced
+      - name: Scan all fetched history (manual audit)
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.scan_history }}
+        run: bash scripts/scan-secrets.sh history
+
   test:
     name: tests
     runs-on: ubuntu-latest

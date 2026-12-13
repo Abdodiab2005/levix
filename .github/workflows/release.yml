@@ -8,10 +8,12 @@
 # failed job needs the owner.
 #
 #   tag pushed
-#     └─ verify-version ── ci ── npm ───────────────┐
-#                          ├── image ───────────────┤
-#                          ├── binaries ────────────┤
-#                          └── apk ─────────────────┴─ publish-release ── installer
+#     └─ verify-version ── ci ── binaries ──┐
+#                          └── apk (play-signing approval) ─┤
+#                                    all builds ready ──────┴─ npm + image
+#                                                        └─ publish-release ── installer
+# Public registry writes wait for both builds, including the protected signing
+# job. Installer deployment retains its own SSH-secret environment approval.
 #
 # Google Play builds and uploads live in the private levix-plus repository, and
 # this workflow builds no AAB. Public GitHub, npm and Docker releases keep their
@@ -83,7 +85,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   npm:
-    needs: ci
+    needs: [ci, binaries, apk]
     if: github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     permissions:
@@ -116,7 +118,7 @@ jobs:
           fi
 
   image:
-    needs: ci
+    needs: [ci, binaries, apk]
     if: github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     permissions:

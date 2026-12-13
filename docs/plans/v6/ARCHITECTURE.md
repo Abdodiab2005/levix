@@ -1,86 +1,47 @@
-# Architecture — v5.1.0
+# Architecture — capability-oriented modular monolith
 
-## Baseline findings and sources
+## A0 source audit
 
-Inspected main at `009bbd9c508505b73da689b304944e62f15862b5`, not a full audit.
+Existing seams to inspect at the pinned baseline: src/handlers/command.handler.js, src/domain/command.js, src/messaging/{parser,message,identity,router}.cjs, middleware permissions and group policy, src/core/{session,socket,connection,events}.js, src/automation/, scheduler.cjs, src/services/{aiTools,aiToolAuth,aiAgent,aiProviders,aiRouter,aiMedia}.cjs, src/extensions/{contract,context,host}.cjs, src/db/, src/bootstrap/, panel routes, Android bridge and frontend. The v5 extension API is Plus-specific (one optional module, capability handlers); do not assume it is an isolation boundary. Reuse current auth, readiness, identity, routing, job and progress semantics. Inventory all entry points and side effects, existing DB schema/limits and Plus capabilities before selecting actual file paths.
 
-- [`package.json`](https://github.com/Abdodiab2005/levix/blob/009bbd9c508505b73da689b304944e62f15862b5/package.json): Levix 5.0.4, exact `@whiskeysockets/baileys` 7.0.2; Node >=24 <25. No patch postinstall script in this manifest. Old `scripts/patch-baileys-version.mjs` not present in this tree. Other build paths must still be searched.
-- [npm versions](https://www.npmjs.com/package/@whiskeysockets/baileys?activeTab=versions): latest tag observed 7.1.0 on 2026-12-06; verify registry/release provenance again at implementation time. [Upstream releases](https://github.com/WhiskeySockets/Baileys/releases), [migration guide](https://whiskey.so/migrate-latest). Latest is a candidate, not proof of compatibility.
-- [`src/core/session.js`](https://github.com/Abdodiab2005/levix/blob/009bbd9c508505b73da689b304944e62f15862b5/src/core/session.js): pairing method tracked, but both QR and code paths transition to `waiting_for_qr` (around lines 871–872 and 1108–1109). Frontend branches on that state; native `HomePresentation.kt` maps it to generic pairing. This supports the reported label bug; actual sync timing requires device traces.
-- `src/core/connection.js` explicitly classifies 405 and preserves pairing. Do not remove that application-level policy when removing a library patch.
-- `src/automation/reactions.js`, `src/core/events.js`, `src/utils/recentMessageCache.esm.js`: provenance, PN/LID, freshness, bounded caches and outbound tracking already exist. Prior review observed 30-minute TTL/500 entries/8 MiB limits; verify at implementation. Missing original/provenance/order issues are hypotheses, not confirmed root causes.
-- [`src/utils/statusMessage.cjs`](https://github.com/Abdodiab2005/levix/blob/009bbd9c508505b73da689b304944e62f15862b5/src/utils/statusMessage.cjs): start/update/finish/fail/remove API currently sends/edits a live text message; can fall back to new message. Existing progress suppression, Plus rules, sensitivity and final result/error semantics must be preserved.
-- Prior source inspection of `android/.../LevixHostService.kt` showed lifetime `PARTIAL_WAKE_LOCK` and 30s heartbeat; confirm fresh tree. Causal energy impact remains unmeasured.
-- `frontend/src/views/ConnectionView.tsx`: Unlink in overflow; current pairing UI uses `waiting_for_qr`. Audit actual native and web layouts.
-- `AGENTS.md` is authoritative for implementation workflow, public/private boundaries, consent, supported builds, testing, release approval and translations.
-
-## ADR-01 — Upstream dependency, no patch
-
-Use exact vetted registry version, deterministic lockfile, official upstream artifacts and existing Node 24 policy. Review upstream changes including transport/version negotiation, ESM/CJS imports, signal/LID/PN behavior and Android packaging. Never mutate installed Baileys files during install/build/start. Remove residual patch references only after confirming they are patch-specific; retain legitimate compatibility adapters, 405 handling, logs redaction and session recovery. No unrelated dependency bumps. Failed compatibility gate blocks release; report blocker rather than silently reintroducing a patch or shipping a broken update. Rollback to last known compatible unpatched pinned artifact if verified and explicitly approved.
-
-## ADR-02 — One authoritative session snapshot
-
-Session controller owns state; views render it. Proposed additive contract (adapt to existing schema, preserve legacy consumers):
-
-```ts
-type LinkMethod = 'qr' | 'pairing';
-type LinkStage = 'idle' | 'starting' | 'awaiting_qr' | 'requesting_code' |
-  'awaiting_code' | 'linking' | 'synchronizing' | 'ready' |
-  'reconnecting' | 'stopped' | 'logged_out' | 'error';
-interface ConnectionPresentation {
-  stage: LinkStage;
-  method: LinkMethod | null;
-  transportConnected: boolean;
-  credentialsLinked: boolean;
-  runtimeReady: boolean;
-  attemptId: string; // opaque generation identifier, not a secret
-}
-```
-
-Do not equate socket open with full history sync or operational readiness. Derive stage from actual upstream lifecycle and Levix initialization barriers (inspect version-specific pending-notification/connection events; no invented completion event). Distinguish linked credentials, open transport and readiness; if synchronization cannot be observed, show truthful initialization/connection status rather than invented percent or completion. Preserve old `state` and consumers through additive fields or explicit tested migration. Clear obsolete QR/code and reject stale attempt events after switching method, cancellation, restart or unlink. No secrets in telemetry or snapshots beyond existing authorized pairing display; never log QR or code. Avoid duplicated state machines in React/Kotlin.
+## Target flow
 
 ```mermaid
-stateDiagram-v2
-  [*] --> Starting
-  Starting --> AwaitingQR: QR method
-  Starting --> RequestingCode: phone method
-  RequestingCode --> AwaitingCode: code received
-  AwaitingQR --> Linking: pairing accepted
-  AwaitingCode --> Linking: pairing accepted
-  Linking --> Initializing: observable link / transport milestones
-  Initializing --> Ready: actual runtime readiness
-  Ready --> Reconnecting: retryable disconnect
-  Reconnecting --> Initializing: transport reopened
+flowchart TD
+    A[WhatsApp / Telegram / App] --> B[Channel adapter + parser]
+    C[AI / Scheduler / Workflow / Plugin / MCP] --> D[Typed capability invocation]
+    B --> D
+    D --> E[Verified actor + scope + live session]
+    E --> F[Chat policy + permissions + entitlement + quota]
+    F --> G[Input validation + approval + resource reservation]
+    G --> H[Job runtime + capability handler]
+    H --> I[Final effect guard + result router]
+    I --> J[Artifacts / messages / external effects / activity]
 ```
 
-Diagram is the intended happy path; cancellation, consent, terminal errors, logged-out and 405 behavior remain explicit in controller. No full history sync introduced for this fix.
+A single service-owned pipeline handles all triggers, including direct command, group moderation, reaction, scheduled send, button callback, panel, AI, extension, relay, MCP and workflow. Ingress filtering may reject earlier; no route may bypass the common side-effect gateway. Acknowledgment, progress, error, interactive, final, scheduled and automated messages obey destination policy too. In an admins-only group check both the acting user's applicable role and the linked account's live send authority. No silent fallback to a group, no cross-chat content leak. Retain v5's source-chat default and sender-scoped verified destination checks.
 
-## ADR-03 — Reaction ingress stays fail-closed
+## Contracts (proposed names, validate A0)
 
-Keep existing event intake and permission checks; repair measured defects in place. Normalize message keys including account, chat, sender/participant and PN/LID using existing identity helpers. Never consider `append` or history replay automatically live. Use bounded provenance, immutable eligible snapshots, dedupe claims, actor verification, current permissions and deletion/edit invalidation. Do not globally enlarge TTL, accept unauthenticated reactions, or archive all messages just to fix failures. If a target cannot be safely resolved, skip with diagnostic. Re-check permission/rule/session generation immediately before effects. Track safe reason codes without message text, media keys, phone numbers or credentials. Diagnostic retention bounded.
+- CapabilityDefinition: stable namespaced id, schemaVersion, input/output JSON Schema (provider-neutral), handler, effect classes, permission policy, entitlement/quotas, runtime/platform support, data classification, budgets, retry/cancellation policy, localization key. Registry rejects collision and unsupported version; build discovery/help/AI schemas from authorized subset. Do not pass every declared tool to every agent.
+- Invocation: capabilityId, validated params, source event id, correlation/idempotency key, verified actor ref, requested resource refs. Parameters cannot grant privilege, choose arbitrary filesystem paths or invent ownership. Define structured error codes; translate at UI edge.
+- ExecutionContext: installation/account identity, channel and conversation identity, verified actor, account epoch, session generation/attempt where relevant, origin (manual/AI/workflow), cancellation, deadline, budget, workspace and scoped service handles. Core mints context; immutable input is not equivalent to trusted identity. Recheck at effects, including entitlement and permissions, never trust stale role snapshots.
+- ChannelAdapter: start/stop/health, readiness, normalize incoming messages/reactions/callbacks, identity resolution, capability discovery, permitted send/edit/delete/interactive/media, close. Channel-specific features remain optional. One WhatsApp session owner; no duplicate reconnect controller.
+- MessageEnvelope: channel + account + chat + message + sender keys, origin/provenance, timestamp, text, media refs, quoted ref, verified mentions, interactive callback, history/live distinction. Existing WhatsApp PN/LID proofs are retained; Telegram identities are not mapped by display name or phone guess.
+- Result: typed text/media/artifact/interactive/external reference or error. Delivery routed by Core and never decided from a raw model-supplied address. Exact user-authorized target is resolved before effects.
+- ArtifactRef and ExternalRef: opaque ID plus authorized namespace; never use an untrusted path or URL as identity.
+- Approval: immutable operation digest, actor, target, scope, expiration and one-use nonce, exact effect binding and live authorization at consumption.
 
-## ADR-04 — Shared progress lifecycle
+## Execution and durability
 
-Retain `createStatus()` public internal call contract or introduce a thin compatible adapter; migrate callers deliberately. Use Baileys native reaction to the invoking message (correct complete key and same-chat authorization). A progress phase maps to one emoji; e.g. thinking 🧠, calculating 🧮, transcribing 🎙️, converting 🔄, downloading ⬇️. These are proposed defaults, not text that WhatsApp can attach to an emoji reaction. Use semantic phase IDs, not parsing localized status strings. Repeated phase no-op; serialize/coalesce/rate-limit updates; one owner per target and generation. Only clear/replace the reaction owned by the active operation; do not accidentally clear a newer operation or user-set reaction when detected. Evaluate limitations when linked phone and bot share the same WhatsApp identity; document any race that cannot be reliably distinguished. Never silently target a quoted third-party message or another chat.
+Reuse SQLite and instance lock. Separate transient compute jobs from durable scheduled/workflow jobs. Persistent state machine: queued, running, awaiting approval, succeeded, failed, cancelled, expired, uncertain-effect (reconcile before retry). Persist versioned payload references and minimal progress, never credentials or arbitrary AI text in logs. Use bounded per-instance/per-chat queues, worker slots, file/memory/CPU budgets, backpressure, graceful shutdown, explicit cancellation. Heavy processing runs in a bounded worker/subprocess if supported by packaging; worker threads alone do not sandbox untrusted code. A Promise.race timeout does not cancel external work; do not free a slot or reuse mutable state before settlement/termination. Use idempotency for local writes; uncertain external sends require reconciliation, not blind retries or promises of exactly-once external delivery.
 
-```text
-start -> transient reaction (best effort)
-update -> replace/coalesce (best effort)
-finish -> deliver meaningful final result according to existing contract; clear transient reaction
-fail -> deliver localized useful error according to existing contract; clear transient reaction
-cancel/timeout -> cleanup (bounded); no fake success
-```
+Schedules preserve timezone, DST policy, missed-run policy, next run, claim/lease and restart behavior. A durable job may resume on a new connection only with fresh context, still-valid account/target and reauthorization; never reuse an old socket generation or stale approval. Prevent replay, self-triggered automation, cross-channel relay loops and stale progress reactions. Enforce generation fencing before side effects, retaining v5 semantics.
 
-Final text results and useful error messages are not replaced by emojis. Existing media results are not duplicated by extra generic success text; classify current callers and preserve meaningful content. Default terminal behavior: clear transient reaction, no permanent success/error emoji unless owner approves. If no valid trigger key, reaction unsupported or denied, omit transient progress (no fallback text spam); preserve result/error. Respect current hide-progress, Plus customizations, sensitivity, consent and reply policies. Outbound progress reaction events must be registered/identified before they can enter command dispatch; do not rely on `fromMe` alone (owner may legitimately react). Use precise bounded outbound identity suppression; test echoes, restarts, unknown provenance and concurrent jobs. If safe suppression cannot be proven, fail closed. No new paid restriction on progress or stability.
+## Data model and boundaries
 
-## ADR-05 — Reliability first, measured power optimization
+Add migrations only after A0 identifies existing tables and ownership. Namespace IDs by installation/channel/account; reserve future account-scoped keys without enabling multi-account. Proposed logical stores: capabilities/catalog, channel config/authorized identities, jobs/attempts, workflows/revisions, artifacts, approvals, extension manifests/grants, MCP connections/grants, notifications/activity. Reuse actual v5 tables where safe; no speculative repository layer rewrite. Keep schema small, indexed and bounded. Secrets use existing vault or platform-backed protections; raw tokens are not exposed to UI logs, models or plugins.
 
-Host lifecycle/Node runtime own connectivity. Instrument first, optimize avoidable UI polling, heartbeat work, duplicate timers/listeners, reconnect loops, writes, logs, thumbnail/media scans and FFmpeg concurrency before attempting changes that threaten live connectivity. A partial wake lock is not a display lock; assess actual held time and necessity. Never simply remove it, disable Doze globally or promise 24/7 operation without platform constraints. Compare screen-off delivery, scheduling, reconnect and idle energy against baseline; roll back any reliability regression. Use existing scheduler/storage; no Redis/Mongo addition. Add user power mode only when measured and needed; no speculative three-mode UI.
+## Vertical slice first
 
-## ADR-06 — UI as an acceptance criterion
-
-Keep existing design tokens and shared controls. Correct state-derived labels, explicit pairing method, clear synchronization states, useful error states, visible contextual refresh/reconnect and distinct stop vs unlink/logout. Unlink is clearly labeled and accessible without overflow, destructive confirmation retained. Avoid separate row for one refresh icon; no misleading icon-only destructive control. Test existing supported languages (ar/en/es-419/pt-BR), RTL/LTR, narrow screens and theme/accessibility. Document screenshots before and after; don't substitute code diff for visual proof.
-
-## Later boundaries (not 5.1 work)
-
-Media local-first resolution only with granted SAF/MediaStore, verified file identity and fallback; never read private WhatsApp DB. 5.2 adds conversion and scheduler capabilities. 5.3 history is opt-in/text-first, no media download, BYOK and honest coverage; trusted built-in/declarative extensions only. v6 managed agent reuses installation identity but separates subscription entitlement from short-lived scoped access, binds request signature to token/body/method/path/audience/time/nonce, server checks quotas/entitlement and local engine verifies actions/permissions. Privacy controls independent; no messages retained for improvement without explicit opt-in. Cloud is a separate managed hosting product; no public WhatsApp API/webhooks/campaigns anywhere. Internal runtime contracts are not a product API.
+Implement one narrow PDF merge capability via command, dashboard and AI, returning a local artifact; exercise an approval-required delivery with fakes, cancel, stale session, disabled group, Free/Plus checks and import. Prove current Node/SEA/Android packaging and Plus adapter before migrating the rest. New capabilities go through the same service, not parallel legacy code. Adapt existing v5 command handlers progressively; remove bypasses only after equivalent regression tests and migration. No whole-project TypeScript/ESM conversion; use current mixed module system with explicit bridges.

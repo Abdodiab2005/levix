@@ -45,3 +45,19 @@ android/.cxx/
 android/app/src/main/assets/levix-app.zip
 android/app/src/main/assets/THIRD-PARTY-NOTICES.md
 android/app/src/main/assets/native-licenses/
+
+# Local credentials, Android signing material and agent workspaces
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+keystore.properties
+service-account*.json
+credentials.json
+.claude/
+.codex/

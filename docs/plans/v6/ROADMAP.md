@@ -1,66 +1,33 @@
-# Release roadmap
+# Release roadmap — one-month target, dependency-first
 
-## Strategy
+Target: roughly four weeks of development, not a delivery promise. v5.2.x stable receives only fixes; do not create a v5 version of planned v6 features. Prerelease versions are candidates, not mandatory public tags or automatic version bumps. Cut stretch scope before compromising security or regression gates.
 
-Ship independently useful, backward-compatible minor releases, with hotfixes on the current supported production line. Prefer narrow reviewable PRs to a rewrite. Keep one Core across Android, self-hosted Linux/desktop and future Cloud. Do not create services or abstractions merely to match architecture names.
-
-| Release | Scope | Exit gate |
+| Work package | Order | Deliverables / exit criteria |
 |---|---|---|
-| 5.1.0 (P0) | Upstream Baileys (Phase 01); connection state contract (Phase 02) | Stable connection, safe automation, verified build matrix and real-device regression/energy evidence |
-| 5.2.0 (P1, revised 2026-12-11) | Phases 03 to 07 of the v5.1 pack: reaction pipeline, progress reactions, performance and power, UI and UX, integrated QA and release. The original proposal (kept below under "Original 5.2.0 proposal") is deferred. | Reaction invariants proven by regression and mutation tests; no self-triggering progress; measured, reliability-safe resource fixes; verified UI in four locales; integrated QA, rollback to 5.1.0 and Plus interoperability on the exact candidate |
-| 5.3.0 (P2) | Trusted extensions and private extensions; opt-in history retrieval/index; BYOK summaries | No arbitrary downloaded code; privacy and authorization gates; honest history coverage |
-| 6.0.0 | In-app AI agent; Leviro-managed AI inference; installation-bound short-lived signed access; server quotas and local action validation; coherent UX | Abuse resistance, privacy/consent, cost cap and end-to-end action safety |
-| Cloud (independent) | Managed instances, isolation, billing, monitoring, recovery and mobile-friendly existing panel | Start planning now; implementation after 5.2 Core readiness, production only after measured private alpha and isolation/restore tests |
+| A0 — Planning and feasibility | Week 1 start | Source inventory Core/Plus/Toolbay/Relay at exact SHAs, architecture debate, ADRs, capability/tier matrix, policy/licence/platform feasibility, test/rollback baselines, vertical-slice plan |
+| A1 — Core foundation | Week 1 | Registry, context, channel contracts, authorization/entitlement/approval gateway, jobs and storage seams, compatibility adapters; one PDF or equivalent thin vertical slice; tests prove no bypass |
+| A2 — Tools and artifact verticals | Week 2 | Shared package, local media resolver, prioritized PDF/document/data/media tools, AI structured file generation, workspace and app links; packaging and malicious-input tests |
+| A3 — Channels and interactivity | Week 2–3 | Telegram token/users/groups/settings, interactive callback contract + fallback, manual transfers and relay basics, end-to-end tests in both channels |
+| A4 — Extensions and MCP | Week 3 | SDK v2, private Plus adapter, public registry/client, vetted install, paid local upload with safe compatible formats, remote MCP discovery/permissions; proven distribution and no quota bypass |
+| A5 — Workflows and AI | Week 3–4 | compact builder, graph validation, durable schedule, sharing/import/backup, approved delivery, BYOK tasks, in-app managed chatbot only if distribution/consent/allowance gates resolved |
+| A6 — Product UX & integration | Week 4 | notification/activity/approval centers, compact visual polish, review/Plus prompt, migration and full platform gates; basic opt-in knowledge/index if ready |
+| A7 — Release candidate | after required gates | exact-candidate Core/Plus and device QA, signed artifacts, upgrade/rollback and GO/NO-GO; owner-approved release |
 
-All releases include UI, localization, accessibility, security and regression review. No campaigns, public WhatsApp API, webhooks or Telegram integration in any release. Future features are not authorized implementation scope for 5.1.
+A1 depends on A0 approval, A2/A3/A4 depend on stable A1 contracts. A3 and A4 can proceed in parallel with disjoint ownership after contract freeze. A5 depends on runtime, artifact, channels and registered capabilities. UX can prototype early against fake data, integrate only after contracts. Run regression and security review continuously, not all at the end.
 
-## v5.1 work packages
+## Version strategy
 
-| ID | Phase | Depends on | Deliverable |
-|---|---|---|---|
-| 00 | Audit/planning | — | Baseline and approved plan |
-| 01 | Baileys upstream | 00 | Exact latest vetted pin, no local dependency mutation |
-| 02 | Connection state | 01 | Truthful state contract + native/panel rendering |
-| 03 | Reaction pipeline | 01, 02 | Repro-based fixes, safe provenance/dedupe and diagnostics (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
-| 04 | Progress reactions | 03 | Shared lifecycle; no command self-trigger or text progress spam (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
-| 05 | Performance/power | 00 baseline, 01–04 stable | Evidence-backed resource improvements (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
-| 06 | UI/UX | 02–05 | Visual audit and fixes, including refresh/unlink (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
-| 07 | Integrated QA | 01–06 | RC candidate and release decision (deferred past 5.1.0, 2026-12-10; scheduled in 5.2.0, owner decision 2026-12-11) |
+- v6.0.0-alpha.1: A1 foundation and vertical slice, internal test candidate.
+- alpha.2: A2 and channel/interactive slices.
+- alpha.3: A3–A4 end-to-end integrations, subject to safe extension distribution.
+- beta.1: A5–A6 feature-complete core scope, migration/test distribution.
+- rc.1 (and additional RCs only as needed): no unreviewed scope, A7 exact gates.
+- v6.0.0: approved stable release with explicit supported platforms/features.
+- v6.1.x / later: defer advanced OCR/Office fidelity, richer workflow/relay nodes, polished knowledge index, additional MCP connectors, broad curated plugin catalog as necessary. No commitment to separate major for each.
+- Outside current execution: Cloud, multi-account, official WhatsApp API, central Telegram bot/account, Toolbay Pro services, broad Leviro inference/credits.
 
-Phase 00 records power baseline before any change. Phase 05 can prepare instrumentation earlier, but compare the final integrated build against baseline. Session UX and reaction investigations may overlap after dependency compatibility is established, but merge in dependency order. Use existing branch conventions; proposed integration branch `release/v5.1` only if repository workflow supports it. Separate PR per phase; baseline and target SHA in every report. Keep v5.0 hotfixes in sync. Do not widen scope automatically.
+## Cut line
 
-### Revised scope, 2026-12-10 (owner)
+Required for v6 identity: shared execution policy and compatibility, practical local tools and artifacts, usable Telegram + manual transfer, secure marketplace/SDK baseline, remote MCP client baseline, basic workflow and import/export, mobile UI + notifications/approvals. Managed assistant is in target scope but cannot ship until private distribution, provider consent and owner-defined allowance are confirmed. If a required feature cannot meet its gates, report GO/NO-GO and ask owner to explicitly reduce scope or delay; do not quietly ship unsafe behavior. Advanced extras are cut first. No arbitrary downloaded code in Play. Do not extend scope to fill a calendar week.
 
-On 2026-12-10, the owner decided that v5.1.0 ships Phase 00, Phase 01 and Phase 02 (02a and 02b), plus the release acceptance work, and deferred Phases 03 to 07 feature work to later releases. The owner's authorization records these facts for the merged baseline:
-
-- Phase 00 and Phase 01 are accepted and closed for development purposes.
-- Pull request #205 is merged, and the verified starting point is `main` at `470670256c468403a14a7ed405d11d91f4a4d0db`.
-- Phase 01 migrated to `@whiskeysockets/baileys` 7.2.0 on `libsignal` 7.0.1.
-- Core suite: 72,807 checks, zero failures.
-- Levix Plus interoperability: 390 of 390 tests passed against the candidate Core with `LEVIX_CORE_DIR` set.
-- All seven CI jobs passed on merged `main`.
-- The owner manually verified private commands, group commands and sticker conversion on the QA phone.
-- The 8-hour stability gate passed.
-- The 24-hour resource gate is deferred by explicit owner decision, is not a release blocker, and is not restarted for this release.
-
-### Revised scope, 2026-12-11 (owner)
-
-On 2026-12-11, after v5.1.0 shipped (release commit `cef96967dcdb0a3222df3a85a16363298caf69a3`), the owner authorized autonomous execution of Phases 03 to 07 as v5.2.0, the final planned stabilization release before the future v6 architecture initiative. This replaces the per-phase owner approval step for Phases 03 to 07 and for the established v5.2.0 release workflow only. Every other approval rule in `AGENTS.md` stays.
-
-- Scope: Phase 03 (reaction pipeline), Phase 04 (progress reactions), Phase 05 (performance and power), Phase 06 (UI and UX), Phase 07 (integrated QA and release).
-- Deferred to later planning: the media toolkit, PDF commands, Relay expansion, the extension ecosystem, AI platform expansion, MCP, Telegram, artifacts, workflows and Cloud features.
-- Not authorized: any v6 design or implementation, Google Play production upload or rollout (artifacts and notes are prepared for owner review), dismissing a CodeQL alert in the GitHub UI, and starting another unattended 24-hour resource run.
-- Authorized: the established release path (npm, GHCR, GitHub Release, SEA binaries, installer, checksums, Android APK artifacts) once every required non-deferred gate passes, and the Plus pin update to the released Core commit afterwards.
-- A change that needs real-device or Doze proof to be safe is deferred, not shipped unverified. `PARTIAL_WAKE_LOCK` stays.
-
-Historical decisions above (the 2026-12-10 deferral, ADRs, evidence) are unchanged.
-
-**Status, 2026-12-11:** v5.2.0 is tagged (`v5.2.0`, commit `61969893f0a222c561aab7f08de3f2f4e1a33da5`). npm, the container image, the GitHub release, the three executables and the two APKs are published and checked (`evidence/release-5.2.0.md`). The public installer was deployed through the `installer-production` environment, and the release workflow ended `success`. **v5.2.0 is complete.** The Plus pin is updated. Google Play: build 93 was uploaded after the release through the `levix-plus` workflows and is committed to production at 100% (`evidence/release-5.2.0.md`).
-
-### Original 5.2.0 proposal (superseded 2026-12-11, kept for history)
-
-Local-first media resolver; image/PDF conversion; video/audio/STT; requested Relay scheduling/status/channel/repeat/templates/calendar; call rejection; group/own profile pictures; reaction reliability; progress reactions; power/resource efficiency; targeted UI improvements. Exit gate: secure media matching and fallback; durable jobs; permissions; cross-platform tests.
-
-## Cloud readiness gate (later)
-
-Start actual Cloud implementation after 5.2 only if the Core can run headlessly on Linux; session ownership/reconnect and job recovery are deterministic; platform-dependent media and storage access are abstracted at their real seams; per-instance data, health, resource limits and shutdown are tested. Cloud must not require Android storage or introduce a second fork. A planning/design spike is allowed now, not provisioning or production deployment. No fixed delivery dates or subscription prices without measured capacity/cost.
+A0 resolves actual package choices, current public API policies, official signing/Play requirements, dependency and licences, resource budgets, schema, and exact feature/tier matrix. Until approval this is the planning proposal, not an execution authorization.
