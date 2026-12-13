@@ -89,8 +89,8 @@ function fakeMachine() {
     "sudo",
     [
       'case "$1" in',
-      '  npm) STUB_ROOT=1 exec "$STUB_DIR/npm" "${@:2}" ;;',
-      '  install) [ "${@: -1}" = /etc/systemd/system/levix.service ] && cp "${@: -2:1}" "$STUB_CAPTURE" ;;',
+      '  npm) shift; STUB_ROOT=1 exec "$STUB_DIR/npm" "$@" ;;',
+      '  install) for a; do prev=$last; last=$a; done; [ "$last" = /etc/systemd/system/levix.service ] && cp "$prev" "$STUB_CAPTURE" ;;',
       "esac",
       "exit 0",
     ].join("\n"),
@@ -99,8 +99,8 @@ function fakeMachine() {
     "npm",
     [
       'if [ "$1 $2" = "root -g" ]; then',
-      '  [ "${STUB_ROOT:-}" = 1 ] && [ "${STUB_ROOT_FAIL:-}" = 1 ] && exit 1',
-      '  if [ "${STUB_ROOT:-}" = 1 ]; then echo "$STUB_ROOT_PREFIX"; else echo "$STUB_USER_PREFIX"; fi',
+      '  [ "$STUB_ROOT" = 1 ] && [ "$STUB_ROOT_FAIL" = 1 ] && exit 1',
+      '  if [ "$STUB_ROOT" = 1 ]; then echo "$STUB_ROOT_PREFIX"; else echo "$STUB_USER_PREFIX"; fi',
       "fi",
       "exit 0",
     ].join("\n"),
