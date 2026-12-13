@@ -25,6 +25,31 @@ equal(
   JSON.stringify(["websocket", "polling"]),
 );
 
+section("inside the Android app the socket never opens a WebSocket");
+const app = dashboardSocketOptions({ LevixHost: {} });
+equal("transports", JSON.stringify(app.transports), JSON.stringify(["polling"]));
+equal("no upgrade to WebSocket", app.upgrade, false);
+equal("no transport fallback list", app.tryAllTransports, undefined);
+equal("same path", app.path, "/socket.io");
+const browser = dashboardSocketOptions({});
+equal(
+  "a browser keeps the WebSocket",
+  JSON.stringify(browser.transports),
+  JSON.stringify(["websocket", "polling"]),
+);
+
+section("the Android host never falls back to a network fetch");
+const activity = readFileSync(
+  new URL("../android/app/src/main/java/net/leviro/levix/PanelActivity.kt", import.meta.url),
+  "utf8",
+);
+const intercept = activity.slice(
+  activity.indexOf("override fun shouldInterceptRequest("),
+  activity.indexOf("override fun onPageStarted("),
+);
+ok("shouldInterceptRequest found", intercept.length > 0);
+ok("it never returns null", !/return null\b/.test(intercept) && !/^\s*null\s*$/m.test(intercept));
+
 section("hook");
 const hook = readFileSync(new URL("../frontend/src/hooks/useSocket.ts", import.meta.url), "utf8");
 ok("hook calls dashboardSocketOptions()", hook.includes("dashboardSocketOptions()"));

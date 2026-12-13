@@ -40,6 +40,13 @@ ok(
   /Panel failed/.test(indexSrc) && /LEVIX_ANDROID === "1"[\s\S]{0,400}Levix ready/.test(indexSrc),
 );
 ok("desktop panel bind failure still exits", /process\.exit\(1\)/.test(indexSrc));
+const terminalQr = indexSrc.slice(indexSrc.indexOf("function attachTerminalQr()"));
+ok(
+  "Android never prints the pairing QR into stdout, which its host log copies",
+  /^function attachTerminalQr\(\) \{[\s\S]{0,300}LEVIX_ANDROID === "1"\) return;[\s\S]{0,200}qrcodeTerminal\.generate/.test(
+    terminalQr,
+  ),
+);
 
 const panelSrc = readFileSync(new URL("../src/bootstrap/panel.js", import.meta.url), "utf8");
 ok("Android listen uses the unix socket path", /server\.listen\(androidSock/.test(panelSrc));
@@ -70,5 +77,14 @@ const androidHttp = readFileSync(
 );
 ok("the Android JavaScript bridge enforces the loopback URL policy natively", /isLoopback\(url\)/.test(androidBridge));
 ok("Android panel redirects are rechecked before the unix-socket request", /isLoopback\(currentUrl\)/.test(androidHttp));
+
+// Any app can send QUICKBOOT_POWERON to the exported receiver. A refused
+// foreground start must be caught, or the broadcast crashes the bot's process.
+const bootReceiver = readFileSync(
+  new URL("../android/app/src/main/java/net/leviro/levix/BootReceiver.kt", import.meta.url),
+  "utf8",
+);
+ok("the boot receiver catches a refused foreground start",
+  /try\s*\{\s*LevixHostService\.start\(context\)\s*\}\s*catch\s*\(error:\s*IllegalStateException\)/.test(bootReceiver));
 
 finish();

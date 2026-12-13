@@ -87,6 +87,27 @@ runInNewContext(readFileSync(`${ROOT}/android/app/src/main/assets/panel-bridge.j
   atob: (s) => Buffer.from(s, "base64").toString("binary"),
 });
 equal("listener uses bubble phase", capture, false);
+{
+  let refused = false;
+  try {
+    new window.WebSocket("ws://127.0.0.1:3001/socket.io/");
+  } catch {
+    refused = true;
+  }
+  ok("a WebSocket cannot be opened from the panel", refused);
+  try {
+    window.WebSocket = class {};
+  } catch {
+    // strict mode reports the read-only property; a page script fails silently
+  }
+  let stillRefused = false;
+  try {
+    new window.WebSocket("ws://127.0.0.1:3001/");
+  } catch {
+    stillRefused = true;
+  }
+  ok("and the page cannot put WebSocket back", stillRefused);
+}
 ok(
   "submit listener is on window",
   windowListeners.has("submit") && !documentListeners.has("submit"),

@@ -86,6 +86,9 @@ export async function start({ headless = false, open = true } = {}) {
  * the explanation comes before the block of glyphs rather than after it.
  */
 function attachTerminalQr() {
+  // Android has no terminal. Its host copies stdout lines into a log file the
+  // user can share, so a printed QR would put a pairing code in that file.
+  if (process.env.LEVIX_ANDROID === "1") return;
   attach((event, payload) => {
     if (event === "qr" && typeof payload === "string") {
       qrcodeTerminal.generate(payload, { small: true });

@@ -339,10 +339,13 @@ class PanelActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? {
+                // Every path answers. A null result makes the WebView fetch the
+                // URL itself, over TCP, where another app may be listening on
+                // the loopback port the panel does not use on Android.
                 val url = request.url?.toString()
                 if (url == null) {
                     if (request.isForMainFrame) failMainFrame()
-                    return null
+                    return blockedResponse()
                 }
                 if (!isLoopback(url)) {
                     if (request.isForMainFrame) failMainFrame()
@@ -380,7 +383,7 @@ class PanelActivity : AppCompatActivity() {
                 } catch (error: Throwable) {
                     HostLog.event("panel intercept ${error.message}")
                     if (request.isForMainFrame) failMainFrame()
-                    null
+                    blockedResponse()
                 }
             }
 
