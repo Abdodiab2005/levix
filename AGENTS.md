@@ -23,18 +23,11 @@ author. Nothing imports that module except the AI: no route, no template, no
 setting, and no dashboard field. It is not secret (this is an open-source
 project); it is simply not operator-configurable.
 
-## Levix v5 work (planning in progress)
+## Levix v6 planning and stable v5.2.x maintenance
 
-v5.0.0 is planned in `docs/plans/v5/`. Nothing in that folder is shipped
-behaviour; the rest of this file still describes v4.9.x as it runs today. Read
-`docs/plans/v5/README.md`, the current phase in `docs/plans/v5/PHASES.md`, and
-the ADRs in `docs/plans/v5/DECISIONS.md` before working on v5. These rules apply
-to all v5 work and add to the rules below; they remove none of them.
+The active development proposal is [docs/plans/v6/README.md](docs/plans/v6/README.md). The complete previous execution plans and evidence are retained in [the pre-cleanup Git snapshot](https://github.com/Abdodiab2005/levix/tree/e2cbae1b8b060295fb0c063892dba9f3c79c6dce/docs/plans); retained v5 contract files remain reference material. v5.2.x is the stable maintenance line. The v6 plan does not describe shipped behavior and does not authorize implementation, merging, publishing or a version change. Read the current roadmap and applicable contracts before v6 work.
 
-- **One phase at a time.** Phases run in the order in `PHASES.md`. Each starts
-  with a short audit of the current tree and a written plan (files, migrations,
-  tests, threats, privacy impact, rollback) before any code. The next phase
-  waits for the owner's approval.
+- **Dependency-first phases.** Begin with A0 read-only audit, design debate and feasibility plan. Obtain explicit owner approval for implementation; subsequent phases and release actions follow the owner's stated authorization. Each work package records files, migrations, tests, threats, privacy impact and rollback. Preserve historical evidence and all existing stable invariants.
 - **Node.js 24 for every official build.** `.node-version` pins the desktop
   patch (v24.22.2 on 2026-10-30) for CI, the release jobs, the SEA executables
   (they embed the Node that builds them) and the Docker image (`ARG

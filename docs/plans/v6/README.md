@@ -1,31 +1,36 @@
-# Levix — v5.1.0 execution pack
+# Levix v6 — Master execution plan
 
-**Status:** Phase 00 and Phase 01 accepted and closed; Phase 02 (02a and 02b) authorized for v5.1.0; Phases 03 to 07 deferred past 5.1.0 (owner decision, 2026-12-10) and scheduled as v5.2.0 with autonomous execution (owner decision, 2026-12-11; see `ROADMAP.md`).  
-**Source baseline inspected:** `Abdodiab2005/levix@009bbd9c508505b73da689b304944e62f15862b5` (main, 2026-12-06). Rebase/re-audit against current main before any work.  
-**Scope:** P0 stability, compatibility, performance and usability. No code changes or runtime tests have been performed by the author of this pack.
+Status: owner product direction agreed in the December 2026 planning discussion; this pack is proposed for review. No implementation, publication, or migration is authorized by the planning PR alone.
+
+## Baseline and history
+
+The planning snapshot is main at e2cbae1b8b060295fb0c063892dba9f3c79c6dce, package version 5.2.3, Baileys 7.2.1, Node >=24 <25. The latest GitHub release observed is v5.2.3; levix-plus main pins the same Core SHA. Reinspect main and both manifests before implementation; do not assume the next hotfix has not landed. v5.2.0's reported 78,264 Core checks and 390 Plus checks are historical, not a v5.2.3 or v6 result. Device/pairing, energy and paid-distribution limitations must be carried forward until actually resolved.
+
+This pack replaces the obsolete v5/next/v5.1-v5.2 execution plans, including the old misleadingly named v6 directory. Their complete original content and evidence remain in [the immutable pre-cleanup Git snapshot](https://github.com/Abdodiab2005/levix/tree/e2cbae1b8b060295fb0c063892dba9f3c79c6dce/docs/plans). Retain current security triage at [evidence/codeql-triage.md](evidence/codeql-triage.md), and retain the legacy files required by existing CI, legal, packaging and backup contracts. Historical results are not rewritten. Public operational docs, generated AI docs, source, workflows and version metadata are not changed by this planning PR.
+
+## Product objective
+
+Move from WhatsApp-specific command dispatch to a local-first, cross-channel automation and AI platform with one enforceable capability contract. Build each new feature once; do not implement a v5 version and refactor it in v6. Preserve existing useful behavior, credentials and data; keep Core MIT and independently usable. Do not rewrite the entire project, replace SQLite or split into microservices.
+
+## Read in order
+
+| Document | Scope |
+|---|---|
+| [PRODUCT-SCOPE.md](PRODUCT-SCOPE.md) | Product decisions, included/deferred features, tiers |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Pipeline, channel contracts, identity, jobs, state |
+| [TOOLS-ARTIFACTS.md](TOOLS-ARTIFACTS.md) | Shared Toolkit, document/media capabilities, file lifecycle, deep links |
+| [EXTENSIONS-MCP.md](EXTENSIONS-MCP.md) | Extension SDK, GitHub marketplace, distribution, MCP client |
+| [CHANNELS-WORKFLOWS.md](CHANNELS-WORKFLOWS.md) | Telegram, interactive messages, relay, workflow graph/import/backup |
+| [AI-SECURITY-PRIVACY.md](AI-SECURITY-PRIVACY.md) | BYOK vs managed chatbot, approval policy, secrets, privacy |
+| [UX-QUALITY-MIGRATION.md](UX-QUALITY-MIGRATION.md) | Product UI, notifications, migration, testing, release gates |
+| [ROADMAP.md](ROADMAP.md) | Month target, dependency order, alpha/beta/RC scope |
+| [ORCHESTRATION.md](ORCHESTRATION.md) | Agent work packages, review, evidence, stop conditions |
+| [DECISIONS.md](DECISIONS.md) | Binding direction vs proposed design and feasibility gates |
+
+## Repository boundary
+
+Exactly three Levix product repositories: public levix (Core, application, marketplace client, SDK); private levix-plus (paid capability implementations and managed Leviro.si adapter); public levix-extensions (reviewed plugins, public catalog, publisher metadata). The shared Toolkit is a small separately versionable package/module usable by Levix and Toolbay; its eventual hosting is a reuse decision, not a fourth Levix product repo. Existing Toolbay and future independent Cloud remain separate products.
 
 ## Start here
 
-1. Copy this directory to `docs/plans/v5.1/` in `Abdodiab2005/levix` (do not overwrite historical v5 or next plans).
-2. Give Codex `prompts/00-planning.md` first, together with `ARCHITECTURE.md`, `ROADMAP.md` and `QUALITY-GATES.md`.
-3. Review Phase 00 output and approve each subsequent phase separately. Do not send all implementation prompts to independent agents at once.
-4. For each phase, use `prompts/NN-*.md`, record evidence under `evidence/`, and merge only after owner approval. Respect repository `AGENTS.md`.
-
-| File | Purpose |
-|---|---|
-| ROADMAP.md | Release strategy, scope and dependency order |
-| ARCHITECTURE.md | Component contracts, invariants and decisions |
-| QUALITY-GATES.md | Test matrix, evidence, performance and release gates |
-| prompts/00-planning.md | Baseline audit and implementation planning |
-| prompts/01-baileys.md | Latest upstream Baileys and patch-free builds |
-| prompts/02-session.md | QR/pairing/synchronization state repair |
-| prompts/03-reaction.md | Reaction pipeline correctness |
-| prompts/04-progress.md | Replace transient status messages with reactions |
-| prompts/05-performance.md | Android power and resource profiling/optimization |
-| prompts/06-uiux.md | Actual visual audit and targeted UI/UX repairs |
-| prompts/07-release.md | Integrated QA, migration and release candidate |
-| evidence/TEMPLATE.md | Evidence report template |
-
-## Owner constraints
-
-No campaigns, no public WhatsApp API, no webhooks, no WhatsApp–Telegram integration. Keep the existing independent WhatsApp API product outside this project entirely. Summarization in later releases uses customer-provided AI credentials. In-app AI in v6 uses Leviro-managed inference, scoped installation-bound access tokens and locally validated actions. No execution of externally downloaded plugin code. Core remains free, MIT, self-hosted and usable without Cloud or Plus. Do not publish, merge, tag or deploy without explicit approval.
+Run A0 from the roadmap: a source audit of the current Core, Plus, Toolbay and relevant Relay interfaces; independent architecture debate; current official platform-policy verification; and one thin vertical prototype. Resolve its findings before mass implementation. Record exact SHAs and test results in new evidence files. The old Phase 00–07 numbers are closed v5 history, not v6 phase numbers. Do not merge or release without the repository's owner approvals. Keep v5.2.x hotfixes independently supportable.
