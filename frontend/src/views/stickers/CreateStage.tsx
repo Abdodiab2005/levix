@@ -52,6 +52,10 @@ export const CreateStage: React.FC<CreateStageProps> = ({
   const drag = useRef<Drag | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  // CreateView supplies a browser object URL for the uploaded media.
+  const previewUrl =
+    mediaUrl.startsWith("blob:") && !/["'&<>\s]/.test(mediaUrl) ? mediaUrl : undefined;
+
   const rotate = options.rotate ?? 0;
   const place =
     width > 0 && height > 0
@@ -87,7 +91,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
   useEffect(() => {
     const video = videoRef.current;
     const trim = options.trim;
-    if (!video || !trim || kind !== "video" || !mediaUrl) return;
+    if (!video || !trim || kind !== "video" || !previewUrl) return;
     const start = trim.start;
     const end = trim.start + trim.duration;
     const jump = () => {
@@ -102,7 +106,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
       video.removeEventListener("timeupdate", jump);
       video.removeEventListener("ended", jump);
     };
-  }, [options.trim, kind, mediaUrl]);
+  }, [options.trim, kind, previewUrl]);
 
   const point = (event: React.PointerEvent) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -183,7 +187,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
       {place && kind === "video" ? (
         <video
           ref={videoRef}
-          src={mediaUrl}
+          src={previewUrl}
           muted
           autoPlay
           playsInline
@@ -193,7 +197,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
         />
       ) : (
         place && (
-          <img src={mediaUrl} alt="" draggable={false} className={mediaClass} style={mediaStyle} />
+          <img src={previewUrl} alt="" draggable={false} className={mediaClass} style={mediaStyle} />
         )
       )}
       <canvas
