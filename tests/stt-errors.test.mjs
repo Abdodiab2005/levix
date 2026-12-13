@@ -29,7 +29,7 @@ section("!stt hides a provider error body");
   const leak = "upstream failed sk-FAKEKEY999 see https://evil.example/leak?key=sk-FAKEKEY999";
   const fake = await startGenaiServer([errorReply(400, leak)]);
   settings.set("ai_stt_provider", "gemini");
-  settings.set("gemini_api_key", "AIzaSySttTestKey1234");
+  settings.set("gemini_api_key", "test");
   settings.set("gemini_base_url", fake.baseUrl);
   try {
     const sent = [];

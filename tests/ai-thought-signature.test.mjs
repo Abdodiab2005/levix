@@ -1312,7 +1312,7 @@ section("a file-recovery retry uses the pinned model");
     [
       () => {
         settings.set("gemini_model", "gemini-3.1-pro-preview");
-        settings.set("gemini_api_key", "AIzaSyRotatedOnRetry00000");
+        settings.set("gemini_api_key", "test-retry");
         return errorReply(404, "file expired");
       },
       () => {

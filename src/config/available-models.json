@@ -1026,8 +1026,7 @@
                             "maxTemperature": 2,
                             "thinking": true
                         }
-                    ],
-                    "nextPageToken": "Cittb2RlbHMvZ2VtaW5pLTIuNS1mbGFzaC1uYXRpdmUtYXVkaW8tbGF0ZXN0"
+                    ]
                 },
                 {
                     "name": "models/gemini-2.5-flash-native-audio-preview-09-2025",
