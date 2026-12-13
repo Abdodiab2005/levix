@@ -343,7 +343,9 @@ export function updateOwnerDisplayName(sock, candidate) {
     phone: phoneNumber,
     displayName: verified,
   });
-  logger.info(`[User Metadata] Updated bot owner display name: ${verified}`);
+  // The name itself stays out of the log: it is personal data, and logs leave
+  // the device in crash reports and feedback.
+  logger.info("[User Metadata] Updated bot owner display name");
 }
 
 // Record the paired WhatsApp account as the bot's first owner. Whoever scanned

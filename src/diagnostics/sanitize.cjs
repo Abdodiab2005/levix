@@ -21,6 +21,10 @@ const JID_PATTERN = /[^\s@]+@(?:s\.whatsapp\.net|g\.us|lid|broadcast|newsletter)
 
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 
+// user:password@ in any scheme's authority (a proxy URL in a socket error).
+// Userinfo cannot hold a raw "/", "?", "#" or "@", so the match stops there.
+const URL_CREDENTIALS_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]*@/gi;
+
 // Scheme + authority; the tail (path, query, fragment) is dropped.
 const URL_PATTERN = /(https?):\/\/([^\s/?#]+)([^\s]*)/gi;
 
@@ -70,6 +74,7 @@ function sanitizeText(value, max = 0) {
   // Order matters. URLs first so a path is gone before the raw path rules can
   // rewrite a URL's own path; identities before the generic token rule so a JID
   // reads as <jid> rather than as several fragments.
+  text = text.replace(URL_CREDENTIALS_PATTERN, "$1<credentials>@");
   text = text.replace(URL_PATTERN, collapseUrl);
   text = text.replace(JID_PATTERN, "<jid>");
   text = text.replace(EMAIL_PATTERN, "<email>");

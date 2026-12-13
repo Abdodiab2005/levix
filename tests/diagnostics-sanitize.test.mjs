@@ -52,6 +52,22 @@ equal(
   sanitizeText("https://example.com"),
   "https://example.com",
 );
+for (const [raw, safe] of [
+  ["socks5://user:hunter2pass@proxy.example:1080", "socks5://<credentials>@proxy.example:1080"],
+  [
+    "connect http://admin:s3cret@10.0.0.2:8080/x failed",
+    "connect http://<credentials>@10.0.0.2:8080/<path> failed",
+  ],
+  ["https://user:pw@host/p", "https://<credentials>@host/<path>"],
+  ["redis://default:shortpw@db:6379", "redis://<credentials>@db:6379"],
+]) {
+  equal(`URL credentials are removed: ${raw.split("://")[0]}`, sanitizeText(raw), safe);
+}
+equal(
+  "an e-mail address is still an e-mail address",
+  sanitizeText("write to me@example.com"),
+  "write to <email>",
+);
 equal(
   "a 24-char token becomes <secret>",
   sanitizeText("key aBcDeFgHiJkLmNoPqRsTuVwX"),
