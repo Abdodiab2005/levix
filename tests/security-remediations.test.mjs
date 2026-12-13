@@ -321,12 +321,41 @@ section("page text drops scripts whatever the end tag looks like");
   ok("text after the script is kept", stripHtml("<script>x()</script >after").includes("after"));
 }
 
+section("page text costs linear time, whatever the page leaves open");
+{
+  const { stripHtml } = require("./src/utils/textDecode.cjs");
+  // fetch_url reads up to 3 MB. The previous regular expressions rescanned the
+  // rest of the page from every unclosed tag: 640 KB of `<script ` took 34 s.
+  for (const [name, page] of [
+    ["unclosed script tags", "<script ".repeat(400000)],
+    ["unclosed comments", "<!--".repeat(400000)],
+    ["unclosed tags", "<a ".repeat(400000)],
+    ["unclosed line breaks", "<br ".repeat(400000)],
+    ["near-miss closing tags", `<script>${"</scriptx".repeat(400000)}`],
+  ]) {
+    const started = performance.now();
+    stripHtml(page);
+    const ms = performance.now() - started;
+    ok(`${name}, ${(page.length / 1e6).toFixed(1)} MB: ${ms.toFixed(0)} ms`, ms < 2000);
+  }
+  equal("an unclosed script hides the rest of the page", stripHtml("<p>Hi</p><script>steal()"), "Hi");
+  equal("an unclosed comment hides the rest of the page", stripHtml("<p>Hi</p><!-- note"), "Hi");
+  equal("an angle bracket that never closes stays text", stripHtml("a < b"), "a < b");
+  equal(
+    "a closing tag needs the whole name",
+    stripHtml('<script>const s = "</scripture>"; x();</script><p>Hello</p>'),
+    "Hello",
+  );
+  equal("line ends survive", stripHtml("<p>one</p><p>two</p>two<br/>three"), "one\n two\ntwo\nthree");
+}
+
 section("certbot output is matched as a literal domain");
 {
   const nginx = await import("../src/domain/nginx.js");
   const system = (stdout) => ({ exists: () => false, run: () => ({ status: 0, stdout }) });
-  ok("the listed domain is found", nginx.hasCertificate(system("Domains: bot.example.com"), "bot.example.com"));
-  ok("a dot is not a wildcard", !nginx.hasCertificate(system("Domains: botxexample.com"), "bot.example.com"));
+  // .test is the TLD RFC 6761 reserves for tests.
+  ok("the listed domain is found", nginx.hasCertificate(system("Domains: bot.example.test"), "bot.example.test"));
+  ok("a dot is not a wildcard", !nginx.hasCertificate(system("Domains: botxexample.test"), "bot.example.test"));
 }
 
 finish();
