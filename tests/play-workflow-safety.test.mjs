@@ -101,6 +101,16 @@ section("tag release starts only for the repository owner");
   }));
   const reaches = (job, seen = new Set()) => job === "verify-version" || (needs[job] || []).some((n) => !seen.has(n) && (seen.add(n), reaches(n, seen)));
   for (const job of jobs) ok(`${job} depends on verify-version`, reaches(job));
+  // Publication must not race the protected signing job or any platform build.
+  for (const job of ["npm", "image"]) {
+    for (const prerequisite of ["ci", "apk", "binaries"]) {
+      ok(`${job} waits for ${prerequisite} before publishing`, needs[job]?.includes(prerequisite));
+    }
+  }
+  for (const prerequisite of ["npm", "image", "apk", "binaries"]) {
+    ok(`GitHub release waits for ${prerequisite}`, needs["publish-release"]?.includes(prerequisite));
+  }
+  ok("installer deploy follows the GitHub release", needs.installer?.includes("publish-release"));
   // Job-level if is exactly 4 spaces, plus continuation lines indented 6 or more.
   const jobLevelIf = (body) => {
     const lines = body.split("\n");
