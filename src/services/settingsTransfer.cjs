@@ -48,9 +48,9 @@ function refusal(key) {
   // A hand-crafted file doesn't get to plant a credential.
   if (settings.SECRET_SETTING_KEYS.includes(key)) return "Secret — set it in the panel";
   if (settings.SECRET_DESTINATION_KEYS.includes(key))
-    return "Decides where a secret goes — set it in the panel";
+    return "Decides where a secret goes. Set it in the panel";
   if (settings.DEVICE_SETTING_KEYS.includes(key))
-    return "Belongs to this machine — set it in the panel";
+    return "Belongs to this machine. Set it in the panel";
   return null;
 }
 

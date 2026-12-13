@@ -70,6 +70,12 @@ equal("nothing to go on -> Arabic", detectLang(""), "ar");
 equal("mixed, with Arabic in it -> Arabic", detectLang("add اشتري milk"), "ar");
 equal("a link is not English", detectLang("https://example.com/some/path"), "ar");
 equal("a mention is not English", detectLang("@201234567890"), "ar");
+equal(
+  "a letter that lowercases longer does not move where a link starts",
+  detectLang("Hello İ:https://ع"),
+  "en",
+);
+equal("an uppercase scheme still marks a link", detectLang("عربي:HTTPS://example.com"), "ar");
 equal("an id is not English", detectLang("3fa85f64-5717-4562-b3fc-2c963f66afa6"), "ar");
 equal("2d6 is not English", detectLang("2d6"), "ar");
 equal("digits are not English", detectLang("12 + 30"), "ar");

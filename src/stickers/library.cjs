@@ -315,6 +315,15 @@ function rmQuiet(file) {
   }
 }
 
+/** Remove a file that must not survive; failing to is a storage error. */
+function removeOrFail(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch (error) {
+    throw storageError(error);
+  }
+}
+
 function removeIfOrphan(sha) {
   if (!sha || store.stickerShaCount(sha) > 0) return;
   rmQuiet(webpPath(sha));
@@ -474,7 +483,11 @@ function saveSticker(owner, input) {
     claimLegacyAudio(sha);
     writeIfAbsent(webpPath(sha), buffer);
     if (thumb) writeIfAbsent(thumbPath(sha), thumb);
-    if (audio) writeIfAbsent(audioPath(sha, bound.key), audio);
+    // No row of this owner uses this image yet, so a sound file under the
+    // owner's name is left over from a delete that could not remove it. The
+    // new row gets the sound it came with, or none.
+    if (audio) writeAtomic(audioPath(sha, bound.key), audio);
+    else removeOrFail(audioPath(sha, bound.key));
     store.stickerInsert({
       id,
       owner: bound.key,

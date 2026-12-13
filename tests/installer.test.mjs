@@ -74,31 +74,49 @@ function fakeMachine() {
   mkdirSync(stubs);
   mkdirSync(join(rootPrefix, "levix-bot", "deploy"), { recursive: true });
   mkdirSync(userPrefix, { recursive: true });
-  writeFileSync(join(rootPrefix, "levix-bot", "deploy", "levix.service"),
-    "[Service]\nExecStart=/usr/bin/levix\n# unit from the package\n");
+  writeFileSync(
+    join(rootPrefix, "levix-bot", "deploy", "levix.service"),
+    "[Service]\nExecStart=/usr/bin/levix\n# unit from the package\n",
+  );
   const log = join(dir, "log");
   const capture = join(dir, "capture");
-  const stub = (name, body) => writeFileSync(join(stubs, name),
-    `#!/bin/bash\necho "${name} $*" >> "$STUB_LOG"\n${body}\n`, { mode: 0o755 });
+  const stub = (name, body) =>
+    writeFileSync(join(stubs, name), `#!/bin/bash\necho "${name} $*" >> "$STUB_LOG"\n${body}\n`, {
+      mode: 0o755,
+    });
   stub("id", '[ "$*" = "-u" ] && echo 1000; exit 0');
-  stub("sudo", [
-    'case "$1" in',
-    '  npm) STUB_ROOT=1 exec "$STUB_DIR/npm" "${@:2}" ;;',
-    '  install) [ "${@: -1}" = /etc/systemd/system/levix.service ] && cp "${@: -2:1}" "$STUB_CAPTURE" ;;',
-    "esac",
-    "exit 0",
-  ].join("\n"));
-  stub("npm", [
-    'if [ "$1 $2" = "root -g" ]; then',
-    '  if [ "${STUB_ROOT:-}" = 1 ]; then echo "$STUB_ROOT_PREFIX"; else echo "$STUB_USER_PREFIX"; fi',
-    "fi",
-    "exit 0",
-  ].join("\n"));
+  stub(
+    "sudo",
+    [
+      'case "$1" in',
+      '  npm) STUB_ROOT=1 exec "$STUB_DIR/npm" "${@:2}" ;;',
+      '  install) [ "${@: -1}" = /etc/systemd/system/levix.service ] && cp "${@: -2:1}" "$STUB_CAPTURE" ;;',
+      "esac",
+      "exit 0",
+    ].join("\n"),
+  );
+  stub(
+    "npm",
+    [
+      'if [ "$1 $2" = "root -g" ]; then',
+      '  [ "${STUB_ROOT:-}" = 1 ] && [ "${STUB_ROOT_FAIL:-}" = 1 ] && exit 1',
+      '  if [ "${STUB_ROOT:-}" = 1 ]; then echo "$STUB_ROOT_PREFIX"; else echo "$STUB_USER_PREFIX"; fi',
+      "fi",
+      "exit 0",
+    ].join("\n"),
+  );
   stub("node", 'case "$1" in -p) echo 24 ;; -v) echo v24.22.2 ;; esac');
   for (const name of ["levix", "systemctl", "useradd", "apt-get", "curl"]) stub(name, "exit 0");
   stub("hostname", "echo 192.0.2.1");
-  const env = { PATH: `${stubs}:/usr/bin:/bin`, HOME: dir, STUB_DIR: stubs, STUB_LOG: log,
-    STUB_CAPTURE: capture, STUB_ROOT_PREFIX: rootPrefix, STUB_USER_PREFIX: userPrefix };
+  const env = {
+    PATH: `${stubs}:/usr/bin:/bin`,
+    HOME: dir,
+    STUB_DIR: stubs,
+    STUB_LOG: log,
+    STUB_CAPTURE: capture,
+    STUB_ROOT_PREFIX: rootPrefix,
+    STUB_USER_PREFIX: userPrefix,
+  };
   return { dir, env, log, capture };
 }
 
@@ -112,7 +130,32 @@ section("a piped installer never installs a unit file from the current directory
   const unit = read(machine.capture) || "";
   ok("the unit came from the installed package", unit.includes("# unit from the package"));
   ok("the planted file was not used", !unit.includes("planted"));
-  ok("ExecStart points at the installed levix", /^ExecStart=\S*levix --data \/var\/lib\/levix$/m.test(unit));
+  ok(
+    "ExecStart points at the installed levix",
+    /^ExecStart=\S*levix --data \/var\/lib\/levix$/m.test(unit),
+  );
+}
+
+section("a checkout's own unit is used when npm cannot name its root");
+{
+  const machine = fakeMachine();
+  const checkout = mkdtempSync(join(work, "checkout-"));
+  mkdirSync(join(checkout, "deploy"));
+  writeFileSync(join(checkout, "deploy", "install.sh"), source, { mode: 0o755 });
+  writeFileSync(
+    join(checkout, "deploy", "levix.service"),
+    "[Service]\nExecStart=/usr/bin/levix\n# unit from the checkout\n",
+  );
+  const run = spawnSync("bash", [join(checkout, "deploy", "install.sh")], {
+    cwd: machine.dir,
+    env: { ...machine.env, STUB_ROOT_FAIL: "1" },
+    encoding: "utf8",
+  });
+  equal("the install finishes", run.status, 0);
+  ok(
+    "with the unit beside the script",
+    (read(machine.capture) || "").includes("# unit from the checkout"),
+  );
 }
 
 section("a download cut off part way runs nothing");

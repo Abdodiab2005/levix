@@ -326,6 +326,14 @@ section("anti-link judges every link, in linear time");
   );
   equal("an uppercase scheme is a link", check("HTTP://SPAM.EXAMPLE/x", { mode: "ALL" })?.detail, "spam.example");
   equal("plain text has no link", check("no links here", { mode: "ALL" }), null);
+  equal(
+    "a price after an allowed link is not a link",
+    check("https://example.com/item costs 12.50 USD", whitelist),
+    null,
+  );
+  equal("a price alone is not a link", check("costs 12.50, or 3.14.", { mode: "ALL" }), null);
+  equal("a dotted-quad address is a link", check("see 192.0.2.1/x", { mode: "ALL" })?.detail, "192.0.2.1");
+  equal("a number with a scheme is a link", check("http://12.50/x", { mode: "ALL" })?.detail, "12.0.0.50");
   for (const [name, body] of [
     ["letters", "a".repeat(65536)],
     ["digits", "1".repeat(65536)],

@@ -1,4 +1,5 @@
 // file: /commands/group/antilink.js
+const net = require("node:net");
 const { getGroupSettings, saveGroupSettings } = require("../../utils/storage.cjs");
 const logger = require("../../utils/logger.cjs");
 const { isOwnerJidSync, isAdminInGroupSync } = require("../../utils/permissions.cjs");
@@ -144,6 +145,22 @@ const command = {
 const LINK_PATTERN =
   /(https?:\/\/(?:www\.|(?!www))[a-zA-Z0-9][a-zA-Z0-9-]+[a-zA-Z0-9]\.[^\s]{2,}|www\.[a-zA-Z0-9][a-zA-Z0-9-]+[a-zA-Z0-9]\.[^\s]{2,}|https?:\/\/[a-zA-Z0-9]+\.[^\s]{2,}|(?<![a-zA-Z0-9])[a-zA-Z0-9]+\.[^\s]{2,})/gi;
 
+/**
+ * A price or a version ("12.50", "3.14.") is not a link. Without a scheme, a
+ * host made only of digits and dots counts as a link only when it is a full
+ * dotted-quad IPv4 address. The URL parser would read "12.50" as 12.0.0.50.
+ */
+function isBareNumber(link) {
+  if (/^https?:\/\//i.test(link)) return false;
+  let host = link.split(/[/?#:]/, 1)[0];
+  // A loop, because an unanchored /[.,]+$/ rescans a long run of dots from
+  // every position in it.
+  let end = host.length;
+  while (end > 0 && ".,;!?)".includes(host[end - 1])) end -= 1;
+  host = host.slice(0, end);
+  return /^[\d.]+$/.test(host) && !net.isIPv4(host);
+}
+
 /** The host a link points at, without a leading `www.`, or null when it does not parse. */
 function linkDomain(link) {
   try {
@@ -167,6 +184,7 @@ function detectAntiLink(msg, settings) {
   // Every link counts. Judging only the first let an allowed link in front
   // carry a forbidden one behind it.
   for (const [link] of visibleText(msg.message).matchAll(LINK_PATTERN)) {
+    if (isBareNumber(link)) continue;
     const domain = linkDomain(link);
     if (domain === null) continue;
     let offending = mode === "ALL";

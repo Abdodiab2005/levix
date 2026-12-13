@@ -886,6 +886,33 @@ section("each owner keeps only the sound they gave a sticker");
   );
 }
 
+section("a sound left behind by a failed delete never comes back");
+{
+  const image = "left-behind";
+  const sha = sha256(Buffer.from(image));
+  const fay = person("6666666666666666");
+  const leftOver = () => {
+    // As if the delete could not remove the file.
+    const file = library.audioPath(sha, fay.key);
+    mkdirSync(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+    writeFileSync(file, "OggS-old");
+  };
+  const first = save(fay, image, { audioBuffer: Buffer.from("OggS-old") });
+  library.deleteStickers(fay, [first.sticker.id], { confirm: true });
+  leftOver();
+  const silent = save(fay, image);
+  equal("the image saved again without sound has none", silent.sticker.hasAudio, false);
+  ok("and the old file is gone", !existsSync(library.audioPath(sha, fay.key)));
+  library.deleteStickers(fay, [silent.sticker.id], { confirm: true });
+  leftOver();
+  const loud = save(fay, image, { audioBuffer: Buffer.from("OggS-new") });
+  equal(
+    "saved again with a new sound, it plays the new one",
+    library.readAudio(fay, loud.sticker.id).toString(),
+    "OggS-new",
+  );
+}
+
 section("a 5.2.3 sound file is used only while one sticker uses its image");
 {
   const legacyImage = "legacy-image";

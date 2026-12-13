@@ -210,7 +210,12 @@ say "Installing the systemd service…"
 # this file also works. A piped script has no file, so the current directory,
 # which anyone may have written to, is never searched.
 UNIT_SOURCE=""
-candidates=("$(sudo_if_needed npm root -g 2>/dev/null)/${PACKAGE}/deploy/levix.service")
+candidates=()
+# Inside `if`, so a failed lookup moves on to the checkout instead of ending
+# the script under `set -e`.
+if npm_root="$(sudo_if_needed npm root -g 2>/dev/null)"; then
+  candidates+=("${npm_root}/${PACKAGE}/deploy/levix.service")
+fi
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
   candidates+=("$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/levix.service")
 fi

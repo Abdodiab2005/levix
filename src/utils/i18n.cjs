@@ -121,7 +121,9 @@ function trimEdges(token) {
  */
 function wordsPart(token) {
   if (token.slice(1, -1).includes("@") || (token.length > 1 && token[0] === "@")) return "";
-  const lower = token.toLowerCase();
+  // ASCII letters only: the markers are ASCII, and toLowerCase() on letters
+  // such as İ adds code units, which would move the cut.
+  const lower = token.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
   let cut = -1;
   for (const marker of URL_MARKERS) {
     let at = lower.indexOf(marker);
