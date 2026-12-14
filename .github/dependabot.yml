@@ -24,9 +24,18 @@ updates:
       timezone: "Africa/Cairo"
     open-pull-requests-limit: 5
     groups:
+      codeql-actions:
+        patterns:
+          - "github/codeql-action*"
+        update-types:
+          - "major"
+          - "minor"
+          - "patch"
       actions-minor-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          - "github/codeql-action*"
         update-types:
           - "minor"
           - "patch"
