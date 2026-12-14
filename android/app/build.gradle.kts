@@ -191,12 +191,10 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        // Core APK versionCode 99 for v5.2.4; a Google Play combined build must use
-        // 100 or higher (levix-plus requires the Play build versionCode to be
-        // strictly greater than Core's). v5.2.3 shipped Core APK 97 and Google
-        // Play 98.
-        versionCode = 99
-        versionName = "5.2.4"
+        // Core APK versionCode 101 for v5.2.5; a future combined Play build
+        // must use a versionCode strictly greater than Core's.
+        versionCode = 101
+        versionName = "5.2.5"
         buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
 
