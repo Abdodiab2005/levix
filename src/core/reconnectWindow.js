@@ -201,6 +201,10 @@ export function offlineDeliveries(sock, recovery, { now = Date.now } = {}) {
     isOffline(id) {
       return offline.has(id);
     },
+    // Encrypted payload bytes of an offline stanza, 0 when unknown.
+    sizeOf(id) {
+      return offline.get(id)?.size ?? 0;
+    },
     note(node) {
       const attrs = node?.attrs;
       if (!attrs) return;
@@ -219,7 +223,13 @@ export function offlineDeliveries(sock, recovery, { now = Date.now } = {}) {
       // and fails verification.
       offline.set(id, null);
       const { key } = baileys.decodeMessageNode(node, sock.user.id, sock.user.lid).fullMessage;
+      let size = 0;
+      if (Array.isArray(node.content))
+        for (const child of node.content)
+          if ((child?.tag === "enc" || child?.tag === "plaintext") && child.content?.length)
+            size += child.content.length;
       offline.set(id, {
+        size,
         chat: baileys.jidNormalizedUser(key.remoteJid),
         participant: baileys.jidNormalizedUser(key.participant),
         own: key.fromMe,

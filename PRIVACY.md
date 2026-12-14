@@ -166,7 +166,8 @@ Notes:
   process verified incoming deliveries, including commands, from the last
   30 minutes. In Reaction rules you can choose 5, 10, 30 or 60 minutes.
   This applies to commands even when reaction rules are off. Recovered
-  messages wait until setup after the reconnect finishes. Commands,
+  messages wait in memory until setup after the reconnect finishes, for at
+  most 2 minutes, 500 messages and 8 MiB. Commands,
   keyword deletion, blacklist and content moderation apply to them.
   Anti-spam counting and automatic replies skip them. To prevent duplicate
   processing, Levix keeps up to 10,000 delivery IDs in memory for up to an

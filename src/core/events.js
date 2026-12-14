@@ -224,7 +224,11 @@ export function setupEventListeners(
   );
   // Recovered deliveries reach the handlers only once the permission rosters
   // are primed. The handlers would otherwise skip their commands.
-  const deferred = recoveryQueue(sock, { isLive, label: "messages.upsert" });
+  const deferred = recoveryQueue(sock, {
+    isLive,
+    label: "messages.upsert",
+    sizeOf: (id) => offline?.sizeOf(id) ?? 0,
+  });
   // One message that cannot be classified fails closed. The rest of its batch
   // and the socket carry on.
   const classify = (msg, type, options) => {
@@ -284,7 +288,16 @@ export function setupEventListeners(
     if (!recovered.size || !deferred.holding()) return run(messages);
     const live = messages.filter((msg) => !recovered.has(msg));
     if (live.length) run(live);
-    deferred.add("upsert", () => run(messages.filter((msg) => recovered.has(msg))));
+    // Only the recovered messages are held. Each is checked again against the
+    // current window when it runs: it may have aged out, or the window shrunk.
+    const held = messages.filter((msg) => recovered.has(msg));
+    deferred.add("upsert", held, (msg) => msg.key.id, (list) => {
+      const cutoff = Date.now() - reactions.ttlMs;
+      const current = list.filter((msg) => timestampMs(msg) > cutoff);
+      if (current.length < list.length)
+        logger.warn({ count: list.length - current.length }, "[Events] held recovered messages expired");
+      if (current.length) run(current);
+    });
   }
 
   const observeReactions = intake("messages.reaction", (entries) =>
@@ -297,7 +310,8 @@ export function setupEventListeners(
     if (!held.length) return observeReactions(entries);
     const rest = entries.filter((entry) => !held.includes(entry));
     if (rest.length) observeReactions(rest);
-    deferred.add("reaction", () => observeReactions(held));
+    // The reaction intake checks each reaction's age against the current window.
+    deferred.add("reaction", held, (entry) => entry.reaction.key.id, observeReactions);
   });
   listen(
     sock.ev,
@@ -333,7 +347,7 @@ export function setupEventListeners(
     contained("group-requests.update", (events) => handleGroupJoinRequests(sock, events)),
   );
 
-  return () => {
+  const dispose = () => {
     disposed = true;
     deferred.clear();
     rawUpdates.close();
@@ -345,15 +359,27 @@ export function setupEventListeners(
     }
     bindings.length = 0;
   };
+  // Read-only counts of the readiness hold, for tests and diagnostics.
+  dispose.held = () => deferred.stats();
+  return dispose;
 }
 
 const RUNTIME_READY = Symbol.for("levix.runtimeReady");
 // Same key as in src/handlers/message.handler.js. Set only on a verified
 // offline delivery, never copied by a spread and never serialized.
 const RECOVERED = Symbol.for("levix.recoveredDelivery");
-const HOLD_LIMIT = 500;
+// Held items: messages and reaction entries together, and the encrypted
+// payload bytes their stanzas carried. WhatsApp sets no small per-message
+// limit, so the byte budget is measured from the stanza itself.
+export const HOLD_LIMIT = 500;
+export const HOLD_BYTES = 8 * 1024 * 1024;
 const HOLD_MS = 120_000;
 const HOLD_POLL_MS = 250;
+
+const timestampMs = (msg) => {
+  const value = msg?.messageTimestamp;
+  return Number(typeof value?.toNumber === "function" ? value.toNumber() : value) * 1000;
+};
 
 function markRecovered(msg) {
   if (msg && typeof msg === "object" && !msg[RECOVERED])
@@ -367,18 +393,22 @@ function markRecovered(msg) {
  * account change, the time limit or the size limit discards them with a
  * warning. Their delivery IDs stay claimed, so a later copy cannot run twice.
  */
-function recoveryQueue(sock, { isLive, label, now = Date.now }) {
+function recoveryQueue(sock, { isLive, label, sizeOf, now = Date.now }) {
   let items = [];
   let timer = null;
   let started = 0;
   let epoch = null;
+  let count = 0;
+  let bytes = 0;
   const stop = () => {
     clearInterval(timer);
     timer = null;
     items = [];
+    count = 0;
+    bytes = 0;
   };
   const discard = (reason) => {
-    logger.warn({ reason, count: items.length }, `[Events] ${label} recovered messages discarded`);
+    logger.warn({ reason, count }, `[Events] ${label} recovered messages discarded`);
     stop();
   };
   const flush = () => {
@@ -396,7 +426,7 @@ function recoveryQueue(sock, { isLive, label, now = Date.now }) {
     stop();
     for (const item of run) {
       try {
-        item.run();
+        item.run(item.list);
       } catch (err) {
         logger.error({ err }, `[Events] ${label} recovered message failed`);
       }
@@ -404,16 +434,26 @@ function recoveryQueue(sock, { isLive, label, now = Date.now }) {
   };
   return {
     holding: () => items.length > 0 || sock?.[RUNTIME_READY] === false,
-    add(kind, run) {
+    add(kind, list, idOf, run) {
+      const admitted = [];
+      for (const entry of list) {
+        const size = sizeOf(idOf(entry));
+        if (count >= HOLD_LIMIT || bytes + size > HOLD_BYTES) break;
+        admitted.push(entry);
+        count += 1;
+        bytes += size;
+      }
+      if (admitted.length < list.length)
+        logger.warn(
+          { dropped: list.length - admitted.length, limit: HOLD_LIMIT, bytes: HOLD_BYTES },
+          `[Events] ${label} recovered messages dropped: hold is full`,
+        );
+      if (!admitted.length) return;
       if (!items.length) {
         started = now();
         epoch = accountEpoch();
       }
-      if (items.length >= HOLD_LIMIT) {
-        logger.warn({ limit: HOLD_LIMIT }, `[Events] ${label} recovered message dropped: hold is full`);
-        return;
-      }
-      items.push({ kind, run });
+      items.push({ kind, list: admitted, run });
       if (!timer) {
         timer = setInterval(flush, HOLD_POLL_MS);
         timer.unref?.();
@@ -424,6 +464,7 @@ function recoveryQueue(sock, { isLive, label, now = Date.now }) {
       if (items.length) discard("socket_closed");
       else stop();
     },
+    stats: () => ({ items: items.length, messages: count, bytes }),
   };
 }
 

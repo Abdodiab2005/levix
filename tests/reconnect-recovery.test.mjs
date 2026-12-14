@@ -25,7 +25,7 @@ const logger = require("./src/utils/logger.cjs");
 const { ReconnectWindow, CLAIM_LIMIT, OFFLINE_LIMIT } = await import(
   "../src/core/reconnectWindow.js"
 );
-const { setupEventListeners } = await import("../src/core/events.js");
+const { setupEventListeners, HOLD_LIMIT, HOLD_BYTES } = await import("../src/core/events.js");
 const { withOutboundSavers } = await import("../src/core/socket.js");
 const { createReactionAutomation } = await import("../src/automation/engine.js");
 const { loadCommands } = await import("../src/handlers/command.handler.js");
@@ -82,10 +82,13 @@ function fixture(recovery, { ready } = {}) {
   if (ready !== undefined) sock[READY] = ready;
   const engine = createReactionAutomation(sock, { now: () => time, recovery });
   const dispose = setupEventListeners(sock, { automation: engine, recovery });
+  const batches = [];
+  ev.on("messages.upsert", (m) => batches.push(`${m.type}:${m.messages.map((x) => x.key.id).join(",")}`));
   ev.emit("connection.update", { connection: "open" });
-  const note = (msg, { offline = false, attrs = {} } = {}) =>
+  const note = (msg, { offline = false, attrs = {}, bytes = 0 } = {}) =>
     sock.ws.emit("CB:message", {
       tag: "message",
+      ...(bytes ? { content: [{ tag: "enc", attrs: {}, content: Buffer.alloc(bytes) }] } : {}),
       attrs: {
         id: msg.key.id,
         from: peer,
@@ -99,6 +102,9 @@ function fixture(recovery, { ready } = {}) {
     sent,
     engine,
     note,
+    ev,
+    batches,
+    held: () => dispose.held(),
     upsert(messages, type = "notify", extra = {}) {
       ev.emit("messages.upsert", { messages, type, ...extra });
     },
@@ -461,6 +467,115 @@ section("Recovered commands wait for runtime readiness");
   } finally {
     f.close();
     again.clear();
+  }
+}
+
+section("Baileys' event buffer never mixes a live message into an append batch");
+{
+  const recovery = new ReconnectWindow();
+  const f = resumed(recovery);
+  try {
+    const offline = ping();
+    const live = ping(second());
+    const late = ping();
+    f.note(offline, { offline: true });
+    f.note(live);
+    f.note(late, { offline: true });
+    f.batches.length = 0;
+    f.ev.buffer();
+    f.ev.emit("messages.upsert", { messages: [offline], type: "append" });
+    f.ev.emit("messages.upsert", { messages: [live], type: "notify" });
+    f.ev.emit("messages.upsert", { messages: [late], type: "append" });
+    f.ev.flush();
+    await f.settle();
+    equal(
+      "the buffer splits batches at each type change",
+      f.batches.join(" "),
+      `append:${offline.key.id} notify:${live.key.id} append:${late.key.id}`,
+    );
+    equal("the live message and both verified offline messages run", f.sent.length, 3);
+  } finally {
+    f.close();
+    recovery.clear();
+  }
+}
+
+section("The readiness hold is bounded by messages and stanza bytes");
+{
+  const recovery = new ReconnectWindow();
+  let f = resumed(recovery, { ready: false });
+  try {
+    const live = ping(second());
+    const kept = ping();
+    f.note(live);
+    f.note(kept, { offline: true });
+    f.upsert([kept, live], "notify");
+    equal("only the recovered message is held", f.held().messages, 1);
+    const react = () => {
+      const reaction = ping();
+      f.note(reaction, { offline: true });
+      f.sock.ev.emit("messages.reaction", [
+        { key: kept.key, reaction: { key: { ...reaction.key }, text: "👍" } },
+      ]);
+    };
+    react();
+    equal("a held reaction entry counts as one item", f.held().messages, 2);
+
+    const many = Array.from({ length: HOLD_LIMIT }, () => ping());
+    for (const msg of many) f.note(msg, { offline: true });
+    // Batches stay under the reaction intake's own 100-item limit.
+    for (let i = 0; i < many.length; i += 50) f.upsert(many.slice(i, i + 50), "append");
+    equal("messages past the limit are dropped", f.held().messages, HOLD_LIMIT);
+    const items = f.held().items;
+    react();
+    equal("a reaction past the limit is dropped", f.held().items, items);
+    equal("the total stays at the limit", f.held().messages, HOLD_LIMIT);
+    f.close();
+
+    f = fixture(recovery, { ready: false });
+    const big = Array.from({ length: 9 }, () => ping());
+    for (const msg of big) f.note(msg, { offline: true, bytes: 1024 * 1024 });
+    f.upsert(big, "append");
+    equal("the byte budget stops at 8 MiB", f.held().bytes, HOLD_BYTES);
+    equal("eight 1 MiB messages fit", f.held().messages, 8);
+  } finally {
+    f.close();
+    recovery.clear();
+  }
+}
+
+section("Held messages are checked against the current window before running");
+{
+  const recovery = new ReconnectWindow();
+  store.setReactionWindow(30);
+  // The account's first open precedes every message below.
+  time = second() - 20 * 60_000;
+  fixture(recovery).close();
+  time = second();
+  const f = fixture(recovery, { ready: false });
+  try {
+    const shrunk = ping(second() - 6 * 60_000);
+    f.note(shrunk, { offline: true });
+    f.upsert([shrunk], "append");
+    store.setReactionWindow(5);
+    const aging = ping(second() - 5 * 60_000 + 1000);
+    f.note(aging, { offline: true });
+    f.upsert([aging], "append");
+    equal("both are held", f.held().messages, 2);
+    await sleep(1500);
+    f.sock[READY] = true;
+    await sleep(400);
+    await f.settle();
+    equal("a shrunk window and an aged-out message both stop them", f.sent.length, 0);
+    const fresh = ping(second() - 60_000);
+    f.note(fresh, { offline: true });
+    f.upsert([fresh], "append");
+    await f.settle();
+    equal("a current message still runs", f.sent.length, 1);
+  } finally {
+    f.close();
+    recovery.clear();
+    store.setReactionWindow(30);
   }
 }
 

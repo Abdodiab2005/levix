@@ -172,8 +172,12 @@ resends with the same `append`, and a buffered batch can carry one label.
   by age and is logged at most every 10 minutes.
 - If a socket loses offline evidence (5,000 limit, invalid ID), its `notify`
   items need their own live stanza for the rest of that socket.
-- Recovered items wait for `RUNTIME_READY` (up to 500 items, 2 minutes). An
-  account-epoch change or a replaced socket discards them with a warning.
+- Recovered items wait for `RUNTIME_READY` for up to 2 minutes. The hold
+  counts messages and reaction entries together (500) and the encrypted
+  stanza bytes they arrived with (8 MiB). WhatsApp sets no small
+  per-message limit, so bytes are measured, never assumed. Held messages are
+  checked against the current window before they run. An account-epoch
+  change or a replaced socket discards them with a warning.
 - `src/handlers/message.handler.js` reads `Symbol.for("levix.recoveredDelivery")`:
   recovered messages skip anti-spam counting and auto-replies. Commands,
   auto-delete, blacklist and content moderation still apply.
