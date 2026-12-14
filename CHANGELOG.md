@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.4
+
+- **Reconnect reaction & message recovery:** Levix can now match reactions to recent messages after WhatsApp reconnects (configurable 5, 10, 30 or 60 minute window in Reaction rules), and can execute verified incoming commands after reconnecting even when reaction rules are off. The latest reaction result stays visible when the connection returns.
+- **Sticker Studio fixes:** Fixes cropped sticker previews in the Arabic interface, reorganizes creation result actions into two mobile-friendly rows, and adds sound playback on the result screen after creating a sticker.
+- **Security & reliability hardening:** Hardens the in-app control panel, backup handling, sticker media validation, anti-link detection (skipping bare numbers like prices), and HTML text extraction. Wrong passwords from other devices no longer lock out the local machine's own browser, and sticker sounds remain isolated per owner.
+
 ## 5.2.3
 
 - A video sticker can keep its sound. Turn on "Keep the sound" in Sticker Studio, or send `!sticker sound`, and Levix sends it as a native WhatsApp sound sticker. Clients without sound sticker support show a silent sticker.
