@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.2.5
+
+- Fixes the release publishing workflow. This patch brings the 5.2.4 fixes below to the public distribution channels.
+
 ## 5.2.4
 
 - **Reconnect reaction & message recovery:** Levix can now match reactions to recent messages after WhatsApp reconnects (configurable 5, 10, 30 or 60 minute window in Reaction rules), and can execute verified incoming commands after reconnecting even when reaction rules are off. The latest reaction result stays visible when the connection returns.
