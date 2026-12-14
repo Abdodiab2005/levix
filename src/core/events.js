@@ -288,15 +288,25 @@ export function setupEventListeners(
     if (!recovered.size || !deferred.holding()) return run(messages);
     const live = messages.filter((msg) => !recovered.has(msg));
     if (live.length) run(live);
-    // Only the recovered messages are held. Each is checked again against the
-    // current window when it runs: it may have aged out, or the window shrunk.
-    const held = messages.filter((msg) => recovered.has(msg));
+    hold(
+      messages.filter((msg) => recovered.has(msg)),
+      observed,
+    );
+  }
+  // Built outside dispatch: a closure there would keep dispatch's whole scope,
+  // including the batch's full recovered set, alive. This callback reaches only
+  // the messages the hold admitted. Each is checked again against the current
+  // window when it runs: it may have aged out, or the window shrunk.
+  function hold(held, observed) {
     deferred.add("upsert", held, (msg) => msg.key.id, (list) => {
       const cutoff = Date.now() - reactions.ttlMs;
       const current = list.filter((msg) => timestampMs(msg) > cutoff);
       if (current.length < list.length)
         logger.warn({ count: list.length - current.length }, "[Events] held recovered messages expired");
-      if (current.length) run(current);
+      if (!current.length) return;
+      const payload = { type: "notify", messages: current };
+      if (observed) observe(payload, new Set(current));
+      route(payload);
     });
   }
 
@@ -370,9 +380,12 @@ const RUNTIME_READY = Symbol.for("levix.runtimeReady");
 const RECOVERED = Symbol.for("levix.recoveredDelivery");
 // Held items: messages and reaction entries together, and the encrypted
 // payload bytes their stanzas carried. WhatsApp sets no small per-message
-// limit, so the byte budget is measured from the stanza itself.
+// limit, so the byte budget is measured from the stanza itself. It counts
+// encrypted wire bytes, not JavaScript heap. Profiled on Node 24: a full hold
+// retained 1.0 to 1.02 times its payload bytes, plus about 1 MiB for 500
+// message objects, so at most about 33 MiB.
 export const HOLD_LIMIT = 500;
-export const HOLD_BYTES = 8 * 1024 * 1024;
+export const HOLD_BYTES = 32 * 1024 * 1024;
 const HOLD_MS = 120_000;
 const HOLD_POLL_MS = 250;
 

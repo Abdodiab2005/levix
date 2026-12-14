@@ -174,8 +174,11 @@ resends with the same `append`, and a buffered batch can carry one label.
   items need their own live stanza for the rest of that socket.
 - Recovered items wait for `RUNTIME_READY` for up to 2 minutes. The hold
   counts messages and reaction entries together (500) and the encrypted
-  stanza bytes they arrived with (8 MiB). WhatsApp sets no small
-  per-message limit, so bytes are measured, never assumed. Held messages are
+  stanza bytes they arrived with (32 MiB). WhatsApp sets no small
+  per-message limit, so bytes are measured, never assumed. The budget counts
+  encrypted wire bytes, not JavaScript heap. Heap profiling on Node 24 with
+  ASCII, Arabic, emoji, 200 KiB texts and 60 KiB thumbnails retained 1.0 to
+  1.02 times the payload, plus about 1 MiB for 500 objects: about 33 MiB. Held messages are
   checked against the current window before they run. An account-epoch
   change or a replaced socket discards them with a warning.
 - `src/handlers/message.handler.js` reads `Symbol.for("levix.recoveredDelivery")`:

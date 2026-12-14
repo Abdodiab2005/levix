@@ -533,11 +533,44 @@ section("The readiness hold is bounded by messages and stanza bytes");
     f.close();
 
     f = fixture(recovery, { ready: false });
-    const big = Array.from({ length: 9 }, () => ping());
+    const fit = HOLD_BYTES / (1024 * 1024);
+    const big = Array.from({ length: fit + 1 }, () => ping());
     for (const msg of big) f.note(msg, { offline: true, bytes: 1024 * 1024 });
-    f.upsert(big, "append");
-    equal("the byte budget stops at 8 MiB", f.held().bytes, HOLD_BYTES);
-    equal("eight 1 MiB messages fit", f.held().messages, 8);
+    for (let i = 0; i < big.length; i += 50) f.upsert(big.slice(i, i + 50), "append");
+    equal("the byte budget stops at its limit", f.held().bytes, HOLD_BYTES);
+    equal("1 MiB messages fill the budget exactly", f.held().messages, fit);
+  } finally {
+    f.close();
+    recovery.clear();
+  }
+}
+
+section("A message the hold refuses is not retained by the held callback");
+{
+  const v8 = await import("node:v8");
+  const vm = await import("node:vm");
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc");
+  const recovery = new ReconnectWindow();
+  const f = resumed(recovery, { ready: false });
+  let refused;
+  try {
+    const filler = Array.from({ length: HOLD_LIMIT - 1 }, () => ping());
+    for (const msg of filler) f.note(msg, { offline: true });
+    for (let i = 0; i < filler.length; i += 50) f.upsert(filler.slice(i, i + 50), "append");
+    (() => {
+      const pair = [ping(), ping()];
+      for (const msg of pair) f.note(msg, { offline: true });
+      refused = new WeakRef(pair[1]);
+      f.upsert(pair, "append");
+    })();
+    equal("the hold admits up to its limit", f.held().messages, HOLD_LIMIT);
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      gc();
+    }
+    equal("the refused message was collected while the hold is active", refused.deref(), undefined);
+    equal("the admitted messages are still held", f.held().messages, HOLD_LIMIT);
   } finally {
     f.close();
     recovery.clear();
