@@ -23,6 +23,33 @@ case "${1:-}" in
     else
       range="${GITHUB_SHA:?GITHUB_SHA must be set}"
     fi
+    # A newly pushed release tag has an all-zero before SHA. Only use an
+    # earlier stable tag reachable from this release; otherwise scan the
+    # full reachable history as before. The tracked-source scan is separate.
+    if [[ "$range" == "$GITHUB_SHA" && "${GITHUB_REF_TYPE:-}" == "tag" &&
+          "${GITHUB_REF_NAME:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      current_ref="refs/tags/$GITHUB_REF_NAME"
+      head="$(git -C "$root" rev-parse --verify "$GITHUB_SHA^{commit}")"
+      if [[ "$(git -C "$root" rev-parse --verify "$current_ref^{commit}")" == "$head" ]]; then
+        seen_current=false
+        while IFS= read -r ref; do
+          if [[ "$ref" == "$current_ref" ]]; then
+            seen_current=true
+            continue
+          fi
+          if [[ "$seen_current" != true || ! "$ref" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            continue
+          fi
+          previous="$(git -C "$root" rev-parse --verify "$ref^{commit}")"
+          if [[ "$previous" != "$head" ]]; then
+            range="$previous..$head"
+            echo "Scanning release commits since ${ref#refs/tags/}."
+            break
+          fi
+        done < <(git -C "$root" for-each-ref --merged="$head" --sort=-version:refname \
+          --format="%(refname)" refs/tags)
+      fi
+    fi
     args=(git "--log-opts=$range")
     ;;
   history)
