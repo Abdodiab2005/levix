@@ -383,6 +383,22 @@ try {
     equal("switch stays off", current.automation.enabled, false);
     automation = current.automation;
   }
+  section("recovery window shares the switch revision without changing its value");
+  equal("default window", automation.windowMinutes, 30);
+  for (const windowMinutes of [5, 10, 60, 30]) {
+    const revision = automation.revision;
+    const saved = await json("/automation", { windowMinutes, revision }, "PUT");
+    equal("window save", saved.status, 200);
+    automation = saved.body.automation;
+    equal("window persisted", (await savedAutomation()).automation.windowMinutes, windowMinutes);
+    equal("switch unaffected", automation.enabled, false);
+    const stale = await json("/automation", { windowMinutes: 10, revision }, "PUT");
+    equal("stale window change refused", stale.status, 409);
+  }
+  for (const windowMinutes of [0, 15, 61, "60", null]) {
+    const invalid = await json("/automation", { windowMinutes, revision: automation.revision }, "PUT");
+    equal("invalid window refused", invalid.status, 400);
+  }
   response = await http.call(`${prefix}/rules/${id}`, { method: "DELETE" });
   equal("delete requires revision", response.status, 400);
   response = await http.call(`${prefix}/rules/${id}?revision=${rule.revision}`, {

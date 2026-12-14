@@ -1195,6 +1195,8 @@
   "reactionMissType": "A regra não inclui este tipo de mensagem. Confira os tipos permitidos.",
   "reactionMissSender": "A regra não permite que esta pessoa a acione. Confira quem pode reagir.",
   "reactionMissLinked": "Esta regra bloqueia reações de outras pessoas às mensagens que você enviou.",
+  "recoveryWindow": "Janela de reconexão (minutos)",
+  "recoveryWindowHint": "Ao reconectar, o Levix processa as mensagens e os comandos recebidos e verificados nesse intervalo, mesmo com as regras de reação desligadas. As regras ativas mantêm os originais recentes na memória. Alterar o intervalo apaga esses originais.",
   "reactionAutomationHint": "Esta opção executa as regras ativadas. Cada regra vale para todas as conversas ou apenas as escolhidas. Só se aplicam a mensagens novas recebidas após a ativação.",
   "reactionAutomationChanged": "A automação foi alterada em outra aba ou janela. O botão agora mostra a configuração atual.",
   "reactionLimits": "No máximo {perReactor} ações por pessoa, {perChat} por conversa e {perRule} por regra a cada {windowSeconds} segundos. No máximo {globalJobs} ações são executadas simultaneamente. Se mais de {candidateLimit} regras corresponderem a uma reação, nenhuma delas será executada.",

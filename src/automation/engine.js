@@ -21,7 +21,7 @@ const { validateDefinition, normalizeDefinition, originalType } = require("./rul
 const { classify } = require("./commandEligibility.cjs");
 const { readLiveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
 const logger = require("../utils/logger.cjs");
-const { candidateLimit } = require("./limits.cjs");
+const { candidateLimit, MAX_WINDOW_MS } = require("./limits.cjs");
 const hash = (...values) => createHash("sha256").update(JSON.stringify(values)).digest("hex");
 const fail = (code) => {
   throw new Error(code);
@@ -90,7 +90,7 @@ function commandKeyOf(definition) {
 
 export function createReactionAutomation(
   sock,
-  { now = Date.now, dispatch, isLiveSocket = () => true } = {},
+  { now = Date.now, dispatch, recovery, isLiveSocket = () => true } = {},
 ) {
   const active = new Set();
   let closed = false;
@@ -137,6 +137,7 @@ export function createReactionAutomation(
     });
   }
   const intake = attachReactionIntake(sock, {
+    recovery,
     now,
     intakeBlockReason: () => {
       if (!isLiveSocket()) return "REACTION_STALE_GENERATION";
@@ -156,7 +157,8 @@ export function createReactionAutomation(
   });
   const unsubscribe = store.subscribeReactionChanges((change) => {
     cancel();
-    if (change.type === "rule" || change.key === "reaction:enabled") intake.resetLookup();
+    if (change.type === "rule" || change.key === "reaction:enabled" || change.key === "reaction:window")
+      intake.resetLookup();
   });
   function close() {
     if (closed) return;
@@ -192,8 +194,8 @@ export function createReactionAutomation(
       fail("REACTION_CANCELLED");
     const time = now();
     if (
-      job.event.timestampMs <= time - REACTION_LIMITS.ttlMs ||
-      job.event.original.messageTimestamp * 1000 <= time - REACTION_LIMITS.ttlMs
+      job.event.timestampMs <= time - intake.ttlMs ||
+      job.event.original.messageTimestamp * 1000 <= time - intake.ttlMs
     )
       fail("REACTION_STALE");
     if (job.rule) {
@@ -716,7 +718,7 @@ export function createReactionAutomation(
             event.original.key.id,
             commandKeyOf(job.definition),
           ),
-          expiresAt: event.timestampMs + REACTION_LIMITS.ttlMs + REACTION_LIMITS.futureSkewMs,
+          expiresAt: event.timestampMs + MAX_WINDOW_MS + REACTION_LIMITS.futureSkewMs,
           budgets: [{ key: hash("rule", job.rule.id), limit: REACTION_ACTION_LIMITS.perRule }],
         },
         now(),
@@ -798,7 +800,7 @@ export function createReactionAutomation(
           eventKey: event.eventKey,
           ruleKey: hash(event.eventKey, job.rule.id, job.rule.revision),
           actionKey: hash(event.eventKey, key, job.definition.destination),
-          expiresAt: event.timestampMs + REACTION_LIMITS.ttlMs + REACTION_LIMITS.futureSkewMs,
+          expiresAt: event.timestampMs + MAX_WINDOW_MS + REACTION_LIMITS.futureSkewMs,
           budgets,
         },
         now(),

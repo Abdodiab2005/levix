@@ -149,22 +149,38 @@ status.record("account-rule", "DELIVERED", 2);
 status.record(null, "NO_MATCH", 2);
 status.record(null, "NO_MATCH", 3);
 store.saveBotSetting("reaction-status-test", "temporary");
+store.saveUserMetadata({ jid: bot, isOwner: false });
 const ruleHistory = JSON.stringify(status.get("account-rule"));
 const globalHistory = JSON.stringify(status.global());
 const policyChanges = [];
 const unsubscribePolicy = store.subscribeReactionChanges((change) => policyChanges.push(change));
-for (const [label, update] of [
-  ["owner role write", () => store.saveUserMetadata({ jid: bot, isOwner: true })],
-  ["reconnect owner refresh", () => store.saveUserMetadata({ jid: bot, isOwner: true })],
-  ["setting deletion", () => store.deleteBotSetting("reaction-status-test")],
-  ["global switch on", () => store.setReactionAutomationEnabled(true)],
-  ["global switch off", () => store.setReactionAutomationEnabled(false)],
+for (const [label, expected, update] of [
+  ["owner role write", 1, () => store.saveUserMetadata({ jid: bot, isOwner: true })],
+  ["reconnect owner refresh", 0, () => store.saveUserMetadata({ jid: bot, isOwner: true })],
+  ["admin grant", 1, () => store.saveUserMetadata({ jid: reactor, isAdmin: true })],
+  ["repeated admin grant", 0, () => store.saveUserMetadata({ jid: reactor, isAdmin: true })],
+  ["admin revocation", 1, () => store.saveUserMetadata({ jid: reactor, isAdmin: false })],
+  ["repeated admin revocation", 0, () => store.saveUserMetadata({ jid: reactor, isAdmin: false })],
+  [
+    "owner learns lid",
+    1,
+    () => store.saveUserMetadata({ jid: bot, isOwner: true, lid: "700000099@lid" }),
+  ],
+  ["setting deletion", 1, () => store.deleteBotSetting("reaction-status-test")],
+  ["global switch on", 1, () => store.setReactionAutomationEnabled(true)],
+  ["global switch off", 1, () => store.setReactionAutomationEnabled(false)],
 ]) {
   const beforeChanges = policyChanges.length;
+  if (expected === 0) status.record("unrelated", "NO_MATCH", 4, oldEpoch, "emoji");
+  const beforeLatest = JSON.stringify(status.latest());
   update();
-  equal(`${label}: emits a policy notification`, policyChanges.length, beforeChanges + 1);
-  equal(`${label}: keeps policy type`, policyChanges.at(-1)?.type, "policy");
-  ok(`${label}: has no account marker`, policyChanges.at(-1)?.account !== true);
+  equal(`${label}: policy notification count`, policyChanges.length - beforeChanges, expected);
+  if (expected === 0) {
+    equal(`${label}: preserves latest outcome`, JSON.stringify(status.latest()), beforeLatest);
+  } else {
+    equal(`${label}: keeps policy type`, policyChanges.at(-1)?.type, "policy");
+    ok(`${label}: has no account marker`, policyChanges.at(-1)?.account !== true);
+  }
   equal(
     `${label}: preserves rule outcome, time and counts`,
     JSON.stringify(status.get("account-rule")),
@@ -177,6 +193,13 @@ for (const [label, update] of [
   );
   equal(`${label}: preserves epoch`, status.epoch(), oldEpoch);
 }
+const alias = "700000098@lid";
+store.saveUserMetadata({ jid: alias, isAdmin: true });
+store.storeLidPnMapping(alias, reactor);
+const beforeAliasRevoke = policyChanges.length;
+store.saveUserMetadata({ jid: reactor, isAdmin: false });
+equal("revoking only a mapped alias still notifies", policyChanges.length, beforeAliasRevoke + 1);
+equal("mapped alias grant removed", store.getUserMetadata(alias, { exact: true }).isAdmin, false);
 store.clearReactionAccountState();
 unsubscribePolicy();
 equal("account clearing retains policy notification type", policyChanges.at(-1)?.type, "policy");

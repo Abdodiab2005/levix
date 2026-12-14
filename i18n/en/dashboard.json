@@ -1195,6 +1195,8 @@
   "reactionMissType": "The rule doesn’t cover this message type. Check the allowed message types.",
   "reactionMissSender": "The rule doesn’t allow this person to trigger it. Check who can react.",
   "reactionMissLinked": "This rule blocks other people’s reactions to messages you sent.",
+  "recoveryWindow": "Reconnect window (minutes)",
+  "recoveryWindowHint": "After reconnecting, Levix processes verified incoming messages and commands from this window, even when reaction rules are off. Enabled rules keep recent originals in memory. Changing the window clears those originals.",
   "reactionAutomationHint": "This switch runs enabled rules. Each rule can cover all chats or just the ones you choose. Only new messages received after activation qualify.",
   "reactionAutomationChanged": "Automation was changed in another tab or window. The switch now shows the current setting.",
   "reactionLimits": "At most {perReactor} actions per person, {perChat} per chat and {perRule} per rule every {windowSeconds} seconds. At most {globalJobs} actions run at once. If more than {candidateLimit} rules match one reaction, none of them run.",

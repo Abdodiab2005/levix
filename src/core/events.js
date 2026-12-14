@@ -13,6 +13,7 @@ import {
   storeLidPnMappings,
   upsertGroupDirectory,
 } from "../utils/storage.esm.js";
+import { offlineDeliveries } from "./reconnectWindow.js";
 import { cleanOwnerName, updateOwnerDisplayName } from "./connection.js";
 
 const require = createRequire(import.meta.url);
@@ -48,6 +49,7 @@ export function setupEventListeners(
     onHandshakeRejected,
     isLiveSocket,
     automation: suppliedAutomation,
+    recovery,
   } = {},
 ) {
   // One disposer removes exactly the callbacks this call registered. Baileys
@@ -63,10 +65,12 @@ export function setupEventListeners(
   // A supplied engine must use the same generation predicate as the listener.
   const automation = suppliedAutomation || createReactionAutomation(sock, {
     dispatch: executeCommandInvocation,
+    recovery,
     isLiveSocket: isLive,
   });
   automation.setIsLiveSocket?.(isLive);
   const reactions = automation.intake;
+  const offline = recovery && offlineDeliveries(sock, recovery);
   const ownerNames = observeOwnerNames(sock, isLive);
   const rawUpdates = observeRawUpdates(sock, isLive);
   const bindings = [];
@@ -101,7 +105,7 @@ export function setupEventListeners(
       }
       return handler(...args);
     } catch {
-      reactions.close();
+      reactions.close(true);
       logger.warn({ event: label }, "[Events] reaction intake failed; paused until reconnect");
     }
   };
@@ -120,7 +124,11 @@ export function setupEventListeners(
   // Stanza dispatch precedes decryption and the buffered upsert.
   listen(sock.ws, "CB:message", (node) => {
     try {
-      if (!isLive() || node?.attrs?.offline) return;
+      if (!isLive()) return;
+      try {
+        offline?.note(node);
+      } catch {}
+      if (node?.attrs?.offline) return;
       reactions.noteArrival?.(node?.attrs?.id, node?.attrs);
     } catch {}
   });
@@ -210,16 +218,111 @@ export function setupEventListeners(
   });
 
   // Incoming messages
-  listen(sock.ev, "messages.upsert", (m) => {
-    intake("messages.upsert", (payload) => reactions.observeUpsert(payload))(m);
-    contained("messages.upsert", (payload) => handleIncomingMessage(sock, payload))(m);
-  });
-
-  listen(
-    sock.ev,
-    "messages.reaction",
-    intake("messages.reaction", (entries) => reactions.observeReactions(entries)),
+  const route = contained("messages.upsert", (payload) => handleIncomingMessage(sock, payload));
+  const observe = intake("messages.upsert", (payload, recovered) =>
+    reactions.observeUpsert(payload, recovered),
   );
+  // Recovered deliveries reach the handlers only once the permission rosters
+  // are primed. The handlers would otherwise skip their commands.
+  const deferred = recoveryQueue(sock, {
+    isLive,
+    label: "messages.upsert",
+    sizeOf: (id) => offline?.sizeOf(id) ?? 0,
+  });
+  // One message that cannot be classified fails closed. The rest of its batch
+  // and the socket carry on.
+  const classify = (msg, type, options) => {
+    try {
+      return offline.classify(msg, type, reactions.ttlMs, options);
+    } catch (err) {
+      recovery.warn("classify_failed", { error: err?.name || "Error" });
+      return "append";
+    }
+  };
+  listen(sock.ev, "messages.upsert", (m) => {
+    if (!isLive()) return;
+    if (m?.requestId) {
+      // A phone resend after a failed decryption. The reaction intake never
+      // treats it as an original; the message itself is routed once.
+      if (!offline) return route(m);
+      if (!Array.isArray(m.messages) || m.type !== "notify") return;
+      const resent = [];
+      const recovered = new Set();
+      for (const msg of m.messages) {
+        const type = classify(msg, m.type, { resend: true });
+        if (type === "offline") recovered.add(msg);
+        if (type !== "append") resent.push(msg);
+      }
+      if (resent.length) dispatch(resent, recovered, false);
+      return;
+    }
+    if (!offline || !Array.isArray(m?.messages) || !["append", "notify"].includes(m.type)) {
+      observe(m);
+      route(m);
+      return;
+    }
+    const accepted = [];
+    const replay = [];
+    const recovered = new Set();
+    const oversized = m.messages.length > REACTION_LIMITS.maxBatch;
+    if (oversized) observe(m); // Preserve the intake's fail-closed overflow handling.
+    for (const msg of m.messages) {
+      const type = classify(msg, m.type);
+      if (type === "append") {
+        if (!oversized) replay.push(msg);
+        continue;
+      }
+      if (type === "offline") recovered.add(msg);
+      accepted.push(msg);
+    }
+    if (replay.length) observe({ type: "append", messages: replay });
+    if (accepted.length) dispatch(accepted, recovered, !oversized);
+  });
+  function dispatch(messages, recovered, observed) {
+    for (const msg of recovered) markRecovered(msg);
+    const run = (list) => {
+      const payload = { type: "notify", messages: list };
+      if (observed) observe(payload, recovered);
+      route(payload);
+    };
+    if (!recovered.size || !deferred.holding()) return run(messages);
+    const live = messages.filter((msg) => !recovered.has(msg));
+    if (live.length) run(live);
+    hold(
+      messages.filter((msg) => recovered.has(msg)),
+      observed,
+    );
+  }
+  // Built outside dispatch: a closure there would keep dispatch's whole scope,
+  // including the batch's full recovered set, alive. This callback reaches only
+  // the messages the hold admitted. Each is checked again against the current
+  // window when it runs: it may have aged out, or the window shrunk.
+  function hold(held, observed) {
+    deferred.add("upsert", held, (msg) => msg.key.id, (list) => {
+      const cutoff = Date.now() - reactions.ttlMs;
+      const current = list.filter((msg) => timestampMs(msg) > cutoff);
+      if (current.length < list.length)
+        logger.warn({ count: list.length - current.length }, "[Events] held recovered messages expired");
+      if (!current.length) return;
+      const payload = { type: "notify", messages: current };
+      if (observed) observe(payload, new Set(current));
+      route(payload);
+    });
+  }
+
+  const observeReactions = intake("messages.reaction", (entries) =>
+    reactions.observeReactions(entries),
+  );
+  listen(sock.ev, "messages.reaction", (entries) => {
+    // A reaction from a held offline delivery waits for its own upsert.
+    if (!offline || !Array.isArray(entries) || !deferred.holding()) return observeReactions(entries);
+    const held = entries.filter((entry) => offline.isOffline(entry?.reaction?.key?.id));
+    if (!held.length) return observeReactions(entries);
+    const rest = entries.filter((entry) => !held.includes(entry));
+    if (rest.length) observeReactions(rest);
+    // The reaction intake checks each reaction's age against the current window.
+    deferred.add("reaction", held, (entry) => entry.reaction.key.id, observeReactions);
+  });
   listen(
     sock.ev,
     "messages.update",
@@ -254,8 +357,9 @@ export function setupEventListeners(
     contained("group-requests.update", (events) => handleGroupJoinRequests(sock, events)),
   );
 
-  return () => {
+  const dispose = () => {
     disposed = true;
+    deferred.clear();
     rawUpdates.close();
     ownerNames.close();
     for (const [emitter, event, fn] of bindings) {
@@ -264,6 +368,116 @@ export function setupEventListeners(
       } catch {}
     }
     bindings.length = 0;
+  };
+  // Read-only counts of the readiness hold, for tests and diagnostics.
+  dispose.held = () => deferred.stats();
+  return dispose;
+}
+
+const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+// Same key as in src/handlers/message.handler.js. Set only on a verified
+// offline delivery, never copied by a spread and never serialized.
+const RECOVERED = Symbol.for("levix.recoveredDelivery");
+// Held items: messages and reaction entries together, and the encrypted
+// payload bytes their stanzas carried. WhatsApp sets no small per-message
+// limit, so the byte budget is measured from the stanza itself. It counts
+// encrypted wire bytes, not JavaScript heap. Profiled on Node 24: a full hold
+// retained 1.0 to 1.02 times its payload bytes, plus about 1 MiB for 500
+// message objects, so at most about 33 MiB.
+export const HOLD_LIMIT = 500;
+export const HOLD_BYTES = 32 * 1024 * 1024;
+const HOLD_MS = 120_000;
+const HOLD_POLL_MS = 250;
+
+const timestampMs = (msg) => {
+  const value = msg?.messageTimestamp;
+  return Number(typeof value?.toNumber === "function" ? value.toNumber() : value) * 1000;
+};
+
+function markRecovered(msg) {
+  if (msg && typeof msg === "object" && !msg[RECOVERED])
+    Object.defineProperty(msg, RECOVERED, { value: true });
+}
+
+/**
+ * Hold verified offline deliveries while the socket is open but not yet
+ * runtime-ready. They run in arrival order once it is ready, upserts before
+ * reactions, under the account epoch they arrived in. A replaced socket, an
+ * account change, the time limit or the size limit discards them with a
+ * warning. Their delivery IDs stay claimed, so a later copy cannot run twice.
+ */
+function recoveryQueue(sock, { isLive, label, sizeOf, now = Date.now }) {
+  let items = [];
+  let timer = null;
+  let started = 0;
+  let epoch = null;
+  let count = 0;
+  let bytes = 0;
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+    items = [];
+    count = 0;
+    bytes = 0;
+  };
+  const discard = (reason) => {
+    logger.warn({ reason, count }, `[Events] ${label} recovered messages discarded`);
+    stop();
+  };
+  const flush = () => {
+    if (!items.length) return stop();
+    if (!isLive()) return discard("socket_replaced");
+    if (accountEpoch() !== epoch) return discard("account_changed");
+    if (sock?.[RUNTIME_READY] === false) {
+      if (now() - started >= HOLD_MS) discard("not_ready");
+      return;
+    }
+    const run = [
+      ...items.filter((item) => item.kind === "upsert"),
+      ...items.filter((item) => item.kind !== "upsert"),
+    ];
+    stop();
+    for (const item of run) {
+      try {
+        item.run(item.list);
+      } catch (err) {
+        logger.error({ err }, `[Events] ${label} recovered message failed`);
+      }
+    }
+  };
+  return {
+    holding: () => items.length > 0 || sock?.[RUNTIME_READY] === false,
+    add(kind, list, idOf, run) {
+      const admitted = [];
+      for (const entry of list) {
+        const size = sizeOf(idOf(entry));
+        if (count >= HOLD_LIMIT || bytes + size > HOLD_BYTES) break;
+        admitted.push(entry);
+        count += 1;
+        bytes += size;
+      }
+      if (admitted.length < list.length)
+        logger.warn(
+          { dropped: list.length - admitted.length, limit: HOLD_LIMIT, bytes: HOLD_BYTES },
+          `[Events] ${label} recovered messages dropped: hold is full`,
+        );
+      if (!admitted.length) return;
+      if (!items.length) {
+        started = now();
+        epoch = accountEpoch();
+      }
+      items.push({ kind, list: admitted, run });
+      if (!timer) {
+        timer = setInterval(flush, HOLD_POLL_MS);
+        timer.unref?.();
+      }
+      flush();
+    },
+    clear() {
+      if (items.length) discard("socket_closed");
+      else stop();
+    },
+    stats: () => ({ items: items.length, messages: count, bytes }),
   };
 }
 

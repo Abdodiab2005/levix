@@ -151,6 +151,41 @@ session records the proxy the live socket was built with and reports
    - `handleGroupModeration` collects forbidden-word, anti-link, media, and anti-spam hits, then `enforceHits` applies them in one transaction. A message with no id is skipped.
    - Detectors stay separate from auto-delete: `src/commands/mod.cjs`, `src/commands/group/antilink.cjs`, `src/commands/group/media.cjs`, `src/middleware/antispam.middleware.js`.
 
+### Offline recovery
+
+`src/core/reconnectWindow.js` classifies each `messages.upsert` item by the
+stanza evidence its socket saw on `CB:message`. The batch `type` is never
+trusted alone, because Baileys labels offline stanzas, local echoes, history and
+resends with the same `append`, and a buffered batch can carry one label.
+
+| Delivery | Evidence | Result |
+| --- | --- | --- |
+| Live | Non-offline stanza, or a `notify` item with no other evidence | Normal pipeline |
+| Decryption resend (`requestId`) | A stanza this socket saw | Routed once; offline origin is verified first |
+| Offline after a same-account reconnect | Offline stanza whose sender, chat and server time match; inside the window; after the account's first open | Recovered |
+| Anything else | None, unreadable, own echo, duplicate | No routing, no reactions |
+
+- Claims are once only for offline and resend deliveries. Live repeats keep
+  their previous behavior.
+- A full claim table (10,000) evicts the oldest claim and refuses offline
+  deliveries at or before its receive time plus 30 seconds. Recovery degrades
+  by age and is logged at most every 10 minutes.
+- If a socket loses offline evidence (5,000 limit, invalid ID), its `notify`
+  items need their own live stanza for the rest of that socket.
+- Recovered items wait for `RUNTIME_READY` for up to 2 minutes. The hold
+  counts messages and reaction entries together (500) and the encrypted
+  stanza bytes they arrived with (32 MiB). WhatsApp sets no small
+  per-message limit, so bytes are measured, never assumed. The budget counts
+  encrypted wire bytes, not JavaScript heap. Heap profiling on Node 24 with
+  ASCII, Arabic, emoji, 200 KiB texts and 60 KiB thumbnails retained 1.0 to
+  1.02 times the payload, plus about 1 MiB for 500 objects: about 33 MiB. Held messages are
+  checked against the current window before they run. An account-epoch
+  change or a replaced socket discards them with a warning.
+- `src/handlers/message.handler.js` reads `Symbol.for("levix.recoveredDelivery")`:
+  recovered messages skip anti-spam counting and auto-replies. Commands,
+  auto-delete, blacklist and content moderation still apply.
+- Stop, logout, terminal disconnects and backup activation clear recovery.
+
 ### Baileys v7 (IMPORTANT)
 
 This project uses **Baileys v7.2.1**, which has breaking changes from v6:

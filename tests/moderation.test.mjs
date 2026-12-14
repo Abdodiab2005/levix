@@ -2066,4 +2066,55 @@ section("prototype keys are an unknown field, not a lookup crash");
   }
 }
 
+
+section("recovered offline deliveries skip anti-spam and auto-reply only");
+{
+  const { processMessage } = await import("../src/handlers/message.handler.js");
+  const RECOVERED = Symbol.for("levix.recoveredDelivery");
+  const recovered = (msg) => Object.defineProperty(msg, RECOVERED, { value: true });
+  const groupId = "120363-recovered-burst@g.us";
+  const { sock, meta, kicks, sent } = makeSock();
+  cache(groupId, meta);
+  store.saveGroupSettings(groupId, {
+    antispam: { enabled: true, message_count: 2, time_window: 10, action: "KICK" },
+    antilink: { enabled: true, mode: "ALL", allowed_domains: [], blocked_domains: [] },
+  });
+  for (let i = 0; i < 6; i++) {
+    await withLang("en", () =>
+      handleGroupModeration(sock, recovered(withId(groupId, `burst-${i}`, { text: "catching up" }))),
+    );
+  }
+  equal("a recovered burst is not a flood", kicks.length, 0);
+  await withLang("en", () =>
+    handleGroupModeration(sock, recovered(withId(groupId, "burst-link", { text: "https://spam.example/r" }))),
+  );
+  ok("content moderation still applies to a recovered link", hasDelete(sent));
+  for (let i = 0; i < 3; i++) {
+    await withLang("en", () =>
+      handleGroupModeration(sock, withId(groupId, `live-${i}`, { text: "live flood" })),
+    );
+  }
+  equal("live anti-spam still counts", kicks.length, 1);
+
+  const { host } = require("./src/extensions/host.cjs");
+  const original = host.dispatchAutoReply;
+  const replies = [];
+  host.dispatchAutoReply = (_sock, msg) => {
+    replies.push(msg.key.id);
+    return Promise.resolve();
+  };
+  try {
+    const dm = (id) => ({
+      key: { remoteJid: USER_PN, fromMe: false, id },
+      message: { conversation: "hello there" },
+      pushName: "Member",
+    });
+    await processMessage(sock, dm("dm-live"), "hello there", store.accountEpoch());
+    await processMessage(sock, recovered(dm("dm-recovered")), "hello there", store.accountEpoch());
+    equal("auto-reply answers live messages only", replies.join(","), "dm-live");
+  } finally {
+    host.dispatchAutoReply = original;
+  }
+}
+
 finish();

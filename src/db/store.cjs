@@ -20,7 +20,7 @@ const logger = require("../utils/logger.cjs");
 const normalizeJid = require("../utils/normalizeJid.cjs");
 const { db, q, parseJson, sweepExpired, checkpoint, DB_PATH } = require("./db.cjs");
 const { emojiKey } = require("../automation/emoji.cjs");
-const { candidateLimit, MAX_IDENTITY_ALIASES } = require("../automation/limits.cjs");
+const { candidateLimit, MAX_IDENTITY_ALIASES, WINDOW_MINUTES } = require("../automation/limits.cjs");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_FORWARD_TTL_DAYS = 30;
@@ -152,7 +152,7 @@ function saveBotSetting(key, value) {
     `INSERT INTO bot_settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   ).run(key, JSON.stringify(value ?? null));
-  if (["reaction:enabled", "command_permissions", "disabled_commands"].includes(key))
+  if (["reaction:enabled", "reaction:window", "command_permissions", "disabled_commands"].includes(key))
     notifyReactionChange({ type: "policy", key });
 }
 
@@ -569,24 +569,33 @@ function deleteReactionRule(id) {
   notifyReactionChange({ type: "rule", id });
 }
 function getReactionAutomation() {
+  const minutes = getBotSetting("reaction:window");
   const revision = getBotSetting(REACTION_AUTOMATION_REVISION_KEY, "0");
   return {
+    windowMinutes: WINDOW_MINUTES.includes(minutes) ? minutes : 30,
     enabled: getBotSetting("reaction:enabled", false) === true,
     revision: typeof revision === "string" && revision ? revision : "0",
   };
 }
 /**
- * Set the global switch and rotate its revision in one transaction. With
+ * Set the global switch or recovery window and rotate its revision in one transaction. With
  * `expectedRevision` the compare and the write share that transaction; a stale
  * value throws REACTION_AUTOMATION_CHANGED and writes nothing. Without it the
  * write is unconditional (internal callers).
  */
 function setReactionAutomationEnabled(enabled, expectedRevision) {
   if (typeof enabled !== "boolean") throw new Error("REACTION_SWITCH_INVALID");
+  return writeReactionSetting("reaction:enabled", enabled, expectedRevision);
+}
+function setReactionWindow(minutes, expectedRevision) {
+  if (!WINDOW_MINUTES.includes(minutes)) throw new Error("REACTION_WINDOW_INVALID");
+  return writeReactionSetting("reaction:window", minutes, expectedRevision);
+}
+function writeReactionSetting(key, value, expectedRevision) {
   return withImmediateTransaction(() => {
     if (expectedRevision !== undefined && getReactionAutomation().revision !== expectedRevision)
       throw new Error("REACTION_AUTOMATION_CHANGED");
-    saveBotSetting("reaction:enabled", enabled);
+    saveBotSetting(key, value);
     saveBotSetting(REACTION_AUTOMATION_REVISION_KEY, crypto.randomUUID());
     return getReactionAutomation();
   });
@@ -1482,6 +1491,7 @@ function saveUserMetadata(userData) {
     // Separate PN/LID rows can predate a learned mapping. A revocation must
     // cover every proven primary alias, or the other row would retain access.
     const ids = roleUserRows(userData.jid).map((entry) => entry.user_jid);
+    let revoked = 0;
     for (const [field, column] of [
       ["isOwner", "is_owner"],
       ["isAdmin", "is_admin"],
@@ -1489,10 +1499,18 @@ function saveUserMetadata(userData) {
       // A grant belongs to the requested primary identity. Copying it to a
       // mapped LID would leave an independent grant when that mapping changes.
       if (userData[field] !== undefined && !bool(userData[field]) && ids.length) {
-        q(`UPDATE user_metadata SET ${column}=0 WHERE user_jid IN (${sqlIn(ids)})`).run(...ids);
+        revoked += q(`UPDATE user_metadata SET ${column}=0
+          WHERE user_jid IN (${sqlIn(ids)}) AND ${column} <> 0`).run(...ids).changes;
       }
     }
-    notifyReactionChange({ type: "policy" });
+    // An unchanged owner refresh on reconnect must not reset reaction status or cancel jobs.
+    const changed = existing
+      ? row.is_owner !== bool(existing.is_owner) ||
+        row.is_admin !== bool(existing.is_admin) ||
+        (row.user_lid ?? null) !== (existing.user_lid ?? null) ||
+        (row.phone_number ?? null) !== (existing.phone_number ?? null)
+      : row.is_owner === 1 || row.is_admin === 1;
+    if (changed || revoked > 0) notifyReactionChange({ type: "policy" });
   }
 }
 
@@ -3113,6 +3131,7 @@ module.exports = {
   setReactionRuleEnabled,
   deleteReactionRule,
   setReactionAutomationEnabled,
+  setReactionWindow,
   reactionRulesForChats,
   reactionMissReason,
   verifiedUserRoles,

@@ -11,7 +11,7 @@ const status = require("./status.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
 const { canonicalJid } = require("../messaging/router.cjs");
 const { isReactionEmoji } = require("./rules.cjs");
-const { MAX_IDENTITY_ALIASES } = require("./limits.cjs");
+const { MAX_IDENTITY_ALIASES, MAX_WINDOW_MS } = require("./limits.cjs");
 const logger = require("../utils/logger.cjs");
 
 export const REACTION_LIMITS = Object.freeze({
@@ -368,19 +368,23 @@ export function createReactionIntake(
   {
     now = Date.now,
     limits = REACTION_LIMITS,
+    recovery,
     onTransition = () => {},
     onInvalidate = () => {},
     onClose = () => {},
     intakeBlockReason = () => null,
   } = {},
 ) {
-  const cache = new Map();
+  let cache = new Map();
+  let ttlMs = limits.ttlMs;
   const verified = new WeakMap();
   // Transport id -> "notify" | "append". Notify is never downgraded.
   const provenance = new Map();
   // Stanza id -> first ingress stamp across PN and LID redelivery.
   const arrivals = new Map();
-  const arrivalRetention = limits.ttlMs + limits.futureSkewMs;
+  // Negative markers must outlive a later increase in the selected window.
+  const markerTtl = recovery ? MAX_WINDOW_MS : limits.ttlMs;
+  const arrivalRetention = markerTtl + limits.futureSkewMs;
   let arrivalOverflowAt = null;
   let bytes = 0;
   let active = false;
@@ -444,7 +448,7 @@ export function createReactionIntake(
     clearArrivals();
     bytes = 0;
     onInvalidate();
-    store.invalidateReactionLookup(null, now() + limits.ttlMs + limits.futureSkewMs, now());
+    store.invalidateReactionLookup(null, now() + markerTtl + limits.futureSkewMs, now());
   }
   function enabled(chat, counterpart) {
     return chatAliases(chat, counterpart).some((id) => store.isReactionChatEnabled(id));
@@ -463,7 +467,7 @@ export function createReactionIntake(
   }
   const fresh = (timestamp, time) =>
     Number.isSafeInteger(timestamp) &&
-    timestamp > time - limits.ttlMs &&
+    timestamp > time - ttlMs &&
     timestamp <= time + limits.futureSkewMs;
 
   function drop(key) {
@@ -529,7 +533,7 @@ export function createReactionIntake(
     }
     const blocked = store.invalidateReactionLookup(
       keys.size ? [...keys] : null,
-      now() + limits.ttlMs + limits.futureSkewMs,
+      now() + markerTtl + limits.futureSkewMs,
       now(),
       limits.maxItems,
     );
@@ -583,8 +587,9 @@ export function createReactionIntake(
     const stored = target && findOriginal(target);
     return stored ? slotTarget(stored) : null;
   }
-  function remember(msg) {
-    if (!active) return false;
+  function remember(msg, originalConnectionAt) {
+    if (!active || (recovery && store.getBotSetting("reaction:enabled", false) !== true))
+      return false;
     const linked = linkedIdsFor(sock);
     if (!linked.length) return false;
     const stamp = numberOf(msg.messageTimestamp) * 1000;
@@ -660,8 +665,9 @@ export function createReactionIntake(
         : null;
     const size =
       data.byteLength +
-      serialize([configurationRevision, counterpart, arrivedAt, arrivalAmbiguous, participantAlt])
-        .byteLength;
+      serialize([
+        configurationRevision, counterpart, arrivedAt, arrivalAmbiguous, participantAlt, originalConnectionAt,
+      ]).byteLength;
     if (size > limits.maxEntryBytes || size > limits.maxBytes) return false;
     while (cache.size >= limits.maxItems || bytes + size > limits.maxBytes)
       drop(cache.keys().next().value);
@@ -673,17 +679,18 @@ export function createReactionIntake(
       participantAlt,
       fromMe: key.fromMe === true,
       data,
+      connectionAt: originalConnectionAt,
       receivedAt: time,
       arrivedAt,
       arrivalAmbiguous,
       configurationRevision,
       size,
-      expiresAt: Math.min(time, numberOf(msg.messageTimestamp) * 1000) + limits.ttlMs,
+      expiresAt: Math.min(time, numberOf(msg.messageTimestamp) * 1000) + ttlMs,
     });
     bytes += size;
     return true;
   }
-  function observeUpsert(payload) {
+  function observeUpsert(payload, recovered) {
     if (!active || payload?.requestId || !Array.isArray(payload.messages)) return;
     const type = payload?.type;
     // Live messages are notify. The phone's own offline echo is append.
@@ -706,7 +713,9 @@ export function createReactionIntake(
       // Live server delivery is notify. append is a local echo or history
       // replay and is never an original, including the linked account's.
       if (type !== "notify") continue;
-      remember(msg);
+      // A recovered original must still postdate the same account's first open.
+      // Live originals always keep the boundary of their own socket.
+      remember(msg, recovered?.has(msg) ? recovery.since : connectionAt);
       if (Array.isArray(msg?.reactions)) {
         if (folded.length + msg.reactions.length > limits.maxBatch) {
           block();
@@ -893,7 +902,7 @@ export function createReactionIntake(
         slotKeys,
         timestampMs,
         emoji,
-        expiresAt: timestampMs + limits.ttlMs + limits.futureSkewMs,
+        expiresAt: timestampMs + markerTtl + limits.futureSkewMs,
       },
       time,
       true,
@@ -911,7 +920,7 @@ export function createReactionIntake(
       arrivedAt: stored.arrivedAt,
       arrivalAmbiguous: stored.arrivalAmbiguous,
       configurationRevision: stored.configurationRevision,
-      connectionAt,
+      connectionAt: stored.connectionAt,
       slotKeys,
       chatAliases: originalChats,
       authorAliases: authorIds,
@@ -937,7 +946,12 @@ export function createReactionIntake(
       .map((entry) => reaction(entry))
       .filter(Boolean);
   }
-  function close() {
+  function close(discard = false) {
+    if (closed) return;
+    if (active && !discard && recovery?.current(sock)) {
+      recovery.park(cache, now);
+      cache = new Map();
+    }
     closed = true;
     active = false;
     cache.clear();
@@ -951,16 +965,25 @@ export function createReactionIntake(
     try {
       sweep();
     } catch {
-      close();
+      close(true);
       logger.warn("[Reactions] lookup sweep failed; cached originals discarded");
     }
   }, 60_000);
   timer.unref?.();
   return {
+    get ttlMs() {
+      return ttlMs;
+    },
     open() {
       if (!closed && !active) {
-        active = true;
         connectionAt = now();
+        if (recovery) {
+          cache = recovery.open(sock, connectionAt);
+          ttlMs = store.getReactionAutomation().windowMinutes * 60_000;
+          for (const entry of cache.values()) bytes += entry.size;
+          sweep();
+        }
+        active = true;
       }
     },
     close,
@@ -972,6 +995,7 @@ export function createReactionIntake(
     recordDrop,
     linkedSlotTarget,
     resetLookup() {
+      if (recovery) ttlMs = store.getReactionAutomation().windowMinutes * 60_000;
       // A stanza can arrive before activation and reach its upsert after it.
       for (const stamp of arrivals.values()) delete stamp.peer;
       for (const key of cache.keys()) drop(key);

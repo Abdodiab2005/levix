@@ -64,6 +64,8 @@ class LevixHostService : Service() {
 
     private val heartbeat = object : Runnable {
         override fun run() {
+            if (!running || tornDown) return
+            renewWakeLock()
             if (HostState.snapshot.running) {
                 HostState.heartbeat()
                 // Every 10th beat (5 min) reaches host.log. The delay runs on
@@ -188,7 +190,7 @@ class LevixHostService : Service() {
         running = true
         tornDown = false
         userStop = false
-        acquireWakeLock()
+        renewWakeLock()
         registerPowerReceiver()
         registerNetworkCallback()
         HostState.markStarted()
@@ -225,18 +227,17 @@ class LevixHostService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
-    /**
-     * Partial (CPU) wake lock for the host lifetime so the 30s heartbeat can
-     * run with the screen off. Not a full screen-on wake lock. Released on stop.
-     */
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val lock = (getSystemService(POWER_SERVICE) as PowerManager)
+    // A vendor power manager may drop a partial lock while isHeld still
+    // reports our local acquire. Reassert the same non-reference-counted
+    // token on each heartbeat. No release gap, and a stalled host times out.
+    private fun renewWakeLock() {
+        val lock = wakeLock ?: (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
-        lock.setReferenceCounted(false)
-        @Suppress("DEPRECATION")
-        lock.acquire()
-        wakeLock = lock
+            .also {
+                it.setReferenceCounted(false)
+                wakeLock = it
+            }
+        lock.acquire(3 * HEARTBEAT_MS)
     }
 
     private fun releaseWakeLock() {

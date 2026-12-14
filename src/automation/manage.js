@@ -5,7 +5,7 @@ import { REACTION_LIMITS } from "./reactions.js";
 const require = createRequire(import.meta.url);
 const store = require("../db/store.cjs");
 const { emojiKey } = require("./emoji.cjs");
-const { MAX_IDENTITY_ALIASES } = require("./limits.cjs");
+const { MAX_IDENTITY_ALIASES, WINDOW_MINUTES } = require("./limits.cjs");
 const { encodeScope, decodeScope } = require("./scope.cjs");
 const { definitionIssues, normalizeDefinition } = require("./rules.cjs");
 const { listReactionCommands } = require("./commandEligibility.cjs");
@@ -270,7 +270,11 @@ export function overview() {
   return {
     ...state,
     latest: status.latest(),
-    limits: { ...REACTION_LIMITS, ...REACTION_ACTION_LIMITS },
+    limits: {
+      ...REACTION_LIMITS,
+      ...REACTION_ACTION_LIMITS,
+      ttlMs: state.automation.windowMinutes * 60_000,
+    },
     rules: items.map((item) => ruleView(item, index, state)),
   };
 }
@@ -350,6 +354,14 @@ export function deleteRule(id, revision) {
 }
 
 export function setAutomation(body) {
+  if (body && Object.hasOwn(body, "windowMinutes")) {
+    const issues = bodyIssues(body, ["windowMinutes", "revision"]);
+    if (!WINDOW_MINUTES.includes(body.windowMinutes))
+      issues.push({ field: "windowMinutes", code: "invalid" });
+    issues.push(...revisionIssues(body.revision));
+    assertValid(issues);
+    return write(() => store.setReactionWindow(body.windowMinutes, body.revision));
+  }
   const issues = bodyIssues(body, ["enabled", "revision"]);
   if (typeof body?.enabled !== "boolean") issues.push({ field: "enabled", code: "invalid" });
   issues.push(...revisionIssues(body?.revision));
