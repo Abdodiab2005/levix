@@ -125,7 +125,10 @@ export function setupEventListeners(
   listen(sock.ws, "CB:message", (node) => {
     try {
       if (!isLive()) return;
-      if (node?.attrs?.offline) return offline?.note(node);
+      try {
+        offline?.note(node);
+      } catch {}
+      if (node?.attrs?.offline) return;
       reactions.noteArrival?.(node?.attrs?.id, node?.attrs);
     } catch {}
   });
@@ -219,8 +222,36 @@ export function setupEventListeners(
   const observe = intake("messages.upsert", (payload, recovered) =>
     reactions.observeUpsert(payload, recovered),
   );
+  // Recovered deliveries reach the handlers only once the permission rosters
+  // are primed. The handlers would otherwise skip their commands.
+  const deferred = recoveryQueue(sock, { isLive, label: "messages.upsert" });
+  // One message that cannot be classified fails closed. The rest of its batch
+  // and the socket carry on.
+  const classify = (msg, type, options) => {
+    try {
+      return offline.classify(msg, type, reactions.ttlMs, options);
+    } catch (err) {
+      recovery.warn("classify_failed", { error: err?.name || "Error" });
+      return "append";
+    }
+  };
   listen(sock.ev, "messages.upsert", (m) => {
-    if (!isLive() || m?.requestId) return;
+    if (!isLive()) return;
+    if (m?.requestId) {
+      // A phone resend after a failed decryption. The reaction intake never
+      // treats it as an original; the message itself is routed once.
+      if (!offline) return route(m);
+      if (!Array.isArray(m.messages) || m.type !== "notify") return;
+      const resent = [];
+      const recovered = new Set();
+      for (const msg of m.messages) {
+        const type = classify(msg, m.type, { resend: true });
+        if (type === "offline") recovered.add(msg);
+        if (type !== "append") resent.push(msg);
+      }
+      if (resent.length) dispatch(resent, recovered, false);
+      return;
+    }
     if (!offline || !Array.isArray(m?.messages) || !["append", "notify"].includes(m.type)) {
       observe(m);
       route(m);
@@ -232,7 +263,7 @@ export function setupEventListeners(
     const oversized = m.messages.length > REACTION_LIMITS.maxBatch;
     if (oversized) observe(m); // Preserve the intake's fail-closed overflow handling.
     for (const msg of m.messages) {
-      const type = offline.classify(msg, m.type, reactions.ttlMs);
+      const type = classify(msg, m.type);
       if (type === "append") {
         if (!oversized) replay.push(msg);
         continue;
@@ -241,17 +272,33 @@ export function setupEventListeners(
       accepted.push(msg);
     }
     if (replay.length) observe({ type: "append", messages: replay });
-    if (!accepted.length) return;
-    const payload = { type: "notify", messages: accepted };
-    if (!oversized) observe(payload, recovered);
-    route(payload);
+    if (accepted.length) dispatch(accepted, recovered, !oversized);
   });
+  function dispatch(messages, recovered, observed) {
+    for (const msg of recovered) markRecovered(msg);
+    const run = (list) => {
+      const payload = { type: "notify", messages: list };
+      if (observed) observe(payload, recovered);
+      route(payload);
+    };
+    if (!recovered.size || !deferred.holding()) return run(messages);
+    const live = messages.filter((msg) => !recovered.has(msg));
+    if (live.length) run(live);
+    deferred.add("upsert", () => run(messages.filter((msg) => recovered.has(msg))));
+  }
 
-  listen(
-    sock.ev,
-    "messages.reaction",
-    intake("messages.reaction", (entries) => reactions.observeReactions(entries)),
+  const observeReactions = intake("messages.reaction", (entries) =>
+    reactions.observeReactions(entries),
   );
+  listen(sock.ev, "messages.reaction", (entries) => {
+    // A reaction from a held offline delivery waits for its own upsert.
+    if (!offline || !Array.isArray(entries) || !deferred.holding()) return observeReactions(entries);
+    const held = entries.filter((entry) => offline.isOffline(entry?.reaction?.key?.id));
+    if (!held.length) return observeReactions(entries);
+    const rest = entries.filter((entry) => !held.includes(entry));
+    if (rest.length) observeReactions(rest);
+    deferred.add("reaction", () => observeReactions(held));
+  });
   listen(
     sock.ev,
     "messages.update",
@@ -288,6 +335,7 @@ export function setupEventListeners(
 
   return () => {
     disposed = true;
+    deferred.clear();
     rawUpdates.close();
     ownerNames.close();
     for (const [emitter, event, fn] of bindings) {
@@ -296,6 +344,86 @@ export function setupEventListeners(
       } catch {}
     }
     bindings.length = 0;
+  };
+}
+
+const RUNTIME_READY = Symbol.for("levix.runtimeReady");
+// Same key as in src/handlers/message.handler.js. Set only on a verified
+// offline delivery, never copied by a spread and never serialized.
+const RECOVERED = Symbol.for("levix.recoveredDelivery");
+const HOLD_LIMIT = 500;
+const HOLD_MS = 120_000;
+const HOLD_POLL_MS = 250;
+
+function markRecovered(msg) {
+  if (msg && typeof msg === "object" && !msg[RECOVERED])
+    Object.defineProperty(msg, RECOVERED, { value: true });
+}
+
+/**
+ * Hold verified offline deliveries while the socket is open but not yet
+ * runtime-ready. They run in arrival order once it is ready, upserts before
+ * reactions, under the account epoch they arrived in. A replaced socket, an
+ * account change, the time limit or the size limit discards them with a
+ * warning. Their delivery IDs stay claimed, so a later copy cannot run twice.
+ */
+function recoveryQueue(sock, { isLive, label, now = Date.now }) {
+  let items = [];
+  let timer = null;
+  let started = 0;
+  let epoch = null;
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+    items = [];
+  };
+  const discard = (reason) => {
+    logger.warn({ reason, count: items.length }, `[Events] ${label} recovered messages discarded`);
+    stop();
+  };
+  const flush = () => {
+    if (!items.length) return stop();
+    if (!isLive()) return discard("socket_replaced");
+    if (accountEpoch() !== epoch) return discard("account_changed");
+    if (sock?.[RUNTIME_READY] === false) {
+      if (now() - started >= HOLD_MS) discard("not_ready");
+      return;
+    }
+    const run = [
+      ...items.filter((item) => item.kind === "upsert"),
+      ...items.filter((item) => item.kind !== "upsert"),
+    ];
+    stop();
+    for (const item of run) {
+      try {
+        item.run();
+      } catch (err) {
+        logger.error({ err }, `[Events] ${label} recovered message failed`);
+      }
+    }
+  };
+  return {
+    holding: () => items.length > 0 || sock?.[RUNTIME_READY] === false,
+    add(kind, run) {
+      if (!items.length) {
+        started = now();
+        epoch = accountEpoch();
+      }
+      if (items.length >= HOLD_LIMIT) {
+        logger.warn({ limit: HOLD_LIMIT }, `[Events] ${label} recovered message dropped: hold is full`);
+        return;
+      }
+      items.push({ kind, run });
+      if (!timer) {
+        timer = setInterval(flush, HOLD_POLL_MS);
+        timer.unref?.();
+      }
+      flush();
+    },
+    clear() {
+      if (items.length) discard("socket_closed");
+      else stop();
+    },
   };
 }
 

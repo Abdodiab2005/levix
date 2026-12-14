@@ -22,6 +22,12 @@ const autoDelete = require("../services/autoDelete.cjs");
 // socket is marked at adoption.
 const RUNTIME_READY = Symbol.for("levix.runtimeReady");
 const SOCKET_LIVE = Symbol.for("levix.socketLive");
+// Set by src/core/events.js on a verified offline delivery after a reconnect.
+// Such a message is up to the reconnect window old and arrives in a burst:
+// commands, keyword deletion, blacklist and content moderation still apply,
+// but rate-based anti-spam and automatic replies treat it as history.
+const RECOVERED = Symbol.for("levix.recoveredDelivery");
+const isRecovered = (msg) => msg?.[RECOVERED] === true;
 
 function holdsCommands(sock) {
   return sock?.[RUNTIME_READY] === false;
@@ -163,7 +169,7 @@ export async function processMessage(sock, msg, body, epoch) {
   }
 
   // Try to handle as command
-  let allowAutoReply = true;
+  let allowAutoReply = !isRecovered(msg);
   if (holdsCommands(sock)) {
     // The rosters are not primed yet, so a real admin would be told no. The
     // window is the core barrier, one to three seconds; the message is dropped
@@ -254,11 +260,14 @@ export async function handleGroupModeration(sock, msg, accountEpoch) {
     collect("forbidden", () => detectForbiddenWords(msg, settings));
     collect("link", () => detectAntiLink(msg, settings));
     collect("media", () => detectMedia(msg, settings));
-    try {
-      const spam = await observeAntiSpam(sock, msg, settings);
-      if (spam) hits.push(spam);
-    } catch (error) {
-      logger.error({ err: error, detector: "spam" }, "moderation detector failed");
+    // Anti-spam counts arrival times. A recovered burst is not a flood.
+    if (!isRecovered(msg)) {
+      try {
+        const spam = await observeAntiSpam(sock, msg, settings);
+        if (spam) hits.push(spam);
+      } catch (error) {
+        logger.error({ err: error, detector: "spam" }, "moderation detector failed");
+      }
     }
     if (!hits.length) return;
     return await enforceHits(sock, {

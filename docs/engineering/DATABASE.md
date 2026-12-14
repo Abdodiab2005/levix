@@ -63,8 +63,8 @@ invalidates observed edits/deletes. Same-account reconnects
 preserve originals for 5, 10, 30 (default) or 60 minutes. Stop, unlink,
 account change or process exit clears them. No original payload enters
 reaction tables, logs or backups. The same window applies to incoming
-offline commands independently of reaction rules. Require matching
-server-stanza evidence and reject history, unverified append and own echoes.
+offline commands independently of reaction rules. Delivery classification and
+its RAM bounds are in [WhatsApp](WHATSAPP.md#offline-recovery).
 
 Long-term AI memory is **not** in the database — it lives in `memory/*.md`
 inside the data directory.

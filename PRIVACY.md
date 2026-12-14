@@ -165,9 +165,15 @@ Notes:
 - After reconnecting to the same WhatsApp account, Levix can
   process verified incoming deliveries, including commands, from the last
   30 minutes. In Reaction rules you can choose 5, 10, 30 or 60 minutes.
-  This applies to commands even when reaction rules are off. To prevent
-  duplicate processing, Levix keeps up to 10,000 delivery IDs in memory
-  for up to an hour plus 30 seconds of clock tolerance.
+  This applies to commands even when reaction rules are off. Recovered
+  messages wait until setup after the reconnect finishes. Commands,
+  keyword deletion, blacklist and content moderation apply to them.
+  Anti-spam counting and automatic replies skip them. To prevent duplicate
+  processing, Levix keeps up to 10,000 delivery IDs in memory for up to an
+  hour plus 30 seconds of clock tolerance. While a connection is open, it
+  also keeps the IDs, chat, sender and server time of up to 5,000 delayed
+  deliveries and the IDs of up to 5,000 recent live deliveries. That
+  connection's evidence is discarded when it closes.
 - In chats with active reaction rules, Levix also keeps up to 500 sanitized
   originals in memory for that window (8 MiB total, 64 KiB per entry). This
   covers text or media download metadata. It excludes quoted context,
