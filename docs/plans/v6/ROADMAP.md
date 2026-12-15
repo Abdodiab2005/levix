@@ -26,6 +26,10 @@ A1 depends on A0 approval, A2/A3/A4 depend on stable A1 contracts. A3 and A4 can
 - v6.1.x / later: defer advanced OCR/Office fidelity, richer workflow/relay nodes, polished knowledge index, additional MCP connectors, broad curated plugin catalog as necessary. No commitment to separate major for each.
 - Outside current execution: Cloud, multi-account, official WhatsApp API, central Telegram bot/account, Toolbay Pro services, broad Leviro inference/credits.
 
+## User-requested feature backlog
+
+- **Anti-Forward group moderation command** — requested by a Levix user in a five-star Google Play review on November 19, 2026 (app v4.9.2). Status: planned backlog; target release TBD. Provide a per-group on/off setting, detect messages marked as forwarded by WhatsApp (including frequently forwarded messages), and integrate with existing moderation actions and administrator exemptions. Cover forwarded and ordinary messages, disabled groups, permissions, and regression behavior in tests; document that manually copied text cannot reliably be identified as forwarded. Reuse existing moderation contracts; do not treat this as a required v6.0 release gate or backport it into v5.2.x.
+
 ## Cut line
 
 Required for v6 identity: shared execution policy and compatibility, practical local tools and artifacts, usable Telegram + manual transfer, secure marketplace/SDK baseline, remote MCP client baseline, basic workflow and import/export, mobile UI + notifications/approvals. Managed assistant is in target scope but cannot ship until private distribution, provider consent and owner-defined allowance are confirmed. If a required feature cannot meet its gates, report GO/NO-GO and ask owner to explicitly reduce scope or delay; do not quietly ship unsafe behavior. Advanced extras are cut first. No arbitrary downloaded code in Play. Do not extend scope to fill a calendar week.
