@@ -779,6 +779,22 @@ const MIGRATIONS = [
         SELECT slot_key, slot_key, expires_at FROM reaction_state;
     `);
   },
+  // v14 — Knowledge Base (RAG) table for operator-managed FAQs, products,
+  // pricing, and policies queried by the AI agent via search_knowledge_base.
+  (database) => {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS knowledge_base (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        category    TEXT NOT NULL DEFAULT 'General',
+        title       TEXT NOT NULL,
+        content     TEXT NOT NULL,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_knowledge_base_category ON knowledge_base (category);
+      CREATE INDEX IF NOT EXISTS idx_knowledge_base_title ON knowledge_base (title);
+    `);
+  },
 ];
 
 function migrate(database, migrations = MIGRATIONS) {

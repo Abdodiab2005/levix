@@ -338,6 +338,28 @@ export const api = {
   updateMemoryFile: (name: string, content: string) =>
     api.put(`/ai/memory/${encodeURIComponent(name)}`, { content }),
   deleteMemoryFile: (name: string) => api.delete(`/ai/memory/${encodeURIComponent(name)}`),
+  getKnowledge: () =>
+    api.get<{
+      success: boolean;
+      items: Array<{
+        id: number;
+        category: string;
+        title: string;
+        content: string;
+        created_at: number;
+        updated_at: number;
+      }>;
+    }>("/knowledge"),
+  addKnowledge: (data: { category?: string; title: string; content: string }) =>
+    api.post<{ success: boolean; id: number }>("/knowledge", data),
+  updateKnowledge: (id: number, data: { category?: string; title: string; content: string }) =>
+    api.put<{ success: boolean }>(`/knowledge/${id}`, data),
+  deleteKnowledge: (id: number) => api.delete<{ success: boolean }>(`/knowledge/${id}`),
+  chatKnowledge: (data: { message: string; history?: unknown[] }) =>
+    api.post<{ success: boolean; text: string; history: unknown[]; refreshed?: boolean }>(
+      "/knowledge/chat",
+      data,
+    ),
   getAiConversations: () =>
     api.get<{
       conversations: Array<{

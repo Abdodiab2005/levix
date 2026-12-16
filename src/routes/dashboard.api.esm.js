@@ -2255,4 +2255,101 @@ router.delete("/crash-reports", (_req, res) => {
   }
 });
 
+// ===========================================================================
+// Knowledge Base (RAG)
+// ===========================================================================
+
+router.get("/knowledge", (_req, res) => {
+  try {
+    const store = require("../db/store.cjs");
+    res.json({ success: true, items: store.getAllKnowledge() });
+  } catch (error) {
+    fail(res, error, "Error fetching knowledge base items");
+  }
+});
+
+router.post("/knowledge", (req, res) => {
+  try {
+    const { category, title, content } = req.body || {};
+    if (!title || !content) {
+      return badRequest(res, "Title and content are required.");
+    }
+    const store = require("../db/store.cjs");
+    const id = store.addKnowledgeItem({
+      category: String(category || "General").trim() || "General",
+      title: String(title).trim(),
+      content: String(content).trim(),
+    });
+    res.json({ success: true, id });
+  } catch (error) {
+    fail(res, error, "Error creating knowledge base item");
+  }
+});
+
+router.put("/knowledge/:id", (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { category, title, content } = req.body || {};
+    if (!Number.isInteger(id) || id <= 0) return badRequest(res, "Invalid item id.");
+    if (!title || !content) return badRequest(res, "Title and content are required.");
+    const store = require("../db/store.cjs");
+    store.updateKnowledgeItem(id, {
+      category: String(category || "General").trim() || "General",
+      title: String(title).trim(),
+      content: String(content).trim(),
+    });
+    res.json({ success: true });
+  } catch (error) {
+    fail(res, error, "Error updating knowledge base item");
+  }
+});
+
+router.delete("/knowledge/:id", (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return badRequest(res, "Invalid item id.");
+    const store = require("../db/store.cjs");
+    store.deleteKnowledgeItem(id);
+    res.json({ success: true });
+  } catch (error) {
+    fail(res, error, "Error deleting knowledge base item");
+  }
+});
+
+router.post(
+  "/knowledge/chat",
+  asyncRoute(async (req, res) => {
+    const { message, history = [] } = req.body || {};
+    if (!message || !String(message).trim()) {
+      return badRequest(res, "Message is required.");
+    }
+    try {
+      const { runAgent } = require("../services/aiAgent.cjs");
+      const { resolvePanelOwnerCaller } = require("../services/aiToolAuth.cjs");
+      const caller = resolvePanelOwnerCaller();
+      const result = await runAgent({
+        parts: [{ text: String(message).trim() }],
+        history: Array.isArray(history) ? history : [],
+        context: {
+          caller,
+          chatId: caller.chatId,
+          senderId: caller.senderId,
+          senderName: caller.senderName,
+          isOwner: true,
+          isAdmin: true,
+          isGroup: false,
+        },
+      });
+      res.json({
+        success: true,
+        text: result.text || "",
+        history: result.history || [],
+        refreshed: true,
+      });
+    } catch (error) {
+      fail(res, error, "Error processing knowledge base chat");
+    }
+  }),
+);
+
 export default router;

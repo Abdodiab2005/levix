@@ -3114,6 +3114,173 @@ function clearAutoDeleteOnUnlink() {
   invalidateAutoDeleteRuleCache();
 }
 
+// ===================================================================
+// --- Knowledge Base (RAG) ---
+// ===================================================================
+
+function getAllKnowledge() {
+  return q("SELECT * FROM knowledge_base ORDER BY category ASC, updated_at DESC").all();
+}
+
+function addKnowledgeItem({ category = "General", title, content }) {
+  const now = Date.now();
+  const res = q(
+    `INSERT INTO knowledge_base (category, title, content, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(category || "General", title, content, now, now);
+  return res.lastInsertRowid;
+}
+
+function updateKnowledgeItem(id, { category = "General", title, content }) {
+  const now = Date.now();
+  q(
+    `UPDATE knowledge_base
+     SET category = ?, title = ?, content = ?, updated_at = ?
+     WHERE id = ?`,
+  ).run(category || "General", title, content, now, id);
+}
+
+function deleteKnowledgeItem(id) {
+  q("DELETE FROM knowledge_base WHERE id = ?").run(id);
+}
+
+function normalizeFuzzyText(text) {
+  if (!text) return "";
+  return String(text)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/(.)\1+/g, "$1")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .trim();
+}
+
+function calcLevenshtein(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const matrix = Array.from({ length: b.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+  for (let i = 1; i <= b.length; i++) {
+    for (let j = 1; j <= a.length; j++) {
+      if (b[i - 1] === a[j - 1]) matrix[i][j] = matrix[i - 1][j - 1];
+      else {
+        matrix[i][j] = Math.min(
+          matrix[i - 1][j - 1] + 1,
+          matrix[i][j - 1] + 1,
+          matrix[i - 1][j] + 1,
+        );
+      }
+    }
+  }
+  return matrix[b.length][a.length];
+}
+
+const RAG_STOP_WORDS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "what", "how", "much",
+  "price", "prices", "cost", "info", "information", "service", "services", "plan", "plans",
+  "de", "la", "el", "los", "las", "un", "una", "en", "para", "por", "con",
+  "que", "como", "cual", "cuanto", "cuesta", "precio", "precios", "servicio", "planes",
+]);
+
+function searchKnowledgeBase(query = "", { maxResults = 10 } = {}) {
+  const allItems = getAllKnowledge();
+  if (!allItems || !allItems.length) return [];
+  if (!query || !query.trim()) return allItems.slice(0, maxResults);
+
+  const normQuery = normalizeFuzzyText(query);
+  const allQueryWords = normQuery.split(/\s+/).filter((w) => w.length >= 2);
+  const specificWords = allQueryWords.filter((w) => !RAG_STOP_WORDS.has(w));
+  const compactQuery = normQuery.replace(/\s+/g, "");
+  const hasSpecific = specificWords.length > 0;
+
+  const scored = allItems.map((item) => {
+    const normTitle = normalizeFuzzyText(item.title || "");
+    const normContent = normalizeFuzzyText(item.content || "");
+    const normCat = normalizeFuzzyText(item.category || "");
+    const compactTitle = normTitle.replace(/\s+/g, "");
+
+    const titleWords = normTitle.split(/\s+/).filter((w) => w.length >= 2);
+    const bodyWords = `${normContent} ${normCat}`.split(/\s+/).filter((w) => w.length >= 2);
+
+    let score = 0;
+    let specificHits = 0;
+
+    if (compactTitle && compactQuery.length >= 3) {
+      if (compactTitle === compactQuery) {
+        score += 80;
+        specificHits += 1;
+      } else if (compactTitle.includes(compactQuery) || compactQuery.includes(compactTitle)) {
+        score += 45;
+        specificHits += 1;
+      }
+    }
+    if (normTitle.includes(normQuery) && normQuery.length >= 3) {
+      score += 50;
+      specificHits += 1;
+    } else if (normContent.includes(normQuery) && normQuery.length >= 3) {
+      score += 25;
+      specificHits += 1;
+    }
+
+    const wordsToScore = hasSpecific ? specificWords : allQueryWords;
+    for (const qWord of wordsToScore) {
+      let matched = false;
+      let wordBest = 0;
+
+      for (const tWord of titleWords) {
+        if (tWord === qWord) {
+          wordBest = Math.max(wordBest, 35);
+          matched = true;
+        } else if (qWord.length >= 3 && (tWord.includes(qWord) || qWord.includes(tWord))) {
+          wordBest = Math.max(wordBest, 22);
+          matched = true;
+        } else if (
+          qWord.length >= 4 &&
+          tWord.length >= 4 &&
+          calcLevenshtein(qWord, tWord) <= (qWord.length >= 6 ? 2 : 1)
+        ) {
+          wordBest = Math.max(wordBest, 18);
+          matched = true;
+        }
+      }
+
+      if (wordBest < 22) {
+        for (const bWord of bodyWords) {
+          if (bWord === qWord) {
+            wordBest = Math.max(wordBest, 14);
+            matched = true;
+          } else if (qWord.length >= 4 && (bWord.includes(qWord) || qWord.includes(bWord))) {
+            wordBest = Math.max(wordBest, 8);
+            matched = true;
+          } else if (qWord.length >= 5 && bWord.length >= 5 && calcLevenshtein(qWord, bWord) <= 1) {
+            wordBest = Math.max(wordBest, 7);
+            matched = true;
+          }
+        }
+      }
+
+      if (matched) {
+        score += wordBest;
+        if (hasSpecific) specificHits += 1;
+      }
+    }
+
+    if (hasSpecific && specificHits === 0) score = 0;
+    return { item, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const topScore = scored[0]?.score || 0;
+  if (topScore <= 0) return [];
+
+  const minScore = Math.max(10, Math.floor(topScore * 0.4));
+  return scored
+    .filter((entry) => entry.score >= minScore)
+    .slice(0, maxResults)
+    .map((entry) => entry.item);
+}
+
 module.exports = {
   isReactionChatEnabled,
   isReactionChatConfigured,
@@ -3328,4 +3495,10 @@ module.exports = {
   capAutoDeleteLog,
   clearAutoDeleteOnUnlink,
   invalidateAutoDeleteRuleCache,
+  // Knowledge Base (RAG)
+  getAllKnowledge,
+  addKnowledgeItem,
+  updateKnowledgeItem,
+  deleteKnowledgeItem,
+  searchKnowledgeBase,
 };

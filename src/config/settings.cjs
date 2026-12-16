@@ -251,6 +251,14 @@ const SETTINGS = [
     label: "Conversation turns kept",
   },
   {
+    key: "ai_dm_auto_reply",
+    type: "bool",
+    default: false,
+    group: "ai",
+    label: "Conversational AI in private chats",
+    hint: "Automatically route non-command private messages (text or media) to the AI agent without requiring a command prefix. Off by default.",
+  },
+  {
     key: "ai_global_memory_read",
     type: "string",
     default: "privileged",

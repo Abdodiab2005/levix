@@ -17,6 +17,7 @@ import { initWindowErrorHandlers } from "./utils/errorCapture";
 import { legacyPlusRedirect } from "./utils/plusAccess";
 import { createVisiblePoller, statusPollDelay, type VisiblePoller } from "./utils/pollSchedule";
 import { AIAssistantView } from "./views/AIAssistantView";
+import { KnowledgeBaseView } from "./views/KnowledgeBaseView";
 import { AutoDeleteView } from "./views/autoDelete/AutoDeleteView";
 import { CommandsView } from "./views/CommandsView";
 import { ConnectionView } from "./views/ConnectionView";
@@ -36,6 +37,7 @@ const VALID_VIEWS: ViewTab[] = [
   "connection",
   "commands",
   "ai",
+  "knowledge",
   "groups",
   "autodelete",
   "reactions",
@@ -253,6 +255,7 @@ const MainLayout: React.FC = () => {
     connection: t("connection"),
     commands: t("commands"),
     ai: t("ai"),
+    knowledge: "Knowledge Base",
     groups: t("groups"),
     autodelete: t("autoDelete"),
     reactions: t("reaction"),
@@ -307,6 +310,7 @@ const MainLayout: React.FC = () => {
               />
             )}
             {currentView === "ai" && <AIAssistantView />}
+            {currentView === "knowledge" && <KnowledgeBaseView />}
             {currentView === "commands" && <CommandsView />}
             {currentView === "schedules" && (
               <SchedulesView isConnected={isConnected} onNavigate={handleSelectView} />

@@ -9,7 +9,8 @@ import { handleCommand } from "./command.handler.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
-const { visibleText } = require("../utils/messageContent.cjs");
+const settings = require("../config/settings.cjs");
+const { unwrapMessage, visibleText } = require("../utils/messageContent.cjs");
 const { detectLang, withLang } = require("../utils/i18n.cjs");
 const autoDelete = require("../services/autoDelete.cjs");
 
@@ -193,6 +194,30 @@ export async function processMessage(sock, msg, body, epoch) {
     } catch (error) {
       logger.error({ err: error }, "Error handling command");
       allowAutoReply = false;
+    }
+  }
+
+  // Opt-in conversational AI mode for private chats: when `ai_dm_auto_reply` is
+  // enabled, non-command private messages from other users route directly to the
+  // AI agent without requiring a command prefix.
+  if (!isGroup && !msg.key?.fromMe && allowAutoReply && settings.get("ai_dm_auto_reply")) {
+    const innerMsg = unwrapMessage(msg.message);
+    const hasMedia = Boolean(
+      innerMsg?.imageMessage ||
+        innerMsg?.videoMessage ||
+        innerMsg?.documentMessage ||
+        innerMsg?.audioMessage,
+    );
+    const text = typeof body === "string" ? body : "";
+    if (text.trim().length > 0 || hasMedia) {
+      try {
+        const geminiCommand = require("../commands/gemini.cjs");
+        const args = text.trim().length > 0 ? text.trim().split(/\s+/) : [];
+        await geminiCommand.execute(sock, msg, args, text, null, { invokedName: "gemini" });
+        return;
+      } catch (agentErr) {
+        logger.error({ err: agentErr }, "Error running conversational DM AI agent");
+      }
     }
   }
 

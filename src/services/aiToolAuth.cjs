@@ -183,4 +183,33 @@ function authorize(access, caller) {
   return { allowed: true };
 }
 
-module.exports = { resolveCaller, isTrustedCaller, isCurrentCaller, callerAudio, authorize, ROLES };
+/**
+ * Mint a trusted owner caller for authenticated control-panel routes (e.g. the
+ * Knowledge Base chat assistant) where no Baileys message exists. Only server
+ * routes behind dashboard session auth may call this.
+ */
+function resolvePanelOwnerCaller({ chatId = "panel-knowledge-chat", senderName = "Panel Admin" } = {}) {
+  const caller = Object.freeze({
+    chatId,
+    senderId: "panel-owner",
+    senderName,
+    candidates: Object.freeze(["panel-owner"]),
+    isGroup: false,
+    isOwner: true,
+    isBotAdmin: true,
+    isGroupAdmin: false,
+    isSenderAdmin: true,
+    isPanelOwner: true,
+    chatName: null,
+  });
+  minted.add(caller);
+  authorityByCaller.set(caller, {
+    epoch: accountEpoch(),
+    fromMe: true,
+    groupMetadata: null,
+    rosterVersion: getRosterVersion(),
+  });
+  return caller;
+}
+
+module.exports = { resolveCaller, resolvePanelOwnerCaller, isTrustedCaller, isCurrentCaller, callerAudio, authorize, ROLES };

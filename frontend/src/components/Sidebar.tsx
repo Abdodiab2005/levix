@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BookOpen,
   Bot,
   Calendar,
   FileText,
@@ -31,6 +32,7 @@ export type ViewTab =
   | "connection"
   | "commands"
   | "ai"
+  | "knowledge"
   | "groups"
   | "autodelete"
   | "reactions"
@@ -84,6 +86,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { labelCategory: t("control") },
     { id: "commands", label: t("commands"), icon: Terminal },
     { id: "ai", label: t("ai"), icon: Bot },
+    { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
     { id: "groups", label: t("groups"), icon: Users },
     { id: "autodelete", label: t("autoDelete"), icon: MessageSquareX },
     { id: "reactions", label: t("reaction"), icon: SmilePlus },

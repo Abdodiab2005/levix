@@ -1422,6 +1422,102 @@ const TOOLS = {
       };
     },
   },
+
+  search_knowledge_base: {
+    declaration: {
+      name: "search_knowledge_base",
+      description:
+        "Search the operator's Knowledge Base (RAG) for stored FAQs, products, pricing, schedules, or policies before answering questions that depend on custom knowledge.",
+      parameters: {
+        type: T.OBJECT,
+        properties: {
+          query: { type: T.STRING, description: "Search keywords or topic." },
+        },
+        required: ["query"],
+      },
+    },
+    describe: () => t("bot.ai.aiTools.searchDocs"),
+    async run(args) {
+      const store = require("../db/store.cjs");
+      const query = String(args?.query || "").trim();
+      const items = store.searchKnowledgeBase(query);
+      if (!items?.length) {
+        return { found: false, items: [], untrustedData: true };
+      }
+      return {
+        found: true,
+        count: items.length,
+        items: items.map((it) => ({
+          id: it.id,
+          category: it.category,
+          title: it.title,
+          content: it.content,
+        })),
+        untrustedData: true,
+      };
+    },
+  },
+
+  propose_knowledge_item: {
+    declaration: {
+      name: "propose_knowledge_item",
+      description:
+        "Draft a new Knowledge Base entry from information given by the bot owner or an admin and ask for confirmation before saving. Restricted to bot owners and admins.",
+      parameters: {
+        type: T.OBJECT,
+        properties: {
+          category: { type: T.STRING, description: "Category name (e.g. General, Pricing, FAQ)." },
+          title: { type: T.STRING, description: "Clear title for the knowledge entry." },
+          content: { type: T.STRING, description: "Detailed answer or information." },
+        },
+        required: ["category", "title", "content"],
+      },
+    },
+    describe: () => t("bot.ai.aiTools.running", { name: "propose_knowledge_item" }),
+    access: { command: "memory", role: "botPrivileged" },
+    async run(args) {
+      const title = String(args?.title || "").trim();
+      const content = String(args?.content || "").trim();
+      if (!title || !content) return inputError("title and content are required");
+      return {
+        proposed: true,
+        category: String(args?.category || "General").trim() || "General",
+        title,
+        content,
+      };
+    },
+  },
+
+  save_knowledge_item: {
+    declaration: {
+      name: "save_knowledge_item",
+      description:
+        "Save a confirmed entry into the Knowledge Base (RAG). Restricted to bot owners and admins.",
+      parameters: {
+        type: T.OBJECT,
+        properties: {
+          category: { type: T.STRING, description: "Category name." },
+          title: { type: T.STRING, description: "Entry title." },
+          content: { type: T.STRING, description: "Entry content." },
+        },
+        required: ["title", "content"],
+      },
+    },
+    describe: () => t("bot.ai.aiTools.running", { name: "save_knowledge_item" }),
+    access: { command: "memory", role: "botPrivileged" },
+    async run(args) {
+      const title = String(args?.title || "").trim();
+      const content = String(args?.content || "").trim();
+      if (!title || !content) return inputError("title and content are required");
+      const store = require("../db/store.cjs");
+      const id = store.addKnowledgeItem({
+        category: String(args?.category || "General").trim() || "General",
+        title,
+        content,
+      });
+      return { saved: true, id, title };
+    },
+  },
 };
 
 /** Everything Gemini needs to know about the tools, in one `tools` entry. */
