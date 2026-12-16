@@ -138,5 +138,9 @@
   "group.welcome.description": "يدير رسائل الترحيب في المجموعة.",
   "group.welcome.usage": "welcome [status]\nwelcome <on|off>\nwelcome add <نص الترحيب>\nwelcome list\nwelcome delete <رقم>",
   "update.description": "البحث عن تحديثات Levix الرسمية دون تثبيت أي شيء.",
-  "update.usage": "update"
+  "update.usage": "update",
+  "stop.description": "يوقف الردود التلقائية في هذه المحادثة الخاصة حتى ترسل !resume.",
+  "stop.usage": "stop",
+  "resume.description": "يستأنف الردود التلقائية في هذه المحادثة الخاصة فورًا.",
+  "resume.usage": "resume"
 }

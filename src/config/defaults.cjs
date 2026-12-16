@@ -49,6 +49,8 @@ const COMMAND_PERMISSIONS = Object.freeze({
   setprefix: "OWNER_ONLY",
   restart: "OWNER_ONLY",
   stopbot: "OWNER_ONLY",
+  stop: "OWNER_ONLY",
+  resume: "OWNER_ONLY",
   status: "OWNER_ONLY",
   update: "OWNER_ONLY",
   lang: "MEMBERS",

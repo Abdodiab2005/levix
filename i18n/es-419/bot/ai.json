@@ -123,5 +123,7 @@
   "aiTools.running": "⚙️ Ejecutando: {name}",
   "aiTools.searchDocs": "📚 Buscando en la documentación de Levix incluida en la app...",
   "aiTools.openDoc": "📖 Leyendo una sección de la documentación de Levix...",
-  "memoryStore.nothingToSave": "No hay nada para guardar"
+  "memoryStore.nothingToSave": "No hay nada para guardar",
+  "pause.stopped": "🔇 Respuestas automáticas pausadas para este chat. Envía `!resume` cuando quieras reanudarlas.",
+  "pause.resumed": "🔊 Respuestas automáticas reanudadas para este chat."
 }

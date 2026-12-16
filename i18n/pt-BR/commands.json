@@ -138,5 +138,9 @@
   "group.welcome.description": "Gerencia as mensagens de boas-vindas do grupo.",
   "group.welcome.usage": "welcome [status]\nwelcome <on|off>\nwelcome add <texto de boas-vindas>\nwelcome list\nwelcome delete <número>",
   "update.description": "Verifique atualizações oficiais do Levix sem instalar nada.",
-  "update.usage": "update"
+  "update.usage": "update",
+  "stop.description": "Pausa as respostas automáticas neste chat privado até você enviar !resume.",
+  "stop.usage": "stop",
+  "resume.description": "Retoma imediatamente as respostas automáticas neste chat privado.",
+  "resume.usage": "resume"
 }

@@ -9,9 +9,19 @@ import { handleCommand } from "./command.handler.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
+const settings = require("../config/settings.cjs");
 const { visibleText } = require("../utils/messageContent.cjs");
 const { detectLang, withLang } = require("../utils/i18n.cjs");
 const autoDelete = require("../services/autoDelete.cjs");
+const humanPause = require("../services/humanPause.cjs");
+
+export function isChatPaused(chatJid) {
+  return humanPause.isChatPaused(chatJid);
+}
+
+export function unpauseChat(chatJid) {
+  humanPause.unpauseChat(chatJid);
+}
 
 // A session marks the socket it hands to the handlers: `false` from the moment
 // it adopts the socket until the core barrier has primed the permission rosters,
@@ -193,6 +203,31 @@ export async function processMessage(sock, msg, body, epoch) {
     } catch (error) {
       logger.error({ err: error }, "Error handling command");
       allowAutoReply = false;
+    }
+  }
+
+  // Non-command human takeover in private chats:
+  // - If the owner sends a regular message from the linked account and
+  //   `human_pause_minutes > 0`, pause automated replies for this chat.
+  // - If a customer replies while the chat is paused (either timed auto-pause
+  //   or indefinite `!stop`), hold back automated replies so the bot does not
+  //   talk over the human operator.
+  if (!isGroup && msg.key?.fromMe && !isRecovered(msg)) {
+    const pauseMinutes = settings.get("human_pause_minutes");
+    if (pauseMinutes > 0) {
+      humanPause.pauseChat(msg.key.remoteJid, pauseMinutes);
+      logger.info(
+        { chat: msg.key.remoteJid, pauseMinutes },
+        "[AutoPause] Human reply detected; automated replies paused for this chat",
+      );
+    }
+  } else if (!isGroup && !msg.key?.fromMe && allowAutoReply) {
+    if (humanPause.isChatPaused(msg.key.remoteJid)) {
+      allowAutoReply = false;
+      logger.info(
+        { chat: msg.key.remoteJid },
+        "[AutoPause] Skipping automated reply due to active human pause",
+      );
     }
   }
 

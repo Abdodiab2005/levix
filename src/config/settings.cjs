@@ -162,6 +162,16 @@ const SETTINGS = [
     hint: "Adds a short watermark to eligible text results. Security notices, errors, files and exact-output commands stay clean.",
   },
   {
+    key: "human_pause_minutes",
+    type: "int",
+    default: 0,
+    min: 0,
+    max: 1440,
+    group: "general",
+    label: "Auto-pause minutes on human reply",
+    hint: "When the owner replies manually in a private chat, pause automatic replies for that chat for this many minutes. 0 disables automatic pause (!stop and !resume still work manually).",
+  },
+  {
     key: "plus_enabled",
     type: "bool",
     default: true,

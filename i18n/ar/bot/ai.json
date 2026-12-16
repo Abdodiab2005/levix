@@ -123,5 +123,7 @@
   "aiTools.running": "⚙️ جارٍ تشغيل: {name}",
   "aiTools.searchDocs": "📚 جارٍ البحث في وثائق Levix المرفقة...",
   "aiTools.openDoc": "📖 جارٍ قراءة قسم من وثائق Levix...",
-  "memoryStore.nothingToSave": "لا يوجد محتوى لحفظه"
+  "memoryStore.nothingToSave": "لا يوجد محتوى لحفظه",
+  "pause.stopped": "🔇 تم إيقاف الردود التلقائية في هذه المحادثة. أرسل `!resume` عندما تريد إعادة تفعيلها.",
+  "pause.resumed": "🔊 تم استئناف الردود التلقائية في هذه المحادثة."
 }

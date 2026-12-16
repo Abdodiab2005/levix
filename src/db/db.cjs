@@ -779,6 +779,19 @@ const MIGRATIONS = [
         SELECT slot_key, slot_key, expires_at FROM reaction_state;
     `);
   },
+  // v14 — persistent per-chat human takeover pauses (auto-pause on owner reply
+  // in DM, plus explicit !stop / !resume). paused_until: -1 = indefinite
+  // (!stop, cleared only by !resume), >0 = epoch ms when the timed pause expires.
+  (database) => {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS chat_pauses (
+        chat_id      TEXT PRIMARY KEY,
+        paused_until INTEGER NOT NULL,
+        reason       TEXT NOT NULL DEFAULT '',
+        updated_at   INTEGER NOT NULL
+      );
+    `);
+  },
 ];
 
 function migrate(database, migrations = MIGRATIONS) {

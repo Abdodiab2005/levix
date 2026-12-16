@@ -3114,6 +3114,54 @@ function clearAutoDeleteOnUnlink() {
   invalidateAutoDeleteRuleCache();
 }
 
+// ===================================================================
+// --- Chat pauses (human takeover: auto-pause, !stop / !resume) ---
+// ===================================================================
+
+const INDEFINITE_PAUSE = -1;
+
+function setChatPause(chatId, pausedUntil, reason = "") {
+  const now = Date.now();
+  const existing = q("SELECT chat_id FROM chat_pauses WHERE chat_id = ?").get(chatId);
+  if (existing) {
+    q("UPDATE chat_pauses SET paused_until = ?, reason = ?, updated_at = ? WHERE chat_id = ?").run(
+      pausedUntil,
+      reason,
+      now,
+      chatId,
+    );
+  } else {
+    q("INSERT INTO chat_pauses (chat_id, paused_until, reason, updated_at) VALUES (?, ?, ?, ?)").run(
+      chatId,
+      pausedUntil,
+      reason,
+      now,
+    );
+  }
+}
+
+function clearChatPause(chatId) {
+  q("DELETE FROM chat_pauses WHERE chat_id = ?").run(chatId);
+}
+
+function clearAllChatPauses() {
+  q("DELETE FROM chat_pauses").run();
+}
+
+function getChatPause(chatId) {
+  return q("SELECT * FROM chat_pauses WHERE chat_id = ?").get(chatId) || null;
+}
+
+/** True if paused right now. Lazily deletes an expired timed pause it finds. */
+function isChatPausedInStore(chatId) {
+  const row = getChatPause(chatId);
+  if (!row) return false;
+  if (row.paused_until === INDEFINITE_PAUSE) return true;
+  if (row.paused_until > Date.now()) return true;
+  clearChatPause(chatId);
+  return false;
+}
+
 module.exports = {
   isReactionChatEnabled,
   isReactionChatConfigured,
@@ -3328,4 +3376,11 @@ module.exports = {
   capAutoDeleteLog,
   clearAutoDeleteOnUnlink,
   invalidateAutoDeleteRuleCache,
+  // Chat pauses (human takeover)
+  setChatPause,
+  clearChatPause,
+  clearAllChatPauses,
+  getChatPause,
+  isChatPausedInStore,
+  INDEFINITE_PAUSE,
 };
