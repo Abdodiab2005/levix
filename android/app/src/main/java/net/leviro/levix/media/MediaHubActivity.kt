@@ -23,8 +23,6 @@ import android.widget.EditText
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -123,16 +121,17 @@ class MediaHubActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-        )
+        SystemBars.applyEdgeToEdge(window)
         setContentView(R.layout.activity_media_hub)
+        // An edge-to-edge window is not resized for the keyboard. The search
+        // field opens it, so the IME inset joins the bottom padding and the
+        // last results stay above the keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mediaRoot)) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            view.setPadding(bars.left + dp(16), bars.top, bars.right + dp(16), bars.bottom)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left + dp(16), bars.top, bars.right + dp(16), maxOf(bars.bottom, ime.bottom))
             insets
         }
         repo = MediaRepository(this)

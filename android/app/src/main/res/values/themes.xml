@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Levix.Base" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- Edge-to-edge system bars on API 29 to 34, with SystemBars.kt:
+         transparent bars, no status bar scrim, and the platform's contrast
+         scrim behind three-button navigation. Android 15+ ignores these and
+         always draws transparent bars. values-v30 adds the cutout mode. -->
+    <style name="Theme.Levix.Platform" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">true</item>
+    </style>
+
+    <style name="Theme.Levix.Base" parent="Theme.Levix.Platform">
         <item name="fontFamily">sans-serif</item>
         <item name="android:fontFamily">sans-serif</item>
         <!-- Brand Colors -->

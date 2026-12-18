@@ -16,6 +16,9 @@ import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -158,6 +161,18 @@ class StatusViewer(
         root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(actions)
         window.setContentView(root)
+        // Android 15+ draws this full-screen dialog behind the navigation bar
+        // and the display cutout. The same layout on every version keeps the
+        // title and the actions clear of both: the root pads itself from the
+        // insets, and the status bar stays hidden by the fullscreen theme.
+        window.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
         window.setOnDismissListener {
             pager.unregisterOnPageChangeCallback(pageChange)
             stopVideos(pager)

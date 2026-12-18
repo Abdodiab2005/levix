@@ -237,6 +237,17 @@ jobs:
           unzip -p android/app/build/outputs/bundle/release/app-release.aab BUNDLE-METADATA/com.android.tools/r8.json > android-r8.json
           node -e 'JSON.parse(require("node:fs").readFileSync("android-r8.json", "utf8"))'
           cat android-r8.json
+      - name: Report deprecated edge-to-edge window APIs in the release dex
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The build-tools AGP used, newest first; dexdump disassembles every classes*.dex.
+          dexdump="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)dexdump"
+          test -x "$dexdump"
+          node scripts/android-window-api-report.mjs "$dexdump" \
+            android/app/build/outputs/mapping/release/mapping.txt \
+            android/app/build/outputs/apk/release/levix-android-arm64.apk \
+            | tee android-window-apis.md | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload R8 release evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -245,6 +256,7 @@ jobs:
           if-no-files-found: error
           path: |
             android-r8.json
+            android-window-apis.md
             android/app/build/outputs/mapping/release/mapping.txt
       - name: Scan the Android levix-app.zip
         run: node scripts/scan-public-artifacts.mjs android/app/src/main/assets/levix-app.zip
