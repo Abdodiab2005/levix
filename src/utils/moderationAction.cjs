@@ -42,6 +42,7 @@ const RULE_FEATURE = {
   forbidden: "forbidden",
   link: "antilink",
   media: "media",
+  forward: "antiforward",
   spam: "antispam",
   warn: "manual",
 };
@@ -143,6 +144,8 @@ function ruleNotice({
       lines.push(
         t("bot.moderation.moderationAction.mediaNotAllowed", { label }),
       );
+    } else if (rule === "forward") {
+      lines.push(t("bot.moderation.moderationAction.forwardsNotAllowed"));
     } else if (rule === "forbidden") {
       lines.push(
         t("bot.moderation.moderationAction.forbiddenWordsAreNotAllowed"),
@@ -450,7 +453,7 @@ async function enforceHits(sock, opts) {
   const botAdmin = isBotAdminInGroupSync(meta, sock);
   const actor = opts.actorJid || systemActor(sock);
   const shouldDelete = hits.some(
-    (hit) => hit.rule === "link" || hit.rule === "media" || hit.rule === "forbidden",
+    (hit) => hit.rule === "link" || hit.rule === "media" || hit.rule === "forward" || hit.rule === "forbidden",
   );
 
   if (accountEpochMoved(epoch)) return idleResult();

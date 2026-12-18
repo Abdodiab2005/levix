@@ -170,6 +170,7 @@ export const DEFAULT_REACTION_COMMANDS: readonly ReactionCommandSpec[] = [
   makeSpec("restart", "unsupported", { reason: "SESSION_OR_ACCOUNT_ACTION" }),
   makeSpec("stopbot", "unsupported", { reason: "SESSION_OR_ACCOUNT_ACTION" }),
   makeSpec("group:antilink", "unsupported", { reason: "SETTINGS_CHANGE" }),
+  makeSpec("group:antiforward", "unsupported", { reason: "SETTINGS_CHANGE" }),
   makeSpec("group:media", "unsupported", { reason: "SETTINGS_CHANGE" }),
   makeSpec("group:welcome", "unsupported", { reason: "SETTINGS_CHANGE" }),
   makeSpec("group:setname", "unsupported", { reason: "SETTINGS_CHANGE" }),

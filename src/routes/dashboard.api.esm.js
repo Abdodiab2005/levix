@@ -849,6 +849,10 @@ function groupView(groupId, stored) {
       message_count: config.antispam?.message_count ?? 5,
       action: featureActionOf(config, "antispam"),
     },
+    antiforward: {
+      enabled: config.antiforward?.enabled === true,
+      action: described.effective.features.antiforward,
+    },
     media_control: {
       enabled: !!config.media_control?.enabled,
       blocked_types: config.media_control?.blocked_types || [],
@@ -892,9 +896,32 @@ function groupView(groupId, stored) {
   };
 }
 
+function normalizeAntiforwardInput(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ok: true, value: undefined };
+  }
+  if (body.antiforward === undefined) return { ok: true, value: undefined };
+  const value = typeof body.antiforward === "boolean"
+    ? { enabled: body.antiforward }
+    : body.antiforward;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    (value.enabled !== undefined && typeof value.enabled !== "boolean")
+  ) {
+    return { ok: false, error: "antiforward.enabled must be a boolean" };
+  }
+  return { ok: true, value };
+}
+
 router.post("/groups/moderation-preview", (req, res) => {
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? { ...req.body } : {};
+  const antiforward = normalizeAntiforwardInput(body);
+  if (!antiforward.ok) return badRequest(res, antiforward.error);
+  if (antiforward.value !== undefined) body.antiforward = antiforward.value;
   try {
-    const draft = evaluateModerationDraft(req.body || {});
+    const draft = evaluateModerationDraft(body);
     const summary = buildModerationSummaryBoth(draft.settings);
     res.json({
       success: true,
@@ -969,6 +996,11 @@ router.patch("/groups/:id", (req, res) => {
   if (typeof patch.antilink === "boolean") {
     patch.antilink = { enabled: patch.antilink };
   }
+  const antiforward = normalizeAntiforwardInput(patch);
+  if (!antiforward.ok) return badRequest(res, antiforward.error);
+  if (antiforward.value !== undefined) {
+    patch.antiforward = antiforward.value;
+  }
   if (patch.welcomeEnabled !== undefined && !patch.welcome_system) {
     patch.welcome_system = { enabled: !!patch.welcomeEnabled };
   }
@@ -1042,6 +1074,10 @@ router.patch("/groups/:id", (req, res) => {
         message_count: next.message_count ?? 5,
       };
       if (next.action === "WARN" || next.action === "KICK") current.antispam.action = next.action;
+    }
+
+    if (patch.antiforward !== undefined && patch.antiforward.enabled !== undefined) {
+      current.antiforward = { ...current.antiforward, enabled: patch.antiforward.enabled };
     }
 
     if (patch.media_control) {

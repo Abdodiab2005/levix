@@ -5,6 +5,7 @@ import { incrementForwardScore } from "../utils/storage.esm.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
+const { isForwarded } = require("../utils/messageContent.cjs");
 
 /**
  * Track forwarded messages and increment their score
@@ -12,19 +13,7 @@ const logger = require("../utils/logger.cjs");
  */
 export async function trackForwardedMessage(msg) {
   try {
-    // Check if this is a forwarded message
-    const contextInfo =
-      msg.message?.extendedTextMessage?.contextInfo ||
-      msg.message?.imageMessage?.contextInfo ||
-      msg.message?.videoMessage?.contextInfo ||
-      msg.message?.documentMessage?.contextInfo ||
-      msg.message?.audioMessage?.contextInfo;
-
-    // A message is considered forwarded if it has isForwarded flag or forwardingScore > 0
-    const isForwarded =
-      contextInfo?.isForwarded || (contextInfo?.forwardingScore && contextInfo.forwardingScore > 0);
-
-    if (!isForwarded) {
+    if (!isForwarded(msg.message)) {
       return false;
     }
 

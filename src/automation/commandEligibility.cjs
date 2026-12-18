@@ -118,6 +118,7 @@ const TABLE = {
   restart: unsupported("SESSION_OR_ACCOUNT_ACTION"),
   stopbot: unsupported("SESSION_OR_ACCOUNT_ACTION"),
   "group:antilink": unsupported("SETTINGS_CHANGE"),
+  "group:antiforward": unsupported("SETTINGS_CHANGE"),
   "group:media": unsupported("SETTINGS_CHANGE"),
   "group:welcome": unsupported("SETTINGS_CHANGE"),
   "group:setname": unsupported("SETTINGS_CHANGE"),

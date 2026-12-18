@@ -7,7 +7,7 @@ Levix for Android packages the complete Levix stack into a standalone Android AP
 - **SQLite** datastore powered by Node's built-in `node:sqlite`
 - **Baileys v7** WhatsApp protocol engine with local LID mapping
 - **AI Agent** with multi-provider support (Gemini, OpenAI, Anthropic)
-- **All 70 commands** & group moderation tools
+- **All 71 commands** & group moderation tools
 - **Embedded FFmpeg** for native WhatsApp voice notes (`!tts`) and video/image preview thumbnails
 - **Local Web Control Panel** accessible only inside the app's built-in WebView; a phone browser cannot open it
 

@@ -76,6 +76,7 @@ const COMMAND_PERMISSIONS = Object.freeze({
       removeall: "OWNER_ONLY",
       setrules: "ADMINS_ONLY",
       antilink: "ADMINS_ONLY",
+      antiforward: "ADMINS_ONLY",
       media: "ADMINS_ONLY",
       setwarn: "ADMINS_ONLY",
       policy: "ADMINS_ONLY",

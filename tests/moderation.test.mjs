@@ -781,6 +781,306 @@ const defaults = require("./src/config/defaults.cjs");
 const policyCommand = require("./src/commands/group/policy.cjs");
 const { handleGroupModeration } = await import("../src/handlers/message.handler.js");
 
+const forwardCommand = require("./src/commands/group/antiforward.cjs");
+const forwardedText = { extendedTextMessage: { text: "hello", contextInfo: { isForwarded: true } } };
+
+section("anti-forward detection and tracking");
+{
+  const { detectForward } = forwardCommand;
+  const { trackForwardedMessage } = await import("../src/middleware/forward-tracking.middleware.js");
+  const groupId = "120363-forward-detection@g.us";
+  const settings = { antiforward: { enabled: true } };
+  const msg = withId(groupId, "forward-detection");
+  const contextInfo = { isForwarded: true };
+  const sticker = { stickerMessage: { contextInfo } };
+  const cases = {
+    text: forwardedText,
+    image: { imageMessage: { contextInfo } },
+    sticker,
+    viewOnce: { viewOnceMessage: { message: { videoMessage: { contextInfo } } } },
+    ephemeral: { ephemeralMessage: { message: { audioMessage: { contextInfo } } } },
+    document: { documentWithCaptionMessage: { message: { documentMessage: { contextInfo } } } },
+    edited: { editedMessage: { message: forwardedText } },
+    location: { locationMessage: { contextInfo } },
+    contact: { contactMessage: { contextInfo } },
+    poll: { senderKeyDistributionMessage: {}, pollCreationMessageV3: { contextInfo } },
+    lottieSticker: { lottieStickerMessage: { message: { stickerMessage: { contextInfo } } } },
+    pollV4: { pollCreationMessageV4: { message: { pollCreationMessage: { contextInfo } } } },
+    associatedChild: { associatedChildMessage: { message: { extendedTextMessage: { text: "child", contextInfo } } } },
+    pollOptionImage: { pollCreationOptionImageMessage: { message: { imageMessage: { contextInfo } } } },
+    groupStatusV2: { groupStatusMessageV2: { message: { imageMessage: { contextInfo } } } },
+    spoiler: { spoilerMessage: { message: { videoMessage: { contextInfo } } } },
+    futureWrapper: { futureWrapperMessage: { message: { imageMessage: { contextInfo } } } },
+    score: { extendedTextMessage: { contextInfo: { forwardingScore: 1 } } },
+    newsletter: { imageMessage: { contextInfo: { forwardedNewsletterMessageInfo: {} } } },
+    aiBot: { extendedTextMessage: { contextInfo: { forwardedAiBotMessageInfo: {} } } },
+    originChannelsNum: { extendedTextMessage: { contextInfo: { forwardOrigin: 3 } } },
+    originChannelsName: { extendedTextMessage: { contextInfo: { forwardOrigin: "CHANNELS" } } },
+  };
+  for (const [name, message] of Object.entries(cases)) {
+    const hit = detectForward({ ...msg, message }, settings);
+    equal(`detect forwarded ${name}`, hit?.rule, "forward");
+    equal(`stable reason for ${name}`, hit?.reason, "forward");
+  }
+  const forward = { ...msg, message: forwardedText };
+  equal("missing toggle is off", detectForward(forward, {}), null);
+  equal("a legacy action alone does not opt in", detectForward(forward, { antiforward: { action: "KICK" } }), null);
+  equal("disabled rule ignores forwards", detectForward(forward, { antiforward: { enabled: false } }), null);
+  equal("private chat is ignored", detectForward({ ...forward, key: { remoteJid: USER_PN } }, settings), null);
+  equal("ordinary text is ignored", detectForward(msg, settings), null);
+  equal(
+    "forwardOrigin UNKNOWN (0) is not forwarded",
+    detectForward({ ...msg, message: { extendedTextMessage: { contextInfo: { forwardOrigin: 0 } } } }, settings),
+    null,
+  );
+  equal(
+    "forwardOrigin UNKNOWN string is not forwarded",
+    detectForward({ ...msg, message: { extendedTextMessage: { contextInfo: { forwardOrigin: "UNKNOWN" } } } }, settings),
+    null,
+  );
+  const reply = { extendedTextMessage: { contextInfo: { quotedMessage: sticker, forwardingScore: 0 } } };
+  equal("a reply to a forward is ignored", detectForward({ ...msg, message: reply }, settings), null);
+  const wrappedReply = {
+    spoilerMessage: {
+      message: {
+        extendedTextMessage: {
+          text: "reply",
+          contextInfo: { quotedMessage: forwardedText, forwardingScore: 0 },
+        },
+      },
+    },
+  };
+  equal("a quoted forward inside a wrapper is ignored", detectForward({ ...msg, message: wrappedReply }, settings), null);
+  const wrapped = { ...msg, message: { ephemeralMessage: { message: sticker } } };
+  ok("tracking sees a wrapped sticker", await trackForwardedMessage(wrapped));
+  equal("tracking ignores quotes", await trackForwardedMessage({ ...msg, message: reply }), false);
+  equal("only the forward was counted", store.getForwardScore(msg.key.id)?.count, 1);
+}
+
+section("anti-forward command, policy and summary");
+{
+  const groupId = "120363-forward-policy@g.us";
+  const { sock, sent, meta } = makeSock();
+  cache(groupId, meta);
+  const group = require("./src/commands/group.cjs");
+  const msg = commandMsg(groupId);
+  const read = () => store.getGroupSettings(groupId);
+  const run = (...args) => group.execute(sock, msg, ["antiforward", ...args], "", meta, { authGroupMetadata: meta });
+  equal("anti-forward requires admin", forwardCommand.userAdminRequired, true);
+  await run("status");
+  ok("status shows DELETE by default", texts(sent).at(-1)?.includes("DELETE"));
+  equal("status does not write settings", read().antiforward, undefined);
+  await run("on");
+  equal("group router enables anti-forward", read().antiforward?.enabled, true);
+  ok("enabled summary shows deletion", buildModerationSummary(read(), "en").includes("Anti-forward: on. Action: delete only"));
+  await run("action", "warn");
+  equal("action mirrors to legacy settings", read().antiforward.action, "WARN");
+  equal("action writes the policy", read().moderationPolicy.features.antiforward, "WARN");
+  await run("action", "FLAG");
+  equal("unsupported action leaves policy alone", read().antiforward.action, "WARN");
+  await policyCommand.execute(sock, msg, ["set", "action.antiforward", "KICK"]);
+  await policyCommand.execute(sock, msg, ["set", "weights.antiforward", "4"]);
+  equal("policy command mirrors KICK", read().antiforward.action, "KICK");
+  equal("policy command sets forward weight", read().moderationPolicy.weights.antiforward, 4);
+  await policyCommand.execute(sock, msg, ["reset"]);
+  equal("reset preserves the toggle", read().antiforward.enabled, true);
+  equal("reset removes the legacy action", read().antiforward.action, undefined);
+  equal("reset restores DELETE", featureActionOf(read(), "antiforward"), "DELETE");
+  equal(
+    "explicit default overrides a stale mirror",
+    featureActionOf({
+      antiforward: { action: "KICK" },
+      moderationPolicy: { features: { antiforward: null } },
+    }, "antiforward"),
+    "DELETE",
+  );
+  equal("reset restores weight 1", policyService.resolveModerationPolicy(read()).weights.antiforward, 1);
+  for (const [name, expected] of [["strict", "WARN"], ["relaxed", "DELETE"]]) {
+    const { effective } = policyService.applyModerationPreset(groupId, name);
+    equal(`${name} action`, effective.features.antiforward, expected);
+  }
+  await run("off");
+  equal("off disables the rule", read().antiforward.enabled, false);
+  ok("disabled summary omits anti-forward", !buildModerationSummary(read(), "en").includes("Anti-forward"));
+}
+
+section("anti-forward exemptions and enforcement");
+{
+  const groupId = "120363-forward-enforce@g.us";
+  const { sock, meta, sent, kicks } = makeSock();
+  cache(groupId, meta);
+  store.saveGroupSettings(groupId, { antiforward: { enabled: true } });
+  const forward = (id, sender) => ({ ...withId(groupId, id, sender), message: forwardedText });
+  await permissions.grantRole(OTHER_PN, "owner");
+  try {
+    const own = forward("forward-own");
+    own.key.fromMe = true;
+    for (const msg of [
+      own,
+      forward("forward-admin", { participant: ADMIN_LID, participantAlt: ADMIN_PN }),
+      forward("forward-owner", { participant: OTHER_LID, participantAlt: OTHER_PN }),
+    ]) {
+      await handleGroupModeration(sock, msg);
+      equal(`${msg.key.id} is exempt`, store.getModerationApplied(groupId, msg.key.id), null);
+    }
+    equal("protected senders trigger no actions", sent.length, 0);
+  } finally {
+    await permissions.revokeRole(OTHER_PN, "owner");
+  }
+
+  const { processMessage } = await import("../src/handlers/message.handler.js");
+  const command = forward("forward-command");
+  command.message = { extendedTextMessage: { text: "!ping", contextInfo: { isForwarded: true } } };
+  await withLang("en", () => processMessage(sock, command, "!ping", store.accountEpoch()));
+  equal("DELETE removes the forwarded command", sent.find((p) => p.delete)?.delete.id, command.key.id);
+  equal("DELETE writes no warning", store.getUserWarnings(groupId, USER_LID).length, 0);
+  equal("only the moderation notice is sent", texts(sent).length, 1);
+  ok("notice explains the rule", texts(sent)[0]?.includes("Forwarded messages"));
+
+  policyService.applyModerationPolicy(groupId, { features: { antiforward: "WARN" } });
+  const warned = forward("forward-warn");
+  await handleGroupModeration(sock, warned);
+  await handleGroupModeration(sock, warned);
+  const warnings = store.getUserWarnings(groupId, USER_PN);
+  equal("redelivery creates no second warning", warnings.length, 1);
+  equal("WARN adds one point", warnings[0]?.points, 1);
+  equal("WARN records the forward reason", warnings[0]?.reason, "forward");
+  equal("WARN also deletes once", sent.filter((p) => p.delete?.id === warned.key.id).length, 1);
+  policyService.applyModerationPolicy(groupId, { features: { antiforward: "KICK" } });
+  await handleGroupModeration(sock, forward("forward-kick"));
+  equal("KICK removes the roster member", kicks[0]?.users[0], USER_LID);
+
+  const otherId = "120363-forward-noadmin@g.us";
+  const other = makeSock({ botAdmin: false });
+  cache(otherId, other.meta);
+  store.saveGroupSettings(otherId, { antiforward: { enabled: true } });
+  await handleGroupModeration(other.sock, { ...withId(otherId, "noadmin"), message: forwardedText });
+  equal("a non-admin bot skips deletion", hasDelete(other.sent), false);
+  equal("skipped DELETE adds no warning", store.getUserWarnings(otherId, USER_PN).length, 0);
+
+  // Forwarded command dispatch gates: protected / no-hit allowed; acted / failure stopped.
+  const { loadCommands } = await import("../src/handlers/command.handler.js");
+  await loadCommands();
+  const settings = require("./src/config/settings.cjs");
+  const prevLang = settings.get("bot_language");
+  settings.set("bot_language", "en");
+  try {
+    const cmdGroup = "120363000000962@g.us";
+    const cmdSock = makeSock();
+    cache(cmdGroup, cmdSock.meta);
+    store.saveGroupSettings(cmdGroup, { antiforward: { enabled: true } });
+    const pingMsg = (id, sender) => ({
+      ...withId(cmdGroup, id, sender),
+      message: { extendedTextMessage: { text: "!ping", contextInfo: { isForwarded: true } } },
+    });
+    const pongText = withLang("en", () => t("bot.core.ping.pong"));
+    const pongCount = (list) => texts(list).filter((line) => /pong/i.test(line)).length;
+
+    // Protected senders (fromMe, group admin, owner) still run forwarded commands.
+    await permissions.grantRole(OTHER_PN, "owner");
+    try {
+      const fromMePing = pingMsg("cmd-fromme");
+      fromMePing.key.fromMe = true;
+      for (const allowed of [
+        fromMePing,
+        pingMsg("cmd-admin", { participant: ADMIN_LID, participantAlt: ADMIN_PN }),
+        pingMsg("cmd-owner", { participant: OTHER_LID, participantAlt: OTHER_PN }),
+      ]) {
+        const check = await handleGroupModeration(cmdSock.sock, allowed);
+        equal(`${allowed.key.id} allows command`, check?.allowCommand, true);
+        await withLang("en", () => processMessage(cmdSock.sock, allowed, "!ping", store.accountEpoch()));
+      }
+      equal("all 3 protected senders dispatched !ping", pongCount(cmdSock.sent), 3);
+      ok("protected !ping reply matches t('bot.core.ping.pong')", texts(cmdSock.sent).every((line) => line === pongText));
+    } finally {
+      await permissions.revokeRole(OTHER_PN, "owner");
+    }
+
+    // Warned forwarded command stops dispatch.
+    cmdSock.sent.length = 0;
+    policyService.applyModerationPolicy(cmdGroup, { features: { antiforward: "WARN" } });
+    await withLang("en", () =>
+      processMessage(cmdSock.sock, pingMsg("cmd-warn"), "!ping", store.accountEpoch()),
+    );
+    equal("WARN stops forwarded command dispatch", pongCount(cmdSock.sent), 0);
+
+    // Kick-failed forwarded command stops dispatch.
+    cmdSock.sent.length = 0;
+    policyService.applyModerationPolicy(cmdGroup, { features: { antiforward: "KICK" } });
+    const failKickSock = makeSock();
+    failKickSock.sock.groupParticipantsUpdate = async () => {
+      throw new Error("kick failed");
+    };
+    await withLang("en", () =>
+      processMessage(failKickSock.sock, pingMsg("cmd-kick-fail"), "!ping", store.accountEpoch()),
+    );
+    equal("kick failure stops forwarded command dispatch", pongCount(failKickSock.sent), 0);
+
+    // Flag write failure stops dispatch.
+    const { db } = require("./src/db/db.cjs");
+    const flagFailSock = makeSock({ botAdmin: false });
+    db.exec(
+      `CREATE TRIGGER test_fail_flag_write BEFORE INSERT ON moderation_flags
+       WHEN NEW.group_id = '${cmdGroup}'
+       BEGIN SELECT RAISE(ABORT, 'flag write failed'); END;`,
+    );
+    try {
+      await withLang("en", () =>
+        processMessage(flagFailSock.sock, pingMsg("cmd-flag-fail"), "!ping", store.accountEpoch()),
+      );
+      equal("flag write failure stops forwarded command dispatch", pongCount(flagFailSock.sent), 0);
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS test_fail_flag_write");
+    }
+
+    // Missing message id stops dispatch.
+    cmdSock.sent.length = 0;
+    const noIdPing = {
+      ...groupMsg(cmdGroup),
+      message: { extendedTextMessage: { text: "!ping", contextInfo: { isForwarded: true } } },
+    };
+    const noIdMod = await handleGroupModeration(cmdSock.sock, noIdPing);
+    equal("missing message id refuses command dispatch", noIdMod?.allowCommand, false);
+    await withLang("en", () => processMessage(cmdSock.sock, noIdPing, "!ping", store.accountEpoch()));
+    equal("missing message id does not dispatch !ping", pongCount(cmdSock.sent), 0);
+
+    // Thrown error in moderation stops dispatch.
+    const { sock: errSock, sent: errSent } = makeSock();
+    Object.defineProperty(errSock, "user", {
+      get() {
+        throw new Error("moderation boom");
+      },
+    });
+    const errPing = pingMsg("cmd-throw");
+    const errMod = await handleGroupModeration(errSock, errPing);
+    equal("thrown error refuses command dispatch", errMod?.allowCommand, false);
+    await withLang("en", () => processMessage(errSock, errPing, "!ping", store.accountEpoch()));
+    equal("thrown error does not dispatch !ping", pongCount(errSent), 0);
+  } finally {
+    settings.set("bot_language", prevLang);
+  }
+}
+
+section("anti-forward and media share one severity event");
+{
+  const groupId = "120363-forward-media@g.us";
+  const { sock, meta, sent } = makeSock();
+  cache(groupId, meta);
+  store.saveGroupSettings(groupId, {
+    antiforward: { enabled: true, action: "WARN" },
+    media_control: { enabled: true, blocked_types: ["image"] },
+    moderationPolicy: { mode: "severity", hitMerge: "sum", weights: { antiforward: 2 } },
+  });
+  const msg = withId(groupId, "forward-media", { image: true });
+  msg.message.imageMessage.contextInfo = { isForwarded: true };
+  await handleGroupModeration(sock, msg);
+  const warnings = store.getUserWarnings(groupId, USER_PN);
+  equal("one warning for two rules", warnings.length, 1);
+  equal("legacy WARN adds the forward weight", warnings[0]?.points, 3);
+  equal("both rules recorded", warnings[0]?.rules?.join(","), "media,forward");
+  equal("one delete for both rules", sent.filter((p) => p.delete).length, 1);
+}
+
 section("moderation policy resolve, validate, presets, and points");
 {
   equal(

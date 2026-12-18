@@ -19,6 +19,60 @@ function unwrapMessage(message) {
   return inner;
 }
 
+const MAX_FORWARD_WALK_DEPTH = 6;
+
+function isWalkableObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return (
+    proto === Object.prototype ||
+    proto === null ||
+    typeof proto?.constructor?.decode === "function"
+  );
+}
+
+function hasForwardOrigin(origin) {
+  if (origin === undefined || origin === null) return false;
+  if (typeof origin === "number") return Number.isFinite(origin) && origin !== 0;
+  if (typeof origin === "string") {
+    const normalized = origin.trim().toUpperCase();
+    return normalized !== "" && normalized !== "UNKNOWN" && normalized !== "0";
+  }
+  return false;
+}
+
+function isForwardContext(context) {
+  if (!isWalkableObject(context)) return false;
+  return (
+    context.isForwarded === true ||
+    (typeof context.forwardingScore === "number" && context.forwardingScore > 0) ||
+    Boolean(context.forwardedNewsletterMessageInfo) ||
+    Boolean(context.forwardedAiBotMessageInfo) ||
+    hasForwardOrigin(context.forwardOrigin)
+  );
+}
+
+function isForwarded(message) {
+  // Walk the delivered message tree up to depth 6; never inspect quotedMessage.
+  const seen = new Set();
+  function walk(node, depth) {
+    if (depth > MAX_FORWARD_WALK_DEPTH || !isWalkableObject(node) || seen.has(node)) {
+      return false;
+    }
+    seen.add(node);
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "quotedMessage") continue;
+      if (key === "contextInfo") {
+        if (depth < MAX_FORWARD_WALK_DEPTH && isForwardContext(value)) return true;
+        continue;
+      }
+      if (walk(value, depth + 1)) return true;
+    }
+    return false;
+  }
+  return walk(message, 0);
+}
+
 function visibleText(message) {
   const inner = unwrapMessage(message);
   return (
@@ -78,4 +132,4 @@ function quotedOf(msg) {
   return null;
 }
 
-module.exports = { unwrapMessage, visibleText, mediaType, pickMedia, quotedOf, soundOf };
+module.exports = { unwrapMessage, isForwarded, visibleText, mediaType, pickMedia, quotedOf, soundOf };

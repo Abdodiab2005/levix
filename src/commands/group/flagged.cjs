@@ -27,7 +27,7 @@ module.exports = {
           t("bot.moderation.flagged.line", {
             tag,
             count: row.warn_count,
-            rule: row.last_rule || "—",
+            rule: row.last_rule === "forward" ? t("bot.moderation.antiforward.label") : row.last_rule || "—",
             when: when ? t("bot.moderation.flagged.when", { when }) : "",
           }),
         );

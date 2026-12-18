@@ -196,23 +196,68 @@ equal("old group settings are gone", store.getAllGroupSettings().length, 0);
 
 section("wrapped WhatsApp content reaches every moderation control");
 
-const { visibleText, mediaType } = require("./src/utils/messageContent.cjs");
+const { visibleText, mediaType, isForwarded } = require("./src/utils/messageContent.cjs");
 const wrappedImage = {
   ephemeralMessage: {
     message: {
       viewOnceMessageV2: {
-        message: { imageMessage: { caption: "blocked.example forbidden" } },
+        message: { imageMessage: { caption: "blocked.example forbidden", contextInfo: { isForwarded: true } } },
       },
     },
   },
 };
 equal("wrapped image captions are visible", visibleText(wrappedImage), "blocked.example forbidden");
 equal("wrapped media is classified", mediaType(wrappedImage), "image");
+equal("wrapped forward is classified", isForwarded(wrappedImage), true);
+equal("a truthy string is not a forward flag", isForwarded({ imageMessage: { contextInfo: { isForwarded: "false" } } }), false);
+equal(
+  "spoilerMessage wrapper forward is classified",
+  isForwarded({ spoilerMessage: { message: { imageMessage: { contextInfo: { isForwarded: true } } } } }),
+  true,
+);
+equal(
+  "forwardOrigin CHANNELS is classified",
+  isForwarded({ extendedTextMessage: { contextInfo: { forwardOrigin: 3 } } }),
+  true,
+);
+equal(
+  "forwardedAiBotMessageInfo is classified",
+  isForwarded({ extendedTextMessage: { contextInfo: { forwardedAiBotMessageInfo: {} } } }),
+  true,
+);
+equal(
+  "forwardOrigin UNKNOWN is not classified",
+  isForwarded({ extendedTextMessage: { contextInfo: { forwardOrigin: 0 } } }),
+  false,
+);
+equal(
+  "quoted forward inside a wrapper is not classified",
+  isForwarded({
+    groupStatusMessageV2: {
+      message: {
+        extendedTextMessage: {
+          text: "reply",
+          contextInfo: {
+            forwardingScore: 0,
+            quotedMessage: { extendedTextMessage: { contextInfo: { isForwarded: true } } },
+          },
+        },
+      },
+    },
+  }),
+  false,
+);
+equal(
+  "depth beyond 6 is bounded",
+  isForwarded({ a: { b: { c: { d: { e: { f: { g: { contextInfo: { isForwarded: true } } } } } } } } }),
+  false,
+);
 
 store.saveGroupSettings("120363-mod@g.us", {
   blacklist: ["201333333333@s.whatsapp.net"],
   antilink: { enabled: true, mode: "ALL", allowed_domains: [], blocked_domains: [] },
   media_control: { enabled: true, blocked_types: ["image"] },
+  antiforward: { enabled: true },
   moderation: { forbiddenWords: { enabled: true, list: ["forbidden"] } },
   antispam: { enabled: true, message_count: 1, time_window: 10, action: "KICK" },
   // Explicit FLAG: this file pins wrapped-content detection and admin
@@ -265,11 +310,13 @@ ok("the same cross-format sender is exempt when they are an admin", !(await chec
 
 const { handleAntiLink } = require("./src/commands/group/antilink.cjs");
 const { handleMediaControl } = require("./src/commands/group/media.cjs");
+const { detectForward } = require("./src/commands/group/antiforward.cjs");
 const { handleForbiddenWords } = require("./src/commands/mod.cjs");
 sock.groupMetadata = async () => ordinaryMetadata;
 groupMetadataCache.flushAll();
 ok("anti-link sees a wrapped caption", await handleAntiLink(sock, baseMessage));
 ok("media control sees wrapped media", await handleMediaControl(sock, baseMessage));
+ok("anti-forward sees the same wrapped image", detectForward(baseMessage, store.getGroupSettings(baseMessage.key.remoteJid)));
 ok("forbidden-word control is actually enforced", await handleForbiddenWords(sock, baseMessage));
 
 const { handleAntiSpam } = await import("../src/middleware/antispam.middleware.js");

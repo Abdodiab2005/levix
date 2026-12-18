@@ -136,6 +136,7 @@ session records the proxy the live socket was built with and reports
    - Check blacklist → `src/middleware/blacklist.middleware.js`
    - Anti-spam → `src/middleware/antispam.middleware.js`
 5. **Command Detection** → `src/handlers/command.handler.js` (`handleCommand`)
+   - With anti-forward enabled, forwarded text and captions go through group moderation once before dispatch. Protected senders can still run commands.
    - Parse prefix (default: `!`) with Command Engine v2 (`src/messaging/parser.cjs`).
      A newline between a command and its sub-command counts. A URL or a fenced
      block that does not start with a real command name is not a command.
@@ -148,8 +149,8 @@ session records the proxy the live socket was built with and reports
      gets a neutral notice in the source chat and never falls back to a group.
      `!schedule` / `!autoschedule` errors still go to the creator's private chat.
 6. **Group Moderation** (if in group):
-   - `handleGroupModeration` collects forbidden-word, anti-link, media, and anti-spam hits, then `enforceHits` applies them in one transaction. A message with no id is skipped.
-   - Detectors stay separate from auto-delete: `src/commands/mod.cjs`, `src/commands/group/antilink.cjs`, `src/commands/group/media.cjs`, `src/middleware/antispam.middleware.js`.
+   - `handleGroupModeration` collects forbidden-word, anti-link, media, anti-forward, and anti-spam hits, then `enforceHits` applies them in one transaction. A message with no id is skipped.
+   - Detectors stay separate from auto-delete: `src/commands/mod.cjs`, `src/commands/group/antilink.cjs`, `src/commands/group/media.cjs`, `src/commands/group/antiforward.cjs`, `src/middleware/antispam.middleware.js`.
 
 ### Offline recovery
 

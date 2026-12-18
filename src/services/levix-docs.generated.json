@@ -4,7 +4,7 @@
   "sources": [
     {
       "file": "README.md",
-      "sha256": "49918de5c274c998d90a05d567a4ffada61fdf2c12e34d9327ad6c7af7e4ea2d"
+      "sha256": "bc5aa6c76b06a5f6bcbe85a85c36768694398e851c4995c4add1ca81d4b122cf"
     },
     {
       "file": "SETUP.md",
@@ -12,7 +12,7 @@
     },
     {
       "file": "ANDROID.md",
-      "sha256": "c72b98ad65c5254b84a8d35dbcf8547b400813771c055c0e19883e959acef7ef"
+      "sha256": "5093795e6f3475ceb495a435d61659337236adf6ebb2bd73b4c79357ac9c287e"
     },
     {
       "file": "PRIVACY.md",
@@ -20,19 +20,19 @@
     },
     {
       "file": "i18n/en/commands.json",
-      "sha256": "4961825a360321850c2e45cd66e0f2e61c0f19fb31d5edc824166dac40c44005"
+      "sha256": "7946c419a6058508366f07542ead23af8b07a115176e6be5a70bce69374a428b"
     },
     {
       "file": "i18n/ar/commands.json",
-      "sha256": "e6ab16b218ae2ba3fd1bc78ba556ade9e71eba2959d588c843c7d7914f582543"
+      "sha256": "169f0b7e88c8fbbffa2d6d64531010d96338d80fa30e1121b36ff3017e8c097b"
     },
     {
       "file": "i18n/pt-BR/commands.json",
-      "sha256": "06d283f4b853da65d96bf1bd84ff9bc02e730947a31cf675461b0aaecdb4717c"
+      "sha256": "8ef5fb9780949b6365d7b032c1404da76975b1e188a90c2c95df797c576245fd"
     },
     {
       "file": "i18n/es-419/commands.json",
-      "sha256": "6d300cfad3df65514c8c44f7b52773dbf338ddcba0b4a25a2c6d7b1dc42c42ef"
+      "sha256": "74894b2c7775c9d65421dad0e74fb2a04a410eec79d2ccd78deff9bbe0243564"
     }
   ],
   "sections": [
@@ -76,7 +76,7 @@
       "source": "README.md",
       "title": "What you get",
       "locale": "en",
-      "text": "| Area | What Levix provides |\n| --- | --- |\n| Commands | Utilities, notes, reminders, polls, media, speech, weather, prayer times, and more — configurable from the panel |\n| Translation | `!translate` between Arabic and English, or into a language you name, with your active AI provider or Google translation (the official API with a key, or Google's public endpoint without one), plus summary, tone, explain, and detect options |\n| Group moderation | Welcome messages, anti-link, anti-spam, media rules, and forbidden words in one linked pipeline with a shared warning counter per member — at the limit the group removes the member automatically or flags them for admin review, guided by a per-group policy (Relaxed / Standard / Strict presets, warning limit, per-feature actions, warning expiry); warnings, roles, rules, and notes too |\n| AI agent | Pick Google Gemini, OpenAI / any OpenAI-compatible server, or Anthropic from the panel; each provider has its own endpoint, API key, and model, with tools for web search, page reading, memory, and role management |\n| Scheduling | One-off, daily, and weekly messages with durable jobs, delivery status, and manual retry |\n| Control panel | Live connection state, command settings, roles, permissions, keys, memory, schedules, and logs |\n| Media | Text, images, video, audio, QR codes, text-to-speech, and speech-to-text |\n| Stickers | Turn a photo, GIF, or short video into a sticker, and keep a personal library and packs from chat or the panel |\n| Deployment | Android APK, npm, Docker, systemd installer, standalone binaries, headless mode, and safe domain setup |\n| Storage | One SQLite database and one data directory for settings, sessions, memory, and logs |\n\nEvery command can be enabled, disabled, renamed, and assigned permissions from\nthe panel without restarting the bot."
+      "text": "| Area | What Levix provides |\n| --- | --- |\n| Commands | Utilities, notes, reminders, polls, media, speech, weather, prayer times, and more — configurable from the panel |\n| Translation | `!translate` between Arabic and English, or into a language you name, with your active AI provider or Google translation (the official API with a key, or Google's public endpoint without one), plus summary, tone, explain, and detect options |\n| Group moderation | Welcome messages, anti-link, anti-spam, opt-in blocking of forwarded messages, media rules, and forbidden words in one linked pipeline with a shared warning counter per member — at the limit the group removes the member automatically or flags them for admin review, guided by a per-group policy (Relaxed / Standard / Strict presets, warning limit, per-feature actions, warning expiry); warnings, roles, rules, and notes too |\n| AI agent | Pick Google Gemini, OpenAI / any OpenAI-compatible server, or Anthropic from the panel; each provider has its own endpoint, API key, and model, with tools for web search, page reading, memory, and role management |\n| Scheduling | One-off, daily, and weekly messages with durable jobs, delivery status, and manual retry |\n| Control panel | Live connection state, command settings, roles, permissions, keys, memory, schedules, and logs |\n| Media | Text, images, video, audio, QR codes, text-to-speech, and speech-to-text |\n| Stickers | Turn a photo, GIF, or short video into a sticker, and keep a personal library and packs from chat or the panel |\n| Deployment | Android APK, npm, Docker, systemd installer, standalone binaries, headless mode, and safe domain setup |\n| Storage | One SQLite database and one data directory for settings, sessions, memory, and logs |\n\nEvery command can be enabled, disabled, renamed, and assigned permissions from\nthe panel without restarting the bot."
     },
     {
       "id": "README.md#ai-that-can-act",
@@ -251,7 +251,7 @@
       "source": "ANDROID.md",
       "title": "Levix for Android",
       "locale": "en",
-      "text": "Run **Levix** directly on your Android phone as an autonomous background companion — **no VPS, no Termux at runtime, no cloud server, and no subscription fees**.\n\nLevix for Android packages the complete Levix stack into a standalone Android APK:\n- **Node.js 24 LTS** compiled for Android Bionic (ARM64 **and** ARMv7)\n- **SQLite** datastore powered by Node's built-in `node:sqlite`\n- **Baileys v7** WhatsApp protocol engine with local LID mapping\n- **AI Agent** with multi-provider support (Gemini, OpenAI, Anthropic)\n- **All 70 commands** & group moderation tools\n- **Embedded FFmpeg** for native WhatsApp voice notes (`!tts`) and video/image preview thumbnails\n- **Local Web Control Panel** accessible only inside the app's built-in WebView; a phone browser cannot open it\n\n---"
+      "text": "Run **Levix** directly on your Android phone as an autonomous background companion — **no VPS, no Termux at runtime, no cloud server, and no subscription fees**.\n\nLevix for Android packages the complete Levix stack into a standalone Android APK:\n- **Node.js 24 LTS** compiled for Android Bionic (ARM64 **and** ARMv7)\n- **SQLite** datastore powered by Node's built-in `node:sqlite`\n- **Baileys v7** WhatsApp protocol engine with local LID mapping\n- **AI Agent** with multi-provider support (Gemini, OpenAI, Anthropic)\n- **All 71 commands** & group moderation tools\n- **Embedded FFmpeg** for native WhatsApp voice notes (`!tts`) and video/image preview thumbnails\n- **Local Web Control Panel** accessible only inside the app's built-in WebView; a phone browser cannot open it\n\n---"
     },
     {
       "id": "ANDROID.md#requirements",
@@ -735,6 +735,13 @@
       "title": "!group.all",
       "locale": "en",
       "text": "Mentions every member of the group.\nall [message]"
+    },
+    {
+      "id": "i18n/en/commands.json#group-antiforward",
+      "source": "i18n/en/commands.json",
+      "title": "!group.antiforward",
+      "locale": "en",
+      "text": "Controls how the group handles forwarded messages. The default action is to delete them.\nantiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>"
     },
     {
       "id": "i18n/en/commands.json#group-antilink",
@@ -1227,6 +1234,13 @@
       "text": "يذكر (منشن) جميع أعضاء المجموعة.\nall [رسالة التنبيه]"
     },
     {
+      "id": "i18n/ar/commands.json#group-antiforward",
+      "source": "i18n/ar/commands.json",
+      "title": "!group.antiforward",
+      "locale": "ar",
+      "text": "يحدّد الإجراء المتّخذ عند إعادة توجيه رسالة إلى المجموعة. تُحذف الرسالة افتراضيًا.\nantiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>"
+    },
+    {
       "id": "i18n/ar/commands.json#group-antilink",
       "source": "i18n/ar/commands.json",
       "title": "!group.antilink",
@@ -1717,6 +1731,13 @@
       "text": "Menciona todos os membros do grupo.\nall [mensagem]"
     },
     {
+      "id": "i18n/pt-BR/commands.json#group-antiforward",
+      "source": "i18n/pt-BR/commands.json",
+      "title": "!group.antiforward",
+      "locale": "pt-BR",
+      "text": "Define o que fazer com mensagens encaminhadas ao grupo. Por padrão, elas são excluídas.\nantiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>"
+    },
+    {
       "id": "i18n/pt-BR/commands.json#group-antilink",
       "source": "i18n/pt-BR/commands.json",
       "title": "!group.antilink",
@@ -2205,6 +2226,13 @@
       "title": "!group.all",
       "locale": "es-419",
       "text": "Menciona a todos los miembros del grupo.\nall [mensaje]"
+    },
+    {
+      "id": "i18n/es-419/commands.json#group-antiforward",
+      "source": "i18n/es-419/commands.json",
+      "title": "!group.antiforward",
+      "locale": "es-419",
+      "text": "Define qué hacer con los mensajes reenviados al grupo. De forma predeterminada, se eliminan.\nantiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>"
     },
     {
       "id": "i18n/es-419/commands.json#group-antilink",

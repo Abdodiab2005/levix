@@ -56,7 +56,8 @@ function warnConfigOf(settings) {
 }
 
 function normalizeWarnAction(raw) {
-  const action = String(raw || "").trim().toUpperCase();
+  if (typeof raw !== "string") return null;
+  const action = raw.trim().toUpperCase();
   if (action === "FLAG" || action === "NONE") return "FLAG";
   if (action === "KICK") return "KICK";
   return null;
@@ -70,7 +71,8 @@ function featureActionOf(settings, feature) {
 }
 
 function normalizeFeatureAction(raw, { allowDelete = true } = {}) {
-  const action = String(raw || "").trim().toUpperCase();
+  if (typeof raw !== "string") return null;
+  const action = raw.trim().toUpperCase();
   if (action === "KICK" || action === "WARN") return action;
   if (allowDelete && action === "DELETE") return "DELETE";
   return null;
@@ -128,6 +130,11 @@ function renderModerationSummary(settings = {}) {
     lines.push(
       t("bot.moderation.moderationSummary.mediaAction", { names, action }),
     );
+  }
+
+  if (settings.antiforward?.enabled === true) {
+    const action = deleteWarnKickLabel(featureActionOf(settings, "antiforward"));
+    lines.push(t("bot.moderation.moderationSummary.antiForwardAction", { action }));
   }
 
   const words = forbiddenInfo(settings);

@@ -102,15 +102,16 @@ reply proxy and must never deliver a later reminder. `!listschedules` and
 
 ### 3. Group Moderation
 
-One policy object, `settings.moderationPolicy`, is resolved by `src/services/moderationPolicy.cjs`. Absent keys keep the defaults: simple mode, limit **3**, limit action **KICK**, feature actions **WARN** (anti-spam cannot be DELETE). Legacy `warn_system`, `antilink.action`, `media_control.action`, `antispam.action`, and `moderation.forbiddenWords.action` still apply when the policy field is absent. A write through `applyModerationPolicy` mirrors those legacy keys in the same `saveGroupSettings` call. `!setwarn max` writes the limit only and does not stamp an action.
+One policy object, `settings.moderationPolicy`, is resolved by `src/services/moderationPolicy.cjs`. Defaults are simple mode, limit **3**, limit action **KICK**, and **WARN** for all features except anti-forward (**DELETE**). Anti-spam cannot be DELETE. Legacy `warn_system`, `antilink.action`, `media_control.action`, `antiforward.action`, `antispam.action`, and `moderation.forbiddenWords.action` still apply when the policy field is absent. A write through `applyModerationPolicy` mirrors those legacy keys in the same `saveGroupSettings` call. `!setwarn max` writes the limit only and does not stamp an action.
 
-`handleGroupModeration` (`src/handlers/message.handler.js`) ignores a protected sender before any write, collects hits (forbidden, link, media, spam), and calls `enforceHits` once. That opens one `BEGIN IMMEDIATE` transaction: decay the ledger, decide warn / flag / kick, append at most one warning event, upsert or skip the flag, and claim `moderation_applied`. Delete, the notice, and the kick run after commit. A redelivery of the same message id does not add a second point. `enforceGroupRule` is the one-hit wrapper `!warn` and the single-detector handlers still use.
+`handleGroupModeration` (`src/handlers/message.handler.js`) ignores a protected sender before any write, collects hits (forbidden, link, media, forward, spam), and calls `enforceHits` once. That opens one `BEGIN IMMEDIATE` transaction: decay the ledger, decide warn / flag / kick, append at most one warning event, upsert or skip the flag, and claim `moderation_applied`. Delete, the notice, and the kick run after commit. A redelivery of the same message id does not add a second point. `enforceGroupRule` is the one-hit wrapper `!warn` and the single-detector handlers still use.
 
 **Warn limit**: KICK removes the member when the bot is a group admin. If it is not, the member is flagged and the group is told an admin must act. FLAG writes `moderation_flags` (`warn_count` is effective points) and mentions admins when `flag.notify` is `group`. `flag.whileFlagged` is `record`, `hold`, or `escalate`.
 
 **Feature actions** (each feeds the same ledger; weights apply only in severity mode):
 - Anti-link (`src/commands/group/antilink.cjs`): `DELETE` / `WARN` / `KICK`. `!group antilink action …`
 - Media (`src/commands/group/media.cjs`): same three. `!group media action …`
+- Anti-forward (`src/commands/group/antiforward.cjs`) starts off per group. Use `!group antiforward on|off|status` or `!group antiforward action <DELETE|WARN|KICK>`. Standard and relaxed delete without warning. Strict warns. Severity weight defaults to 1.
 - Forbidden words (`src/commands/mod.cjs`): same three. `!mod action forbiddenWords …`
 - Anti-spam (`src/middleware/antispam.middleware.js`, `src/commands/group/antispam.cjs`): `WARN` / `KICK`. `!group antispam action …`
 - `!warn` uses `weights.manual` and never deletes the command message.

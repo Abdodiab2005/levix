@@ -55,6 +55,8 @@ try {
   let groups = (await (await http.call("/dashboard/api/groups")).json()).groups;
   equal("two known groups count without settings rows", stats.stats.totalGroups, 2);
   equal("group list agrees with count without settings", groups.length, 2);
+  ok("anti-forward defaults off", groups.every((group) => group.antiforward.enabled === false));
+  ok("anti-forward defaults to DELETE", groups.every((group) => group.antiforward.action === "DELETE"));
   equal(
     "live roster supplies member count",
     groups.find((group) => group.id === liveId).memberCount,
@@ -133,6 +135,7 @@ try {
       antilink: { enabled: true, mode: "WHITELIST", allowed_domains: ["EXAMPLE.COM"], action: "KICK" },
       antispam: { enabled: true, time_window: 15, message_count: 6, action: "WARN" },
       media_control: { enabled: true, blocked_types: ["image", "audio"], action: "DELETE" },
+      antiforward: { enabled: true, action: "WARN" },
       welcome_system: { enabled: true, messages: ["أهلاً", "Welcome"] },
       warn_system: { max_warnings: 4, action: "NONE" },
       forbidden_words: { enabled: true, action: "WARN" },
@@ -160,6 +163,8 @@ try {
   equal("explicit NONE is stored as FLAG", config.warn_system.action, "FLAG");
   equal("antilink action is saved", config.antilink.action, "KICK");
   equal("media action is saved", config.media_control.action, "DELETE");
+  equal("anti-forward toggle is saved", config.antiforward.enabled, true);
+  equal("legacy forward action writes the policy", config.moderationPolicy.features.antiforward, "WARN");
   equal("forbidden-words action is saved", config.moderation.forbiddenWords.action, "WARN");
   equal("join requests are saved", config.join_requests.auto_approve_enabled, true);
   groups = (await (await http.call("/dashboard/api/groups")).json()).groups;
@@ -170,6 +175,9 @@ try {
   equal("explicit NONE becomes FLAG on the panel", panelGroup.warn_system.action, "FLAG");
   equal("GET antilink action is the stored value", panelGroup.antilink.action, "KICK");
   equal("GET media action is the stored value", panelGroup.media_control.action, "DELETE");
+  equal("GET exposes the forward toggle", panelGroup.antiforward.enabled, true);
+  equal("GET exposes the forward action", panelGroup.antiforward.action, "WARN");
+  ok("GET summary names anti-forward", panelGroup.moderation_summary.en.includes("Anti-forward"));
   ok(
     "GET summary for FLAG names admin review",
     panelGroup.moderation_summary.en.includes("flag for admin review"),
@@ -305,6 +313,65 @@ try {
     store.getGroupSettings(settingsId).media_control.blocked_types.join(","),
     "image,audio",
   );
+
+  section("anti-forward panel validation and policy mirror");
+  res = await http.json("/dashboard/api/groups/moderation-preview", {
+    antiforward: { enabled: true },
+    moderation_policy: { features: { antiforward: "DELETE" } },
+  });
+  const forwardPreview = await res.json();
+  ok("preview shows the forward action", forwardPreview.en.includes("Anti-forward: on. Action: delete only"));
+  equal("simple mode hides forward weight", forwardPreview.visibility["weights.antiforward"], false);
+  res = await http.json("/dashboard/api/groups/moderation-preview", { antiforward: true });
+  equal("preview accepts boolean antiforward true", res.status, 200);
+  ok("boolean true enables forward preview", (await res.json()).en.includes("Anti-forward: on"));
+  res = await http.json("/dashboard/api/groups/moderation-preview", { antiforward: false });
+  equal("preview accepts boolean antiforward false", res.status, 200);
+  ok("boolean false omits forward preview", !(await res.json()).en.includes("Anti-forward"));
+  for (const invalid of [
+    { antiforward: { enabled: "false" } },
+    { antiforward: "true" },
+    { antiforward: null },
+    { antiforward: [] },
+  ]) {
+    res = await http.json("/dashboard/api/groups/moderation-preview", invalid);
+    equal("preview rejects non-boolean antiforward", res.status, 400);
+    equal("preview rejection matches PATCH message", (await res.json()).error, "antiforward.enabled must be a boolean");
+  }
+  res = await http.json("/dashboard/api/groups/moderation-preview", {
+    antiforward: { enabled: true, action: ["KICK"] },
+  });
+  equal("preview stays 200 with non-string legacy action error", res.status, 200);
+  const arrayActionPreview = await res.json();
+  ok(
+    "preview rejects array legacy antiforward.action",
+    arrayActionPreview.errors.some((item) => item.field === "antiforward.action" && item.code === "enum"),
+  );
+  ok("array action does not resolve as KICK in preview", arrayActionPreview.en.includes("delete only"));
+  const groupPath = `/dashboard/api/groups/${encodeURIComponent(settingsId)}`;
+  for (const patch of [
+    { antiforward: { enabled: "false" } },
+    { antiforward: "true" },
+    { antiforward: { enabled: true, action: ["KICK"] } },
+    { antiforward: { enabled: false, action: "FLAG" } },
+    { moderation_policy: { weights: { antiforward: 11 } } },
+    { antiforward: { action: "DELETE" }, moderation_policy: { features: { antiforward: "WARN" } } },
+  ]) {
+    res = await http.json(groupPath, patch, "PATCH");
+    equal("invalid forward patch rejected", res.status, 400);
+    equal("invalid patch preserves the toggle", store.getGroupSettings(settingsId).antiforward.enabled, true);
+  }
+  res = await http.json(groupPath, {
+    moderation_policy: { mode: "severity", features: { antiforward: "DELETE" }, weights: { antiforward: 2 } },
+  }, "PATCH");
+  equal("forward policy patch accepted", res.status, 200);
+  const updated = (await res.json()).group;
+  equal("severity shows forward weight", updated.moderation_policy_visibility["weights.antiforward"], true);
+  equal("forward policy mirrors to legacy action", store.getGroupSettings(settingsId).antiforward.action, "DELETE");
+  res = await http.json(groupPath, { antiforward: { enabled: false } }, "PATCH");
+  equal("toggle-only patch accepted", res.status, 200);
+  equal("toggle preserves action", store.getGroupSettings(settingsId).antiforward.action, "DELETE");
+  equal("toggle disables anti-forward", store.getGroupSettings(settingsId).antiforward.enabled, false);
 
   section("group photos enforce identity, URL, MIME and byte bounds");
   let photoCalls = 0;

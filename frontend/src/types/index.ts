@@ -197,11 +197,19 @@ export interface ModerationPolicy {
   features: {
     antilink: "DELETE" | "WARN" | "KICK" | null;
     media: "DELETE" | "WARN" | "KICK" | null;
+    antiforward: "DELETE" | "WARN" | "KICK";
     forbidden: "DELETE" | "WARN" | "KICK" | null;
     antispam: "WARN" | "KICK" | null;
   };
   hitMerge: "max" | "sum";
-  weights: { antilink: number; media: number; forbidden: number; antispam: number; manual: number };
+  weights: {
+    antilink: number;
+    media: number;
+    antiforward: number;
+    forbidden: number;
+    antispam: number;
+    manual: number;
+  };
   flagAt: number;
   kickAt: number;
   decay: { mode: "off" | "expire" | "step"; days: number };
@@ -238,6 +246,7 @@ export interface GroupItem {
   antilink: { enabled: boolean; mode: string; allowed_domains: string[]; action?: string };
   antispam: { enabled: boolean; time_window: number; message_count: number; action?: string };
   media_control: { enabled: boolean; blocked_types: string[]; action?: string };
+  antiforward: { enabled: boolean; action?: string };
   welcome_system: { enabled: boolean; messages: string[] };
   warn_system: { max_warnings: number; action: string };
   join_requests: { auto_approve_enabled: boolean };

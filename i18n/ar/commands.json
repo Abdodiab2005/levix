@@ -89,6 +89,8 @@
   "group.add.usage": "add [admin] <رقم الهاتف>",
   "group.all.description": "يذكر (منشن) جميع أعضاء المجموعة.",
   "group.all.usage": "all [رسالة التنبيه]",
+  "group.antiforward.description": "يحدّد الإجراء المتّخذ عند إعادة توجيه رسالة إلى المجموعة. تُحذف الرسالة افتراضيًا.",
+  "group.antiforward.usage": "antiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>",
   "group.antilink.description": "تحكم متقدم في ميزة منع الروابط.",
   "group.antilink.usage": "antilink [status]\nantilink <on|off>\nantilink mode <ALL|WHITELIST|BLACKLIST>\nantilink action <DELETE|WARN|KICK>\nantilink <allow|disallow> <النطاق>",
   "group.antispam.description": "يتحكم في مكافحة الإزعاج في المجموعة.",

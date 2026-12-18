@@ -1770,6 +1770,7 @@ try {
       "group:demote": "NOT_IN_5_0_1",
       "group:clearwarns": "NOT_IN_5_0_1",
       "group:antilink": "SETTINGS_CHANGE",
+      "group:antiforward": "SETTINGS_CHANGE",
       "group:media": "SETTINGS_CHANGE",
       "group:welcome": "SETTINGS_CHANGE",
       todo: "REQUESTER_SCOPE",

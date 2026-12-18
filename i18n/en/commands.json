@@ -89,6 +89,8 @@
   "group.add.usage": "add [admin] <phone number>",
   "group.all.description": "Mentions every member of the group.",
   "group.all.usage": "all [message]",
+  "group.antiforward.description": "Controls how the group handles forwarded messages. The default action is to delete them.",
+  "group.antiforward.usage": "antiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>",
   "group.antilink.description": "Advanced control of the anti-link protection.",
   "group.antilink.usage": "antilink [status]\nantilink <on|off>\nantilink mode <ALL|WHITELIST|BLACKLIST>\nantilink action <DELETE|WARN|KICK>\nantilink <allow|disallow> <domain>",
   "group.antispam.description": "Controls anti-spam in the group.",

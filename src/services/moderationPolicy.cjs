@@ -3,7 +3,7 @@
 // The stored object is sparse: a missing key means the default, and a feature
 // null means "use the default" even when the legacy action key is set. The
 // same save mirrors limit and feature actions back into warn_system /
-// antilink / media_control / forbidden words / antispam so the old commands
+// antilink / media_control / antiforward / forbidden words / antispam so the old commands
 // and the panel keep reading one value. A bad stored field is skipped; the
 // message path keeps running.
 
@@ -19,8 +19,8 @@ const DECAY_MODES = ["off", "expire", "step"];
 const MEMBERSHIPS = ["keep", "clear"];
 const NOTIFIES = ["group", "silent"];
 const WHILE_FLAGGED = ["record", "hold", "escalate"];
-const FEATURES = ["antilink", "media", "forbidden", "antispam"];
-const WEIGHTS = ["antilink", "media", "forbidden", "antispam", "manual"];
+const FEATURES = ["antilink", "media", "antiforward", "forbidden", "antispam"];
+const WEIGHTS = [...FEATURES, "manual"];
 const TOP_KEYS = [
   "mode",
   "limit",
@@ -51,7 +51,7 @@ const RELAXED = {
 const STRICT = {
   limit: 2,
   limitAction: "KICK",
-  features: { antilink: "KICK", antispam: "KICK", media: "WARN", forbidden: "WARN" },
+  features: { antilink: "KICK", antispam: "KICK", media: "WARN", antiforward: "WARN", forbidden: "WARN" },
   decay: { mode: "off" },
 };
 
@@ -107,11 +107,12 @@ function legacyFeature(settings, feature) {
   let raw = "";
   if (feature === "antilink") raw = settings?.antilink?.action;
   else if (feature === "media") raw = settings?.media_control?.action;
+  else if (feature === "antiforward") raw = settings?.antiforward?.action;
   else if (feature === "forbidden") {
     raw = settings?.moderation?.forbiddenWords?.action ?? settings?.forbidden_words?.action;
   } else if (feature === "antispam") raw = settings?.antispam?.action;
   const allowed = feature === "antispam" ? SPAM_ACTIONS : FEATURE_ACTIONS;
-  return canonEnum(raw == null ? "" : String(raw), allowed);
+  return canonEnum(raw, allowed);
 }
 
 function pickEnum(present, value, allowed, fallback, field) {
@@ -175,6 +176,9 @@ function resolveModerationPolicy(settings) {
       }
     } else features[feature] = legacyFeature(source, feature);
   }
+
+  // A missing action or explicit reset deletes forwards without a warning.
+  features.antiforward ??= "DELETE";
 
   const weights = {};
   for (const feature of WEIGHTS) {
@@ -276,11 +280,13 @@ function policyFieldVisibility(effective) {
     limitAction: simple,
     "features.antilink": true,
     "features.media": true,
+    "features.antiforward": true,
     "features.forbidden": true,
     "features.antispam": true,
     hitMerge: !simple,
     "weights.antilink": !simple,
     "weights.media": !simple,
+    "weights.antiforward": !simple,
     "weights.forbidden": !simple,
     "weights.antispam": !simple,
     "weights.manual": !simple,
@@ -547,6 +553,10 @@ function featureBucket(settings, feature, create) {
     }
     return settings.media_control;
   }
+  if (feature === "antiforward") {
+    if (create && !isPlainObject(settings.antiforward)) settings.antiforward = { enabled: false };
+    return settings.antiforward;
+  }
   if (feature === "antispam") {
     if (create && !isPlainObject(settings.antispam)) {
       settings.antispam = { enabled: false, message_count: 5, time_window: 10 };
@@ -647,7 +657,8 @@ function cloneSettings(settings) {
 }
 
 function normalizeLegacyAction(raw, allowDelete) {
-  const action = String(raw || "").trim().toUpperCase();
+  if (typeof raw !== "string") return null;
+  const action = raw.trim().toUpperCase();
   if (action === "NONE") return "FLAG";
   if (action === "FLAG" || action === "KICK") return action;
   if (action === "WARN") return "WARN";
@@ -699,6 +710,7 @@ function collectPolicyInputs(body) {
   const featureSources = [
     ["antilink", source.antilink?.action, Object.prototype.hasOwnProperty.call(source.antilink || {}, "action"), true],
     ["media", source.media_control?.action, Object.prototype.hasOwnProperty.call(source.media_control || {}, "action"), true],
+    ["antiforward", source.antiforward?.action, Object.hasOwn(source.antiforward || {}, "action"), true],
     ["forbidden", source.forbidden_words?.action, Object.prototype.hasOwnProperty.call(source.forbidden_words || {}, "action"), true],
     ["antispam", source.antispam?.action, Object.prototype.hasOwnProperty.call(source.antispam || {}, "action"), false],
   ];
