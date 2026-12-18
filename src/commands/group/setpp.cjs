@@ -3,6 +3,7 @@ const { downloadMediaMessage } = require("@whiskeysockets/baileys");
 const logger = require("../../utils/logger.cjs");
 const { t } = require("../../utils/i18n.cjs");
 const { createStatus } = require("../../utils/statusMessage.cjs");
+const { mediaDownloadOptions } = require("../../utils/mediaTransport.cjs");
 
 module.exports = {
   name: "setpp", // pp = profile picture
@@ -34,7 +35,7 @@ module.exports = {
           id: msg.message.extendedTextMessage.contextInfo.participant,
         },
         "buffer",
-        {},
+        { options: mediaDownloadOptions() },
       );
 
       // Update the group's profile picture using the downloaded image buffer

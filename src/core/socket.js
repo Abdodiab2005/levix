@@ -20,6 +20,7 @@ const { isLinkedCreds } = require("../utils/linkedCreds.cjs");
 const { fetchHttpsBuffer } = require("../utils/httpsFetch.cjs");
 const { getHttpsUrlInfo } = require("../utils/linkPreview.cjs");
 const { t } = require("../utils/i18n.cjs");
+const { setMediaTransport } = require("../utils/mediaTransport.cjs");
 const socketDispatchers = new WeakMap();
 
 // Same shape as Baileys generateMessageIDV2 (3EB0 + 18 hex). Computed here so
@@ -269,9 +270,11 @@ export async function createWhatsAppSocket({ proxy = null, pairingCode = false }
   // Three separate hooks, because Baileys has three separate network paths:
   //   agent              -> the `ws` WebSocket        (https.request, classic agent)
   //   fetchAgent         -> media UPLOAD on Node      (https.request, classic agent)
-  //   options.dispatcher -> media DOWNLOAD            (global fetch, undici Dispatcher)
-  // Setting only the first would leave every photo the bot sends or receives
-  // going out from the real IP. See src/core/proxy.js.
+  //   options.dispatcher -> socket-internal fetches   (app-state, history blobs; undici Dispatcher)
+  // Setting only the first would leave uploads, app-state and history going out
+  // from the real IP. Standalone downloadContentFromMessage / downloadMediaMessage
+  // calls ignore `config.options.dispatcher` and instead read the dispatcher
+  // registered below in mediaTransport.cjs. See src/core/proxy.js.
   if (proxy) {
     config.agent = proxy.agent;
     config.fetchAgent = proxy.fetchAgent;
@@ -284,7 +287,9 @@ export async function createWhatsAppSocket({ proxy = null, pairingCode = false }
     }),
   );
   liveSock = sock;
-  socketDispatchers.set(sock, config.options?.dispatcher ?? null);
+  const dispatcher = config.options?.dispatcher ?? null;
+  socketDispatchers.set(sock, dispatcher);
+  setMediaTransport(sock, dispatcher);
 
   return { sock, saveCreds, clearAll, fence, isPaired };
 }

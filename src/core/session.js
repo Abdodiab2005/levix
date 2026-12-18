@@ -101,6 +101,7 @@ const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
 const store = require("../db/store.cjs");
 const consent = require("../legal/consent.cjs");
+const { clearMediaTransport } = require("../utils/mediaTransport.cjs");
 
 const UNLINK_INCOMPLETE_DETAIL =
   "Unlink did not finish: the stored WhatsApp credentials could not be deleted. " +
@@ -1167,6 +1168,7 @@ export class WhatsAppSession {
   /** Cut every wire back from a socket we are done with. */
   #detach(sock) {
     disposeReactionIntake(sock);
+    clearMediaTransport(sock);
     try {
       require("../extensions/autoReply.cjs").abortSocketJobs(sock);
     } catch {}
