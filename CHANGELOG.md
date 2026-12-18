@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.6
+
+- **Anti-forward rule for groups:** Group admins turn it on with `!group antiforward on` or from the Groups screen in the panel; members' forwarded messages are then deleted automatically; the action can be WARN or KICK instead; admins and the owner are exempt; off by default.
+- **WhatsApp library update:** Baileys 7.2.4, with a security fix and more reliable message delivery, retries and reconnects.
+- **Proxy covers received media:** With a WhatsApp proxy set, received photos, videos, voice notes and stickers download through it; if the proxy is not ready the download stops and nothing is sent without the proxy.
+
 ## 5.2.5
 
 - Fixes the release publishing workflow. This patch brings the 5.2.4 fixes below to the public distribution channels.
