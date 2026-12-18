@@ -17,6 +17,7 @@ const ENUMS = {
   preset: ["relaxed", "standard", "strict"],
   "action.antilink": ["DELETE", "WARN", "KICK"],
   "action.media": ["DELETE", "WARN", "KICK"],
+  "action.antiforward": ["DELETE", "WARN", "KICK"],
   "action.forbidden": ["DELETE", "WARN", "KICK"],
   "action.antispam": ["WARN", "KICK"],
 };
@@ -30,8 +31,8 @@ const INTS = {
   escalate: ["flag.escalateAfter", 1, 50],
 };
 
-const WEIGHTS = ["antilink", "media", "forbidden", "antispam", "manual"];
-const ACTIONS = ["antilink", "media", "forbidden", "antispam"];
+const ACTIONS = ["antilink", "media", "antiforward", "forbidden", "antispam"];
+const WEIGHTS = [...ACTIONS, "manual"];
 
 const FIELD_LIST = [
   "mode",
@@ -44,6 +45,7 @@ const FIELD_LIST = [
   "flagat",
   "kickat",
   ...WEIGHTS.map((name) => `weight.${name}`),
+  "weights.antiforward",
   ...ACTIONS.map((name) => `action.${name}`),
   "notify",
   "mention",
@@ -138,8 +140,8 @@ function parsePatch(field, raw) {
     assignPath(patch, path, value);
     return { patch };
   }
-  if (field.startsWith("weight.")) {
-    const feature = field.slice("weight.".length);
+  if (field.startsWith("weight.") || field === "weights.antiforward") {
+    const feature = field.slice(field.indexOf(".") + 1);
     if (!WEIGHTS.includes(feature)) return { error: "field" };
     if (!/^-?\d+$/.test(raw)) return { error: "range", min: 1, max: 10 };
     const value = Number(raw);

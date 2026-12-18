@@ -108,9 +108,9 @@ section("preset summary, action labels/tones, and warning explanation helpers");
     mode: "simple",
     limit: 3,
     limitAction: "KICK",
-    features: { antilink: null, media: null, forbidden: null, antispam: null },
+    features: { antilink: null, media: null, antiforward: "DELETE", forbidden: null, antispam: null },
     hitMerge: "max",
-    weights: { antilink: 1, media: 1, forbidden: 1, antispam: 1, manual: 1 },
+    weights: { antilink: 1, media: 1, antiforward: 1, forbidden: 1, antispam: 1, manual: 1 },
     flagAt: 3,
     kickAt: 5,
     decay: { mode: "off", days: 30 },
@@ -127,13 +127,29 @@ section("preset summary, action labels/tones, and warning explanation helpers");
   const strictPolicy = {
     ...basePolicy,
     limit: 2,
-    features: { antilink: "KICK", media: "WARN", forbidden: "WARN", antispam: "KICK" },
+    features: { antilink: "KICK", media: "WARN", antiforward: "WARN", forbidden: "WARN", antispam: "KICK" },
   };
 
   const summary = describePresetPolicy(strictPolicy, tEn);
   ok("preset summary includes derived limit 2", summary.includes("2"));
   ok("preset summary includes Remove the member", summary.includes("Remove the member"));
   ok("preset summary includes Warn the member", summary.includes("Warn the member"));
+  ok("strict warns on forwards", summary.includes("Forwards: Warn the member"));
+  ok("standard deletes forwards", describePresetPolicy(basePolicy, tEn).includes("Forwards: Delete the message"));
+  const severityDelete = { ...basePolicy, mode: "severity", weights: { ...basePolicy.weights, antiforward: 4 } };
+  ok(
+    "severity shows 0 points for a DELETE feature",
+    buildWarningsExplanation(severityDelete, tEn)[0].includes("forwards: 0"),
+  );
+  const severityWarn = {
+    ...basePolicy,
+    mode: "severity",
+    features: { ...basePolicy.features, antilink: "DELETE", antiforward: "WARN" },
+    weights: { ...basePolicy.weights, antilink: 3, antiforward: 4 },
+  };
+  const severityWarnLine = buildWarningsExplanation(severityWarn, tEn)[0];
+  ok("severity shows feature weight when action is WARN", severityWarnLine.includes("forwards: 4"));
+  ok("severity shows 0 points for DELETE antilink", severityWarnLine.includes("links: 0"));
 
   equal("KICK tone is danger", moderationActionTone("KICK"), "danger");
   equal("WARN tone is warn", moderationActionTone("WARN"), "warn");

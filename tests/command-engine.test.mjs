@@ -95,6 +95,7 @@ const LEVELS = {
   group: "ADMINS_OWNER",
   "group:add": "ADMINS_OWNER",
   "group:all": "MEMBERS",
+  "group:antiforward": "ADMINS_ONLY",
   "group:antilink": "ADMINS_ONLY",
   "group:antispam": "ADMINS_OWNER",
   "group:approveall": "ADMINS_OWNER",
@@ -163,7 +164,7 @@ section("permission matrix");
   );
   await loadCommands();
   const catalog = getCommandCatalog();
-  equal("69 existing commands and the approved update command", catalog.length, 70);
+  equal("command catalog includes anti-forward", catalog.length, 71);
   const live = Object.fromEntries(catalog.map((command) => [command.key, command.permission]));
   for (const [key, level] of Object.entries(LEVELS)) {
     equal(key, live[key], level);
@@ -181,6 +182,7 @@ section("permission matrix");
   const owner = { isGroup: true, isOwner: true, isBotAdmin: false, isSenderAdmin: false };
   const stranger = { isGroup: false, isOwner: false, isBotAdmin: false, isSenderAdmin: false };
   ok("a member cannot kick", group.subCommandAccess("kick", member).hasPermission === false);
+  equal("a member cannot configure anti-forward", group.subCommandAccess("antiforward", member).hasPermission, false);
   ok(
     "a bot admin can use the group form of kick",
     group.subCommandAccess("kick", botAdmin).hasPermission,

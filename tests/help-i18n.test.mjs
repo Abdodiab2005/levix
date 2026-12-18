@@ -179,6 +179,7 @@ section("help pt and help es use their catalogs");
     const list = await runHelp([lang]);
     ok(`help ${lang} section heading`, list.includes(`*${helpText.general}*`));
     ok(`help ${lang} kick description`, list.includes(commands["group.kick.description"]));
+    ok(`help ${lang} anti-forward description`, list.includes(commands["group.antiforward.description"]));
     const detail = await runHelp(["kick", lang]);
     ok(`help kick ${lang} detail heading`, detail.includes(`*${helpText.detailTitle}*`));
     ok(`help kick ${lang} kick usage`, detail.includes(`\`!${commands["group.kick.usage"]}\``));

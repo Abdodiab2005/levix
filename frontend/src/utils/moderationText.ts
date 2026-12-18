@@ -138,9 +138,17 @@ export function describePresetPolicy(policy: ModerationPolicy, t: (key: string) 
     limitAction: t(moderationActionKey(policy.limitAction)),
     linkAction: t(moderationActionKey(policy.features.antilink ?? "WARN")),
     mediaAction: t(moderationActionKey(policy.features.media ?? "WARN")),
+    forwardAction: t(moderationActionKey(policy.features.antiforward)),
     forbiddenAction: t(moderationActionKey(policy.features.forbidden ?? "WARN")),
     spamAction: t(moderationActionKey(policy.features.antispam ?? "WARN")),
   });
+}
+
+function severityFeaturePoints(
+  policy: ModerationPolicy,
+  feature: keyof ModerationPolicy["features"],
+): number {
+  return policy.features[feature] === "DELETE" ? 0 : policy.weights[feature];
 }
 
 export function buildWarningsExplanation(
@@ -154,10 +162,11 @@ export function buildWarningsExplanation(
       replaceVars(
         t(policy.hitMerge === "sum" ? "warnExplainAddSeveritySum" : "warnExplainAddSeverityMax"),
         {
-          link: policy.weights.antilink,
-          media: policy.weights.media,
-          forbidden: policy.weights.forbidden,
-          spam: policy.weights.antispam,
+          link: severityFeaturePoints(policy, "antilink"),
+          media: severityFeaturePoints(policy, "media"),
+          forward: severityFeaturePoints(policy, "antiforward"),
+          forbidden: severityFeaturePoints(policy, "forbidden"),
+          spam: severityFeaturePoints(policy, "antispam"),
           manual: policy.weights.manual,
         },
       ),

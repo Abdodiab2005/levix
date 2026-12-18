@@ -33,6 +33,7 @@ const OTHER_PLACEHOLDER = "plusPlaceholderValue" as MessageKey;
 const COMMAND_WORDS = new Set([
   "add",
   "all",
+  "antiforward",
   "antilink",
   "antispam",
   "approveall",

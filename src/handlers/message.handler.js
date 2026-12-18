@@ -4,12 +4,12 @@ import { checkBlacklist } from "../middleware/blacklist.middleware.js";
 import { trackForwardedMessage } from "../middleware/forward-tracking.middleware.js";
 import normalizeJid from "../utils/normalizeJid.esm.js";
 import { getSenderCandidates, isBotAdminInGroup, sameUser } from "../utils/permissions.esm.js";
-import { accountEpoch, saveUserMetadata, updateUserLastSeen } from "../utils/storage.esm.js";
+import { accountEpoch, getGroupSettings, saveUserMetadata, updateUserLastSeen } from "../utils/storage.esm.js";
 import { handleCommand } from "./command.handler.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
-const { visibleText } = require("../utils/messageContent.cjs");
+const { isForwarded, visibleText } = require("../utils/messageContent.cjs");
 const { detectLang, withLang } = require("../utils/i18n.cjs");
 const autoDelete = require("../services/autoDelete.cjs");
 
@@ -168,6 +168,16 @@ export async function processMessage(sock, msg, body, epoch) {
     return;
   }
 
+  // A forwarded command or caption must not bypass moderation by returning
+  // from dispatch early. Only protected senders or no-hit outcomes dispatch.
+  const moderateFirst =
+    isGroup && body && isForwarded(msg.message) &&
+    getGroupSettings(msg.key.remoteJid)?.antiforward?.enabled === true;
+  if (moderateFirst) {
+    const result = await handleGroupModeration(sock, msg, epoch);
+    if (!result?.allowCommand || accountEpoch() !== epoch) return;
+  }
+
   // Try to handle as command
   let allowAutoReply = !isRecovered(msg);
   if (holdsCommands(sock)) {
@@ -198,7 +208,7 @@ export async function processMessage(sock, msg, body, epoch) {
 
   // Handle regular group messages (moderation)
   let moderationActed = false;
-  if (isGroup) {
+  if (isGroup && !moderateFirst) {
     if (accountEpoch() !== epoch) {
       logger.debug("[Message] skipped account work after account change");
       return;
@@ -230,14 +240,14 @@ export async function handleGroupModeration(sock, msg, accountEpoch) {
         { group: msg?.key?.remoteJid },
         "Skipping group moderation: message has no id",
       );
-      return;
+      return { acted: false, allowCommand: false, reason: "missing-id" };
     }
 
     const { detectAntiLink } = require("../commands/group/antilink.cjs");
     const { detectMedia } = require("../commands/group/media.cjs");
+    const { detectForward } = require("../commands/group/antiforward.cjs");
     const { detectForbiddenWords } = require("../commands/mod.cjs");
     const { enforceHits, isProtectedMember, senderCandidates } = require("../utils/moderationAction.cjs");
-    const { getGroupSettings } = require("../utils/storage.cjs");
     const { resolveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
     const { resolveModerationPolicy } = require("../services/moderationPolicy.cjs");
 
@@ -246,37 +256,49 @@ export async function handleGroupModeration(sock, msg, accountEpoch) {
     resolveModerationPolicy(settings);
     const groupMetadata = await resolveGroupMetadata(sock, groupId);
     const candidates = senderCandidates(msg, sock);
-    if (msg.key.fromMe || isProtectedMember(sock, groupMetadata, candidates)) return;
+    if (msg.key.fromMe || isProtectedMember(sock, groupMetadata, candidates)) {
+      return { acted: false, allowCommand: true, protected: true };
+    }
 
     const hits = [];
+    let detectorFailed = false;
     const collect = (name, fn) => {
       try {
         const hit = fn();
         if (hit) hits.push(hit);
       } catch (error) {
+        detectorFailed = true;
         logger.error({ err: error, detector: name }, "moderation detector failed");
       }
     };
     collect("forbidden", () => detectForbiddenWords(msg, settings));
     collect("link", () => detectAntiLink(msg, settings));
     collect("media", () => detectMedia(msg, settings));
+    collect("forward", () => detectForward(msg, settings));
     // Anti-spam counts arrival times. A recovered burst is not a flood.
     if (!isRecovered(msg)) {
       try {
         const spam = await observeAntiSpam(sock, msg, settings);
         if (spam) hits.push(spam);
       } catch (error) {
+        detectorFailed = true;
         logger.error({ err: error, detector: "spam" }, "moderation detector failed");
       }
     }
-    if (!hits.length) return;
-    return await enforceHits(sock, {
+    if (!hits.length) {
+      return detectorFailed
+        ? { acted: false, allowCommand: false, reason: "detector-error" }
+        : { acted: false, allowCommand: true, reason: "no-hit" };
+    }
+    const enforced = await enforceHits(sock, {
       msg,
       groupMetadata,
       hits,
       ...(Number.isInteger(accountEpoch) ? { accountEpoch } : {}),
     });
+    return { ...enforced, allowCommand: false };
   } catch (error) {
     logger.error({ err: error }, "Error in group moderation");
+    return { acted: false, allowCommand: false, reason: "error" };
   }
 }

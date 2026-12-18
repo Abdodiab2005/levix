@@ -42,7 +42,9 @@ module.exports = {
 
         reply += t("bot.moderation.warns.warningReasonByDate", {
           number: index + 1,
-          reason: warning.reason,
+          reason: warning.reason === "forward" && warning.rules?.includes("forward")
+            ? t("bot.moderation.antiforward.label")
+            : warning.reason,
           admin: adminJid.split("@")[0],
           warningDate,
         });

@@ -69,9 +69,9 @@ const DEFAULT_POLICY: ModerationPolicy = {
   mode: "simple",
   limit: 3,
   limitAction: "KICK",
-  features: { antilink: null, media: null, forbidden: null, antispam: null },
+  features: { antilink: null, media: null, antiforward: "DELETE", forbidden: null, antispam: null },
   hitMerge: "max",
-  weights: { antilink: 1, media: 1, forbidden: 1, antispam: 1, manual: 1 },
+  weights: { antilink: 1, media: 1, antiforward: 1, forbidden: 1, antispam: 1, manual: 1 },
   flagAt: 3,
   kickAt: 5,
   decay: { mode: "off", days: 30 },
@@ -100,7 +100,7 @@ const PRESET_POLICIES: Record<PresetKey, ModerationPolicy> = {
   strict: {
     ...DEFAULT_POLICY,
     limit: 2,
-    features: { antilink: "KICK", media: "WARN", forbidden: "WARN", antispam: "KICK" },
+    features: { antilink: "KICK", media: "WARN", antiforward: "WARN", forbidden: "WARN", antispam: "KICK" },
   },
 };
 
@@ -111,11 +111,13 @@ interface PolicyDraft {
   policyLimitAction: ModerationPolicy["limitAction"];
   policyLinkAction: ModerationPolicy["features"]["antilink"];
   policyMediaAction: ModerationPolicy["features"]["media"];
+  policyForwardAction: ModerationPolicy["features"]["antiforward"];
   policyForbiddenAction: ModerationPolicy["features"]["forbidden"];
   policySpamAction: ModerationPolicy["features"]["antispam"];
   policyHitMerge: ModerationPolicy["hitMerge"];
   policyWeightLink: number;
   policyWeightMedia: number;
+  policyWeightForward: number;
   policyWeightForbidden: number;
   policyWeightSpam: number;
   policyWeightManual: number;
@@ -138,11 +140,13 @@ function draftFromPolicy(policy: ModerationPolicy): PolicyDraft {
     policyLimitAction: policy.limitAction,
     policyLinkAction: policy.features.antilink,
     policyMediaAction: policy.features.media,
+    policyForwardAction: policy.features.antiforward,
     policyForbiddenAction: policy.features.forbidden,
     policySpamAction: policy.features.antispam,
     policyHitMerge: policy.hitMerge,
     policyWeightLink: policy.weights.antilink,
     policyWeightMedia: policy.weights.media,
+    policyWeightForward: policy.weights.antiforward,
     policyWeightForbidden: policy.weights.forbidden,
     policyWeightSpam: policy.weights.antispam,
     policyWeightManual: policy.weights.manual,
@@ -167,6 +171,7 @@ function policyFromDraft(draft: PolicyDraft): ModerationPolicy {
     features: {
       antilink: draft.policyLinkAction,
       media: draft.policyMediaAction,
+      antiforward: draft.policyForwardAction,
       forbidden: draft.policyForbiddenAction,
       antispam: draft.policySpamAction,
     },
@@ -174,6 +179,7 @@ function policyFromDraft(draft: PolicyDraft): ModerationPolicy {
     weights: {
       antilink: draft.policyWeightLink,
       media: draft.policyWeightMedia,
+      antiforward: draft.policyWeightForward,
       forbidden: draft.policyWeightForbidden,
       antispam: draft.policyWeightSpam,
       manual: draft.policyWeightManual,
@@ -228,11 +234,13 @@ function policyPatchForSave(
     ["limitAction", policy.limitAction],
     ["features.antilink", policy.features.antilink],
     ["features.media", policy.features.media],
+    ["features.antiforward", policy.features.antiforward],
     ["features.forbidden", policy.features.forbidden],
     ["features.antispam", policy.features.antispam],
     ["hitMerge", policy.hitMerge],
     ["weights.antilink", policy.weights.antilink],
     ["weights.media", policy.weights.media],
+    ["weights.antiforward", policy.weights.antiforward],
     ["weights.forbidden", policy.weights.forbidden],
     ["weights.antispam", policy.weights.antispam],
     ["weights.manual", policy.weights.manual],
@@ -660,6 +668,7 @@ function GroupCard({
               <Badge>{formatGroupMembers(group.memberCount, language, t)}</Badge>
               {group.antilink.enabled && <Badge tone="info">{t("thAntiLink")}</Badge>}
               {group.antispam.enabled && <Badge tone="ok">{t("antiSpam")}</Badge>}
+              {group.antiforward.enabled && <Badge tone="info">{t("antiForward")}</Badge>}
               {dirty && <Badge tone="warn">{t("unsavedChanges")}</Badge>}
             </span>
           </span>
@@ -852,6 +861,7 @@ function GroupSettings({
         time_window: form.draft.spamWindow,
         message_count: form.draft.spamLimit,
       },
+      antiforward: { enabled: group.antiforward.enabled },
       media_control: {
         enabled: group.media_control.enabled,
         blocked_types: group.media_control.blocked_types,
@@ -870,6 +880,7 @@ function GroupSettings({
       form.draft.spamWindow,
       group.antilink.enabled,
       group.antispam.enabled,
+      group.antiforward.enabled,
       group.media_control,
       group.forbidden_words,
     ],
@@ -939,6 +950,7 @@ function GroupSettings({
                   time_window: draft.spamWindow,
                   message_count: draft.spamLimit,
                 },
+                antiforward: { enabled: group.antiforward.enabled },
                 media_control: {
                   enabled: group.media_control.enabled,
                   blocked_types: group.media_control.blocked_types,
@@ -1030,6 +1042,10 @@ function GroupSettings({
                 enabled,
                 count: group.forbidden_words?.count || 0,
               },
+            }))}
+
+            {onOff(t("antiForward"), group.antiforward.enabled, (enabled) => ({
+              antiforward: { enabled },
             }))}
 
             <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
@@ -1165,6 +1181,30 @@ function GroupSettings({
                     }
                   >
                     <option value="DEFAULT">{t("moderationActionDefault")}</option>
+                    <option value="DELETE">{t("moderationActionDelete")}</option>
+                    <option value="WARN">{t("moderationActionWarn")}</option>
+                    <option value="KICK">{t("moderationActionKick")}</option>
+                  </Select>
+                </Field>
+              )}
+              {fieldVisible("features.antiforward") && (
+                <Field
+                  label={
+                    <ActionFieldLabel
+                      label={t("policyForwardLabel")}
+                      action={form.draft.policyForwardAction}
+                      t={t}
+                    />
+                  }
+                  error={policyError("features.antiforward")}
+                >
+                  <Select
+                    aria-label={t("policyForwardLabel")}
+                    value={form.draft.policyForwardAction}
+                    onChange={(e) =>
+                      setPolicyField("policyForwardAction", e.target.value as "DELETE" | "WARN" | "KICK")
+                    }
+                  >
                     <option value="DELETE">{t("moderationActionDelete")}</option>
                     <option value="WARN">{t("moderationActionWarn")}</option>
                     <option value="KICK">{t("moderationActionKick")}</option>
@@ -1365,6 +1405,17 @@ function GroupSettings({
                     required
                     value={form.draft.policyWeightMedia}
                     onChange={(e) => setPolicyField("policyWeightMedia", Number(e.target.value))}
+                  />
+                </Field>
+                <Field label={t("policyWeightForward")} error={policyError("weights.antiforward")}>
+                  <Input
+                    aria-label={t("policyWeightForward")}
+                    type="number"
+                    min={1}
+                    max={10}
+                    required
+                    value={form.draft.policyWeightForward}
+                    onChange={(e) => setPolicyField("policyWeightForward", Number(e.target.value))}
                   />
                 </Field>
                 <Field label={t("policyWeightForbidden")} error={policyError("weights.forbidden")}>
@@ -1602,7 +1653,8 @@ function GroupSettings({
                           {member.name}
                         </UserText>
                         <p className="mt-0.5 truncate text-xs text-muted" dir="ltr">
-                          {member.warn_count} · {member.last_rule || "—"}
+                          {member.warn_count} ·{" "}
+                          {member.last_rule === "forward" ? t("antiForward") : member.last_rule || "—"}
                           {member.flagged_at ? (
                             <>
                               {" · "}

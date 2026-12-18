@@ -35,7 +35,7 @@ the bot does can be changed from it, live:
 | Connection | **start / stop** the session, QR pairing, **unlink**, restart | `src/core/session.js` |
 | Commands | prefix · aliases · permission · on/off | `bot_settings` via `runtime-config.cjs` |
 | AI & memory | the persona (style and personality) · the `memory/*.md` files | `<data>/ai-persona.md`, `<data>/memory/` |
-| Groups | antilink · antispam · media · welcome · warnings · rules | `group_settings` |
+| Groups | antilink · antispam · antiforward · media · welcome · warnings · rules | `group_settings` |
 | Roles | bot owner / admin | `user_metadata` (same path as `!perm`) |
 | Tables | debts · warnings · notes · todos · users · schedules | read-only (schedules can be deleted) |
 | Auto-delete (JSON API; UI later) | keyword rules, counters, opt-in kept copies | `auto_delete_rules` / `auto_delete_log` via `/dashboard/api/auto-delete/*` |

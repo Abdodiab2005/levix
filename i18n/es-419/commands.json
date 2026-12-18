@@ -89,6 +89,8 @@
   "group.add.usage": "add [admin] <número de teléfono>",
   "group.all.description": "Menciona a todos los miembros del grupo.",
   "group.all.usage": "all [mensaje]",
+  "group.antiforward.description": "Define qué hacer con los mensajes reenviados al grupo. De forma predeterminada, se eliminan.",
+  "group.antiforward.usage": "antiforward [status]\nantiforward <on|off>\nantiforward action <DELETE|WARN|KICK>",
   "group.antilink.description": "Control avanzado de la protección contra enlaces.",
   "group.antilink.usage": "antilink [status]\nantilink <on|off>\nantilink mode <ALL|WHITELIST|BLACKLIST>\nantilink action <DELETE|WARN|KICK>\nantilink <allow|disallow> <dominio>",
   "group.antispam.description": "Controla el antispam en el grupo.",
