@@ -1,8 +1,13 @@
+import com.android.build.api.variant.BuildConfigField
+import com.android.build.api.variant.FilterConfiguration
+import com.android.build.api.variant.ResValue
+import com.android.build.api.variant.impl.VariantOutputImpl
 import java.security.MessageDigest
 
+// AGP 9 compiles the Kotlin sources itself (built-in Kotlin): no Kotlin
+// Android plugin. jvmTarget follows compileOptions.targetCompatibility (17).
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 val repoRoot = rootProject.projectDir.parentFile
@@ -179,12 +184,29 @@ val hasCustomKeystore = !releaseKeystorePath.isNullOrBlank() && File(releaseKeys
 val debugKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
 val plusProductId = providers.gradleProperty("levixPlusProductId").orNull
     ?.takeIf { it.matches(Regex("^[a-z0-9][a-z0-9._]{0,63}$")) } ?: ""
+val isolatedDebug = providers.gradleProperty("levixIsolatedDebug").orNull == "true"
+
+// An app bundle never uses ABI splits: Google Play cuts per-device APKs from
+// it. AGP also cannot shrink resources for ABI-split APKs and a bundle in one
+// build (https://issuetracker.google.com/402800800). So a build that makes a
+// bundle turns the splits off, and one Gradle invocation may not make both.
+val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+val buildsBundle = requestedTasks.any { it.startsWith("bundle") }
+if (buildsBundle && requestedTasks.any { it.startsWith("assemble") || it.startsWith("install") }) {
+    throw GradleException(
+        "Build the per-ABI APKs and the app bundle in separate Gradle invocations " +
+            "(for example ./gradlew :app:bundleRelease, then ./gradlew :app:assembleRelease).",
+    )
+}
 
 android {
     namespace = "net.leviro.levix"
     compileSdk = 36
     buildFeatures {
         buildConfig = true
+        // AGP 9 turns resValues off by default; the isolated QA build sets
+        // app_name through the variant API below.
+        resValues = true
     }
 
     defaultConfig {
@@ -196,7 +218,6 @@ android {
         // greater than Core's); v5.2.4 shipped Core APK 99 and Google Play 100.
         versionCode = 103
         versionName = "5.2.6"
-        buildConfigField("String", "PLUS_PRODUCT_ID", "\"$plusProductId\"")
     }
 
     // App languages ship whole. enableSplit = false keeps the translations in
@@ -216,10 +237,11 @@ android {
 
     // One APK per ABI — each carries only its own Node runtime, so both
     // artifacts stay ~half the size of a universal build. The AAB keeps
-    // every ABI (Google Play generates per-device APKs from it).
+    // every ABI (Google Play generates per-device APKs from it), so a bundle
+    // build leaves the splits off (buildsBundle above).
     splits {
         abi {
-            isEnable = true
+            isEnable = !buildsBundle
             reset()
             include(*levixAbis.toTypedArray())
             isUniversalApk = false
@@ -228,7 +250,8 @@ android {
 
     sourceSets {
         getByName("main") {
-            jniLibs.srcDirs("src/main/jniLibs", nodeRuntimeRoot)
+            // src/main/jniLibs is already a default directory.
+            jniLibs.directories.add(nodeRuntimeRoot.absolutePath)
         }
     }
 
@@ -259,17 +282,18 @@ android {
     buildTypes {
         debug {
             // Opt-in, data-isolated device QA; release identity is unchanged.
-            if (providers.gradleProperty("levixIsolatedDebug").orNull == "true") {
+            // The "Levix QA" label is set in androidComponents below.
+            if (isolatedDebug) {
                 applicationIdSuffix = ".dev"
-                resValue("string", "app_name", "Levix QA")
             }
         }
         release {
             isMinifyEnabled = true
-            // AGP 8.10.x can produce multiple shrunk resource outputs with ABI splits
-            // when bundling (issue 402800800). Keep DEX optimization enabled;
-            // resource shrinking is independent and can be revisited separately.
-            isShrinkResources = false
+            // R8 removes unreferenced resources together with unused code
+            // (AGP 9 optimized resource shrinking). The app never looks a
+            // resource up by name (no getIdentifier() calls), so every resource
+            // it uses is reachable from code or the manifest.
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("levixRelease")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -285,26 +309,30 @@ android {
 
 }
 
-// Play Billing 9.1.0 ships Kotlin 2.3 metadata; Kotlin 2.3 drops the android.kotlinOptions block.
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
-}
-
-// Publish-friendly artifact names:
-//   levix-android-arm64.apk  (arm64-v8a)
-//   levix-android-armv7.apk  (armeabi-v7a)
-android.applicationVariants.configureEach {
-    outputs.all {
-        val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
-        val abi = output.getFilter(com.android.build.OutputFile.ABI)
-        val baseName = when (abi) {
-            "arm64-v8a" -> "levix-android-arm64"
-            "armeabi-v7a" -> "levix-android-armv7"
-            else -> "levix-android"
+androidComponents {
+    onVariants { variant ->
+        variant.buildConfigFields?.put(
+            "PLUS_PRODUCT_ID",
+            BuildConfigField("String", "\"$plusProductId\"", "Play product id, empty outside Play builds"),
+        )
+        if (isolatedDebug && variant.buildType == "debug") {
+            variant.resValues.put(variant.makeResValueKey("string", "app_name"), ResValue("Levix QA"))
         }
-        output.outputFileName = "$baseName.apk"
+        // Publish-friendly artifact names:
+        //   levix-android-arm64.apk  (arm64-v8a)
+        //   levix-android-armv7.apk  (armeabi-v7a)
+        // outputFileName lives on the implementation type in AGP 9.5.
+        variant.outputs.forEach { output ->
+            val abi = output.filters
+                .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            val baseName = when (abi) {
+                "arm64-v8a" -> "levix-android-arm64"
+                "armeabi-v7a" -> "levix-android-armv7"
+                else -> "levix-android"
+            }
+            (output as VariantOutputImpl).outputFileName.set("$baseName.apk")
+        }
     }
 }
 
@@ -350,30 +378,25 @@ tasks.register<Exec>("stageLevixApp") {
 }
 
 // Creates the debug keystore on demand so the release signing config always
-// has something to sign with when no upload keystore is configured.
-tasks.register("ensureDebugKeystore") {
+// has something to sign with when no upload keystore is configured. An Exec
+// task: Gradle 9 removed Project.exec().
+tasks.register<Exec>("ensureDebugKeystore") {
     outputs.file(debugKeystore)
-    doLast {
-        if (!debugKeystore.isFile) {
-            debugKeystore.parentFile?.mkdirs()
-            exec {
-                // The running JVM's own keytool — PATH on the daemon is not
-                // guaranteed to carry it.
-                val keytool = File(System.getProperty("java.home"), "bin/keytool")
-                commandLine(
-                    keytool.absolutePath, "-genkey", "-v",
-                    "-keystore", debugKeystore.absolutePath,
-                    "-storepass", "android",
-                    "-alias", "androiddebugkey",
-                    "-keypass", "android",
-                    "-keyalg", "RSA",
-                    "-keysize", "2048",
-                    "-validity", "10000",
-                    "-dname", "CN=Android Debug,O=Android,C=US",
-                )
-            }
-        }
-    }
+    onlyIf("the debug keystore does not exist yet") { !debugKeystore.isFile }
+    doFirst { debugKeystore.parentFile?.mkdirs() }
+    // The running JVM's own keytool — PATH on the daemon is not guaranteed
+    // to carry it.
+    commandLine(
+        File(System.getProperty("java.home"), "bin/keytool").absolutePath, "-genkey", "-v",
+        "-keystore", debugKeystore.absolutePath,
+        "-storepass", "android",
+        "-alias", "androiddebugkey",
+        "-keypass", "android",
+        "-keyalg", "RSA",
+        "-keysize", "2048",
+        "-validity", "10000",
+        "-dname", "CN=Android Debug,O=Android,C=US",
+    )
 }
 
 tasks.named("preBuild").configure {
@@ -391,9 +414,9 @@ dependencies {
     // Q-16 dependency/artifact evidence from CI.
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("com.google.android.play:review:2.0.2")
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.viewpager2:viewpager2:1.1.0")

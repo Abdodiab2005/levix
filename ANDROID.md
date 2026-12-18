@@ -266,7 +266,7 @@ To update Levix to a newer version:
 If you prefer to compile Levix Host from source:
 
 ### 1. Prerequisites
-- **JDK 17** & **Android SDK 36** (`$ANDROID_HOME` configured)
+- **JDK 17** & **Android SDK 36** (`$ANDROID_HOME` configured). The Gradle wrapper (Gradle 9.6.1, checked by sha256) and the Android Gradle Plugin 9.5.3, which compiles Kotlin itself, are fetched on the first build.
 - **Node.js 24** on your development machine (the version in `.node-version`)
 - Tools: `zip`, `unzip`, `rsync`, `curl`, `python3`, `make` and `pkg-config` (for building FFmpeg). `dpkg-deb` is needed only for `--build-archive`, not for a default build. `--update-pins` needs `curl` and `python3`.
 

@@ -49,7 +49,8 @@ ok(
 );
 ok(
   "CI still builds release APKs and AAB with a test key",
-  ci.includes(":app:assembleRelease :app:bundleRelease"),
+  ci.includes("./gradlew :app:bundleRelease --stacktrace") &&
+    ci.includes("./gradlew :app:assembleRelease --stacktrace"),
 );
 ok(
   "public builds do not stage the private Plus runtime",

@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -16,8 +15,6 @@ import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -97,10 +94,7 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
         super.onCreate(savedInstanceState)
         // Edge-to-edge on every Android version, not only the 15+ that force
         // it; the root pads itself from the insets below.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
-        )
+        SystemBars.applyEdgeToEdge(window)
         setContentView(R.layout.activity_main)
         onBackPressedDispatcher.addCallback(this, coachBack)
 

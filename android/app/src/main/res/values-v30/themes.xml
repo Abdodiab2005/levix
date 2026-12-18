@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as values/themes.xml, plus the ALWAYS cutout mode from API 30
+         (the mode Android 15+ applies to every edge-to-edge window). The
+         screens pad themselves from the displayCutout inset. API 29 keeps the
+         default mode, which lets the window under a cutout inside the status
+         bar and letterboxes a cutout on the side in landscape. -->
+    <style name="Theme.Levix.Platform" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>

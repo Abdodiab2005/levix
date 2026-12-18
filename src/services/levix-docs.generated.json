@@ -12,7 +12,7 @@
     },
     {
       "file": "ANDROID.md",
-      "sha256": "5093795e6f3475ceb495a435d61659337236adf6ebb2bd73b4c79357ac9c287e"
+      "sha256": "db06ebe9464b5a769caf8692ed61b47244b30548833ed0b91431a651c9b9a2f7"
     },
     {
       "file": "PRIVACY.md",
@@ -419,7 +419,7 @@
       "source": "ANDROID.md",
       "title": "1. Prerequisites",
       "locale": "en",
-      "text": "- **JDK 17** & **Android SDK 36** (`$ANDROID_HOME` configured)\n- **Node.js 24** on your development machine (the version in `.node-version`)\n- Tools: `zip`, `unzip`, `rsync`, `curl`, `python3`, `make` and `pkg-config` (for building FFmpeg). `dpkg-deb` is needed only for `--build-archive`, not for a default build. `--update-pins` needs `curl` and `python3`."
+      "text": "- **JDK 17** & **Android SDK 36** (`$ANDROID_HOME` configured). The Gradle wrapper (Gradle 9.6.1, checked by sha256) and the Android Gradle Plugin 9.5.3, which compiles Kotlin itself, are fetched on the first build.\n- **Node.js 24** on your development machine (the version in `.node-version`)\n- Tools: `zip`, `unzip`, `rsync`, `curl`, `python3`, `make` and `pkg-config` (for building FFmpeg). `dpkg-deb` is needed only for `--build-archive`, not for a default build. `--update-pins` needs `curl` and `python3`."
     },
     {
       "id": "ANDROID.md#2-fetch-the-embedded-node-js-runtimes-arm64-armv7",
