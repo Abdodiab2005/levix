@@ -325,6 +325,11 @@ await esbuild.build({
   format: "cjs",
   outfile: bundleFile,
   plugins: [unwrapCreateRequire, stubFfmpegStatic, rehomeBaileysCoreWasm],
+  // Baileys 7.2.4's useSqliteAuthState tries `import("better-sqlite3")` before
+  // node:sqlite. Levix never calls it and does not install better-sqlite3, so
+  // the specifier stays unresolved; if it ever ran, Baileys falls back to
+  // node:sqlite when that import rejects.
+  external: ["better-sqlite3"],
   // Whatever is left of import.meta after the plugin (a __dirname derivation
   // or two) points at the bundle itself.
   define: { "import.meta.url": "__levixBundleUrl" },

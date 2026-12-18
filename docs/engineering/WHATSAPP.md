@@ -188,7 +188,7 @@ resends with the same `append`, and a buffered batch can carry one label.
 
 ### Baileys v7 (IMPORTANT)
 
-This project uses **Baileys v7.2.1**, which has breaking changes from v6:
+This project uses **Baileys v7.2.4**, which has breaking changes from v6:
 
 1. **LID System**: WhatsApp now uses LIDs (Local Identifiers) for privacy
    - Database: `lid_mapping` table stores LID ↔ Phone Number mappings
