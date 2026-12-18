@@ -236,7 +236,8 @@ android {
 
     sourceSets {
         getByName("main") {
-            jniLibs.srcDirs("src/main/jniLibs", nodeRuntimeRoot)
+            // src/main/jniLibs is already a default directory.
+            jniLibs.directories.add(nodeRuntimeRoot.absolutePath)
         }
     }
 
