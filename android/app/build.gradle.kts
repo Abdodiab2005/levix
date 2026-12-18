@@ -213,11 +213,11 @@ android {
         applicationId = "net.leviro.levix"
         minSdk = 29
         targetSdk = 36
-        // Core APK versionCode 103 for v5.2.6; the Google Play combined build
-        // uses 104 (levix-plus requires the Play versionCode to be strictly
-        // greater than Core's); v5.2.4 shipped Core APK 99 and Google Play 100.
-        versionCode = 103
-        versionName = "5.2.6"
+        // Core APK versionCode 105 for v5.2.7; the Google Play combined build
+        // uses 106 (levix-plus requires the Play versionCode to be strictly
+        // greater than Core's); v5.2.6 shipped Core APK 103 and Google Play 104.
+        versionCode = 105
+        versionName = "5.2.7"
     }
 
     // App languages ship whole. enableSplit = false keeps the translations in
