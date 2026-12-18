@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2.7
+
+- **Android 15 and 16 screen fixes:** The app draws behind the status and navigation bars the same way on every supported Android version and no longer uses the window APIs Android 15 deprecates. In Media Hub the last search results stay above the keyboard, and the status viewer keeps its title and its Save and Share buttons clear of the camera cutout and the navigation bar.
+- **Smaller Android app:** Built with Android Gradle Plugin 9.5 and Gradle 9.6; unused resources are now removed from the release build, which makes each APK about 0.5 MB smaller.
+
 ## 5.2.6
 
 - **Anti-forward rule for groups:** Group admins turn it on with `!group antiforward on` or from the Groups screen in the panel; members' forwarded messages are then deleted automatically; the action can be WARN or KICK instead; admins and the owner are exempt; off by default.
