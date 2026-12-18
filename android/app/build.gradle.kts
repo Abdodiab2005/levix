@@ -186,6 +186,19 @@ val plusProductId = providers.gradleProperty("levixPlusProductId").orNull
     ?.takeIf { it.matches(Regex("^[a-z0-9][a-z0-9._]{0,63}$")) } ?: ""
 val isolatedDebug = providers.gradleProperty("levixIsolatedDebug").orNull == "true"
 
+// An app bundle never uses ABI splits: Google Play cuts per-device APKs from
+// it. AGP also cannot shrink resources for ABI-split APKs and a bundle in one
+// build (https://issuetracker.google.com/402800800). So a build that makes a
+// bundle turns the splits off, and one Gradle invocation may not make both.
+val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+val buildsBundle = requestedTasks.any { it.startsWith("bundle") }
+if (buildsBundle && requestedTasks.any { it.startsWith("assemble") || it.startsWith("install") }) {
+    throw GradleException(
+        "Build the per-ABI APKs and the app bundle in separate Gradle invocations " +
+            "(for example ./gradlew :app:bundleRelease, then ./gradlew :app:assembleRelease).",
+    )
+}
+
 android {
     namespace = "net.leviro.levix"
     compileSdk = 36
@@ -224,10 +237,11 @@ android {
 
     // One APK per ABI — each carries only its own Node runtime, so both
     // artifacts stay ~half the size of a universal build. The AAB keeps
-    // every ABI (Google Play generates per-device APKs from it).
+    // every ABI (Google Play generates per-device APKs from it), so a bundle
+    // build leaves the splits off (buildsBundle above).
     splits {
         abi {
-            isEnable = true
+            isEnable = !buildsBundle
             reset()
             include(*levixAbis.toTypedArray())
             isUniversalApk = false

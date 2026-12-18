@@ -227,7 +227,11 @@ jobs:
         run: ./gradlew :app:assembleDebug --stacktrace
       - name: Build Android release APKs and AAB (debug key)
         working-directory: android
-        run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
+        # Two invocations: a bundle build turns the ABI splits off
+        # (app/build.gradle.kts). The APKs come last, so mapping.txt matches them.
+        run: |
+          ./gradlew :app:bundleRelease --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
       - name: Verify R8 release evidence
         shell: bash
         run: |
