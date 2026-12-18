@@ -26,6 +26,7 @@
 // so the next photo doesn't pay for the failed upload again.
 
 const logger = require("./logger.cjs");
+const { mediaDownloadOptions } = require("./mediaTransport.cjs");
 
 // Used only when WhatsApp sent no MIME type at all.
 const FALLBACK_MIME = {
@@ -82,7 +83,7 @@ async function downloadMedia(
   signal?.throwIfAborted();
   if (Number(mediaMessage?.fileLength || 0) > maxBytes) throw new Error("MEDIA_TOO_LARGE");
   const stream = await downloadContentFromMessage(mediaMessage, downloadType, {
-    options: { signal },
+    options: mediaDownloadOptions({ signal }),
   });
   const chunks = [];
   let size = 0;

@@ -92,6 +92,15 @@ the mapping wrong fails quietly in both directions, so it is pinned by tests:
 | media **upload** | `fetchAgent` | classic `http.Agent` — on Node `uploadMedia()` takes the `https.request` branch; the dispatcher branch beside it is Bun/Deno only |
 | media **download**, app-state and history blobs | `options.dispatcher` | undici `Dispatcher` — this path is global `fetch`, which takes nothing else |
 
+Baileys' `downloadContentFromMessage` and `downloadMediaMessage` are module-level
+functions that do not receive the socket's `options.dispatcher` automatically.
+`src/core/socket.js` registers the live socket's dispatcher in
+`src/utils/mediaTransport.cjs`, and `src/core/session.js` clears it when
+detaching the socket on close or teardown. `geminiMedia.downloadMedia` and
+`setpp.cjs` attach `mediaDownloadOptions()` to `opts.options`, and fail closed
+if a proxy is enabled in settings without a registered dispatcher so media
+downloads never fall back to a direct connection.
+
 `http` and `https` proxies use `https-proxy-agent` + undici's `ProxyAgent`;
 `socks5` uses `socks-proxy-agent` + an undici `Agent` whose socket factory dials
 through the SOCKS server (undici's own ProxyAgent speaks CONNECT only).
