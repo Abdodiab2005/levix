@@ -24,7 +24,11 @@ const secrets = require("./src/config/secrets.cjs");
 const { renderFallbackPage } = require("./src/panel/fallback-page.cjs");
 const { PanelSessionStore } = require("./src/panel/session-store.cjs");
 const { getQrCode } = require("./src/utils/storage.cjs");
-const { clientKey, isDirectLocalRequest } = require("./src/utils/requestOrigin.cjs");
+const {
+  clientKey,
+  isDirectLocalRequest,
+  isLoopbackHost,
+} = require("./src/utils/requestOrigin.cjs");
 const {
   blockedFor,
   recordFailure,
@@ -43,10 +47,39 @@ const server = http.createServer(app);
 
 // Origin check for the socket: socket.io's `cors` option only covers polling,
 // and the browser doesn't apply CORS to a websocket at all.
+//
+// The Host header is chosen by the client, so it cannot by itself legitimize
+// an Origin: a DNS-rebinding page sends its own domain in BOTH Host and
+// Origin, and the pair matches itself (security audit F-b003d71ab9). A Host
+// only vouches for a same-Host Origin when it names this machine's loopback
+// interface — a rebinding page cannot make the browser send that — or a domain
+// the operator explicitly configured (public_domain / dashboard_origin).
+function isConfiguredOperatorHost(host) {
+  const value = String(host || "")
+    .trim()
+    .toLowerCase();
+  if (!value) return false;
+  const bare = value.replace(/:\d+$/, "");
+  const domain = String(settings.get("public_domain") || "")
+    .trim()
+    .toLowerCase();
+  if (domain && (value === domain || bare === domain)) return true;
+  const extra = String(settings.get("dashboard_origin") || "").trim();
+  if (extra) {
+    try {
+      if (value === new URL(extra).host.toLowerCase()) return true;
+    } catch {
+      // Not a URL: the origin === extra check above already covers it.
+    }
+  }
+  return false;
+}
+
 function isAllowedOrigin(origin, host) {
   if (!origin) return true; // curl / a mobile app: no browser to protect
   const extra = settings.get("dashboard_origin");
   if (extra && origin === extra) return true;
+  if (!isLoopbackHost(host) && !isConfiguredOperatorHost(host)) return false;
   return origin === `http://${host}` || origin === `https://${host}`;
 }
 
@@ -628,6 +661,7 @@ module.exports = {
   server,
   io,
   dashboardJson,
+  isAllowedOrigin,
   requireLoginApi,
   requireLoginPage,
   noStore,
