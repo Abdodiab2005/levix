@@ -222,4 +222,35 @@ section("!send refuses a forged media URL without fetching (F-6178f9de16)");
   equal("nothing was re-posted", sent.filter((payload) => payload.image).length, 0);
 }
 
+section("the sticker download path shares the same gate (X-a6dc8641d1)");
+
+{
+  // The sticker command fetches replied/forwarded media through the same
+  // geminiMedia.downloadMedia as !send, so the URL gate covers it too — a
+  // forged sticker proto pointing at loopback never leaves the helper.
+  const stickerBot = require("./src/utils/stickerBot.cjs");
+  await rejectsAsync(
+    "a forged sticker URL is refused before any fetch",
+    () =>
+      stickerBot.downloadTarget({
+        media: {
+          mimetype: "image/jpeg",
+          url: "http://127.0.0.1:3000/secret",
+          directPath: "/x",
+        },
+        type: "image",
+      }),
+    /MEDIA_URL_INVALID/,
+  );
+  await rejectsAsync(
+    "a forged sticker directPath is refused too",
+    () =>
+      stickerBot.downloadTarget({
+        media: { mimetype: "image/jpeg", url: "https://mmg.whatsapp.net/v/t/x", directPath: "//evil.example" },
+        type: "image",
+      }),
+    /MEDIA_URL_INVALID/,
+  );
+}
+
 finish();

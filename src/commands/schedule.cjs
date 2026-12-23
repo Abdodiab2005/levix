@@ -1,4 +1,5 @@
 // file: commands/schedule.js
+const { randomUUID } = require("node:crypto");
 const { scheduleNewJob, saveScheduledJob, getScheduledJobs } = require("../../scheduler.cjs");
 const { zonedTimeToDate } = require("../utils/datetime.cjs");
 const logger = require("../utils/logger.cjs");
@@ -59,7 +60,11 @@ module.exports = {
     }
 
     const newJob = {
-      id: Date.now().toString(),
+      // A bare Date.now() collides when two jobs are created in the same
+      // millisecond, and saveSchedule's upsert silently replaces the first
+      // job — its pending message never fires (security audit
+      // F-b3e9ad7ab3). A random id keeps both.
+      id: randomUUID(),
       type: "once",
       date: scheduleDate.toISOString(),
       message: message.slice(0, module.exports.MAX_MESSAGE_CHARS),

@@ -133,6 +133,21 @@ section("buildPrayerUrl");
   equal("method is present once", params.getAll("method").length, 1);
 }
 
+section("the outbound fetch carries a timeout (F-b4bd385789)");
+
+{
+  let options = null;
+  await run({
+    args: ["Cairo"],
+    handler: async (url, opts) => {
+      options = opts;
+      return { data: { data: { timings: TIMINGS } } };
+    },
+  });
+  ok("the request carries options", options !== null && typeof options === "object");
+  equal("with a 10s timeout", options.timeout, 10_000);
+}
+
 section("execute");
 
 {

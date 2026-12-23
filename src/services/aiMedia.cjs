@@ -4,12 +4,20 @@ const { isTrustedCaller } = require("./aiToolAuth.cjs");
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 const windows = new Map();
 const WINDOW_MS = 60_000;
+// A busy slot whose operation cannot plausibly still be running: the tool
+// timeout is capped at 120s, and even a non-cancellable operation gets twice
+// that to finish. Beyond that the slot is a stuck sender, not real work, and
+// it must be evictable — busy slots that never expire let 1000 distinct
+// senders starve every other sender's media tools (security audit
+// F-79b0174d91).
+const BUSY_STALE_MS = 240_000;
 
 async function withMediaLimit(caller, action) {
   if (!isTrustedCaller(caller) || !caller.senderId) throw new Error("MEDIA_CALLER_REQUIRED");
   const now = Date.now();
   for (const [key, state] of windows) {
-    if (!state.busy && now - state.start >= WINDOW_MS) windows.delete(key);
+    const age = now - state.start;
+    if (age >= (state.busy ? BUSY_STALE_MS : WINDOW_MS)) windows.delete(key);
   }
   const key = caller.senderId;
   let state = windows.get(key);
