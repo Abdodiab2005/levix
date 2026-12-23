@@ -7,11 +7,29 @@
 // metadata (url, mediaKey, directPath), which is enough to download and
 // decrypt it again — nothing is cached and nothing is archived.
 const { downloadContentFromMessage } = require("@whiskeysockets/baileys");
-const { downloadMedia } = require("../utils/geminiMedia.cjs");
+const { downloadMedia, assertWhatsAppMediaUrl } = require("../utils/geminiMedia.cjs");
+const { prepareMediaDownloadOptions, mediaDownloadOptions } = require("../utils/mediaTransport.cjs");
 const { visibleText, pickMedia, quotedOf } = require("../utils/messageContent.cjs");
 const { createStatus } = require("../utils/statusMessage.cjs");
 const logger = require("../utils/logger.cjs");
 const { t } = require("../utils/i18n.cjs");
+
+// The media URL a forged message would make the bot fetch.
+function mediaUrlOf(target) {
+  return target?.media?.url || null;
+}
+
+// Download the target's media with the WhatsApp media boundary: the URL is
+// validated and its answers pinned on this host before the proxy transport
+// is used, so a short-TTL or split-horizon answer cannot connect the proxy
+// somewhere the validation never saw (security audit F-5703e4556a).
+async function downloadTargetMedia(target) {
+  const url = mediaUrlOf(target);
+  const pinned = await prepareMediaDownloadOptions(url);
+  return downloadMedia(downloadContentFromMessage, target.media, target.type, {
+    options: mediaDownloadOptions(pinned),
+  });
+}
 
 module.exports = {
   name: "send",
@@ -41,8 +59,12 @@ module.exports = {
     });
 
     try {
-      const buffer = await downloadMedia(downloadContentFromMessage, target.media, target.type);
       const media = target.media;
+      // A forged message can point url/directPath at an attacker host; the
+      // fetch boundary refuses anything that is not a WhatsApp CDN endpoint
+      // before a single byte leaves the bot (security audit F-6178f9de16).
+      assertWhatsAppMediaUrl(media);
+      const buffer = await downloadTargetMedia(target);
       const { mimetype, caption } = media;
 
       let content;
