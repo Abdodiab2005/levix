@@ -12,6 +12,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { claimTestPanel } from "./panel-setup-probe.mjs";
 import { createRecoveryArtifactProbe } from "./recovery-artifact-probe.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -203,15 +204,7 @@ let panelUrl = null;
 
   // Claim it, then ask the API what it loaded.
   const jar = [];
-  const claim = await fetch(`${base}/setup`, {
-    method: "POST",
-    redirect: "manual",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      password: "a-good-password",
-      confirm: "a-good-password",
-    }).toString(),
-  });
+  const claim = await claimTestPanel(base, "a-good-password", levix.output);
   ok("the first-run password can be set", claim.status === 303);
   for (const cookie of claim.headers.getSetCookie?.() || []) jar.push(cookie.split(";")[0]);
 

@@ -37,7 +37,9 @@ ok(
 );
 ok(
   "the internal host log is created inside that sub-directory",
-  hostLogSrc.includes('val internalDir = File(app.filesDir, "logs")') &&
+  hostLogSrc.includes('private const val INTERNAL_DIR = "logs"') &&
+    hostLogSrc.includes("File(app.filesDir, INTERNAL_DIR)") &&
+    hostLogSrc.includes("val internalDir = internalLogDir(app)") &&
     hostLogSrc.includes("internalFile = File(internalDir, FILE_NAME)"),
 );
 ok(

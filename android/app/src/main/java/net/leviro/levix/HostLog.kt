@@ -58,6 +58,8 @@ object HostLog {
     @Volatile
     private var redactHome = ""
 
+    private fun internalLogDir(app: Context): File = File(app.filesDir, INTERNAL_DIR)
+
     fun init(context: Context) {
         val app = context.applicationContext
         synchronized(lock) {
@@ -65,7 +67,7 @@ object HostLog {
             // path that serves shared internal logs is narrowed to `logs/`, so
             // a shared URI can never address levix.db or levix.key next to it
             // (security audit F-9bd0f0b5b1).
-            val internalDir = File(app.filesDir, "logs")
+            val internalDir = internalLogDir(app)
             internalDir.mkdirs()
             internalFile = File(internalDir, FILE_NAME)
             migrateLegacyInternal(app)
@@ -94,7 +96,7 @@ object HostLog {
      * where the old, wide FileProvider path could address it.
      */
     private fun migrateLegacyInternal(app: Context) {
-        val internalDir = File(app.filesDir, INTERNAL_DIR)
+        val internalDir = internalLogDir(app)
         for (name in listOf(FILE_NAME, "$FILE_NAME.1")) {
             val legacy = File(app.filesDir, name)
             val fresh = File(internalDir, name)
@@ -131,22 +133,18 @@ object HostLog {
     fun getLogFile(context: Context): File {
         val app = context.applicationContext
         synchronized(lock) {
-            val ext = externalFile
-                ?: File(app.getExternalFilesDir("logs") ?: File(app.filesDir, INTERNAL_DIR), FILE_NAME)
-            if (ext.exists() && ext.length() > 0L) return ext
-            val internal = internalFile ?: File(app.filesDir, INTERNAL_DIR, FILE_NAME)
-            if (internal.exists()) {
-                // Ensure external has a fresh copy
-                try {
-                    val target = File(app.getExternalFilesDir("logs") ?: File(app.filesDir, INTERNAL_DIR), FILE_NAME)
-                    target.parentFile?.mkdirs()
-                    internal.copyTo(target, overwrite = true)
-                    return target
-                } catch (_: Exception) {
-                    return internal
-                }
+            val internal = internalFile ?: File(internalLogDir(app), FILE_NAME)
+            val external = externalFile
+                ?: app.getExternalFilesDir("logs")?.let { File(it, FILE_NAME) }
+                ?: return internal
+            if ((external.exists() && external.length() > 0L) || !internal.exists()) return external
+            return try {
+                external.parentFile?.mkdirs()
+                internal.copyTo(external, overwrite = true)
+                external
+            } catch (_: Exception) {
+                internal
             }
-            return ext
         }
     }
 
@@ -166,7 +164,7 @@ object HostLog {
     fun clear(context: Context) {
         synchronized(lock) {
             val app = context.applicationContext
-            val internal = internalFile ?: File(app.filesDir, INTERNAL_DIR, FILE_NAME)
+            val internal = internalFile ?: File(internalLogDir(app), FILE_NAME)
             val external = externalFile
                 ?: app.getExternalFilesDir("logs")?.let { File(it, FILE_NAME) }
             var failure: Exception? = null

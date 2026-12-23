@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { claimTestPanel } from "./panel-setup-probe.mjs";
 import { createRecoveryArtifactProbe } from "./recovery-artifact-probe.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -170,15 +171,7 @@ let base = null;
   const page = await fetch(`${base}/setup`);
   ok("the setup page renders", page.status === 200);
 
-  const claim = await fetch(`${base}/setup`, {
-    method: "POST",
-    redirect: "manual",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      password: "a-good-password",
-      confirm: "a-good-password",
-    }).toString(),
-  });
+  const claim = await claimTestPanel(base, "a-good-password", levixProcess.output);
   ok("a password can be chosen", claim.status === 303);
 
   await levixProcess.stop();
