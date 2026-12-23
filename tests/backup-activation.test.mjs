@@ -80,12 +80,29 @@ equal("restored reaction rules require fresh opt-in", db.prepare("SELECT enabled
 equal("scheduler sees backup rows", scheduledRows, "backup");
 equal("schedule replaced", db.prepare("SELECT id FROM schedules").get().id, "backup");
 equal("sticker rows replaced", db.prepare("SELECT id FROM stickers").get().id, "4".repeat(16));
-ok("admin roster seeded from backup", require("./src/utils/permissions.cjs")
+ok("a planted admin row does not seed from the backup", !require("./src/utils/permissions.cjs")
   .isBotAdminUserSync("201000000088@s.whatsapp.net"));
+equal("the paired account keeps its restored owner row",
+  db.prepare("SELECT is_owner FROM user_metadata WHERE user_jid = ?").get(lid).is_owner, 1);
 ok("files replaced", filesAre("backup"));
 ok("legacy memory blocked", existsSync(join(dir, "memory", ".legacy-copied")));
 ok("pending and journal removed", !pendingExists() && !readJournal());
 equal("activation recorded", readLastActivation().status, "activated");
+
+section("a role this install already carries survives the restore");
+fixture();
+pair();
+db.prepare("INSERT INTO user_metadata (user_jid, is_admin, first_seen, last_seen) VALUES ('201000000088@s.whatsapp.net', 1, 1, 1)").run();
+await handleConnectionOpen(sock, () => {});
+ok("the live admin row keeps its role", require("./src/utils/permissions.cjs")
+  .isBotAdminUserSync("201000000088@s.whatsapp.net"));
+
+section("restored schedules land disarmed");
+fixture();
+pair();
+await handleConnectionOpen(sock, () => {});
+equal("a restored pending schedule is paused, not armed",
+  db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status, "paused");
 
 section("activation commit uses durable synchronous mode");
 fixture(); pair();
@@ -232,8 +249,8 @@ await sendStarted;
 ok("matching activation succeeds while send waits", activatePendingIfMatching());
 releaseSend();
 equal("old delivery is stale", (await delivery).reason, "stale");
-equal("restored schedule remains pending", db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status,
-  "pending");
+equal("restored schedule lands disarmed", db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status,
+  "paused");
 equal("restored media remains", readFileSync(join(dir, "media", "schedules", "backup"), "utf8"),
   "restored media");
 

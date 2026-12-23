@@ -123,12 +123,50 @@ function replaceTables(id) {
     // when the backup has no value for them: a restore never deletes what the backup lacks.
     const heldAccount = extensions.validRows(db).filter((row) => extensions.kindOf(row.key) === "acct");
     require("../extensions/host.cjs").host.accountReset("restore");
+    // Roles do not follow a backup: snapshot what this install already carries
+    // before the table is replaced, so the reconciliation below can tell a
+    // role this install granted from one a crafted file plants.
+    const paired = readPairedAccount();
+    const liveRoles = db
+      .prepare("SELECT user_jid, user_lid, phone_number, is_owner, is_admin FROM user_metadata")
+      .all()
+      .filter((row) => row.is_owner === 1 || row.is_admin === 1);
     // Delete children first, then insert parents first. Deferred constraints
     // cover references between account tables until COMMIT.
     for (const table of [...ACCOUNT_TABLES].reverse()) db.exec(`DELETE FROM main."${table}"`);
     for (const table of ACCOUNT_TABLES) {
       const names = columns(db, "main", table).map(({ name }) => `"${name.replaceAll('"', '""')}"`).join(", ");
       db.exec(`INSERT INTO main."${table}" (${names}) SELECT ${names} FROM pending."${table}"`);
+    }
+    // A backup is a file a stranger can hand the operator, so role rows do not
+    // follow it in: the paired account stays owner (whoever scanned the QR owns
+    // the bot — there is no owner list), and a restored row keeps a role flag
+    // only when this install already carried that role for the same person
+    // (security audit X-23740a5248, F-a69c123e97).
+    const pairedKeys = new Set([paired?.pn, paired?.lid].filter(Boolean));
+    const pairedDigits = paired?.pn ? paired.pn.split("@")[0] : null;
+    const liveRoleKeys = (flag) =>
+      new Set(
+        liveRoles
+          .filter((row) => row[flag] === 1)
+          .flatMap((row) => [row.user_jid, row.user_lid, row.phone_number].filter(Boolean)),
+      );
+    const keepOwner = liveRoleKeys("is_owner");
+    const keepAdmin = liveRoleKeys("is_admin");
+    const reconcileRoles = db.prepare(
+      "UPDATE user_metadata SET is_owner = ?, is_admin = ? WHERE user_jid = ?",
+    );
+    for (const row of db
+      .prepare(
+        "SELECT user_jid, user_lid, phone_number, is_owner, is_admin FROM user_metadata WHERE is_owner = 1 OR is_admin = 1",
+      )
+      .all()) {
+      const keys = [row.user_jid, row.user_lid, row.phone_number].filter(Boolean);
+      const isPaired =
+        keys.some((key) => pairedKeys.has(key)) || (pairedDigits && keys.includes(pairedDigits));
+      const owner = row.is_owner === 1 && (isPaired || keys.some((key) => keepOwner.has(key)));
+      const admin = row.is_admin === 1 && (isPaired || keys.some((key) => keepAdmin.has(key)));
+      if (!owner || !admin) reconcileRoles.run(owner ? 1 : 0, admin ? 1 : 0, row.user_jid);
     }
     // Plus account data: only the allowlisted keys, never plus:*, never a delete.
     const upsert = db.prepare(
@@ -139,6 +177,10 @@ function replaceTables(id) {
     // Replay metadata is not in backups. Require fresh operator opt-in after restore.
     db.exec("UPDATE reaction_rules SET enabled = 0");
     db.prepare("INSERT OR REPLACE INTO bot_settings(key,value) VALUES('reaction:enabled','false')").run();
+    // Restored schedules land disarmed the same way: a job from a file must
+    // not fire unsolicited messages from the owner's account until the
+    // operator arms it again (security audit X-da69de50e3).
+    db.exec("UPDATE schedules SET status = 'paused' WHERE status IN ('active', 'pending')");
     // JSON text, same as saveBotSetting, so a later read is a plain string.
     db.prepare(
       "INSERT OR REPLACE INTO bot_settings(key,value) VALUES('reaction:automation-revision',?)",
