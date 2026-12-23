@@ -18,6 +18,7 @@
   "schedule.wrongFormat": "Wrong format. Use:\n`!schedule \"HH:mm DD-MM-YYYY\" \"your message\"`",
   "schedule.wrongTime": "Wrong time format. Use `HH:mm DD-MM-YYYY` (for example `22:30 07-06-2025`).",
   "schedule.pastDate": "That date or time is invalid or in the past. Use `HH:mm DD-MM-YYYY` with a future date.",
+  "schedule.full":"There are too many scheduled messages ({count}). Delete one before scheduling another.",
   "schedule.couldNotSchedule": "I couldn't schedule that message. Check the time and try again.",
   "deleteschedule.missingId": "Give the ID of the scheduled message to delete. `!listschedules` shows the IDs.",
   "deleteschedule.notFound": "⚠️ No scheduled message has the ID `{id}`",

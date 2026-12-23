@@ -1,5 +1,6 @@
 {
   "debt.noDescription": "بدون وصف",
+  "debt.full":"هذه المحادثة فيها سجلات ديون كثيرة جداً ({count}). احذف واحداً قبل إضافة آخر.",
   "debt.amountInvalid": "❌ المبلغ يجب أن يكون رقم موجب",
   "debt.added": "✅ *تم إضافة الدين*\n\nالمدين: {debtor}\nالدائن: {creditor}\nالمبلغ: {amount}\nالوصف: {description}\nرقم السجل: #{id}",
   "debt.saveError": "❌ حدث خطأ أثناء تسجيل الدين",
@@ -85,6 +86,7 @@
   "todo.invalidNumber": "رقم المهمة غير صالح.",
   "todo.removed": "☑️ يا @{user}، تم حذف المهمة: *{task}*",
   "todo.empty": "قائمة مهامك فارغة يا @{user}.",
+  "todo.full":"قائمة مهامك ممتلئة ({count} مهمة). احذف واحدة قبل إضافة أخرى.",
   "todo.listHeader": "*📋 قائمة مهامك يا @{user}:*\n\n",
   "todo.error": "حدث خطأ أثناء معالجة قائمة المهام.",
   "rand.heads": "ملك 👑",

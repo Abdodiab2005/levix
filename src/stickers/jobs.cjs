@@ -7,6 +7,7 @@ const {
   JOB_MAX_QUEUED,
   JOB_TIMEOUT_MS,
   JOB_RETENTION_MS,
+  JOB_MAX_SENDER_JOBS,
 } = require("./limits.cjs");
 
 function createQueue({
@@ -15,11 +16,16 @@ function createQueue({
   timeoutMs = JOB_TIMEOUT_MS,
   retentionMs = JOB_RETENTION_MS,
   timeoutGraceMs = 5000,
+  maxSenderJobs = JOB_MAX_SENDER_JOBS,
 } = {}) {
   const records = new Map();
   const waiting = [];
   const running = new Set();
   let active = 0;
+  // Sender-job counters (security audit X-cdff55bae9): one sender cannot
+  // occupy the whole shared conversion queue.
+  let senderActive = 0;
+  let senderWaiting = 0;
 
   function failRecord(record, error) {
     record.state = "failed";
@@ -40,6 +46,10 @@ function createQueue({
       const entry = waiting.shift();
       const { record, resolve, reject } = entry;
       active++;
+      if (entry.isSender) {
+        senderWaiting -= 1;
+        senderActive += 1;
+      }
       record.state = "running";
       const controller = new AbortController();
       entry.controller = controller;
@@ -110,6 +120,7 @@ function createQueue({
             if (released) return;
             released = true;
             active--;
+            if (entry.isSender) senderActive -= 1;
             drain();
           };
           if (timedOut || controller.signal.aborted) {
@@ -132,9 +143,18 @@ function createQueue({
     }
   }
 
-  function submit(run, { kind } = {}) {
+  function submit(run, { kind, owner = null } = {}) {
     if (typeof run !== "function") throw new TypeError("run must be a function");
     if (active >= concurrency && waiting.length >= maxQueued) throw new StickerError("BUSY");
+    // One sender cannot occupy the whole shared queue: every non-owner
+    // (sender) contribution is capped, so the operator's panel creates and
+    // every other user's conversions still get slots
+    // (security audit X-cdff55bae9). Owner jobs (the paired account and the
+    // panel) are unlimited, as before. The owner argument is { owner: bool }.
+    const isSender = Boolean(owner && owner.owner === false);
+    if (isSender && senderActive + senderWaiting >= maxSenderJobs) {
+      throw new StickerError("BUSY");
+    }
     const id = randomUUID();
     const record = {
       id,
@@ -146,8 +166,9 @@ function createQueue({
       result: null,
     };
     records.set(id, record);
+    if (isSender) senderWaiting += 1;
     const promise = new Promise((resolve, reject) => {
-      waiting.push({ record, run, resolve, reject });
+      waiting.push({ record, run, resolve, reject, isSender });
       drain();
     });
     return { id, promise };
@@ -157,6 +178,7 @@ function createQueue({
     for (const entry of waiting.splice(0)) {
       const { record, reject } = entry;
       entry.run = null;
+      if (entry.isSender) senderWaiting -= 1;
       const error = new StickerError(code);
       failRecord(record, error);
       retainBriefly(record);

@@ -53,7 +53,7 @@ function forPanel() {
   // A session paired before its credentials carried a lid bound the panel to
   // its phone. When Baileys later fills in me.lid, that is the same pairing,
   // so the panel library moves onto the LID instead of being left behind.
-  return store.stickerOwnerReconcileSelf(lid || phone || null, lid ? phone : null);
+  return { ...store.stickerOwnerReconcileSelf(lid || phone || null, lid ? phone : null), kind: "self" };
 }
 
 function firstOf(ids, normalize) {
@@ -119,7 +119,7 @@ async function forMessage(msg, sock) {
     if (!lid) return { key: null };
   }
 
-  return store.stickerOwnerEnsure(lid);
+  return { ...store.stickerOwnerEnsure(lid), kind: "user" };
 }
 
 module.exports = { forPanel, forMessage, normalizedLid, normalizedPn };

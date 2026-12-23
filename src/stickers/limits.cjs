@@ -40,6 +40,10 @@ module.exports = Object.freeze({
   // The conversion queue.
   JOB_CONCURRENCY: 2,
   JOB_MAX_QUEUED: 16,
+  // Sender jobs (every non-owner contribution) share this ceiling so one
+  // sender cannot starve the queue for everyone else
+  // (security audit X-cdff55bae9).
+  JOB_MAX_SENDER_JOBS: 4,
   JOB_TIMEOUT_MS: 90_000,
   FFMPEG_STEP_TIMEOUT_MS: 60_000,
   JOB_RETENTION_MS: 10 * 60_000,

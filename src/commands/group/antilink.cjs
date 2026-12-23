@@ -77,6 +77,14 @@ const command = {
           return await sock.sendMessage(groupId, {
             text: t("bot.moderation.antilink.sayWhichDomainToAllow"),
           });
+        // Match the dashboard's 50-domain cap: the command path had none,
+        // so any member could grow the group settings without bound
+        // (security audit X-999d67c19f).
+        if (antilinkConfig.allowed_domains.length >= 50 && !antilinkConfig.allowed_domains.includes(domainToAllow)) {
+          return await sock.sendMessage(groupId, {
+            text: t("bot.moderation.antilink.full"),
+          });
+        }
         if (!antilinkConfig.allowed_domains.includes(domainToAllow)) {
           antilinkConfig.allowed_domains.push(domainToAllow);
         }

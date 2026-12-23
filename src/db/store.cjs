@@ -2550,6 +2550,11 @@ function stickerCount(owner) {
   return q("SELECT COUNT(*) AS n FROM stickers WHERE owner = ?").get(owner).n;
 }
 
+// Total sticker libraries on this install (security audit X-846e36ca7a).
+function stickerOwnerCount() {
+  return q("SELECT COUNT(*) AS n FROM sticker_owners").get().n;
+}
+
 function stickerFindBySha(owner, sha) {
   if (!owner) return null;
   return q("SELECT * FROM stickers WHERE sha256 = ? AND owner = ?").get(sha, owner) || null;
@@ -3306,6 +3311,7 @@ module.exports = {
   stickerOwnerReconcileSelf,
   stickerOwnerEnsure,
   stickerCount,
+  stickerOwnerCount,
   stickerFindBySha,
   stickerGet,
   stickerInsert,

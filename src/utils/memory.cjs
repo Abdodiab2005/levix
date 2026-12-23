@@ -59,6 +59,12 @@ const LEGACY_COPYING_MARKER = ".legacy-copying";
 
 // Guardrails so a runaway agent can't grow the prompt without bound.
 const MAX_ENTRY_CHARS = 2000;
+// Hard ceiling on the entries of one memory file. Every add rewrites the
+// whole file and every later read scans it, so an unbounded file is a
+// persistent-growth DoS (security audit F-32bc06ba91). When the ceiling is
+// reached the oldest entry is dropped first; the operator can still clear or
+// remove entries by hand.
+const MAX_ENTRIES_PER_FILE = 500;
 // Read per call so the dashboard can change it without a restart.
 const settings = require("../config/settings.cjs");
 const { t } = require("./i18n.cjs");
@@ -560,6 +566,26 @@ function addMemory({ scope = "chat", chatId, content, by, chatName } = {}) {
     ...rest.map((line) => `  ${line.trim()}`),
   ].join("\n");
 
+  // Bound the file: at the entry ceiling the oldest entries are dropped
+  // before the new one is written, so one chat can never grow the memory
+  // file (and every read of it) without limit
+  // (security audit F-32bc06ba91).
+  const existing = parseEntries(raw);
+  if (existing.length >= MAX_ENTRIES_PER_FILE) {
+    const keep = existing.slice(existing.length - (MAX_ENTRIES_PER_FILE - 1));
+    const dropCount = existing.length - keep.length;
+    const lines = raw.split("\n");
+    const dropSet = new Set();
+    for (const entry of existing.slice(0, dropCount)) {
+      for (let line = entry.start; line <= entry.end; line += 1) dropSet.add(line);
+    }
+    raw = lines.filter((_, index) => !dropSet.has(index)).join("\n");
+    logger.info(
+      { scope: normalizedScope, chatId, dropped: dropCount },
+      "[memory] file at the entry ceiling; dropped the oldest entries",
+    );
+  }
+
   writeRaw(filePath, `${raw}${body}\n`);
   logger.info({ scope: normalizedScope, chatId, id }, "[memory] saved a new entry");
   return { id, content: text, scope: normalizedScope, file: filePath };
@@ -770,6 +796,7 @@ module.exports = {
   },
   LEGACY_COPY_MARKER,
   LEGACY_COPYING_MARKER,
+  MAX_ENTRIES_PER_FILE,
   ensureDirs,
   normalizeScope,
   memoryFilePath,

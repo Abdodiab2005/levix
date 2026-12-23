@@ -1,5 +1,5 @@
 // file: commands/schedule.js
-const { scheduleNewJob, saveScheduledJob } = require("../../scheduler.cjs");
+const { scheduleNewJob, saveScheduledJob, getScheduledJobs } = require("../../scheduler.cjs");
 const { zonedTimeToDate } = require("../utils/datetime.cjs");
 const logger = require("../utils/logger.cjs");
 const { t } = require("../utils/i18n.cjs");
@@ -9,6 +9,10 @@ const DATETIME_RE = /^(\d{1,2}):(\d{2})\s+(\d{1,2})-(\d{1,2})-(\d{4})$/;
 module.exports = {
   name: "schedule",
   chat: "all",
+  // Any group admin could grow the owner's DB unboundedly and queue unlimited
+  // future posts from the owner's account (security audit X-9085c2d30a).
+  MAX_JOBS: 50,
+  MAX_MESSAGE_CHARS: 2000,
 
   async execute(sock, msg, args) {
     const creatorJid = msg.key.participant || msg.key.remoteJid;
@@ -58,11 +62,25 @@ module.exports = {
       id: Date.now().toString(),
       type: "once",
       date: scheduleDate.toISOString(),
-      message: message,
+      message: message.slice(0, module.exports.MAX_MESSAGE_CHARS),
       targetJid: targetJid,
       creatorJid: creatorJid,
       status: "pending",
     };
+
+    // Cap the queue: nothing prunes sent/failed rows, so an admin could
+    // grow the owner's database and the future post queue without bound
+    // (security audit X-9085c2d30a).
+    try {
+      const existing = getScheduledJobs();
+      if (existing.length >= module.exports.MAX_JOBS) {
+        return await sock.sendMessage(creatorJid, {
+          text: t("bot.schedules.schedule.full", { count: module.exports.MAX_JOBS }),
+        });
+      }
+    } catch (error) {
+      logger.warn({ err: error, command: "schedule" }, "failed to read the schedule count");
+    }
 
     // Schedule the job to run in the current session
     if (!scheduleNewJob(sock, newJob)) {

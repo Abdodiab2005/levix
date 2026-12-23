@@ -1,5 +1,6 @@
 {
   "debt.noDescription": "No description",
+  "debt.full":"This conversation has too many debt records ({count}). Delete one before adding another.",
   "debt.amountInvalid": "❌ The amount must be a positive number",
   "debt.added": "✅ *Debt added*\n\nDebtor: {debtor}\nCreditor: {creditor}\nAmount: {amount}\nDescription: {description}\nRecord: #{id}",
   "debt.saveError": "❌ Something went wrong while saving the debt",
@@ -85,6 +86,7 @@
   "todo.invalidNumber": "That task number isn't valid.",
   "todo.removed": "☑️ @{user}, removed the task: *{task}*",
   "todo.empty": "Your to-do list is empty, @{user}.",
+  "todo.full":"Your to-do list is full ({count} tasks). Remove one before adding another.",
   "todo.listHeader": "*📋 Your to-do list, @{user}:*\n\n",
   "todo.error": "Something went wrong with the to-do list.",
   "rand.heads": "Heads 👑",

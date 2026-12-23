@@ -15,6 +15,10 @@ module.exports = {
   name: "debt",
   aliases: ["دين", "owes"],
   chat: "private",
+  // Any WhatsApp user could grow the SQLite debts table without bound and
+  // echo it back (security audit X-9909c92cd3).
+  MAX_DEBTS_PER_CHAT: 100,
+  MAX_DESCRIPTION_CHARS: 300,
 
   async execute(sock, msg, args) {
     const remote = msg.key.remoteJid;
@@ -64,7 +68,10 @@ async function addDebt(sock, msg, args, creditorId, debtorId, chatKey) {
   }
 
   const amount = parseFloat(args[0]);
-  const description = args.slice(1).join(" ") || t("bot.tools.debt.noDescription");
+  const description = (args.slice(1).join(" ") || t("bot.tools.debt.noDescription")).slice(
+    0,
+    module.exports.MAX_DESCRIPTION_CHARS,
+  );
 
   if (isNaN(amount) || amount <= 0) {
     return sock.sendMessage(remote, {
@@ -73,6 +80,15 @@ async function addDebt(sock, msg, args, creditorId, debtorId, chatKey) {
   }
 
   try {
+    // Cap the records of one conversation: nothing else prunes this table
+    // and DMs bypass the group anti-spam entirely
+    // (security audit X-9909c92cd3).
+    const existing = storeListDebts(chatKey, { settled: false });
+    if (existing.length >= module.exports.MAX_DEBTS_PER_CHAT) {
+      return sock.sendMessage(remote, {
+        text: t("bot.tools.debt.full", { count: module.exports.MAX_DEBTS_PER_CHAT }),
+      });
+    }
     const debt = storeAddDebt({
       groupId: chatKey,
       debtorId,
