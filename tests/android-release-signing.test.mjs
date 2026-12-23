@@ -74,7 +74,7 @@ section("the first-run setup code never reaches the Android log (F-0296a1f00f)")
 {
   // The first-run block must gate the code print behind the Android check,
   // the same precedent the terminal QR already uses.
-  const firstRun = /if \(firstRun\) \{([\s\S]*?)\n  \}/.exec(indexSrc)?.[1] ?? "";
+  const firstRun = /if \(firstRun\) \{([\s\S]*?)\n {2}\}/.exec(indexSrc)?.[1] ?? "";
   ok("the first-run block exists", firstRun.length > 0);
   ok(
     "Android is detected before the code is printed",

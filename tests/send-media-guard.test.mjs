@@ -99,18 +99,16 @@ section("downloadMedia refuses forged media URLs (F-6178f9de16)");
 
 section("assertWhatsAppMediaUrl is the shared gate");
 
-{
-  ok("the helper is exported", typeof geminiMedia.assertWhatsAppMediaUrl === "function");
-  throws(
-    "a bad URL is refused by the helper",
-    () => geminiMedia.assertWhatsAppMediaUrl({ url: "http://127.0.0.1:3000/x" }),
-    /MEDIA_URL_INVALID/,
-  );
-  geminiMedia.assertWhatsAppMediaUrl({
-    url: "https://mmi.whatsapp.net/x",
-    directPath: "/y",
-  });
-}
+ok("the helper is exported", typeof geminiMedia.assertWhatsAppMediaUrl === "function");
+throws(
+  "a bad URL is refused by the helper",
+  () => geminiMedia.assertWhatsAppMediaUrl({ url: "http://127.0.0.1:3000/x" }),
+  /MEDIA_URL_INVALID/,
+);
+geminiMedia.assertWhatsAppMediaUrl({
+  url: "https://mmi.whatsapp.net/x",
+  directPath: "/y",
+});
 
 section("the proxy media transport pins validated answers (F-5703e4556a)");
 

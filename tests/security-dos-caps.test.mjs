@@ -17,8 +17,7 @@ useTempDataDir("levix-dos-caps");
 const store = require("./src/db/store.cjs");
 const permissions = require("./src/utils/permissions.cjs");
 await permissions.primePermissions();
-const settings = require("./src/config/settings.cjs");
-const { t, withLang } = require("./src/utils/i18n.cjs");
+const { withLang } = require("./src/utils/i18n.cjs");
 
 section("memory: one chat file is capped (F-32bc06ba91)");
 
@@ -201,7 +200,7 @@ section("sticker library: the owner count is capped (X-846e36ca7a)");
   const library = require("./src/stickers/library.cjs");
   const { db } = require("./src/db/db.cjs");
   const zlib = require("node:zlib");
-  const webp = zlib.gzipSync(Buffer.from("RIFF----WEBPVP8 " + "x".repeat(40)));
+  const webp = zlib.gzipSync(Buffer.from(`RIFF----WEBPVP8 ${"x".repeat(40)}`));
   const ownerKey = (index) => `capowner${index}`;
   const insert = db.prepare(
     "INSERT OR IGNORE INTO sticker_owners (id, kind, account, legacy_key, created_at) VALUES (?, 'user', ?, NULL, 1)",
