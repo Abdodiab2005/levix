@@ -183,6 +183,11 @@ section("two LIDs mapped to one phone do not share a library");
   equal("a shared phone with no Baileys mapping has no key", asPhone.key, null);
   equal("a phone message did not rekey A's row", ownerOf(saved.sticker.id), a.key);
 
+  // Group binding requires the roster to prove the claimed sender
+  // (security audit X-1fb80ed027).
+  require("./src/utils/groupMetadataCache.cjs").setCached("120363000111222@g.us", {
+    participants: [{ id: lidB, phoneNumber: pn }],
+  });
   const grouped = await owner.forMessage({
     key: {
       remoteJid: "120363000111222@g.us",
@@ -248,6 +253,9 @@ section("the paired account shares the panel library");
     key: { remoteJid: "201666000444:12@s.whatsapp.net" },
   });
   equal("someone else with only a phone is not identified", stranger.key, null);
+  require("./src/utils/groupMetadataCache.cjs").setCached("120363999@g.us", {
+    participants: [{ id: "555666777888@lid", phoneNumber: "201444000333@s.whatsapp.net" }],
+  });
   const group = await owner.forMessage({
     key: {
       remoteJid: "120363999@g.us",

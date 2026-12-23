@@ -1181,6 +1181,18 @@ function storeLidPnMapping(lid, pn, deviceIndex = 0) {
   // normalized form so "555:9@lid" still stores as "555:9@lid".
   if (!acceptableMappingSide(lid, "@lid") || !acceptableMappingSide(pn, "@s.whatsapp.net"))
     return false;
+  // An LID bound to one phone never follows a later pair for another phone.
+  // The wire (lid-mapping.update, contacts.upsert) is format-validated only,
+  // and role rows resolve through these pairs: a silent rebind would hand
+  // whoever sent it the bound identity's owner/admin privileges
+  // (security audit F-1cac864d69). The first binding stands; a genuinely
+  // changed pairing arrives as a new LID, which is the model every reader of
+  // this table already uses. Log-only: pairs are identifiers.
+  const existing = q("SELECT pn FROM lid_mapping WHERE lid = ?").get(lid);
+  if (existing && normalizeJid(existing.pn) !== normalizeJid(pn)) {
+    logger.debugOnly.debug({ lid }, "[LID] Refused rebind of a bound LID");
+    return false;
+  }
   q(
     `INSERT INTO lid_mapping (lid, pn, device_index, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(lid) DO UPDATE SET

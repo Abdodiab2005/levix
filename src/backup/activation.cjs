@@ -132,9 +132,18 @@ function replaceTables(id) {
       .all()
       .filter((row) => row.is_owner === 1 || row.is_admin === 1);
     // Delete children first, then insert parents first. Deferred constraints
-    // cover references between account tables until COMMIT.
-    for (const table of [...ACCOUNT_TABLES].reverse()) db.exec(`DELETE FROM main."${table}"`);
+    // cover references between account tables until COMMIT. The LID/PN
+    // mapping is skipped on both sides: it is this install's identity
+    // history, rebuilt from the wire, and a backup — a file a stranger can
+    // hand the operator — must not rebind a LID to the attacker's phone
+    // (security audit F-1cac864d69, X-23740a5248). storeLidPnMapping now
+    // refuses rebinds too, so the two rules agree.
+    for (const table of [...ACCOUNT_TABLES].reverse()) {
+      if (table === "lid_mapping") continue;
+      db.exec(`DELETE FROM main."${table}"`);
+    }
     for (const table of ACCOUNT_TABLES) {
+      if (table === "lid_mapping") continue;
       const names = columns(db, "main", table).map(({ name }) => `"${name.replaceAll('"', '""')}"`).join(", ");
       db.exec(`INSERT INTO main."${table}" (${names}) SELECT ${names} FROM pending."${table}"`);
     }

@@ -241,6 +241,52 @@ section("the linked account is the panel library");
   unpair();
 }
 
+section("group binding requires a proven sender");
+
+{
+  const rosterCache = require("./src/utils/groupMetadataCache.cjs");
+  const g1 = "120363000000101@g.us";
+  // No roster anywhere, no fetchable socket: fail closed.
+  const unproven = await owner.forMessage({
+    key: { remoteJid: g1, participant: LID_A, participantAlt: PHONE_P },
+  });
+  equal("a claimed LID with no roster is not identified", unproven.key, null);
+
+  rosterCache.setCached(g1, { participants: [{ id: LID_B, phoneNumber: PHONE_Q }] });
+  const claimed = await owner.forMessage({
+    key: { remoteJid: g1, participant: LID_A, participantAlt: PHONE_P },
+  });
+  equal("a claimed LID outside the roster is not identified", claimed.key, null);
+
+  const member = await owner.forMessage({
+    key: { remoteJid: g1, participant: LID_B, participantAlt: PHONE_Q },
+  });
+  ok("a roster member binds to a library", /^[0-9a-f]{16}$/.test(member.key));
+
+  // The claimed LID is not trusted even next to a proven alternate: the
+  // roster's own identifier is the one bound (security audit X-1fb80ed027).
+  rosterCache.setCached("120363000000102@g.us", {
+    participants: [{ id: LID_B, phoneNumber: PHONE_Q }],
+  });
+  const altClaim = await owner.forMessage({
+    key: { remoteJid: "120363000000102@g.us", participant: LID_A, participantAlt: PHONE_Q },
+  });
+  equal("the roster proves the sender through the PN alternate", altClaim.key, member.key);
+
+  // A PN-only roster row: the LID comes from Baileys' current mapping, not
+  // from the claimed key fields.
+  rosterCache.setCached("120363000000103@g.us", { participants: [{ phoneNumber: PHONE_Q }] });
+  const viaMapping = await owner.forMessage(
+    { key: { remoteJid: "120363000000103@g.us", participantAlt: PHONE_Q } },
+    mappingSock(async () => "454545454545@lid"),
+  );
+  equal(
+    "a PN-only roster binds the currently mapped LID",
+    viaMapping.key,
+    (await owner.forMessage({ key: { remoteJid: "454545454545@lid" } })).key,
+  );
+}
+
 section("a linked phone with no lid is the panel");
 
 {

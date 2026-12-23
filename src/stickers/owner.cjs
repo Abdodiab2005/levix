@@ -8,14 +8,17 @@
 // `self` is the panel and the linked account. Its account is the paired
 // creds.me.lid, normalized, or creds.me.id only when the credentials carry no
 // lid. Everyone else is a `user` row whose account is the sender's normalized
-// LID (`<digits>@lid`, no device suffix). The LID is the one on the message.
-// A message that has only a phone JID asks Baileys for the current mapping of
-// that number. Levix's lid_mapping table is history and is not consulted: a
-// recycled phone number has a new LID, so it does not inherit the previous
-// holder's library. No LID means the sender is not identified.
+// LID (`<digits>@lid`, no device suffix). The LID is the one on the message,
+// except in groups, where the roster must prove the claimed sender first and
+// the roster's own LID is the one bound. A message that has only a phone JID
+// asks Baileys for the current mapping of that number. Levix's lid_mapping
+// table is history and is not consulted: a recycled phone number has a new
+// LID, so it does not inherit the previous holder's library. No LID means the
+// sender is not identified.
 
 const store = require("../db/store.cjs");
-const { getSenderCandidates } = require("../utils/permissions.esm.js");
+const { getSenderCandidates, findGroupParticipant } = require("../utils/permissions.esm.js");
+const { resolveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
 const normalizeJidModule = require("../utils/normalizeJid.esm.js");
 
 const normalizeJid = normalizeJidModule.default;
@@ -97,6 +100,25 @@ async function forMessage(msg, sock) {
     if (pairedPn && phone === pairedPn) return forPanel();
   }
   if (!lid) return { key: null };
+
+  // Message-key fields are wire text. A sticker library is private and
+  // durable, so a group sender is only bound once the group roster proves
+  // the claimed identity — the same membership evidence the role checks
+  // use — and the bound identity is the roster's own, not the claimed one
+  // (security audit X-1fb80ed027). No roster, no claim in it: not
+  // identified, like any other unproven sender.
+  const groupId = msg?.key?.remoteJid?.endsWith("@g.us") ? msg.key.remoteJid : null;
+  if (groupId) {
+    const metadata = await resolveGroupMetadata(sock, groupId);
+    const match = metadata ? findGroupParticipant(metadata, messageIds) : null;
+    if (!match) return { key: null };
+    const rosterLid = normalizedLid(match.lid) || normalizedLid(match.id);
+    lid =
+      rosterLid ||
+      (await lookupLid(sock, normalizedPn(match.phoneNumber) || normalizedPn(match.id)));
+    if (!lid) return { key: null };
+  }
+
   return store.stickerOwnerEnsure(lid);
 }
 
