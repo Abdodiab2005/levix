@@ -24,8 +24,8 @@ async function callerFor(jid) {
   };
   const sock = {
     async sendPresenceUpdate() {},
-    async sendMessage(j, content) {
-      return { key: { id: "sent", remoteJid: j } };
+    async sendMessage(_jid, _content) {
+      return { key: { id: "sent", remoteJid: _jid } };
     },
   };
   return resolveCaller({ msg, sock, text: "process this" });

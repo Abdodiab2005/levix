@@ -139,7 +139,7 @@ section("the outbound fetch carries a timeout (F-b4bd385789)");
   let options = null;
   await run({
     args: ["Cairo"],
-    handler: async (url, opts) => {
+    handler: async (_url, opts) => {
       options = opts;
       return { data: { data: { timings: TIMINGS } } };
     },
