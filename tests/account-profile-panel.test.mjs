@@ -15,6 +15,10 @@ import {
 useTempDataDir("levix-account-profile-panel");
 const store = require("./src/db/store.cjs");
 const { default: routes, setSession } = await import("../src/routes/dashboard.api.esm.js");
+// The panel decides once, at import, whether it listens beyond loopback (the
+// first-run setup-code fail-closed). These tests bind loopback via listen(),
+// so declare that bind before app.cjs loads.
+require("./src/config/settings.cjs").set("bind_address", "127.0.0.1");
 const { app, server, io, dashboardJson, requireLoginApi, noStore, installFinalHandlers } =
   require("./app.cjs");
 app.use("/dashboard/api", requireLoginApi, noStore, dashboardJson, routes);

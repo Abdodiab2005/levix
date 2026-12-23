@@ -140,6 +140,24 @@ if (PROXY_CONFIGURED) {
   app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 }
 
+// Whether the panel listens beyond the loopback interface. The default bind
+// is every interface (resolveBindAddress() in src/bootstrap/panel.js), and a
+// same-host reverse proxy in front of it adds no forwarding header by
+// default — remote traffic then arrives with a loopback peer and a loopback
+// Host while still being somebody else's request (security audit
+// F-ca565c1cd5, F-5b37a82fff, X-151d930868). When the panel is exposed,
+// "looks local" is not evidence of anything: the first run always asks for
+// the setup code, and the login throttle keeps loopback strangers in the
+// shared budget instead of one collapsed "local" key (X-87a40c6623).
+// Android serves the panel over a unix socket / 127.0.0.1 WebView only.
+function panelIsExposed() {
+  if (process.env.LEVIX_ANDROID === "1") return false;
+  const configured = String(settings.get("bind_address") || "").trim();
+  return !isLoopbackHost(configured || "0.0.0.0");
+}
+const PANEL_EXPOSED = panelIsExposed();
+app.set("levix panel exposed", PANEL_EXPOSED);
+
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "no-referrer");
@@ -256,9 +274,20 @@ function disconnectSessionSockets(sid) {
 // server's console, so claiming the bot requires access to the machine rather
 // than to the port. See src/utils/requestOrigin.cjs for why this can't be
 // `req.ip`.
+//
+// Fail closed when the panel listens beyond loopback: a same-host reverse
+// proxy with trust_proxy unset relays remote traffic that looks direct-local,
+// so there the code is required even from the machine itself. The code is
+// printed on the server's own console, which the operator at the machine can
+// read; a loopback-only bind (what `levix domain` leaves after it puts a
+// proxy in front, together with trust_proxy) keeps the code-free claim.
 
 function isLocalRequest(req) {
   return isDirectLocalRequest(req, { proxyConfigured: PROXY_CONFIGURED });
+}
+
+function requiresSetupCode(req) {
+  return PANEL_EXPOSED || !isLocalRequest(req);
 }
 
 // The code-owned static page from src/panel/fallback-page.cjs, for a build
@@ -321,7 +350,7 @@ function renderSetup(req, res, error, status = 200) {
     {
       error: error ? error.message || error : null,
       errorCode: error?.code ?? null,
-      needsCode: !isLocalRequest(req),
+      needsCode: requiresSetupCode(req),
       minLength: secrets.MIN_PASSWORD_LENGTH,
     },
     status,
@@ -355,7 +384,7 @@ app.post("/setup", (req, res, next) => {
 
   const { password, confirm, code } = req.body || {};
 
-  if (!isLocalRequest(req) && !secrets.setupCodeMatches(code)) {
+  if (requiresSetupCode(req) && !secrets.setupCodeMatches(code)) {
     recordFailure(req);
     logger.warn({ ip: peer }, "[dashboard] Setup attempted with a wrong code");
     const error = { code: "wrongSetupCode", message: "Wrong setup code." };

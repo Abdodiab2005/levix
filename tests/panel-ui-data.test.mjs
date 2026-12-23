@@ -15,6 +15,10 @@ useTempDataDir("levix-panel-ui-data");
 const store = require("./src/db/store.cjs");
 const { groupMetadataCache } = await import("../src/core/socket.js");
 const { default: routes, setSession } = await import("../src/routes/dashboard.api.esm.js");
+// The panel decides once, at import, whether it listens beyond loopback (the
+// first-run setup-code fail-closed). These tests bind loopback via listen(),
+// so declare that bind before app.cjs loads.
+require("./src/config/settings.cjs").set("bind_address", "127.0.0.1");
 const {
   app,
   server,

@@ -23,7 +23,10 @@
 //     too. It is the test that lets first run skip the setup code: a loopback
 //     address and Host, no forwarding header and no proxy configured. Nobody
 //     off the machine can send that, so strangers who spend the shared budget
-//     cannot lock out the owner sitting at it.
+//     cannot lock out the owner sitting at it. This exemption only holds while
+//     the panel is bound to loopback: an exposed panel cannot prove a loopback
+//     peer is the machine itself, so its loopback strangers keep the shared
+//     budget (see fromThisMachine below).
 //
 // Memory stays small without an eviction rule: an unrecognised failure also
 // spends the shared budget, so at most 20 unrecognised keys hold failures at
@@ -87,10 +90,18 @@ function deviceId(req, now = Date.now()) {
  * Is this request from the machine itself? Express keeps `trust proxy` false
  * unless app.cjs configured a proxy, so this is the same test as app.cjs's
  * isLocalRequest without importing the panel.
+ *
+ * Fail closed when the panel is exposed beyond loopback: a same-host reverse
+ * proxy with trust_proxy unset relays remote traffic that looks direct-local,
+ * and every one of those clients would otherwise share the single recognised
+ * "local" budget — five wrong guesses from any stranger would lock out the
+ * owner at the machine (X-87a40c6623). They keep the shared budget instead.
  */
 function fromThisMachine(req) {
   const proxyConfigured = (req?.app?.get?.("trust proxy") ?? false) !== false;
-  return isDirectLocalRequest(req, { proxyConfigured });
+  if (!isDirectLocalRequest(req, { proxyConfigured })) return false;
+  if (req?.app?.get?.("levix panel exposed")) return false;
+  return true;
 }
 
 /** Whose budget this request spends, and whether it is a recognised client. */
