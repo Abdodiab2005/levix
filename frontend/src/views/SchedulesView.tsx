@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Eye,
   Paperclip,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -484,6 +485,46 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     }
   };
 
+  const handleResume = async (id: string) => {
+    if (!isConnected) {
+      toast(t("schedulesRetryDisconnected"), "warning");
+      return;
+    }
+    try {
+      await api.resumeSchedule(id);
+      toast(t("schedulesResumed"), "success");
+    } catch (err: any) {
+      toast(userErrorMessage(t, err, "scheduleResumeError"), "error");
+    }
+    loadSchedules();
+  };
+
+  const canRetry = (s: ScheduleItem) =>
+    s.status === "failed" ||
+    (s.type === "recurring" && s.status === "active" && s.lastDeliveryStatus === "failed");
+
+  const deliveryStatus = (s: ScheduleItem) => {
+    const failed = canRetry(s);
+    const active = s.status === "active" || s.status === "pending";
+    const paused = s.status === "paused" || s.status === "paused_restored";
+    const label =
+      s.status === "paused_restored"
+        ? t("schedulesStatusRestored")
+        : paused
+          ? t("paused")
+          : failed
+            ? t("deliveryFailed")
+            : active
+              ? t("deliveryActive")
+              : s.status;
+    return (
+      <StatusPill tone={failed ? "danger" : active ? "ok" : "neutral"}>
+        {failed ? <AlertCircle size={13} /> : paused ? null : <CheckCircle2 size={13} />}
+        <span>{label}</span>
+      </StatusPill>
+    );
+  };
+
   const handlePickPhoneContact = async () => {
     const host = (window as { LevixHost?: { pickContact?: () => void } }).LevixHost;
     if (!host?.pickContact) {
@@ -924,7 +965,16 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    {s.lastDeliveryStatus === "failed" && (
+                    {s.status === "paused_restored" && (
+                      <IconButton
+                        label={t("schedulesResume")}
+                        icon={<Play size={16} />}
+                        onClick={() => {
+                          void handleResume(s.id);
+                        }}
+                      />
+                    )}
+                    {canRetry(s) && (
                       <IconButton
                         label={t("retryDelivery")}
                         icon={<RefreshCw size={16} />}
@@ -967,28 +1017,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                   <Badge tone={s.type === "recurring" ? "info" : "neutral"}>
                     {s.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
                   </Badge>
-                  <StatusPill
-                    tone={
-                      s.lastDeliveryStatus === "failed"
-                        ? "danger"
-                        : s.status === "active"
-                          ? "ok"
-                          : "neutral"
-                    }
-                  >
-                    {s.lastDeliveryStatus === "failed" ? (
-                      <AlertCircle size={13} />
-                    ) : (
-                      <CheckCircle2 size={13} />
-                    )}
-                    <span>
-                      {s.lastDeliveryStatus === "failed"
-                        ? t("deliveryFailed")
-                        : s.status === "active"
-                          ? t("deliveryActive")
-                          : s.status}
-                    </span>
-                  </StatusPill>
+                  {deliveryStatus(s)}
                 </div>
               </Card>
             ))}
@@ -1035,35 +1064,23 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                         </Badge>
                       </td>
                       <td className="px-4 py-4">
-                        <StatusPill
-                          tone={
-                            s.lastDeliveryStatus === "failed"
-                              ? "danger"
-                              : s.status === "active"
-                                ? "ok"
-                                : "neutral"
-                          }
-                        >
-                          {s.lastDeliveryStatus === "failed" ? (
-                            <AlertCircle size={13} />
-                          ) : (
-                            <CheckCircle2 size={13} />
-                          )}
-                          <span>
-                            {s.lastDeliveryStatus === "failed"
-                              ? t("deliveryFailed")
-                              : s.status === "active"
-                                ? t("deliveryActive")
-                                : s.status}
-                          </span>
-                        </StatusPill>
+                        {deliveryStatus(s)}
                       </td>
                       <td className="px-4 py-4 text-center">
                         <div
                           className="flex items-center justify-center gap-1"
                           onClick={(event) => event.stopPropagation()}
                         >
-                          {s.lastDeliveryStatus === "failed" && (
+                          {s.status === "paused_restored" && (
+                            <IconButton
+                              label={t("schedulesResume")}
+                              icon={<Play size={16} />}
+                              onClick={() => {
+                                void handleResume(s.id);
+                              }}
+                            />
+                          )}
+                          {canRetry(s) && (
                             <IconButton
                               label={t("retryDelivery")}
                               icon={<RefreshCw size={16} />}
@@ -1462,7 +1479,17 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         maxWidth="560px"
         footer={
           <div className="flex w-full items-center justify-between gap-2">
-            {detailSchedule?.lastDeliveryStatus === "failed" ? (
+            {detailSchedule?.status === "paused_restored" ? (
+              <IconButton
+                label={t("schedulesResume")}
+                icon={<Play size={16} />}
+                onClick={() => {
+                  const id = detailSchedule.id;
+                  setDetailSchedule(null);
+                  void handleResume(id);
+                }}
+              />
+            ) : detailSchedule && canRetry(detailSchedule) ? (
               <IconButton
                 label={t("retryDelivery")}
                 icon={<RefreshCw size={16} />}
@@ -1536,28 +1563,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
               {detailSchedule.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
             </DetailRow>
             <DetailRow label={t("thDelivery")}>
-              <StatusPill
-                tone={
-                  detailSchedule.lastDeliveryStatus === "failed"
-                    ? "danger"
-                    : detailSchedule.status === "active"
-                      ? "ok"
-                      : "neutral"
-                }
-              >
-                {detailSchedule.lastDeliveryStatus === "failed" ? (
-                  <AlertCircle size={13} />
-                ) : (
-                  <CheckCircle2 size={13} />
-                )}
-                <span>
-                  {detailSchedule.lastDeliveryStatus === "failed"
-                    ? t("deliveryFailed")
-                    : detailSchedule.status === "active"
-                      ? t("deliveryActive")
-                      : detailSchedule.status}
-                </span>
-              </StatusPill>
+              {deliveryStatus(detailSchedule)}
             </DetailRow>
             {detailSchedule.lastRunAt && (
               <DetailRow label={t("detailLastRun")}>

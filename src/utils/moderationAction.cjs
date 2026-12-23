@@ -18,7 +18,7 @@ const {
   markModerationNotice,
   markModerationKicked,
 } = require("./storage.cjs");
-const { roleIdentityAliases } = require("../db/store.cjs");
+const { roleIdentityAliases, canonicalWarningUserId } = require("../db/store.cjs");
 const {
   getSenderCandidatesSync,
   hasBotPrivilegesSync,
@@ -376,7 +376,7 @@ async function performKick(sock, ctx) {
     });
     if (accountEpochMoved(epoch)) return Boolean(result.kicked);
     if (result.kicked) {
-      markModerationKicked(ctx.groupId, ctx.messageId);
+      markModerationKicked(ctx.groupId, ctx.messageId, ctx.identity);
       return true;
     }
     logger.warn({ rule: ctx.rule, error: result.error }, "moderation kick skipped");
@@ -458,14 +458,9 @@ async function enforceHits(sock, opts) {
 
   if (accountEpochMoved(epoch)) return idleResult();
 
-  const committed = commitModerationDecision(groupId, messageId, (isDuplicate) => {
-    // Dedupe per acting identity: a reused message id (redelivery, or a
-    // flooder replaying one id) must not swallow a second member's
-    // enforcement (security audit F-e418f5e315).
-    const identityKey = candidates.join("|");
-    if (isDuplicate({ identity: identityKey })) {
-      return { duplicate: true, identity: identityKey };
-    }
+  // Use the warning ledger's canonical identity so verified aliases share a decision.
+  const identity = canonicalWarningUserId(mentionJid);
+  const committed = commitModerationDecision(groupId, messageId, identity, () => {
     const existingEvents = getUserWarnings(groupId, mentionJid);
     const flag = getModerationFlag(groupId, mentionJid);
     const flagWasOpen = Boolean(flag);
@@ -517,7 +512,6 @@ async function enforceHits(sock, opts) {
     const cooldownMs = (policy.flag.cooldownMinutes || 0) * 60 * 1000;
     const lastNotified = flag?.last_notified_at || 0;
     return {
-      identity: identityKey,
       outcome: decision,
       points: added,
       effective,
@@ -552,6 +546,7 @@ async function enforceHits(sock, opts) {
         mentionJid,
         rule: flag?.last_rule || "moderation",
         messageId,
+        identity: committed.identity,
         effective: flag?.warn_count || effectivePoints(events, policy, now),
         reasons: events.map((event) => event?.reason).filter(Boolean),
         repeatPoints: flag?.repeat_points || 0,
@@ -620,6 +615,7 @@ async function enforceHits(sock, opts) {
         markModerationNotice(groupId, messageId, committed.mentionJid, {
           flagNotice: announceFlag,
           at: now,
+          identity: committed.identity,
         });
       }
     } catch (err) {
@@ -646,6 +642,7 @@ async function enforceHits(sock, opts) {
       mentionJid,
       rule: committed.rule,
       messageId,
+      identity: committed.identity,
       effective: committed.effective,
       reasons: committed.reasons,
       repeatPoints: committed.repeatPoints,

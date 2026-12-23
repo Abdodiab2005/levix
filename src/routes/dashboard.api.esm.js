@@ -105,6 +105,7 @@ const {
   SCHEDULE_MEDIA_MAX_BYTES,
   deleteScheduledJob,
   retryScheduledJob,
+  resumeRestoredSchedule,
   scheduleMediaPath,
   scheduleNewJob,
   saveScheduledJob,
@@ -1641,6 +1642,42 @@ router.post(
     res.json({ success: true, schedule: scheduleView(result.job) });
   }),
 );
+
+router.post("/schedules/:id/resume", (req, res) => {
+  try {
+    const id = String(req.params.id ?? "");
+    if (!id || id.length > 128) return badRequest(res, "Invalid schedule ID");
+    if (!sessionState().connected || !currentSocket()) {
+      return res.status(409).json({
+        success: false,
+        error: "Connect WhatsApp before resuming a schedule",
+      });
+    }
+    const result = resumeRestoredSchedule(id);
+    if (result.reason === "not_found") {
+      return res.status(404).json({ success: false, error: "Schedule not found" });
+    }
+    if (result.reason === "no_connection") {
+      return res.status(409).json({ success: false, error: "Connect WhatsApp before resuming a schedule" });
+    }
+    if (result.reason === "not_restorable") {
+      return res.status(409).json({
+        success: false,
+        error: "Only a restored schedule can be resumed",
+      });
+    }
+    if (!result.ok) {
+      return res.status(409).json({
+        success: false,
+        error: "This schedule is expired or invalid and was not resumed",
+        schedule: scheduleView(result.job),
+      });
+    }
+    res.json({ success: true, schedule: scheduleView(result.job) });
+  } catch (error) {
+    fail(res, error, "Error resuming a schedule");
+  }
+});
 
 // ===========================================================================
 // Security — the panel's own password

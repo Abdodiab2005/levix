@@ -23,6 +23,7 @@
   "resetSend": "Send code to WhatsApp",
   "resetSendEmail": "Send code to email",
   "resetEmailHint": "The code goes to",
+  "resetEmailHintGeneric": "The code goes to your verified recovery email.",
   "resetCodeLabel": "Reset code",
   "resetCodePlaceholder": "6 digits",
   "newPassword": "New password",

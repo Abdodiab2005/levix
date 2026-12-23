@@ -112,8 +112,8 @@ section("restored schedules land disarmed");
 fixture();
 pair();
 await handleConnectionOpen(sock, () => {});
-equal("a restored pending schedule is paused, not armed",
-  db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status, "paused");
+equal("a restored pending schedule is paused for resume, not armed",
+  db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status, "paused_restored");
 
 section("activation commit uses durable synchronous mode");
 fixture(); pair();
@@ -261,7 +261,7 @@ ok("matching activation succeeds while send waits", activatePendingIfMatching())
 releaseSend();
 equal("old delivery is stale", (await delivery).reason, "stale");
 equal("restored schedule lands disarmed", db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status,
-  "paused");
+  "paused_restored");
 equal("restored media remains", readFileSync(join(dir, "media", "schedules", "backup"), "utf8"),
   "restored media");
 

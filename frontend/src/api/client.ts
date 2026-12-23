@@ -243,6 +243,7 @@ export const api = {
       applied: string[];
       skipped: Array<{ key: string; reason: string }>;
       restartNeeded: string[];
+      reenabledCommands?: string[];
       counts: { permissions: number; aliases: number; disabled: number };
     }>("/settings/import", payload),
   getCommands: () =>
@@ -293,6 +294,7 @@ export const api = {
   createSchedule: (payload: any) => api.post("/schedules", payload),
   deleteSchedule: (id: string) => api.delete(`/schedules/${encodeURIComponent(id)}`),
   retrySchedule: (id: string) => api.post(`/schedules/${encodeURIComponent(id)}/retry`),
+  resumeSchedule: (id: string) => api.post(`/schedules/${encodeURIComponent(id)}/resume`),
   getGroups: () => api.get<{ groups: GroupItem[] }>("/groups"),
   updateGroup: (jid: string, payload: any) =>
     api.patch(`/groups/${encodeURIComponent(jid)}`, payload),

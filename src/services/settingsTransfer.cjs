@@ -235,18 +235,23 @@ function applyImport(payload) {
     // MEMBERS for every remote member of this install, and the sharer —
     // themselves a member here — could run them (security audit
     // F-c4aad6cd5e). The importer raises levels it wants in the panel.
-    const valid = runtimeConfig.PERMISSION_LEVELS.includes(level);
-    if (valid) {
-      const current = runtimeConfig.getPermission(command);
-      const imported = runtimeConfig.PERMISSION_LEVELS.indexOf(level);
-      const active = runtimeConfig.PERMISSION_LEVELS.indexOf(current);
-      if (imported >= 0 && active >= 0 && imported < active) {
-        report.skipped.push({
-          key: `permission:${command}`,
-          reason: "Would lower a command's permission — set it in the panel",
-        });
-        continue;
-      }
+    // Only an explicit allowed level applies. Null, empty, unknown or non-string
+    // values would reset the override to the default (a silent lowering).
+    const imported = runtimeConfig.PERMISSION_LEVELS.indexOf(level);
+    if (imported < 0) {
+      report.skipped.push({
+        key: `permission:${command}`,
+        reason: "Not a valid permission level",
+      });
+      continue;
+    }
+    const active = runtimeConfig.PERMISSION_LEVELS.indexOf(runtimeConfig.getPermission(command));
+    if (imported < active) {
+      report.skipped.push({
+        key: `permission:${command}`,
+        reason: "Would lower a command's permission — set it in the panel",
+      });
+      continue;
     }
     try {
       runtimeConfig.setPermission(command, level);
@@ -267,32 +272,35 @@ function applyImport(payload) {
     }
   }
 
-  // The disabled list replaces the local one, so the two installs actually end
-  // up alike: everything the file doesn't name runs again. Re-enabling is the
-  // sharer's call to make, never a silent side effect — every command this
-  // import turns back on is reported by name (security audit F-c4aad6cd5e).
-  const disabledWanted = Array.isArray(commands.disabled) ? commands.disabled.map(String) : [];
-  const currentlyDisabled = runtimeConfig.disabledCommands();
-  const reenabled = [];
-  for (const command of currentlyDisabled) {
-    if (!disabledWanted.includes(command)) {
-      runtimeConfig.setEnabled(command, true);
-      reenabled.push(command);
+  // An explicit list replaces the local one in one write. Report what it
+  // re-enables only after the replacement succeeds.
+  const disabled = commands.disabled;
+  if (disabled !== undefined) {
+    if (Array.isArray(disabled) && disabled.every((name) => typeof name === "string" && name.trim())) {
+      const wanted = new Set(disabled);
+      const reenabled = runtimeConfig.disabledCommands().filter((name) => !wanted.has(name));
+      try {
+        runtimeConfig.setDisabledCommands(wanted);
+        commandReport.disabled = wanted.size;
+        report.applied.push("disabled_commands");
+        if (reenabled.length) report.reenabledCommands = reenabled;
+      } catch (error) {
+        report.skipped.push({ key: "disabled_commands", reason: error.message });
+      }
+    } else {
+      report.skipped.push({
+        key: "disabled_commands",
+        reason: "Expected a list of command names — local disabled commands kept",
+      });
     }
   }
-  for (const command of disabledWanted) {
-    runtimeConfig.setEnabled(command, false);
-    commandReport.disabled += 1;
-  }
-  if (commands.disabled !== undefined) report.applied.push("disabled_commands");
-  if (reenabled.length) report.reenabledCommands = reenabled;
 
   report.counts = commandReport;
   logger.info(
     {
       applied: report.applied.length,
       skipped: report.skipped.length,
-      reenabled: reenabled.length,
+      reenabled: report.reenabledCommands?.length ?? 0,
     },
     "[settings] import applied",
   );

@@ -387,6 +387,34 @@ async function retryScheduledJob(_sock, jobId) {
   return { ...result, job: storage.getSchedule(jobId) };
 }
 
+/**
+ * Operator action: arm a schedule that a backup restore left disarmed for the
+ * current paired account ('paused_restored'). Generic 'paused' jobs (old
+ * account, unlinked) are never resumed. Validation is scheduleNewJob's: an
+ * expired or invalid job is marked so and nothing is sent. Synchronous, so a
+ * repeated call sees the new status and is refused.
+ */
+function resumeRestoredSchedule(jobId) {
+  const job = storage.getSchedule(jobId);
+  if (!job) return { ok: false, reason: "not_found" };
+  if (job.status !== "paused_restored") return { ok: false, reason: "not_restorable", job };
+  if (!currentSock || !currentSock.user) return { ok: false, reason: "no_connection", job };
+  const status = job.type === "recurring" ? "active" : "pending";
+  // Persist the operator's choice before arming any task. If the process
+  // stops here, the next connection will restore the persisted active job.
+  updateJobStatus(job.id, status);
+  try {
+    if (!scheduleNewJob(currentSock, { ...job, status })) {
+      return { ok: false, reason: "invalid_time", job: storage.getSchedule(jobId) };
+    }
+  } catch (error) {
+    stopTask(job.id);
+    updateJobStatus(job.id, job.status);
+    throw error;
+  }
+  return { ok: true, job: storage.getSchedule(jobId) };
+}
+
 function deleteScheduledJob(jobId) {
   stopTask(jobId);
   storage.deleteSchedule(jobId);
@@ -420,6 +448,7 @@ module.exports = {
   scheduleNewJob,
   scheduleJobNow,
   retryScheduledJob,
+  resumeRestoredSchedule,
   getScheduledJobs,
   getScheduledJobsForChat,
   saveScheduledJob,

@@ -12,15 +12,20 @@ const dictionary = read("frontend/src/i18n/gateway.generated.ts");
 
 section("only a verified address is a login recovery option");
 ok(
-  "email channel requires verified address and mask",
-  login.includes("state.recoveryEmailVerified && state.recoveryEmail &&"),
+  "email channel requires only the verified flag (address may be null)",
+  login.includes("{state.recoveryEmailVerified && (") &&
+    !login.includes("state.recoveryEmailVerified && state.recoveryEmail"),
 );
 ok(
-  "email subtitle requires verified address and mask",
-  login.includes("state.recoveryEmailVerified && state.recoveryEmail") &&
-    login.includes('"resetSubtitleChannels"'),
+  "email subtitle follows the verified flag",
+  login.includes("state.recoveryEmailVerified\n") && login.includes('"resetSubtitleChannels"'),
 );
-ok("email mask comes from server state", login.includes("{state.recoveryEmail}"));
+ok(
+  "mask is optional; generic localized hint otherwise",
+  login.includes("{state.recoveryEmail ? (") &&
+    login.includes("{state.recoveryEmail}") &&
+    login.includes('t("resetEmailHintGeneric")'),
+);
 ok("WhatsApp channel is always offered", login.includes('onClick={() => send("whatsapp")}'));
 
 section("recovery requests and states");

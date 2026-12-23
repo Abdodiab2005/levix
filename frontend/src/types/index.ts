@@ -181,7 +181,7 @@ export interface ScheduleItem {
   when: string;
   whenAr?: string;
   whenByLocale?: Partial<Record<Language, string>>;
-  status: "active" | "paused" | "completed";
+  status: "active" | "pending" | "paused" | "paused_restored" | "sent" | "failed" | "expired" | "invalid" | "completed";
   createdAt?: number;
   lastRunAt?: number;
   lastDeliveryStatus?: "success" | "failed";

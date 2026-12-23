@@ -934,44 +934,60 @@ function clearAccountUserRows() {
   q("DELETE FROM debts").run();
 }
 
-function getModerationApplied(groupId, messageId) {
+// With an identity, the exact (group, message, identity) row wins; a legacy
+// v13-migrated row (identity NULL) is the fallback. Without one, any row.
+function getModerationApplied(groupId, messageId, identity) {
   if (!groupId || !messageId) return null;
-  const row = q(
-    `SELECT outcome, kicked, notified FROM moderation_applied
-     WHERE group_id = ? AND message_id = ?`,
-  ).get(groupId, messageId);
+  const cols = "outcome, kicked, notified, identity";
+  let row;
+  if (identity === undefined) {
+    row = q(`SELECT ${cols} FROM moderation_applied WHERE group_id = ? AND message_id = ?`).get(
+      groupId,
+      messageId,
+    );
+  } else {
+    row =
+      q(
+        `SELECT ${cols} FROM moderation_applied
+         WHERE group_id = ? AND message_id = ? AND identity = ?`,
+      ).get(groupId, messageId, identity) ||
+      q(
+        `SELECT ${cols} FROM moderation_applied
+         WHERE group_id = ? AND message_id = ? AND identity IS NULL`,
+      ).get(groupId, messageId);
+  }
   if (!row) return null;
-  return { outcome: row.outcome, kicked: row.kicked === 1, notified: row.notified === 1 };
+  return {
+    outcome: row.outcome,
+    kicked: row.kicked === 1,
+    notified: row.notified === 1,
+    identity: row.identity ?? null,
+  };
 }
 
-// One moderated message is claimed once. The callback reads and writes the
-// ledger; side effects (delete, notice, kick) happen after this commits.
-function commitModerationDecision(groupId, messageId, fn) {
+// Update the claimed row, including a legacy row whose identity is NULL.
+function updateModerationApplied(column, groupId, messageId, identity) {
+  q(
+    `UPDATE moderation_applied SET ${column} = 1
+     WHERE group_id = ? AND message_id = ? AND identity IS ?`,
+  ).run(groupId, messageId, identity);
+}
+
+// Claim once per sender. A migrated NULL identity remains a prior decision
+// for the message. Use the actual row's identity for all post-commit updates.
+function commitModerationDecision(groupId, messageId, identity, decide) {
   return withImmediateTransaction(() => {
-    // The closure decides and records its own result. It receives an
-    // isDuplicate(decision) predicate so a caller can scope the per-message
-    // dedupe to the acting identity: a flooder that reuses one message id
-    // must not have its second enforcement swallowed by the first message's
-    // decision (security audit F-e418f5e315). Without the predicate the
-    // first decision for the id wins, exactly as before.
-    const isDuplicate = (decision) => {
-      if (!messageId) return false;
-      const existing = getModerationApplied(groupId, messageId);
-      if (!existing) return false;
-      // Pre-identity rows (identity NULL) predate the scoped dedupe; they
-      // are trusted as the same decision, as before.
-      if (existing.identity === null || existing.identity === undefined) return true;
-      return Boolean(decision) && decision.identity !== undefined && existing.identity === decision.identity;
-    };
-    const result = fn(isDuplicate);
-    if (messageId && result && !result.duplicate) {
+    const existing = getModerationApplied(groupId, messageId, identity);
+    if (existing) return { duplicate: true, ...existing };
+    const result = decide();
+    if (messageId && result) {
       q(
         `INSERT INTO moderation_applied
            (group_id, message_id, identity, outcome, kicked, notified, applied_at)
          VALUES (?, ?, ?, ?, 0, 0, ?)`,
-      ).run(groupId, messageId, result.identity ?? null, result.outcome || "none", Date.now());
+      ).run(groupId, messageId, identity, result.outcome || "none", Date.now());
     }
-    return result;
+    return result && { ...result, identity };
   });
 }
 
@@ -979,14 +995,11 @@ function markModerationNotice(
   groupId,
   messageId,
   userId,
-  { flagNotice = false, at = Date.now() } = {},
+  { flagNotice = false, at = Date.now(), identity = null } = {},
 ) {
   if (!messageId) return;
   withImmediateTransaction(() => {
-    q(`UPDATE moderation_applied SET notified = 1 WHERE group_id = ? AND message_id = ?`).run(
-      groupId,
-      messageId,
-    );
+    updateModerationApplied("notified", groupId, messageId, identity);
     if (flagNotice && userId) {
       q(`UPDATE moderation_flags SET last_notified_at = ? WHERE group_id = ? AND user_id = ?`).run(
         at,
@@ -997,13 +1010,10 @@ function markModerationNotice(
   });
 }
 
-function markModerationKicked(groupId, messageId) {
+function markModerationKicked(groupId, messageId, identity = null) {
   if (!messageId) return;
   withImmediateTransaction(() => {
-    q(`UPDATE moderation_applied SET kicked = 1 WHERE group_id = ? AND message_id = ?`).run(
-      groupId,
-      messageId,
-    );
+    updateModerationApplied("kicked", groupId, messageId, identity);
   });
 }
 
@@ -1960,8 +1970,10 @@ function deleteSchedule(id) {
 
 /** Keep old jobs visible after unlink, but never arm them for a new account. */
 function pauseAllSchedules() {
-  return q("UPDATE schedules SET status = 'paused' WHERE status IN ('active', 'pending')").run()
-    .changes;
+  // 'paused_restored' is included so unlink revokes resume eligibility.
+  return q(
+    "UPDATE schedules SET status = 'paused' WHERE status IN ('active', 'pending', 'paused_restored')",
+  ).run().changes;
 }
 
 function countSchedules() {
@@ -3264,6 +3276,7 @@ module.exports = {
   getAllLidMappings,
   // User metadata & roles
   roleIdentityAliases,
+  canonicalWarningUserId,
   saveUserMetadata,
   rememberSavedName,
   applyContactRecord,

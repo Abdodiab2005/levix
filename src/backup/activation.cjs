@@ -188,8 +188,10 @@ function replaceTables(id) {
     db.prepare("INSERT OR REPLACE INTO bot_settings(key,value) VALUES('reaction:enabled','false')").run();
     // Restored schedules land disarmed the same way: a job from a file must
     // not fire unsolicited messages from the owner's account until the
-    // operator arms it again (security audit X-da69de50e3).
-    db.exec("UPDATE schedules SET status = 'paused' WHERE status IN ('active', 'pending')");
+    // operator arms it again (security audit X-da69de50e3). 'paused_restored'
+    // marks them as resumable from the panel for this paired account only;
+    // unlink/logged-out turns them into plain 'paused', never resumable.
+    db.exec("UPDATE schedules SET status = 'paused_restored' WHERE status IN ('active', 'pending')");
     // JSON text, same as saveBotSetting, so a later read is a plain string.
     db.prepare(
       "INSERT OR REPLACE INTO bot_settings(key,value) VALUES('reaction:automation-revision',?)",

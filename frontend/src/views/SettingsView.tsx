@@ -617,7 +617,13 @@ export const SettingsView: React.FC = () => {
       if (report.restartNeeded?.length) {
         bits.push(`${t("importRestartNeeded")}: ${report.restartNeeded.length}`);
       }
-      toast(`${t("importSuccess")} — ${bits.join(" · ")}`, "success");
+      if (report.reenabledCommands?.length) {
+        bits.push(`${t("importReenabled")}: ${report.reenabledCommands.join(", ")}`);
+      }
+      toast(
+        `${t("importSuccess")} — ${bits.join(" · ")}`,
+        report.reenabledCommands?.length ? "info" : "success",
+      );
       setImportPreview(null);
       await loadSettings();
     } catch (err: any) {

@@ -242,6 +242,10 @@ jobs:
         run: ./gradlew :app:assembleDebug --stacktrace
       - name: Build Android release APKs and AAB (debug key)
         working-directory: android
+        # Local validation artifacts only (never published): this step alone opts
+        # in to the debug-key fallback that the release signing gate refuses.
+        env:
+          LEVIX_ALLOW_DEBUG_SIGNING: "1"
         # Two invocations: a bundle build turns the ABI splits off
         # (app/build.gradle.kts). The APKs come last, so mapping.txt matches them.
         run: |

@@ -11,6 +11,7 @@ const hostLogSrc = readFileSync(
   "utf8");
 const indexSrc = readFileSync(join(ROOT, "src", "index.js"), "utf8");
 const releaseYml = readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8");
+const ciYml = readFileSync(join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
 
 function join(...parts) {
   return parts.join("/");
@@ -44,6 +45,18 @@ ok(
   releaseYml.includes("LEVIX_KEYSTORE_FILE=$HOME/.android/release.keystore") &&
     releaseYml.includes("refusing to ship a debug-signed release"),
 );
+
+{
+  const step =
+    /- name: Build Android release APKs and AAB \(debug key\)\n([\s\S]*?)\n {6}- name: /.exec(ciYml)?.[1] ?? "";
+  ok("CI debug-key release step exists", step.includes("bundleRelease"));
+  ok(
+    "only that CI step opts in to debug signing",
+    step.includes('LEVIX_ALLOW_DEBUG_SIGNING: "1"') &&
+      ciYml.split("LEVIX_ALLOW_DEBUG_SIGNING").length === 2,
+  );
+  ok("release workflow never opts in", !releaseYml.includes("LEVIX_ALLOW_DEBUG_SIGNING"));
+}
 
 section("the host log redacts before either mirror is written (F-98be3d725c)");
 

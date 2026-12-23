@@ -215,6 +215,38 @@ ok(
     revived.reenabledCommands.includes("help"),
 );
 
+section("invalid or reset permission values never lower a command");
+
+for (const bad of [null, "", "everyone", 3, undefined]) {
+  const r = transfer.applyImport({
+    format: "levix-settings",
+    version: 1,
+    settings: {},
+    commands: { permissions: { perm: bad, ping: bad } },
+  });
+  ok(
+    `${String(bad)} is skipped`,
+    r.skipped.some((s) => s.key === "permission:perm") && r.counts.permissions === 0,
+  );
+}
+equal("perm still OWNER_ONLY after bad values", runtimeConfig.getPermission("perm"), "OWNER_ONLY");
+equal("ping override kept", runtimeConfig.getPermission("ping"), "ADMINS_ONLY");
+
+section("absent or malformed disabled field keeps local disabled commands");
+
+runtimeConfig.setEnabled("qr", false);
+for (const commands of [
+  {},
+  { disabled: null },
+  { disabled: "qr" },
+  { disabled: { qr: 1 } },
+  { disabled: ["help", null] },
+  { disabled: [" "] },
+]) {
+  const r = transfer.applyImport({ format: "levix-settings", version: 1, settings: {}, commands });
+  ok("qr stays disabled", runtimeConfig.isDisabled("qr") && !r.reenabledCommands);
+}
+
 section("junk in the file is refused or reported");
 
 equal(

@@ -23,6 +23,7 @@
   "resetSend": "أرسل الكود إلى واتساب",
   "resetSendEmail": "أرسل الكود إلى البريد",
   "resetEmailHint": "يصل الكود إلى",
+  "resetEmailHintGeneric": "يصل الكود إلى بريد الاسترداد الموثّق الخاص بك.",
   "resetCodeLabel": "كود إعادة التعيين",
   "resetCodePlaceholder": "6 أرقام",
   "newPassword": "كلمة المرور الجديدة",

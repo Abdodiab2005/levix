@@ -1224,6 +1224,34 @@ section("the same message id is applied once");
     1,
   );
   equal("the claim row exists", store.getModerationApplied(groupId, "same-id").outcome, "warn");
+  const canonical = store.canonicalWarningUserId(USER_PN);
+  const row = store.getModerationApplied(groupId, "same-id", canonical);
+  equal("the row is keyed by the canonical identity", row.identity, canonical);
+  equal("the notice mark lands on that identity row", row.notified, true);
+}
+
+section("ledger dedupe is per identity and returns the stored flags");
+{
+  const groupId = "120363-ledger-identity@g.us";
+  store.commitModerationDecision(groupId, "m1", "a@s.whatsapp.net", () => ({ outcome: "kick" }));
+  store.markModerationKicked(groupId, "m1", "a@s.whatsapp.net");
+  const other = store.commitModerationDecision(groupId, "m1", "b@s.whatsapp.net", () => ({
+    outcome: "warn",
+  }));
+  ok("a second identity on the same message id is a separate decision", !other.duplicate);
+  const again = store.commitModerationDecision(groupId, "m1", "a@s.whatsapp.net", () => ({ outcome: "warn" }));
+  equal("a redelivery is a duplicate", again.duplicate, true);
+  equal("a redelivery returns the stored outcome", again.outcome, "kick");
+  equal("a redelivery returns the kicked flag", again.kicked, true);
+  equal("the other identity is not marked kicked", store.getModerationApplied(groupId, "m1", "b@s.whatsapp.net").kicked, false);
+
+  store.commitModerationDecision(groupId, "legacy", null, () => ({ outcome: "kick" }));
+  const legacy = store.commitModerationDecision(groupId, "legacy", "a@s.whatsapp.net", () => ({
+    outcome: "warn",
+  }));
+  equal("a pre-migration row is still the prior decision", legacy.duplicate, true);
+  store.markModerationKicked(groupId, "legacy", legacy.identity);
+  equal("the kick updates the pre-migration row", store.getModerationApplied(groupId, "legacy").kicked, true);
 }
 
 section("two message ids reach two points");

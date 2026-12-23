@@ -173,7 +173,7 @@ export function Login({ state, t }: { state: GatewayState; t: GatewayText }) {
         <h1 className="text-base font-bold text-text-main sm:text-lg">{t("resetTitle")}</h1>
         <p className="text-xs leading-relaxed text-muted">
           {t(
-            state.recoveryEmailVerified && state.recoveryEmail
+            state.recoveryEmailVerified
               ? "resetSubtitleChannels"
               : "resetSubtitle",
             { brand: state.brand.name },
@@ -190,13 +190,19 @@ export function Login({ state, t }: { state: GatewayState; t: GatewayText }) {
           >
             {t("resetSend")}
           </Button>
-          {state.recoveryEmailVerified && state.recoveryEmail && (
+          {state.recoveryEmailVerified && (
             <div className="space-y-1.5">
               <Button variant="secondary" disabled={busy} onClick={() => send("email")}>
                 {t("resetSendEmail")}
               </Button>
               <p className="text-xs text-muted">
-                {t("resetEmailHint")} <strong dir="ltr">{state.recoveryEmail}</strong>
+                {state.recoveryEmail ? (
+                  <>
+                    {t("resetEmailHint")} <strong dir="ltr">{state.recoveryEmail}</strong>
+                  </>
+                ) : (
+                  t("resetEmailHintGeneric")
+                )}
               </p>
             </div>
           )}
