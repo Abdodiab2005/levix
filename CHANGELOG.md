@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.2.8
+
+- **Dashboard security and recovery:** First-time setup requires a setup code when the panel listens beyond localhost. Verified email recovery stays available without displaying the address, and removing a recovery email requires the current password.
+- **Safer settings imports and backups:** Shared settings preserve stricter command permissions and report re-enabled commands. Restored schedules stay paused until you resume them from the dashboard.
+- **WhatsApp moderation and commands:** Group moderation also covers command messages. Group-wide mentions require admin privileges, and simultaneous scheduled messages receive distinct IDs.
+- **Android privacy:** Shared host logs are limited to the logs folder. Viewing logs or saving settings exports from the panel requires a signed-in session.
+
 ## 5.2.7
 
 - **Android 15 and 16 screen fixes:** The app draws behind the status and navigation bars the same way on every supported Android version and no longer uses the window APIs Android 15 deprecates. In Media Hub the last search results stay above the keyboard, and the status viewer keeps its title and its Save and Share buttons clear of the camera cutout and the navigation bar.
