@@ -19,6 +19,10 @@ import {
 } from "./harness.mjs";
 
 const dataDir = useTempDataDir("levix-stk-api");
+// The panel decides once, at import, whether it listens beyond loopback (the
+// first-run setup-code fail-closed). This test binds loopback via listen(),
+// so declare that bind before app.cjs loads.
+require("./src/config/settings.cjs").set("bind_address", "127.0.0.1");
 
 const { app, server, io, dashboardJson, requireLoginApi, noStore, installFinalHandlers } =
   require("./app.cjs");
