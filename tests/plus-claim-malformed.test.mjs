@@ -7,6 +7,10 @@ import path from "node:path";
 import { equal, finish, httpClient, ok, require, section, useTempDataDir } from "./harness.mjs";
 
 const dataDir = useTempDataDir("levix-plus-malformed");
+// The panel decides once, at import, whether it listens beyond loopback (the
+// first-run setup-code fail-closed). This test boots the panel in-process, so
+// declare the loopback bind before the bootstrap modules load app.cjs.
+require("./src/config/settings.cjs").set("bind_address", "127.0.0.1");
 
 const store = require("./src/db/store.cjs");
 const entitlement = require("./src/extensions/entitlement/index.cjs");
