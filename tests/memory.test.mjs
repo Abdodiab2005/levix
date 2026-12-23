@@ -47,6 +47,12 @@ fs.writeFileSync(
     "The operator wrote this paragraph by hand from the dashboard editor.",
     "- a bot entry <!-- id:mabc123 at:2026-09-27T00:00:00.000Z -->",
     "",
+    "Keep<!-- editorial note --> both words.",
+    "Before the comment.",
+    "<!-- Private editorial notes",
+    "span more than one line. -->",
+    "After the comment.",
+    "<!-- An unfinished editorial note",
   ].join("\n"),
   "utf8",
 );
@@ -60,6 +66,15 @@ ok("bot entries still reach the model after a hand edit", handEdited.includes("a
 ok("entry metadata comments are stripped", !handEdited.includes("id:mabc123"));
 ok("file header is not injected", !handEdited.includes("الذاكرة العامة"));
 ok("editor notes are not injected", !handEdited.includes("عدّله بإيدك وقت ما تحب"));
+ok("inline comments leave a separator between words", /Keep +both words\./.test(handEdited));
+ok(
+  "text on either side of a multiline comment is preserved",
+  handEdited.includes("Before the comment.\nAfter the comment."),
+);
+ok(
+  "multiline and unfinished comments stay out of context",
+  !handEdited.includes("editorial note") && !handEdited.includes("span more than one line"),
+);
 
 section("member entries keep provenance and are framed as untrusted");
 

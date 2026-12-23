@@ -700,19 +700,25 @@ function searchMemory(query, { scope = "chat", chatId } = {}) {
  * `(by …)` instead of being stripped with the comment: a chat-scope entry can
  * be written by any member (security audit X-45319d8c5d, X-d0902036b6), and
  * the model must be able to tell a member's note from the operator's own
- * prose. Everything else is injected verbatim, so an edit made from the
- * panel reaches the model the way it was written. Returns "" for a file with
- * nothing to say.
+ * prose. Other HTML comments are removed from the entire document, leaving
+ * visible text and line boundaries intact. Returns "" for an empty file.
  */
 function memoryFileContext(raw) {
-  const lines = String(raw || "")
+  const endOfLine = /[ \t\r]*(?:\n|$)/y;
+  const visible = String(raw || "").replace(
+    /<!--[\s\S]*?(?:-->|$)/g,
+    (comment, start, source) => {
+      if (comment.includes("\n")) return "\n";
+      endOfLine.lastIndex = start + comment.length;
+      const by = endOfLine.test(source) ? parseMeta(comment).meta.by : undefined;
+      // Keep a separator so stripping a comment cannot join markup fragments.
+      if (!by) return " ";
+      return ` (by ${by.replace(/_/g, " ").replaceAll("<", "&lt;").replaceAll(">", "&gt;")})`;
+    },
+  );
+  const lines = visible
     .split("\n")
-    .map((line) => {
-      const { text, meta } = parseMeta(line);
-      const stripped = text.replace(/<!--.*?-->/g, "").trimEnd();
-      if (!meta.by) return stripped;
-      return `${stripped} (by ${meta.by.replace(/_/g, " ")})`;
-    })
+    .map((line) => line.trimEnd())
     .filter((line) => line.trim() && !line.trim().startsWith("#") && !line.trim().startsWith(">"));
   return lines.join("\n").trim();
 }

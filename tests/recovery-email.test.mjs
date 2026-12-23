@@ -1142,6 +1142,15 @@ try {
   equal("delete clears verified", body.verified, false);
   ok("delete does not return an address", !JSON.stringify(body).includes(ADDRESS));
 
+  // The request limit applies even when every password check succeeds.
+  for (let attempt = 0; attempt < 30; attempt++) {
+    res = await other.json("/dashboard/api/recovery-email", { current: NEXT_PASSWORD }, "DELETE");
+    if (res.status !== 200) break;
+  }
+  equal("repeated removals with the current password are rate-limited", res.status, 429);
+  equal("the removal limit uses the recovery error contract", (await res.json()).error, "throttled");
+  ok("the removal limit advertises Retry-After", Number(res.headers.get("retry-after")) > 0);
+
   const fresh = httpClient(server2.base);
   res = await fresh.call("/login");
   html = await res.text();
