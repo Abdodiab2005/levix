@@ -779,6 +779,33 @@ const MIGRATIONS = [
         SELECT slot_key, slot_key, expires_at FROM reaction_state;
     `);
   },
+  // v14 — moderation decisions are deduped per acting identity, so a reused
+  // message id can no longer swallow a second member's enforcement. The
+  // identity column records which target a decision belongs to; NULL means
+  // "any identity" for rows written before this migration (security audit
+  // F-e418f5e315). The old primary key is replaced so one message id can
+  // carry one decision per identity.
+  (database) => {
+    database.exec(`
+      CREATE TABLE moderation_applied_v14 (
+        group_id    TEXT NOT NULL,
+        message_id  TEXT NOT NULL,
+        identity    TEXT,
+        outcome     TEXT NOT NULL,
+        kicked      INTEGER NOT NULL DEFAULT 0,
+        notified    INTEGER NOT NULL DEFAULT 0,
+        applied_at  INTEGER NOT NULL,
+        PRIMARY KEY (group_id, message_id, identity)
+      );
+      INSERT INTO moderation_applied_v14
+        (group_id, message_id, identity, outcome, kicked, notified, applied_at)
+        SELECT group_id, message_id, NULL, outcome, kicked, notified, applied_at
+        FROM moderation_applied;
+      DROP TABLE moderation_applied;
+      ALTER TABLE moderation_applied_v14 RENAME TO moderation_applied;
+      CREATE INDEX idx_moderation_applied_at ON moderation_applied (applied_at);
+    `);
+  },
 ];
 
 function migrate(database, migrations = MIGRATIONS) {

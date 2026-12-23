@@ -2417,4 +2417,156 @@ section("recovered offline deliveries skip anti-spam and auto-reply only");
   }
 }
 
+section("F-b52041bd16 / X-1a602bdfad: mass-mention commands are moderator-only");
+{
+  const allCmd = require("./src/commands/group/all.cjs");
+  const tagAdminsCmd = require("./src/commands/group/tagadmins.cjs");
+  equal("!all demands a group admin", allCmd.userAdminRequired, true);
+  equal("!tagadmins demands a group admin", tagAdminsCmd.userAdminRequired, true);
+  const { command_permissions } = require("./src/config/defaults.cjs");
+  equal(
+    "group all default is ADMINS_ONLY",
+    command_permissions.group.sub_commands.all,
+    "ADMINS_ONLY",
+  );
+  equal(
+    "group tagadmins default is ADMINS_ONLY",
+    command_permissions.group.sub_commands.tagadmins,
+    "ADMINS_ONLY",
+  );
+}
+
+section("F-a925281658: clearwarns clears every alias of the mentioned member");
+{
+  const groupId = "120363-clearwarns-alias@g.us";
+  const { sock } = makeSock();
+  cache(groupId, memberRoster());
+  store.saveUserWarnings(groupId, USER_PN, [
+    { rule: "antilink", at: Date.now(), reason: "link" },
+  ]);
+  store.upsertModerationFlag(groupId, USER_PN, { rule: "forbidden", at: Date.now() });
+  await withLang("en", () =>
+    clearwarnsCommand.execute(sock, commandMsg(groupId, { participant: ADMIN_LID, mentioned: [USER_LID] })),
+  );
+  equal("warnings cleared via the LID mention", store.getUserWarnings(groupId, USER_PN).length, 0);
+  equal("flag cleared via the LID mention", store.listModerationFlags(groupId).length, 0);
+}
+
+section("F-e418f5e315: a reused message id stops suppressing the spam count");
+{
+  const groupId = "120363-spam-reuse-id@g.us";
+  const { sock, kicks } = makeSock();
+  cache(groupId, memberRoster());
+  store.saveGroupSettings(groupId, {
+    antispam: { enabled: true, message_count: 2, time_window: 30, action: "KICK" },
+  });
+  // One message id, replayed forever: the first copy records, the second
+  // is the single redelivery allowance, and every copy past that is
+  // counted as the fresh message it claims to be. The spam limit is 2, so
+  // the fourth copy trips the kick.
+  const replay = {
+    key: { remoteJid: groupId, id: "reused-id-1", participant: USER_LID, participantAlt: USER_PN, fromMe: false },
+    message: { conversation: "flood" },
+    pushName: "Member",
+  };
+  await handleAntiSpam(sock, replay);
+  await handleAntiSpam(sock, replay);
+  await handleAntiSpam(sock, replay);
+  equal("under the spam window, no action yet", kicks.length, 0);
+  await handleAntiSpam(sock, replay);
+  equal("the flood is counted and acts on the reused id", kicks.length, 1);
+  equal("spam kick on reused id uses roster LID", kicks[0].users[0], USER_LID);
+}
+
+section("F-132916366a: a debt conversation without remoteJidAlt keeps its own bucket");
+{
+  const debt = require("./src/commands/debt.cjs");
+  const makeDebtSock = () => {
+    const sent = [];
+    return { sent, async sendMessage(_jid, payload) { sent.push(payload); return { key: { id: `d-${sent.length}` } }; } };
+  };
+  const dmMsg = (jid) => ({ key: { remoteJid: jid, fromMe: false }, message: { conversation: "x" } });
+  const senderA = "201555000001@s.whatsapp.net";
+  const senderB = "201555000002@s.whatsapp.net";
+  const sockA = makeDebtSock();
+  await withLang("en", () =>
+    debt.execute(sockA, dmMsg(senderA), ["add", "5", "coffee", "--from", senderA]),
+  );
+  equal("debt add replies", sockA.sent.length, 1);
+  const listB = makeDebtSock();
+  await withLang("en", () => debt.execute(listB, dmMsg(senderB), ["list"]));
+  ok(
+    "sender B's list does not show sender A's debt",
+    !texts(listB.sent).join("\n").includes("555000001"),
+  );
+}
+
+section("F-695405e8cc: the typed !stt obeys the AI kill switch");
+{
+  const stt = require("./src/commands/stt.cjs");
+  const settings = require("./src/config/settings.cjs");
+  const audioMsg = {
+    key: { remoteJid: "120363-stt@g.us", fromMe: false },
+    message: { audioMessage: { mimetype: "audio/ogg" } },
+  };
+  const sent = [];
+  const audioSock = { async sendMessage(_jid, payload) { sent.push(payload); return { key: { id: "s1" } }; } };
+  const original = settings.get("ai_stt_enabled");
+  settings.set("ai_stt_enabled", false);
+  try {
+    await withLang("en", () => stt.execute(audioSock, audioMsg, [], "!stt", null, {}));
+  } finally {
+    settings.set("ai_stt_enabled", original);
+  }
+  ok(
+    "typed !stt refuses while STT is off",
+    texts(sent).some((text) => text.includes("Speech-to-text is turned off")),
+  );
+}
+
+section("F-ef3b1159d8: a command message is still moderated");
+{
+  const settings = require("./src/config/settings.cjs");
+  const { setCached: seedCached } = require("./src/utils/groupMetadataCache.cjs");
+  const { handleIncomingMessage } = await import("../src/handlers/message.handler.js");
+  const { loadCommands } = await import("../src/handlers/command.handler.js");
+  await loadCommands();
+  settings.set("bot_min_delay_ms", 0);
+  settings.set("bot_max_delay_ms", 0);
+
+  const groupId = "120363-cmd-mod@g.us";
+  const roster = {
+    subject: "Cmd group",
+    participants: [
+      { id: USER_LID, phoneNumber: USER_PN, admin: null },
+      { id: BOT_LID, phoneNumber: BOT_PN, admin: "admin" },
+    ],
+  };
+  seedCached(groupId, roster);
+  store.saveGroupSettings(groupId, {
+    antilink: { enabled: true, mode: "ALL", allowed_domains: [], blocked_domains: [] },
+    warn_system: { max_warnings: 1, action: "FLAG" },
+  });
+  const deleted = [];
+  const modSock = {
+    user: { id: `${BOT_PN.split("@")[0]}:12@s.whatsapp.net`, lid: `${BOT_LID.split("@")[0]}:12@lid` },
+    async sendMessage(_jid, payload) {
+      if (payload && payload.delete) deleted.push(payload.delete);
+      return { key: { id: `m-${deleted.length + 1}` } };
+    },
+    async groupMetadata() { return roster; },
+    async groupParticipantsUpdate() {},
+  };
+  const cmdMsg = {
+    key: { remoteJid: groupId, id: "cmd-mod-1", participant: USER_LID, participantAlt: USER_PN, fromMe: false },
+    message: { conversation: "!ping https://spam.example/bad" },
+    pushName: "Member",
+  };
+  await handleIncomingMessage(modSock, { type: "notify", messages: [cmdMsg] });
+  ok(
+    "a command message carrying a forbidden link is still moderated",
+    deleted.length >= 1,
+  );
+}
+
 finish();

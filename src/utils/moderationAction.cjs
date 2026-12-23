@@ -458,7 +458,14 @@ async function enforceHits(sock, opts) {
 
   if (accountEpochMoved(epoch)) return idleResult();
 
-  const committed = commitModerationDecision(groupId, messageId, () => {
+  const committed = commitModerationDecision(groupId, messageId, (isDuplicate) => {
+    // Dedupe per acting identity: a reused message id (redelivery, or a
+    // flooder replaying one id) must not swallow a second member's
+    // enforcement (security audit F-e418f5e315).
+    const identityKey = candidates.join("|");
+    if (isDuplicate({ identity: identityKey })) {
+      return { duplicate: true, identity: identityKey };
+    }
     const existingEvents = getUserWarnings(groupId, mentionJid);
     const flag = getModerationFlag(groupId, mentionJid);
     const flagWasOpen = Boolean(flag);
@@ -510,6 +517,7 @@ async function enforceHits(sock, opts) {
     const cooldownMs = (policy.flag.cooldownMinutes || 0) * 60 * 1000;
     const lastNotified = flag?.last_notified_at || 0;
     return {
+      identity: identityKey,
       outcome: decision,
       points: added,
       effective,

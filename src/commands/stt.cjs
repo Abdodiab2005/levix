@@ -333,6 +333,14 @@ module.exports = {
     if (ctx?.source === "reaction") return reactToAudio(sock, msg, ctx);
     const chatId = msg.key.remoteJid;
 
+    // The panel's kill switch governs every STT path, including the typed
+    // command: the reaction path re-checks it four times, and the AI tool
+    // refuses with it, so the typed door must refuse too
+    // (security audit F-695405e8cc).
+    if (!settings.get("ai_stt_enabled")) {
+      return await sock.sendMessage(chatId, { text: t("bot.ai.stt.disabled") });
+    }
+
     // Check if message has audio or if it's a reply to an audio message
     const own = unwrapMessage(msg.message);
     const audioMessage =

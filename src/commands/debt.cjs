@@ -20,8 +20,12 @@ module.exports = {
     const remote = msg.key.remoteJid;
     const senderId = normalizeJid(msg.key.participant || remote);
 
-    // private chat: the person you're talking to
-    const targetId = normalizeJid(msg.key.remoteJidAlt);
+    // private chat: the person you're talking to. remoteJidAlt is their LID
+    // when Baileys provides one; without it the conversation's own JID is
+    // still this peer, and sharing "private-undefined" across every alt-less
+    // DM leaked and cross-deleted other people's debts
+    // (security audit F-132916366a).
+    const targetId = normalizeJid(msg.key.remoteJidAlt || msg.key.remoteJid);
     const chatKey = "private-" + targetId;
 
     const sub = (args[0] || "").toLowerCase();

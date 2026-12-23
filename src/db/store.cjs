@@ -928,17 +928,28 @@ function getModerationApplied(groupId, messageId) {
 // ledger; side effects (delete, notice, kick) happen after this commits.
 function commitModerationDecision(groupId, messageId, fn) {
   return withImmediateTransaction(() => {
-    if (messageId) {
+    // The closure decides and records its own result. It receives an
+    // isDuplicate(decision) predicate so a caller can scope the per-message
+    // dedupe to the acting identity: a flooder that reuses one message id
+    // must not have its second enforcement swallowed by the first message's
+    // decision (security audit F-e418f5e315). Without the predicate the
+    // first decision for the id wins, exactly as before.
+    const isDuplicate = (decision) => {
+      if (!messageId) return false;
       const existing = getModerationApplied(groupId, messageId);
-      if (existing) return { duplicate: true, ...existing };
-    }
-    const result = fn();
+      if (!existing) return false;
+      // Pre-identity rows (identity NULL) predate the scoped dedupe; they
+      // are trusted as the same decision, as before.
+      if (existing.identity === null || existing.identity === undefined) return true;
+      return Boolean(decision) && decision.identity !== undefined && existing.identity === decision.identity;
+    };
+    const result = fn(isDuplicate);
     if (messageId && result && !result.duplicate) {
       q(
         `INSERT INTO moderation_applied
-           (group_id, message_id, outcome, kicked, notified, applied_at)
-         VALUES (?, ?, ?, 0, 0, ?)`,
-      ).run(groupId, messageId, result.outcome || "none", Date.now());
+           (group_id, message_id, identity, outcome, kicked, notified, applied_at)
+         VALUES (?, ?, ?, ?, 0, 0, ?)`,
+      ).run(groupId, messageId, result.identity ?? null, result.outcome || "none", Date.now());
     }
     return result;
   });

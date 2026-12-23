@@ -15,7 +15,12 @@ const { enforceGroupRule } = require("../utils/moderationAction.cjs");
 const { featureActionOf } = require("../utils/moderationSummary.cjs");
 
 const userMessageTimestamps = new Map();
-const seenMessageIds = [];
+// stamp -> how many times this message id has been observed. A redelivery
+// replays the same id once; a flooder reuses one id forever. Only the small
+// redelivery window is suppressed — beyond it a reused id no longer hides
+// messages from the anti-spam count (security audit F-e418f5e315).
+const seenMessageCounts = new Map();
+const SEEN_ID_CAP = 200;
 const spamHitIds = [];
 
 function rememberCapped(list, id) {
@@ -84,7 +89,16 @@ export async function observeAntiSpam(sock, msg, settings) {
   const messageId = msg.key?.id || null;
   const stamp = messageId ? `${groupId}:${messageId}` : null;
   if (stamp && spamHitIds.includes(stamp)) return spamHit();
-  if (stamp && seenMessageIds.includes(stamp)) return null;
+  // Each observation of a stamp is counted exactly once, on the path that
+  // records it. The second copy is the single redelivery allowance and is
+  // suppressed; every copy beyond that is recorded as the fresh message it
+  // claims to be, so a flooder replaying one id no longer hides messages
+  // from the anti-spam count (security audit F-e418f5e315).
+  const observations = stamp ? seenMessageCounts.get(stamp) || 0 : 0;
+  if (stamp && observations === 1) {
+    seenMessageCounts.set(stamp, 2);
+    return null;
+  }
 
   const senderCandidates = getSenderCandidates(msg, sock);
   if (!senderCandidates.length) return null;
@@ -95,7 +109,13 @@ export async function observeAntiSpam(sock, msg, settings) {
     if (now - entry.lastSeen > timeWindow) userMessageTimestamps.delete(key);
   }
   const { recent, canonical } = mergeSpamBucket(groupId, senderCandidates, now, timeWindow);
-  if (stamp) rememberCapped(seenMessageIds, stamp);
+  // This recording copy counts as one observation of the stamp.
+  if (stamp) {
+    seenMessageCounts.set(stamp, observations + 1);
+    if (seenMessageCounts.size > SEEN_ID_CAP) {
+      seenMessageCounts.delete(seenMessageCounts.keys().next().value);
+    }
+  }
   if (recent.length > (spamConfig.message_count || 5)) {
     userMessageTimestamps.delete(canonical);
     if (stamp) rememberCapped(spamHitIds, stamp);

@@ -73,6 +73,7 @@
   "stt.quota": "A cota gratuita acabou. Tente de novo mais tarde.",
   "stt.usage": "📢 Uso:\nEnvie uma mensagem de voz, ou responda a uma, com !stt\n\n✨ Transcreve com Gemini ou Groq/OpenAI Whisper\n🌍 Árabe, inglês e todos os outros idiomas",
   "stt.noKeySet": "⚠️ Nenhuma chave de IA (Gemini ou OpenAI/Groq) está definida. Adicione uma no painel (Configurações).",
+  "stt.disabled": "⚠️ A transcrição de voz está desativada. Ative-a no painel (Configurações → IA).",
   "stt.transcribing": "🎧 Transcrevendo...",
   "stt.emptyTranscript": "⚠️ Não consegui extrair texto dessa mensagem de voz. Confira se o áudio está claro.",
   "stt.transcript": "📝 Transcrição:\n\n{transcription}",
