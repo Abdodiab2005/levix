@@ -526,6 +526,8 @@
   "recoveryEmailVerified": "Recovery email verified",
   "recoveryEmailStays": "The current address stays active until the new one is verified.",
   "recoveryEmailPasswordHint": "A recovery email can reset the password, so adding one asks for it.",
+  "recoveryEmailRemovePasswordHint": "Removing the recovery email disables password recovery, so it asks for the password again.",
+  "currentPasswordRequired": "Enter your current password.",
   "recoveryErrInvalidEmail": "Enter a valid email address.",
   "recoveryErrWrongPassword": "The current password is wrong.",
   "recoveryErrThrottled": "Too many requests. Try again in {n} seconds.",

@@ -397,8 +397,12 @@ export const api = {
       "POST",
       { code },
     ),
-  deleteRecoveryEmail: () =>
-    recoveryRequest<{ success: boolean; verified: false }>("/recovery-email", "DELETE"),
+  /** `current` is the panel password: removing the address blinds password
+   * recovery, so the API re-verifies it. */
+  deleteRecoveryEmail: (current: string) =>
+    recoveryRequest<{ success: boolean; verified: false }>("/recovery-email", "DELETE", {
+      current,
+    }),
   // The bot forwards this to the developer; nothing about it is stored locally.
   getFeedbackMeta: () => api.get<FeedbackMeta>("/feedback/meta"),
   getFeedbackDiagnosticsPreview: (client: ClientDiagnostics) =>

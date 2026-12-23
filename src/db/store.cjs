@@ -321,6 +321,7 @@ function clearWhatsAppDirectory() {
   clearUserMetadata();
   clearLidMappings();
   clearAllModerationFlags();
+  clearAccountUserRows();
 }
 
 // Reaction intake claims contain hashes/times/emoji only, never message bodies.
@@ -919,6 +920,18 @@ function listModerationFlags(groupId) {
 function clearAllModerationFlags() {
   q("DELETE FROM moderation_flags").run();
   q("DELETE FROM moderation_applied").run();
+}
+
+// Per-account user rows: keyed by the WhatsApp identities the previous
+// account met. Left behind, the next paired account inherits the previous
+// account's moderation counts, todo lists, group notes and debts — including
+// readable history keyed by the old users' JIDs (security audit
+// X-74c5294738).
+function clearAccountUserRows() {
+  q("DELETE FROM warnings").run();
+  q("DELETE FROM todos").run();
+  q("DELETE FROM notes").run();
+  q("DELETE FROM debts").run();
 }
 
 function getModerationApplied(groupId, messageId) {
@@ -3217,6 +3230,7 @@ module.exports = {
   clearModerationFlag,
   listModerationFlags,
   clearAllModerationFlags,
+  clearAccountUserRows,
   getModerationApplied,
   commitModerationDecision,
   markModerationNotice,

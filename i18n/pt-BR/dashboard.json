@@ -526,6 +526,8 @@
   "recoveryEmailVerified": "E-mail de recuperação verificado",
   "recoveryEmailStays": "O endereço atual permanece ativo até que o novo seja verificado.",
   "recoveryEmailPasswordHint": "Um e-mail de recuperação pode redefinir a senha, por isso adicioná-lo exige a senha atual.",
+  "recoveryEmailRemovePasswordHint": "Remover o e-mail de recuperação desativa a recuperação de senha, por isso pedimos a senha novamente.",
+  "currentPasswordRequired": "Digite sua senha atual.",
   "recoveryErrInvalidEmail": "Digite um endereço de e-mail válido.",
   "recoveryErrWrongPassword": "A senha atual está incorreta.",
   "recoveryErrThrottled": "Muitas solicitações. Tente novamente em {n} segundos.",

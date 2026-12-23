@@ -694,9 +694,16 @@ async function dispatch(runtime, sock, msg, epoch) {
     );
   } catch (error) {
     pending.delete(key);
-    try {
-      runtime.recordFailure?.(error);
-    } catch {}
+    // A per-message consider() timeout is load, not a broken extension: a
+    // remote sender can trip the sticky failure budget with a burst of slow
+    // events, and the trip is permanent until the operator toggles the
+    // extension (security audit F-e1740481ec). Only real throws count —
+    // they mean the module itself is broken.
+    if (error?.code !== "DEADLINE") {
+      try {
+        runtime.recordFailure?.(error);
+      } catch {}
+    }
     return;
   }
 

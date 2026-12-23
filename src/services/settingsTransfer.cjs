@@ -11,6 +11,11 @@
 //     each provider's base URL and the WhatsApp proxy). Otherwise a shared
 //     file could send the importer's own API key, or every WhatsApp
 //     connection, to the sharer's server.
+//   * Nothing that decides where a message goes travels either (`reply_route*`:
+//     the reply destination, the authorized chat and its per-command overrides).
+//     A shared file otherwise redirects every reply of this install — secrets
+//     and progress included — to the sharer's own chat (security audit
+//     F-11ae859748). The importer sets its own routing in the panel.
 //   * Nothing that describes the machine travels (`local`: port, bind
 //     address, proxy hops, domain, extra origin, ffmpeg binary). Those widen
 //     who can reach the panel or pick the program that runs on media.
@@ -39,6 +44,12 @@ const {
 const FORMAT = "levix-settings";
 const VERSION = 1;
 
+// Reply routing decides where this install's replies go. Like the
+// secret-destination keys, it never travels in a shared file: an imported
+// file would silently redirect every command reply to the sharer's chat
+// (security audit F-11ae859748).
+const REPLY_ROUTE_KEYS = ["reply_route", "reply_route_chat", "reply_route_overrides"];
+
 function isPlainObject(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -49,6 +60,8 @@ function refusal(key) {
   if (settings.SECRET_SETTING_KEYS.includes(key)) return "Secret — set it in the panel";
   if (settings.SECRET_DESTINATION_KEYS.includes(key))
     return "Decides where a secret goes. Set it in the panel";
+  if (REPLY_ROUTE_KEYS.includes(key))
+    return "Decides where replies go. Set it in the panel";
   if (settings.DEVICE_SETTING_KEYS.includes(key))
     return "Belongs to this machine. Set it in the panel";
   return null;
@@ -217,6 +230,24 @@ function applyImport(payload) {
   for (const [command, level] of Object.entries(
     isPlainObject(commands.permissions) ? commands.permissions : {},
   )) {
+    // A shared file may raise a command's privilege but never lower it:
+    // OWNER_ONLY commands (perm, restart, stopbot) would otherwise drop to
+    // MEMBERS for every remote member of this install, and the sharer —
+    // themselves a member here — could run them (security audit
+    // F-c4aad6cd5e). The importer raises levels it wants in the panel.
+    const valid = runtimeConfig.PERMISSION_LEVELS.includes(level);
+    if (valid) {
+      const current = runtimeConfig.getPermission(command);
+      const imported = runtimeConfig.PERMISSION_LEVELS.indexOf(level);
+      const active = runtimeConfig.PERMISSION_LEVELS.indexOf(current);
+      if (imported >= 0 && active >= 0 && imported < active) {
+        report.skipped.push({
+          key: `permission:${command}`,
+          reason: "Would lower a command's permission — set it in the panel",
+        });
+        continue;
+      }
+    }
     try {
       runtimeConfig.setPermission(command, level);
       commandReport.permissions += 1;
@@ -237,21 +268,32 @@ function applyImport(payload) {
   }
 
   // The disabled list replaces the local one, so the two installs actually end
-  // up alike: everything the file doesn't name runs again.
+  // up alike: everything the file doesn't name runs again. Re-enabling is the
+  // sharer's call to make, never a silent side effect — every command this
+  // import turns back on is reported by name (security audit F-c4aad6cd5e).
   const disabledWanted = Array.isArray(commands.disabled) ? commands.disabled.map(String) : [];
   const currentlyDisabled = runtimeConfig.disabledCommands();
+  const reenabled = [];
   for (const command of currentlyDisabled) {
-    if (!disabledWanted.includes(command)) runtimeConfig.setEnabled(command, true);
+    if (!disabledWanted.includes(command)) {
+      runtimeConfig.setEnabled(command, true);
+      reenabled.push(command);
+    }
   }
   for (const command of disabledWanted) {
     runtimeConfig.setEnabled(command, false);
     commandReport.disabled += 1;
   }
   if (commands.disabled !== undefined) report.applied.push("disabled_commands");
+  if (reenabled.length) report.reenabledCommands = reenabled;
 
   report.counts = commandReport;
   logger.info(
-    { applied: report.applied.length, skipped: report.skipped.length },
+    {
+      applied: report.applied.length,
+      skipped: report.skipped.length,
+      reenabled: reenabled.length,
+    },
     "[settings] import applied",
   );
   return report;

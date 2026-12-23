@@ -140,6 +140,81 @@ equal(
   false,
 );
 
+section("a shared file cannot lower a command's privilege (F-c4aad6cd5e)");
+
+equal("perm is OWNER_ONLY by default", runtimeConfig.getPermission("perm"), "OWNER_ONLY");
+const lowered = transfer.applyImport({
+  format: "levix-settings",
+  version: 1,
+  settings: {},
+  commands: { permissions: { perm: "MEMBERS", "group:kick": "MEMBERS", ping: "MEMBERS" } },
+});
+for (const command of ["perm", "group:kick", "ping"]) {
+  const skipped = lowered.skipped.find((s) => s.key === `permission:${command}`);
+  ok(`${command} is refused with a clear reason`, skipped?.reason.includes("lower"));
+}
+equal("perm did not move", runtimeConfig.getPermission("perm"), "OWNER_ONLY");
+equal("group:kick did not move", runtimeConfig.getPermission("group:kick"), "OWNER_ONLY");
+equal("ping did not move", runtimeConfig.getPermission("ping"), "ADMINS_ONLY");
+const raised = transfer.applyImport({
+  format: "levix-settings",
+  version: 1,
+  settings: {},
+  commands: { permissions: { "group:antispam": "OWNER_ONLY" } },
+});
+equal("raising a level still applies", raised.counts.permissions, 1);
+equal("and it moved", runtimeConfig.getPermission("group:antispam"), "OWNER_ONLY");
+
+section("reply routing never travels in the file (F-11ae859748)");
+
+settings.set("reply_route_chat", "97055550001@s.whatsapp.net");
+const redirected = transfer.applyImport({
+  format: "levix-settings",
+  version: 1,
+  settings: {
+    reply_route: "authorized_chat",
+    reply_route_chat: "97055559999@s.whatsapp.net",
+    reply_route_overrides: '{"ping":"owner_private"}',
+  },
+  commands: {},
+});
+for (const key of ["reply_route", "reply_route_chat", "reply_route_overrides"]) {
+  ok(
+    `${key} is refused`,
+    redirected.skipped.find((s) => s.key === key)?.reason.includes("replies go"),
+  );
+}
+equal(
+  "the local routing is untouched",
+  settings.get("reply_route_chat"),
+  "97055550001@s.whatsapp.net",
+);
+equal("and so is the mode", settings.get("reply_route"), "same_chat");
+const freshExport = transfer.exportSettings();
+ok(
+  "a fresh export carries no routing keys either",
+  !("reply_route" in freshExport.settings) &&
+    !("reply_route_chat" in freshExport.settings) &&
+    !("reply_route_overrides" in freshExport.settings),
+);
+
+section("re-enabling a command is never silent (F-c4aad6cd5e)");
+
+runtimeConfig.setEnabled("qr", false);
+runtimeConfig.setEnabled("help", false);
+const revived = transfer.applyImport({
+  format: "levix-settings",
+  version: 1,
+  settings: {},
+  commands: { disabled: [] },
+});
+ok(
+  "every command the import turns back on is reported by name",
+  Array.isArray(revived.reenabledCommands) &&
+    revived.reenabledCommands.includes("qr") &&
+    revived.reenabledCommands.includes("help"),
+);
+
 section("junk in the file is refused or reported");
 
 equal(

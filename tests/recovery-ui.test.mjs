@@ -115,6 +115,24 @@ for (const language of ["en", "ar"]) {
 }
 
 section("React recovery reason mapping");
+{
+  // Removing the address re-verifies the panel password, so the React
+  // surface must ask for it and send it (security audit F-220d813890).
+  const clientSrc = read("frontend/src/api/client.ts");
+  ok(
+    "the client sends the current password with the delete",
+    /deleteRecoveryEmail: \(current: string\)[\s\S]*?"\/recovery-email", "DELETE", \{\s*current,/.test(
+      clientSrc,
+    ),
+  );
+  const settingsSrc = read("frontend/src/views/SettingsView.tsx");
+  ok(
+    "the remove dialog carries a password field",
+    settingsSrc.includes('id="recovery-remove-password"') &&
+      settingsSrc.includes("api.deleteRecoveryEmail(removePassword)"),
+  );
+}
+
 const reactSource = readFileSync(join(ROOT, "frontend/src/gateway/login.tsx"), "utf8");
 const mappingSource = /const RESET_REASON_KEYS: Record<string, GatewayKey> = (\{[\s\S]*?\});/.exec(
   reactSource,

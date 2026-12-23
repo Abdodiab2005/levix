@@ -807,7 +807,11 @@ async function runInvocation(sock, invocation, flags) {
         {
           text: t("bot.core.commandHandler.failed", {
             name: error.name || "Error",
-            details: error.message || t("bot.core.commandHandler.unknownDetails"),
+            // A provider SDK exception can echo a credential back in its
+            // message; the chat must never be where a secret lands
+            // (security audit F-7dc7ed18cc).
+            details: settings.redactSecrets(error.message) ||
+              t("bot.core.commandHandler.unknownDetails"),
           }),
         },
         { replyTo: anchor },

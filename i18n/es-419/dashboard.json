@@ -526,6 +526,8 @@
   "recoveryEmailVerified": "Correo de recuperación verificado",
   "recoveryEmailStays": "La dirección actual sigue activa hasta que se verifique la nueva.",
   "recoveryEmailPasswordHint": "Un correo de recuperación puede restablecer la contraseña, por eso se pide al agregar uno.",
+  "recoveryEmailRemovePasswordHint": "Quitar el correo de recuperación desactiva la recuperación de contraseña, por eso se vuelve a pedirla.",
+  "currentPasswordRequired": "Ingresa tu contraseña actual.",
   "recoveryErrInvalidEmail": "Ingresa una dirección de correo electrónico válida.",
   "recoveryErrWrongPassword": "La contraseña actual es incorrecta.",
   "recoveryErrThrottled": "Demasiadas solicitudes. Vuelve a intentarlo en {n} segundos.",

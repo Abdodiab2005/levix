@@ -1753,7 +1753,19 @@ router.post(
   }),
 );
 
+// Removing the address blinds the email password-reset path (A6), so it asks
+// for the password again like changing or binding it does: an unattended
+// browser must not be able to destroy the operator's recovery channel, and
+// the operator only learns it is gone when recovery is needed (security
+// audit F-220d813890). Wrong passwords spend the same per-peer budget.
 router.delete("/recovery-email", (req, res) => {
+  const retryAfter = blockedFor(req);
+  if (retryAfter) return recoveryFailure(res, { reason: "throttled", retryAfter });
+  if (!secrets.verifyDashboardPassword(req.body?.current)) {
+    recordFailure(req);
+    return recoveryFailure(res, { reason: "wrong_password" });
+  }
+  clearAttempts(req);
   recoveryEmail.remove();
   res.json({ success: true, verified: false });
 });

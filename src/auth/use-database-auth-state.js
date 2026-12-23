@@ -132,7 +132,18 @@ export async function useDatabaseAuthState(storageType = null) {
   };
 
   // load or init creds
-  let creds = await readData("creds");
+  // A read fault must never look like absence: minting fresh creds after a
+  // failed read would overwrite the stored WhatsApp identity with an empty
+  // one (security audit F-4566021da8). The strict read lets the fault reach
+  // socket construction, where the session's init-failure path retries and
+  // surfaces it instead of silently re-pairing as a new account.
+  let creds;
+  try {
+    creds = await storage.readData("creds");
+  } catch (err) {
+    logger.error({ err }, "[Auth] Failed to read credentials; refusing to initialize new ones");
+    throw err;
+  }
   if (!creds) {
     creds = initAuthCreds();
     await writeData("creds", creds);

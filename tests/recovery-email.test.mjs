@@ -1114,8 +1114,30 @@ try {
   });
   equal("a locked-out peer cannot bind an address either", res.status, 429);
 
-  res = await again.call("/dashboard/api/recovery-email", { method: "DELETE" });
-  equal("delete is 200", res.status, 200);
+  // Removing the channel blinds the whole email reset path, so it re-verifies
+  // the password like binding does (security audit F-220d813890).
+  res = await other.json("/dashboard/api/recovery-email", {}, "DELETE");
+  equal("delete without a password is 400", res.status, 400);
+  equal("with the wrong-password reason", (await res.json()).error, "wrong_password");
+  res = await other.json(
+    "/dashboard/api/recovery-email",
+    { current: "not-the-password" },
+    "DELETE",
+  );
+  equal("delete with a wrong password is 400", res.status, 400);
+  res = await other.call("/dashboard/api/recovery-email");
+  ok("and the address survived both", (await res.json()).verified === true);
+
+  // The locked-out browser cannot destroy the recovery channel either.
+  res = await again.json("/dashboard/api/recovery-email", {}, "DELETE");
+  equal("a locked-out peer cannot delete either", res.status, 429);
+
+  res = await other.json(
+    "/dashboard/api/recovery-email",
+    { current: NEXT_PASSWORD },
+    "DELETE",
+  );
+  equal("delete with the current password is 200", res.status, 200);
   body = await res.json();
   equal("delete clears verified", body.verified, false);
   ok("delete does not return an address", !JSON.stringify(body).includes(ADDRESS));

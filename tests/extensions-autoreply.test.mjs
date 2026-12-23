@@ -1305,5 +1305,71 @@ section("PN and LID alias resolution, exclusion matching and fail closed");
   equal("group reply sent", sent.length, 1);
 }
 
+section("consider timeouts do not trip the failure budget (F-e1740481ec)");
+{
+  let recorded = 0;
+  reset();
+  autoReply.setAutoReplyDeps({
+    getMessageFromRecent: async () => undefined,
+    accountEpoch: () => 1,
+    isLinkedSelf: () => false,
+    runAgent: async () => ({ text: "x" }),
+    resolveCaller: async (opts) =>
+      Object.freeze({
+        chatId: opts.msg.key.remoteJid,
+        isGroup: false,
+        senderId: CHAT,
+        senderName: "n",
+        isOwner: false,
+        isBotAdmin: false,
+        chatName: null,
+      }),
+    sendBotMessage: async () => ({ key: { id: "s", remoteJid: CHAT } }),
+    groupMetadataCache: {
+      resolveGroupMetadata: async () => null,
+      getRosterVersion: () => "0:0",
+      isRosterStale: () => false,
+    },
+    settingsGet: () => 5000,
+  });
+
+  // A remote sender can make consider() slow at will. Timeouts are load:
+  // they must never spend the sticky per-install failure budget, whose trip
+  // is permanent until the operator toggles the extension.
+  for (const id of ["slow1", "slow2", "slow3", "slow4"]) {
+    await autoReply.dispatch(
+      runtime({
+        consider: () => new Promise(() => {}),
+        considerTimeoutMs: () => 5,
+        recordFailure() {
+          recorded += 1;
+        },
+      }),
+      sock,
+      dm("hi", { id }),
+      1,
+    );
+  }
+  equal("hung consider() calls record no failure", recorded, 0);
+
+  // A real throw means the module itself is broken and still counts.
+  await autoReply.dispatch(
+    runtime({
+      consider: async () => {
+        throw new Error("broken module");
+      },
+      considerTimeoutMs: () => 5,
+      recordFailure() {
+        recorded += 1;
+      },
+    }),
+    sock,
+    dm("hi", { id: "throw1" }),
+    1,
+  );
+  equal("a real throw still records one failure", recorded, 1);
+  reset();
+}
+
 reset();
 finish();

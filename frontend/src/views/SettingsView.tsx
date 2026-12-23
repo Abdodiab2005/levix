@@ -178,6 +178,9 @@ function RecoveryEmailCard() {
   const [codeError, setCodeError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Removing the address re-verifies the panel password, like binding does.
+  const [removePassword, setRemovePassword] = useState("");
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -264,18 +267,24 @@ function RecoveryEmailCard() {
   }
 
   async function onRemove() {
+    if (!removePassword) {
+      setRemoveError(t("currentPasswordRequired"));
+      return;
+    }
     setRemoving(true);
+    setRemoveError(null);
     try {
-      await api.deleteRecoveryEmail();
+      await api.deleteRecoveryEmail(removePassword);
       setVerified(false);
       setNeedsVerification(false);
       setMasked(null);
       setEditing(false);
       resetDraft();
       setConfirmRemove(false);
+      setRemovePassword("");
       toast(t("recoveryEmailRemoved"), "success");
     } catch (err) {
-      toast(recoveryMessage(t, err).text, "error");
+      setRemoveError(recoveryMessage(t, err).text);
     } finally {
       setRemoving(false);
     }
@@ -420,7 +429,11 @@ function RecoveryEmailCard() {
       <ConfirmDialog
         isOpen={confirmRemove}
         onClose={() => {
-          if (!removing) setConfirmRemove(false);
+          if (!removing) {
+            setConfirmRemove(false);
+            setRemovePassword("");
+            setRemoveError(null);
+          }
         }}
         onConfirm={onRemove}
         title={t("recoveryEmailRemoveTitle")}
@@ -429,7 +442,22 @@ function RecoveryEmailCard() {
         cancelLabel={t("cancel")}
         variant="danger"
         loading={removing}
-      />
+      >
+        <Field
+          label={t("currentPassword")}
+          description={t("recoveryEmailRemovePasswordHint")}
+          htmlFor="recovery-remove-password"
+          error={removeError}
+        >
+          <PasswordInput
+            id="recovery-remove-password"
+            autoComplete="current-password"
+            required
+            value={removePassword}
+            onChange={(event) => setRemovePassword(event.target.value)}
+          />
+        </Field>
+      </ConfirmDialog>
     </Card>
   );
 }

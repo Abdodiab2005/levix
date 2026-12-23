@@ -526,6 +526,8 @@
   "recoveryEmailVerified": "تم التحقق من بريد الاسترداد",
   "recoveryEmailStays": "يبقى العنوان الحالي فعالاً إلى أن يتم التحقق من العنوان الجديد.",
   "recoveryEmailPasswordHint": "يستطيع بريد الاسترداد إعادة تعيين كلمة المرور، لذلك يلزم إدخالها لإضافته.",
+  "recoveryEmailRemovePasswordHint": "إزالة بريد الاسترداد تعطّل استرداد كلمة المرور، لذلك يُطلب إدخالها مرة أخرى.",
+  "currentPasswordRequired": "أدخل كلمة المرور الحالية.",
   "recoveryErrInvalidEmail": "أدخل عنوان بريد صالحاً.",
   "recoveryErrWrongPassword": "كلمة المرور الحالية غير صحيحة.",
   "recoveryErrThrottled": "طلبات كثيرة جداً. حاول مرة أخرى خلال {n} ثانية.",
