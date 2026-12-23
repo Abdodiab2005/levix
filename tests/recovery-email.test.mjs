@@ -744,17 +744,17 @@ equal(
   true,
 );
 
-section("wrong reset codes across many codes lock reset for the day");
+section("wrong reset codes lock the guessing peer, not the process (X-1f40d038be)");
 
 reset._resetForTests();
 sent.length = 0;
 let lockedResult = null;
 let issued = 0;
 for (let round = 0; round < 4 && !lockedResult; round += 1) {
-  // Each round is a new code from a new peer once the cooldown is gone, the
-  // most an attacker rotating addresses could get.
+  // Each round is a new code once the cooldown is gone: the attacker keeps
+  // requesting and guessing from the same client key.
   reset._resetThrottleForTests();
-  result = await reset.requestResetCode(`10.6.0.${round}`);
+  result = await reset.requestResetCode("10.6.0.7");
   if (!result.ok) {
     lockedResult = result;
     break;
@@ -762,7 +762,7 @@ for (let round = 0; round < 4 && !lockedResult; round += 1) {
   issued += 1;
   const live = /\b(\d{6})\b/.exec(sent.at(-1).content.text)?.[1];
   for (const guess of wrongCodes(live)) {
-    const answer = reset.completeReset(guess, "lock-password-1", "lock-password-1");
+    const answer = reset.completeReset(guess, "lock-password-1", "lock-password-1", "10.6.0.7");
     if (answer.reason === "locked") {
       lockedResult = answer;
       break;
@@ -774,16 +774,21 @@ equal(
   issued,
   reset.MAX_FAILED_CODES_PER_DAY / 5,
 );
-equal("the next request is locked", lockedResult?.reason, "locked");
+equal("the attacker's next request is locked", lockedResult?.reason, "locked");
 ok(
   "locked carries a retryAfter of up to a day",
   lockedResult?.retryAfter > 0 && lockedResult?.retryAfter <= 86_400,
 );
 reset._resetThrottleForTests();
 const sentBeforeLock = sent.length;
-result = await reset.requestResetCode("10.6.0.99");
-equal("a fresh peer is locked too", result.reason, "locked");
+// The budget is per client key: the attacker's own requests are refused
+// without a send, while any other client — the operator included — is
+// untouched. The old global budget let this one attacker lock everyone out.
+result = await reset.requestResetCode("10.6.0.7");
+equal("the locked peer stays locked", result.reason, "locked");
 equal("the locked request sent nothing", sent.length, sentBeforeLock);
+result = await reset.requestResetCode("10.6.0.99");
+equal("a fresh peer is not locked", result.ok, true);
 equal("the password did not change", secrets.verifyDashboardPassword("wa-after-remove"), true);
 reset._resetForTests();
 
@@ -1013,9 +1018,15 @@ try {
   html = await res.text();
   ok("fallback login hides the address", !html.includes(ADDRESS));
   react = await reactLogin(server.base);
-  equal("React verified login shows the mask", react?.recoveryEmail, "re***@e***.com");
+  // The unauthenticated login page no longer carries the mask at all: even a
+  // partial address plus a known identity reconstructed the recovery mailbox
+  // (security audit X-7f43da76a4). Only the verified flag is announced.
+  equal("React verified login hides the mask", react?.recoveryEmail, null);
   equal("React verified login offers email", react?.recoveryEmailVerified, true);
-  ok("React verified login hides the address", !JSON.stringify(react).includes(ADDRESS));
+  ok(
+    "React verified login leaks neither address nor mask",
+    !JSON.stringify(react).includes(ADDRESS) && !JSON.stringify(react).includes("re***@e***.com"),
+  );
 
   const resetsBefore = received.length;
   res = await anon.json("/reset/request", { channel: "email", lang: "ar" });
@@ -1185,7 +1196,9 @@ for (const state of ["legacy", "revoked"]) {
       200,
     );
     react = await reactLogin(fixture.base);
-    equal(`${state}: React verified address restores mask`, react?.recoveryEmail, "re***@e***.com");
+    // The unauthenticated login page carries no mask at all, even after a
+    // verified address (security audit X-7f43da76a4).
+    equal(`${state}: React login still hides the mask`, react?.recoveryEmail, null);
     equal(
       `${state}: React verified address restores email option`,
       react?.recoveryEmailVerified,

@@ -420,15 +420,17 @@ app.post("/setup", (req, res, next) => {
 
 // --- Routes ---------------------------------------------------------------
 
-// The login page lists reset channels. The email channel is the masked address
-// or nothing — never the address itself. A read failure still renders login.
+// The login page lists reset channels. The masked address is never sent to
+// the unauthenticated login page: the old mask (two local-part chars plus
+// the domain's first char and TLD) plus a known operator identity was enough
+// to reconstruct the recovery mailbox, which is the panel's reset channel
+// (security audit X-7f43da76a4). Only whether a verified address exists is
+// announced; the mask itself stays behind the authenticated API. A read
+// failure still renders login.
 function loginPageLocals(error, errorCode) {
-  let masked = null;
   let verified = false;
   try {
-    const status = recoveryEmail.publicStatus();
-    verified = status.verified === true;
-    if (verified && status.masked) masked = status.masked;
+    verified = recoveryEmail.publicStatus().verified === true;
   } catch (readError) {
     logger.warn({ err: readError }, "[recovery-email] Could not read the recovery address");
   }
@@ -436,7 +438,7 @@ function loginPageLocals(error, errorCode) {
     error,
     errorCode,
     minLength: secrets.MIN_PASSWORD_LENGTH,
-    recoveryEmail: masked,
+    recoveryEmail: null,
     recoveryEmailVerified: verified,
   };
 }
@@ -581,7 +583,10 @@ app.post("/reset/confirm", (req, res) => {
   }
 
   const { code, password, confirm } = req.body || {};
-  const result = completeReset(code, password, confirm);
+  // Wrong guesses count against this client key's own failure budget, so
+  // spraying guesses here locks the sprayer, not the operator
+  // (security audit X-1f40d038be).
+  const result = completeReset(code, password, confirm, clientKey(req));
   if (!result.ok) {
     // A wrong code counts toward the login lockout, so spraying guesses at
     // this door locks the same peer out of /login too.
