@@ -179,8 +179,16 @@ if (missingNativeLicenses.isNotEmpty()) {
 // (what CI uses), otherwise the local debug keystore so a plain
 // assembleRelease always yields an installable APK. The same config signs
 // the AAB — Google Play rejects unsigned bundles.
+// The debug keystore's public key is universally known, so a release-signed
+// APK carrying it can be re-signed by anyone and a sideloaded update would
+// accept the impostor (security audit F-c88d25c8b7). CI always supplies an
+// upload keystore; a local release build must now ask for the debug fallback
+// explicitly instead of getting it silently.
 val releaseKeystorePath = System.getenv("LEVIX_KEYSTORE_FILE")
 val hasCustomKeystore = !releaseKeystorePath.isNullOrBlank() && File(releaseKeystorePath!!).isFile
+val allowDebugSigning =
+    providers.gradleProperty("levixAllowDebugSigning").orNull == "true" ||
+        System.getenv("LEVIX_ALLOW_DEBUG_SIGNING") == "1"
 val debugKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
 val plusProductId = providers.gradleProperty("levixPlusProductId").orNull
     ?.takeIf { it.matches(Regex("^[a-z0-9][a-z0-9._]{0,63}$")) } ?: ""
@@ -196,6 +204,31 @@ if (buildsBundle && requestedTasks.any { it.startsWith("assemble") || it.startsW
     throw GradleException(
         "Build the per-ABI APKs and the app bundle in separate Gradle invocations " +
             "(for example ./gradlew :app:bundleRelease, then ./gradlew :app:assembleRelease).",
+    )
+}
+
+// A release APK/AAB must not silently carry the debug signature
+// (security audit F-c88d25c8b7): fail unless an upload keystore is
+// configured, or the operator explicitly opted into a debug-signed local
+// build. Non-release Gradle invocations are untouched.
+val buildsRelease = requestedTasks.any {
+    it == "assemble" || it == "assembleRelease" || it == "bundleRelease"
+}
+if (buildsRelease && !hasCustomKeystore) {
+    if (!allowDebugSigning) {
+        throw GradleException(
+            "Refusing to sign a release build with the debug keystore: its public key " +
+                "is universally known, so anyone could re-sign the APK and a sideloaded " +
+                "update would accept the impostor (security audit F-c88d25c8b7). " +
+                "Configure LEVIX_KEYSTORE_FILE (plus LEVIX_KEYSTORE_PASSWORD, " +
+                "LEVIX_KEY_ALIAS and LEVIX_KEY_PASSWORD as needed), or opt in to a " +
+                "debug-signed local APK with LEVIX_ALLOW_DEBUG_SIGNING=1 or " +
+                "-PlevixAllowDebugSigning=true.",
+        )
+    }
+    logger.warn(
+        "Levix: release build signing with the DEBUG keystore — local testing only, " +
+            "not shippable (security audit F-c88d25c8b7).",
     )
 }
 

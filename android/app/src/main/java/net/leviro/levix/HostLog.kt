@@ -17,12 +17,22 @@ import java.util.TimeZone
  *
  * Do not write WhatsApp auth, API keys, panel passwords, pairing codes,
  * or the contents of Levix data files here.
+ *
+ * The mirror is readable without root, so every appended line is redacted
+ * through CrashSanitizer before it is written — Node's stdout is input
+ * controlled by message and error text, and a crash dump must not land in
+ * the shareable log with JIDs, phone numbers or key material in it
+ * (security audit F-98be3d725c).
  */
 object HostLog {
     private const val TAG = "LevixHost"
     private const val FILE_NAME = "host.log"
     private const val MAX_LOG_BYTES = LogRotation.MAX_BYTES
     private const val FULL_LOG_WINDOW_CHARS = 128_000
+    // One appended line after redaction. Node's stdout lines are already
+    // truncated by the runtime before they get here; this only bounds the
+    // other callers' error text.
+    private const val MAX_LINE_CHARS = 2000
 
     private val lock = Any()
     private val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
@@ -35,10 +45,24 @@ object HostLog {
     @Volatile
     private var externalFile: File? = null
 
+    // Redaction roots for CrashSanitizer: data paths inside stack traces
+    // become <data>, the home directory becomes ~.
+    @Volatile
+    private var redactDataDir = ""
+
+    @Volatile
+    private var redactHome = ""
+
     fun init(context: Context) {
         val app = context.applicationContext
         synchronized(lock) {
             internalFile = File(app.filesDir, FILE_NAME)
+            try {
+                redactDataDir = HostState.dataDir(context).absolutePath
+                redactHome = System.getProperty("user.home").orEmpty()
+            } catch (error: Exception) {
+                Log.w(TAG, "Failed to resolve redaction roots: ${error.message}")
+            }
             try {
                 val extDir = app.getExternalFilesDir("logs")
                 if (extDir != null) {
@@ -154,7 +178,12 @@ object HostLog {
     }
 
     private fun append(level: String, message: String) {
-        val line = "${timestamp.format(Date())} $level $message\n"
+        // Redact before either mirror is written: the external copy is
+        // readable by any file manager or USB connection, and Node's stdout
+        // can carry JIDs, phone numbers and Baileys key fields in a crash
+        // dump (security audit F-98be3d725c).
+        val safe = CrashSanitizer.text(message, MAX_LINE_CHARS, redactDataDir, redactHome)
+        val line = "${timestamp.format(Date())} $level $safe\n"
         val bytes = line.toByteArray(StandardCharsets.UTF_8)
         synchronized(lock) {
             internalFile?.let { target ->
