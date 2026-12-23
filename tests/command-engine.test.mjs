@@ -94,7 +94,9 @@ const LEVELS = {
   gemini: "MEMBERS",
   group: "ADMINS_OWNER",
   "group:add": "ADMINS_OWNER",
-  "group:all": "MEMBERS",
+  // !all and !tagadmins are admin-only: mass-mentioning everyone is a
+  // moderation action, not a member privilege (security audit F-b52041bd16).
+  "group:all": "ADMINS_ONLY",
   "group:antiforward": "ADMINS_ONLY",
   "group:antilink": "ADMINS_ONLY",
   "group:antispam": "ADMINS_OWNER",
@@ -116,7 +118,7 @@ const LEVELS = {
   "group:setpp": "ADMINS_OWNER",
   "group:setrules": "ADMINS_ONLY",
   "group:setwarn": "ADMINS_ONLY",
-  "group:tagadmins": "MEMBERS",
+  "group:tagadmins": "ADMINS_ONLY",
   "group:warn": "ADMINS_ONLY",
   "group:warns": "ADMINS_OWNER",
   "group:welcome": "ADMINS_OWNER",

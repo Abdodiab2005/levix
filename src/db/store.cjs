@@ -666,6 +666,13 @@ function spendReactionBudgets(budgets, now) {
 function admitReactionAttempt(budgets, now) {
   return withImmediateTransaction(() => spendReactionBudgets(budgets, now));
 }
+
+// True when the reaction ledger has no room left for another row. Intake uses
+// this to tell a capacity drop (security audit X-5b01d91ab3) apart from an
+// ordinary duplicate replay, which claimReactionEvent also answers with null.
+function isReactionLedgerSaturated() {
+  return q("SELECT COUNT(*) AS n FROM reaction_events").get().n >= REACTION_LEDGER_CAP;
+}
 function claimReactionExecution({ eventKey, ruleKey, actionKey, expiresAt, budgets }, now) {
   return withImmediateTransaction(() => {
     q("DELETE FROM reaction_executions WHERE expires_at<=?").run(now);
@@ -3166,6 +3173,7 @@ module.exports = {
   claimReactionExecution,
   claimDestructiveReaction,
   admitReactionAttempt,
+  isReactionLedgerSaturated,
   REACTION_LEDGER_CAP,
   REACTION_ALIAS_CAP,
   // Lifecycle

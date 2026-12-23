@@ -73,6 +73,16 @@ function dropSetting(serialized, key) {
   return JSON.stringify(JSON.parse(serialized).filter((row) => row.key !== key));
 }
 
+function dropColumn(serialized, column) {
+  return JSON.stringify(
+    JSON.parse(serialized).map((row) => {
+      const copy = { ...row };
+      delete copy[column];
+      return copy;
+    }),
+  );
+}
+
 function authValue(database, key) {
   return database.prepare("SELECT value FROM baileys_auth WHERE key = ?").get(key).value;
 }
@@ -459,7 +469,15 @@ try {
   ok("the stale QR was seeded", snapshots.get("qr_codes") !== "[]");
   for (const [table, before] of snapshots) {
     if (table === "qr_codes") continue;
-    equal(`legacy ${table} rows preserved by primary key`, rowsJson(db, table), before);
+    // The v14 migration added an identity column to moderation_applied;
+    // legacy rows carry it as NULL. The legacy columns and the primary key
+    // must survive unchanged, so the added column is dropped from the
+    // comparison.
+    const after =
+      table === "moderation_applied"
+        ? dropColumn(rowsJson(db, table), "identity")
+        : rowsJson(db, table);
+    equal(`legacy ${table} rows preserved by primary key`, after, before);
   }
   equal("pairing ciphertext is unchanged after startup", authValue(db, "creds"), encryptedCreds);
   equal(
@@ -656,7 +674,14 @@ try {
         );
         continue;
       }
-      equal(`legacy ${table} rows preserved after shutdown`, rowsJson(reopened, table), before);
+      equal(
+        `legacy ${table} rows preserved after shutdown`,
+        // See the startup comparison: the v14 identity column is new.
+        table === "moderation_applied"
+          ? dropColumn(rowsJson(reopened, table), "identity")
+          : rowsJson(reopened, table),
+        before,
+      );
     }
     const acceptance = JSON.parse(
       reopened.prepare("SELECT value FROM bot_settings WHERE key = 'legal:acceptance'").get().value,
