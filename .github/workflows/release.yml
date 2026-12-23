@@ -91,6 +91,11 @@ jobs:
     needs: verify-version
     if: github.triggering_actor == github.repository_owner
     uses: ./.github/workflows/ci.yml
+    with:
+      # The exact commit this run ships: every ci.yml checkout resolves to it,
+      # so a tag or branch moved mid-run cannot get different code tested and
+      # published (security audit F-e60305e10c follow-up).
+      ref: ${{ github.sha }}
 
   npm:
     needs: [ci, binaries, apk]
