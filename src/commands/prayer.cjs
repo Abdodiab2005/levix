@@ -18,6 +18,11 @@ const http = {
   get: (url, options) => axios.get(url, options),
 };
 
+// A hung upstream must not pin the command's promise and its status message
+// forever (security audit F-b4bd385789). AlAdhan answers in well under a
+// second; ten seconds is already generous.
+const PRAYER_TIMEOUT_MS = 10_000;
+
 // AlAdhan's path date is DD-MM-YYYY. Parts are taken in `timeZone` so the
 // day is the local day, including just after midnight.
 function prayerDate(now, timeZone) {
@@ -70,8 +75,11 @@ module.exports = {
       phase: "searching",
     });
     try {
-      // 5. We will make the API call using axios
-      const response = await http.get(API_URL);
+      // 5. We will make the API call using axios. The timeout keeps a hung
+      // upstream from pinning the promise (and the status message) forever:
+      // a slow or silent api.aladhan.com must land in the catch below
+      // (security audit F-b4bd385789).
+      const response = await http.get(API_URL, { timeout: PRAYER_TIMEOUT_MS });
       // 6. We will parse the prayer timings from the response data
       const timings = response.data.data.timings;
 

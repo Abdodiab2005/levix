@@ -7,6 +7,10 @@ const normalizeJid = require("../utils/normalizeJid.esm.js").default;
 module.exports = {
   name: "todo",
   chat: "all",
+  // One remote user could grow the shared SQLite todos table without bound
+  // and echo the whole list back (security audit F-717edf3cbf).
+  MAX_TASKS: 50,
+  MAX_TASK_CHARS: 500,
 
   async execute(sock, msg, args) {
     try {
@@ -24,7 +28,12 @@ module.exports = {
               text: t("bot.tools.todo.writeTask"),
             });
           }
-          userTasks.push(taskToAdd);
+          if (userTasks.length >= module.exports.MAX_TASKS) {
+            return await sock.sendMessage(remoteJid, {
+              text: t("bot.tools.todo.full", { count: module.exports.MAX_TASKS }),
+            });
+          }
+          userTasks.push(taskToAdd.slice(0, module.exports.MAX_TASK_CHARS));
           saveUserTodos(senderId, userTasks);
           await sock.sendMessage(remoteJid, {
             text: t("bot.tools.todo.added", { user: senderId.split("@")[0] }),

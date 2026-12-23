@@ -206,6 +206,15 @@ module.exports = {
             return sock.sendMessage(groupId, {
               text: t("bot.moderation.mod.wordToAddRequired"),
             });
+          // Match the dashboard's list discipline: a bounded list, capped
+          // per word. The command path had no count cap, so any member
+          // could grow the group settings without bound
+          // (security audit X-999d67c19f).
+          if (modSettings.forbiddenWords.list.length >= 500 && !modSettings.forbiddenWords.list.includes(word)) {
+            return sock.sendMessage(groupId, {
+              text: t("bot.moderation.mod.full"),
+            });
+          }
           if (!modSettings.forbiddenWords.list.includes(word)) {
             modSettings.forbiddenWords.list.push(word.slice(0, 100));
           }

@@ -1,5 +1,6 @@
 {
   "debt.noDescription": "Sem descrição",
+  "debt.full":"Esta conversa tem registros de dívida demais ({count}). Apague um antes de adicionar outro.",
   "debt.amountInvalid": "❌ O valor precisa ser um número positivo",
   "debt.added": "✅ *Dívida adicionada*\n\nDevedor: {debtor}\nCredor: {creditor}\nValor: {amount}\nDescrição: {description}\nRegistro: #{id}",
   "debt.saveError": "❌ Algo deu errado ao salvar a dívida",
@@ -86,6 +87,7 @@
   "todo.invalidNumber": "Esse número de tarefa não é válido.",
   "todo.removed": "☑️ @{user}, tarefa removida: *{task}*",
   "todo.empty": "Sua lista de tarefas está vazia, @{user}.",
+  "todo.full":"Sua lista de tarefas está cheia ({count} tarefas). Remova uma antes de adicionar outra.",
   "todo.listHeader": "*📋 Sua lista de tarefas, @{user}:*\n\n",
   "todo.error": "Algo deu errado com a lista de tarefas.",
   "rand.heads": "Cara 👑",

@@ -328,6 +328,8 @@ module.exports = {
   assertProviderBaseUrl,
   assertProviderRequestUrl,
   safeProviderFetch,
+  resolveProviderRequestUrl,
+  pinnedLookup,
   isForbiddenIp,
   stripTrailingSlashes,
 };

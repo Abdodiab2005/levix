@@ -28,9 +28,12 @@ if (!dataDir) {
 }
 process.env.LEVIX_DATA_DIR = dataDir;
 
-// Written before app.cjs is loaded: it reads the proxy setting once, at import.
+// Written before app.cjs is loaded: it reads the proxy and bind settings once,
+// at import. The default bind matches the socket the fixture listens on below.
+const fixtureSettings = require(`${ROOT}/src/config/settings.cjs`);
 const trust = arg("trust");
-if (trust !== null) require(`${ROOT}/src/config/settings.cjs`).set("trust_proxy", trust);
+if (trust !== null) fixtureSettings.set("trust_proxy", trust);
+fixtureSettings.set("bind_address", arg("host", "127.0.0.1"));
 const assetRoot = arg("asset-root");
 if (assetRoot) require(`${ROOT}/src/config/paths.cjs`).setAssetRoot(assetRoot);
 
@@ -61,8 +64,13 @@ server.listen(0, host, () => {
   // What Express ended up trusting — a test needs this to check that a real
   // reverse-proxy deployment still resolves req.ip correctly.
   console.log(`TRUSTPROXY ${JSON.stringify(app.get("trust proxy") ?? null)}`);
+  // The setup code is per process and printed on the server's console in
+  // production; a test that claims the panel through this fixture needs it.
+  console.log(`SETUPCODE ${require(`${ROOT}/src/config/secrets.cjs`).getSetupCode()}`);
+  // A wildcard bind is reachable on loopback; report the address to connect to.
+  const connect = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
   // The parent waits for this line.
-  console.log(`LISTENING ${host}:${server.address().port}`);
+  console.log(`LISTENING ${connect}:${server.address().port}`);
 });
 
 process.on("SIGTERM", () => process.exit(0));

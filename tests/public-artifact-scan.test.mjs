@@ -457,6 +457,56 @@ try {
   const badPaxResult = scanTarGz(badPaxTar);
   ok("malformed PAX record fails", !badPaxResult.ok && /PAX/.test(badPaxResult.error ?? ""));
 
+  section("NUL bytes and GNU longlink records");
+
+  {
+    // F-a887f385c9: tar consumers read names as C strings and stop at the
+    // first NUL. A name field that hides a forbidden path behind an internal
+    // NUL must be scanned as the truncated name the extractor sees.
+    const nulName = "extensions/levix-plus\u0000runtime/x";
+    const nulHeader = Buffer.alloc(512, 0);
+    nulHeader.write(nulName, 0, 100, "utf8");
+    writeOctal(nulHeader, 100, 8, 0o644);
+    writeOctal(nulHeader, 124, 12, 0);
+    writeOctal(nulHeader, 136, 12, 0);
+    nulHeader.fill(0x20, 148, 156);
+    nulHeader.write("0", 156, 1, "ascii");
+    nulHeader.write("ustar", 257, 6, "ascii");
+    let nulSum = 0;
+    for (const byte of nulHeader) nulSum += byte;
+    nulHeader.write(nulSum.toString(8).padStart(6, "0"), 148, 6, "ascii");
+    nulHeader[154] = 0;
+    nulHeader[155] = 0x20;
+    const nulResult = scanTar(Buffer.concat([nulHeader, Buffer.alloc(1024)]));
+    ok(
+      "a forbidden path hidden behind an internal NUL fails",
+      !nulResult.ok &&
+        nulResult.findings.some((f) => f.path === "extensions/levix-plus" && f.reason === "path"),
+    );
+  }
+
+  {
+    // F-16df02b792: a GNU longlink ("K") payload is the link target the
+    // extractor really uses; the 100-byte header field alone can stop short
+    // of the forbidden tree.
+    const target = `${"a".repeat(95)}/extensions/levix-plus/runtime/x`;
+    const long = Buffer.from(`${target}\u0000`, "utf8");
+    const linkHeader = tarHeader(target.slice(0, 100), 0, "2");
+    linkHeader.write(target.slice(0, 100), 157, 100, "utf8");
+    const longLinkTar = Buffer.concat([
+      tarHeader("././@LongLink", long.length, "K"),
+      padded(long),
+      linkHeader,
+      Buffer.alloc(1024),
+    ]);
+    const longLinkResult = scanTar(longLinkTar);
+    ok(
+      "a longlink target into the private tree fails",
+      !longLinkResult.ok &&
+        longLinkResult.findings.some((f) => f.path === target && f.reason === "path"),
+    );
+  }
+
   section("the repository itself");
 
   // Only the scanner may carry the canary literal. The test file is outside

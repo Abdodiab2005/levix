@@ -98,6 +98,8 @@
   "antilink.antiLinkModeIsNow": "✅ تم تغيير وضع منع الروابط إلى: {mode}",
   "antilink.sayWhichDomainToAllow": "يرجى تحديد دومين للسماح به.",
   "antilink.isNowAllowed": "✅ تم إضافة '{domainToAllow}' إلى قائمة الدومينات المسموح بها.",
+  "antilink.full":"قائمة النطاقات المسموحة ممتلئة (50). احذف واحداً قبل إضافة آخر.",
+  "mod.full":"قائمة الكلمات المحظورة ممتلئة (500). احذف واحدة قبل إضافة أخرى.",
   "antilink.invalidActionAvailableDeleteWarn": "الإجراء غير صالح. الإجراءات المتاحة: `DELETE`, `WARN`, `KICK`",
   "antilink.antiLinkActionIsNow": "✅ تم تعيين إجراء منع الروابط إلى {action}.",
   "antilink.sayWhichDomainToRemove": "يرجى تحديد دومين لإزالته.",

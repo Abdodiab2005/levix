@@ -20,6 +20,18 @@ The active development proposal is [docs/plans/v6/README.md](../../docs/plans/v6
   user may run Node 25, 26 or later: the CLI and the installer print a warning
   that the version is not officially supported and support is best effort, then
   continue. Below 24 the CLI refuses to start.
+- **Gradle dependency locking (pending owner action, security audit
+  F-76e11cdfaf).** The npm path is lockfile-enforced; the Android Gradle path
+  resolves its dependencies fresh in every CI run (`.github/workflows/ci.yml`
+  and `release.yml`), so the tested set is not bound to a reviewed one.
+  Gradle's dependency locking needs online resolution to generate lock files,
+  which this repository's offline builds cannot do. Owner command, run on a
+  networked machine with the Android SDK: `cd android && ./gradlew
+  :app:dependencies --write-locks`. Reviewing and enabling it also needs the
+  `dependency-locking` plugin (`resolutionStrategy.dependencyLocking
+  .lockAllConfigurations()`) and committed lock files under `android/app/`;
+  until then, treat any change to `android/app/build.gradle.kts` dependency
+  coordinates as a reviewed, separate commit.
 - **Public core, private Plus.** This repository stays MIT, complete, and builds
   and passes its tests with no private code or credential. `levix-plus` code,
   keys and build output never enter this repository or its public artifacts

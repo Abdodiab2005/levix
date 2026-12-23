@@ -177,11 +177,13 @@ export async function startServer({
   });
 
   const trustProxy = /^TRUSTPROXY (.*)$/m.exec(buffered)?.[1];
+  const setupCode = /^SETUPCODE (.*)$/m.exec(buffered)?.[1];
 
   return {
     base: `http://${address}`,
     address,
     trustProxy: trustProxy === undefined ? undefined : JSON.parse(trustProxy),
+    setupCode: setupCode === undefined ? undefined : setupCode,
     stop() {
       child.kill("SIGKILL");
     },

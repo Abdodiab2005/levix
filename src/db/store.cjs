@@ -321,6 +321,7 @@ function clearWhatsAppDirectory() {
   clearUserMetadata();
   clearLidMappings();
   clearAllModerationFlags();
+  clearAccountUserRows();
 }
 
 // Reaction intake claims contain hashes/times/emoji only, never message bodies.
@@ -666,6 +667,13 @@ function spendReactionBudgets(budgets, now) {
 function admitReactionAttempt(budgets, now) {
   return withImmediateTransaction(() => spendReactionBudgets(budgets, now));
 }
+
+// True when the reaction ledger has no room left for another row. Intake uses
+// this to tell a capacity drop (security audit X-5b01d91ab3) apart from an
+// ordinary duplicate replay, which claimReactionEvent also answers with null.
+function isReactionLedgerSaturated() {
+  return q("SELECT COUNT(*) AS n FROM reaction_events").get().n >= REACTION_LEDGER_CAP;
+}
 function claimReactionExecution({ eventKey, ruleKey, actionKey, expiresAt, budgets }, now) {
   return withImmediateTransaction(() => {
     q("DELETE FROM reaction_executions WHERE expires_at<=?").run(now);
@@ -914,33 +922,72 @@ function clearAllModerationFlags() {
   q("DELETE FROM moderation_applied").run();
 }
 
-function getModerationApplied(groupId, messageId) {
-  if (!groupId || !messageId) return null;
-  const row = q(
-    `SELECT outcome, kicked, notified FROM moderation_applied
-     WHERE group_id = ? AND message_id = ?`,
-  ).get(groupId, messageId);
-  if (!row) return null;
-  return { outcome: row.outcome, kicked: row.kicked === 1, notified: row.notified === 1 };
+// Per-account user rows: keyed by the WhatsApp identities the previous
+// account met. Left behind, the next paired account inherits the previous
+// account's moderation counts, todo lists, group notes and debts — including
+// readable history keyed by the old users' JIDs (security audit
+// X-74c5294738).
+function clearAccountUserRows() {
+  q("DELETE FROM warnings").run();
+  q("DELETE FROM todos").run();
+  q("DELETE FROM notes").run();
+  q("DELETE FROM debts").run();
 }
 
-// One moderated message is claimed once. The callback reads and writes the
-// ledger; side effects (delete, notice, kick) happen after this commits.
-function commitModerationDecision(groupId, messageId, fn) {
+// With an identity, the exact (group, message, identity) row wins; a legacy
+// v13-migrated row (identity NULL) is the fallback. Without one, any row.
+function getModerationApplied(groupId, messageId, identity) {
+  if (!groupId || !messageId) return null;
+  const cols = "outcome, kicked, notified, identity";
+  let row;
+  if (identity === undefined) {
+    row = q(`SELECT ${cols} FROM moderation_applied WHERE group_id = ? AND message_id = ?`).get(
+      groupId,
+      messageId,
+    );
+  } else {
+    row =
+      q(
+        `SELECT ${cols} FROM moderation_applied
+         WHERE group_id = ? AND message_id = ? AND identity = ?`,
+      ).get(groupId, messageId, identity) ||
+      q(
+        `SELECT ${cols} FROM moderation_applied
+         WHERE group_id = ? AND message_id = ? AND identity IS NULL`,
+      ).get(groupId, messageId);
+  }
+  if (!row) return null;
+  return {
+    outcome: row.outcome,
+    kicked: row.kicked === 1,
+    notified: row.notified === 1,
+    identity: row.identity ?? null,
+  };
+}
+
+// Update the claimed row, including a legacy row whose identity is NULL.
+function updateModerationApplied(column, groupId, messageId, identity) {
+  q(
+    `UPDATE moderation_applied SET ${column} = 1
+     WHERE group_id = ? AND message_id = ? AND identity IS ?`,
+  ).run(groupId, messageId, identity);
+}
+
+// Claim once per sender. A migrated NULL identity remains a prior decision
+// for the message. Use the actual row's identity for all post-commit updates.
+function commitModerationDecision(groupId, messageId, identity, decide) {
   return withImmediateTransaction(() => {
-    if (messageId) {
-      const existing = getModerationApplied(groupId, messageId);
-      if (existing) return { duplicate: true, ...existing };
-    }
-    const result = fn();
-    if (messageId && result && !result.duplicate) {
+    const existing = getModerationApplied(groupId, messageId, identity);
+    if (existing) return { duplicate: true, ...existing };
+    const result = decide();
+    if (messageId && result) {
       q(
         `INSERT INTO moderation_applied
-           (group_id, message_id, outcome, kicked, notified, applied_at)
-         VALUES (?, ?, ?, 0, 0, ?)`,
-      ).run(groupId, messageId, result.outcome || "none", Date.now());
+           (group_id, message_id, identity, outcome, kicked, notified, applied_at)
+         VALUES (?, ?, ?, ?, 0, 0, ?)`,
+      ).run(groupId, messageId, identity, result.outcome || "none", Date.now());
     }
-    return result;
+    return result && { ...result, identity };
   });
 }
 
@@ -948,14 +995,11 @@ function markModerationNotice(
   groupId,
   messageId,
   userId,
-  { flagNotice = false, at = Date.now() } = {},
+  { flagNotice = false, at = Date.now(), identity = null } = {},
 ) {
   if (!messageId) return;
   withImmediateTransaction(() => {
-    q(`UPDATE moderation_applied SET notified = 1 WHERE group_id = ? AND message_id = ?`).run(
-      groupId,
-      messageId,
-    );
+    updateModerationApplied("notified", groupId, messageId, identity);
     if (flagNotice && userId) {
       q(`UPDATE moderation_flags SET last_notified_at = ? WHERE group_id = ? AND user_id = ?`).run(
         at,
@@ -966,13 +1010,10 @@ function markModerationNotice(
   });
 }
 
-function markModerationKicked(groupId, messageId) {
+function markModerationKicked(groupId, messageId, identity = null) {
   if (!messageId) return;
   withImmediateTransaction(() => {
-    q(`UPDATE moderation_applied SET kicked = 1 WHERE group_id = ? AND message_id = ?`).run(
-      groupId,
-      messageId,
-    );
+    updateModerationApplied("kicked", groupId, messageId, identity);
   });
 }
 
@@ -1181,6 +1222,18 @@ function storeLidPnMapping(lid, pn, deviceIndex = 0) {
   // normalized form so "555:9@lid" still stores as "555:9@lid".
   if (!acceptableMappingSide(lid, "@lid") || !acceptableMappingSide(pn, "@s.whatsapp.net"))
     return false;
+  // An LID bound to one phone never follows a later pair for another phone.
+  // The wire (lid-mapping.update, contacts.upsert) is format-validated only,
+  // and role rows resolve through these pairs: a silent rebind would hand
+  // whoever sent it the bound identity's owner/admin privileges
+  // (security audit F-1cac864d69). The first binding stands; a genuinely
+  // changed pairing arrives as a new LID, which is the model every reader of
+  // this table already uses. Log-only: pairs are identifiers.
+  const existing = q("SELECT pn FROM lid_mapping WHERE lid = ?").get(lid);
+  if (existing && normalizeJid(existing.pn) !== normalizeJid(pn)) {
+    logger.debugOnly.debug({ lid }, "[LID] Refused rebind of a bound LID");
+    return false;
+  }
   q(
     `INSERT INTO lid_mapping (lid, pn, device_index, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(lid) DO UPDATE SET
@@ -1917,8 +1970,10 @@ function deleteSchedule(id) {
 
 /** Keep old jobs visible after unlink, but never arm them for a new account. */
 function pauseAllSchedules() {
-  return q("UPDATE schedules SET status = 'paused' WHERE status IN ('active', 'pending')").run()
-    .changes;
+  // 'paused_restored' is included so unlink revokes resume eligibility.
+  return q(
+    "UPDATE schedules SET status = 'paused' WHERE status IN ('active', 'pending', 'paused_restored')",
+  ).run().changes;
 }
 
 function countSchedules() {
@@ -2525,6 +2580,11 @@ function stickerOwnerEnsure(account) {
 function stickerCount(owner) {
   if (!owner) return 0;
   return q("SELECT COUNT(*) AS n FROM stickers WHERE owner = ?").get(owner).n;
+}
+
+// Total sticker libraries on this install (security audit X-846e36ca7a).
+function stickerOwnerCount() {
+  return q("SELECT COUNT(*) AS n FROM sticker_owners").get().n;
 }
 
 function stickerFindBySha(owner, sha) {
@@ -3138,6 +3198,7 @@ module.exports = {
   claimReactionExecution,
   claimDestructiveReaction,
   admitReactionAttempt,
+  isReactionLedgerSaturated,
   REACTION_LEDGER_CAP,
   REACTION_ALIAS_CAP,
   // Lifecycle
@@ -3181,6 +3242,7 @@ module.exports = {
   clearModerationFlag,
   listModerationFlags,
   clearAllModerationFlags,
+  clearAccountUserRows,
   getModerationApplied,
   commitModerationDecision,
   markModerationNotice,
@@ -3214,6 +3276,7 @@ module.exports = {
   getAllLidMappings,
   // User metadata & roles
   roleIdentityAliases,
+  canonicalWarningUserId,
   saveUserMetadata,
   rememberSavedName,
   applyContactRecord,
@@ -3283,6 +3346,7 @@ module.exports = {
   stickerOwnerReconcileSelf,
   stickerOwnerEnsure,
   stickerCount,
+  stickerOwnerCount,
   stickerFindBySha,
   stickerGet,
   stickerInsert,

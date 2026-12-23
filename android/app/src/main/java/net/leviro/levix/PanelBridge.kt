@@ -13,6 +13,11 @@ import net.leviro.levix.billing.PlusBilling
 import org.json.JSONObject
 import java.io.File
 
+// Settings exports are kilobytes; capping the input keeps an uncapped
+// Base64.decode in saveExportFile() from exhausting the host process
+// memory (security audit X-610008efa4).
+private const val MAX_EXPORT_BASE64_CHARS = 8 * 1024 * 1024
+
 /**
  * fetch / XHR / form POST from the panel page. WebView intercept cannot
  * read POST bodies; those go through this bridge onto the unix socket.
@@ -168,12 +173,33 @@ class PanelBridge(
     }
 
     /**
+     * The bridge is also present on the login page, so every method that
+     * reads or writes something verifies the panel session first, with the
+     * same /dashboard/api/health probe clearHostLogs() always used
+     * (security audit F-4f4e07077f, X-610008efa4).
+     */
+    private fun hasPanelSession(): Boolean = try {
+        val healthUrl = "${PanelHttp.ORIGIN}/dashboard/api/health"
+        val health = PanelHttp.exchange(sock, "GET", healthUrl, emptyMap(), ByteArray(0))
+        health.status == 200 &&
+            health.url == healthUrl &&
+            health.header("Content-Type")?.substringBefore(';')?.trim()
+                .equals("application/json", ignoreCase = true) &&
+            JSONObject(String(health.body, Charsets.UTF_8)).optBoolean("success")
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
      * Returns the last N lines of the Android host log so the panel's
      * Logs tab can display them without leaving the WebView.
      */
     @JavascriptInterface
     fun hostLog(maxLines: Int): String {
         return try {
+            // The login page carries the bridge too: no session, no log lines
+            // (security audit F-4f4e07077f).
+            if (!hasPanelSession()) return ""
             val capped = maxLines.coerceIn(1, 500)
             HostLog.readRecentLines(capped)
         } catch (_: Exception) {
@@ -186,12 +212,7 @@ class PanelBridge(
     fun clearHostLogs(): String {
         return try {
             val context = requireNotNull(appContext)
-            val healthUrl = "${PanelHttp.ORIGIN}/dashboard/api/health"
-            val health = PanelHttp.exchange(sock, "GET", healthUrl, emptyMap(), ByteArray(0))
-            check(health.status == 200 && health.url == healthUrl)
-            check(health.header("Content-Type")?.substringBefore(';')?.trim()
-                .equals("application/json", ignoreCase = true))
-            check(JSONObject(String(health.body, Charsets.UTF_8)).optBoolean("success"))
+            check(hasPanelSession())
             HostLog.clear(context)
             JSONObject().put("ok", true).toString()
         } catch (_: Exception) {
@@ -229,8 +250,22 @@ class PanelBridge(
         val context = appContext
         return try {
             requireNotNull(context) { "no host context" }
+            // The login page carries the bridge too: unauthenticated file
+            // planting is refused before anything is decoded or written
+            // (security audit X-610008efa4).
+            require(hasPanelSession()) { "panel session required" }
             require(fileName.isNotBlank()) { "file name is required" }
-            val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120)
+            // Bound the payload before decoding: an uncapped Base64.decode
+            // can exhaust the always-on host process memory
+            // (security audit X-610008efa4). Settings exports are kilobytes.
+            require(base64.length <= MAX_EXPORT_BASE64_CHARS) { "export is too large" }
+            val safeName = fileName
+                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                .take(120)
+                // A name of dots would resolve outside Downloads/Levix through
+                // FUSE; leading dots carry no meaning for a saved export.
+                .trimStart('.')
+                .ifBlank { "levix-export.json" }
             val bytes = Base64.decode(base64, Base64.DEFAULT)
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)

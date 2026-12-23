@@ -98,6 +98,8 @@
   "antilink.antiLinkModeIsNow": "✅ Anti-link mode is now: {mode}",
   "antilink.sayWhichDomainToAllow": "Say which domain to allow.",
   "antilink.isNowAllowed": "✅ '{domainToAllow}' is now allowed.",
+  "antilink.full":"The allowed-domain list is full (50). Remove one before adding another.",
+  "mod.full":"The forbidden-word list is full (500). Remove one before adding another.",
   "antilink.invalidActionAvailableDeleteWarn": "Invalid action. Available: `DELETE`, `WARN`, `KICK`",
   "antilink.antiLinkActionIsNow": "✅ Anti-link action is now {action}.",
   "antilink.sayWhichDomainToRemove": "Say which domain to remove.",

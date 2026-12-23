@@ -21,7 +21,11 @@ function openWeatherLang() {
 
 function weatherApiUrl(city, apiKey) {
   const lang = openWeatherLang();
-  const query = `q=${city}&appid=${apiKey}&units=metric&lang=${lang}`;
+  // The city is attacker-controlled text: '&' and '=' in it would add,
+  // duplicate or truncate query parameters — including overriding or
+  // stripping appid — of the upstream request (security audit
+  // F-47795121cf).
+  const query = `q=${encodeURIComponent(city)}&appid=${encodeURIComponent(apiKey)}&units=metric&lang=${lang}`;
   return `https://api.openweathermap.org/data/2.5/weather?${query}`;
 }
 

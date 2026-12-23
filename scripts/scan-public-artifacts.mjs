@@ -188,9 +188,16 @@ function inspectContent(result, name, data, budget) {
   }
 }
 
+// Tar consumers (GNU tar, bsdtar, Docker layer extraction) read names as
+// C strings and stop at the first NUL byte. A name like "a\0extensions/x"
+// therefore extracts as "a" for them — but a scanner that keeps the text
+// after an internal NUL sees a different path than the extractor does and
+// can miss a forbidden one (security audit F-a887f385c9). Truncate at the
+// first NUL so the scan sees exactly what a consumer would extract.
 function readName(buffer, start, length) {
-  let end = start + length;
-  while (end > start && buffer[end - 1] === 0) end -= 1;
+  let end = start;
+  const stop = start + length;
+  while (end < stop && buffer[end] !== 0) end += 1;
   return buffer.subarray(start, end).toString("utf8");
 }
 
@@ -262,6 +269,7 @@ function isTarBuffer(buffer) {
 function scanTarBuffer(tar, result, budget, depth = 0, archivePrefix = "") {
   let offset = 0;
   let pendingLongName = null;
+  let pendingLongLink = null;
   let pendingPax = null;
   let zeroBlocks = 0;
 
@@ -281,7 +289,13 @@ function scanTarBuffer(tar, result, budget, depth = 0, archivePrefix = "") {
     const type = String.fromCharCode(header[156] || 0x30);
 
     let size = ustarSize;
-    if (type !== "L" && type !== "x" && type !== "g" && pendingPax?.size !== undefined) {
+    if (
+      type !== "L" &&
+      type !== "K" &&
+      type !== "x" &&
+      type !== "g" &&
+      pendingPax?.size !== undefined
+    ) {
       const rawPaxSize = pendingPax.size;
       if (!/^[0-9]+$/.test(rawPaxSize)) {
         const entryName =
@@ -317,6 +331,15 @@ function scanTarBuffer(tar, result, budget, depth = 0, archivePrefix = "") {
       offset = dataStart + Math.ceil(size / TAR_BLOCK) * TAR_BLOCK;
       continue;
     }
+    // GNU long link name: the payload is the next entry's link target, and
+    // it routinely exceeds the 100-byte linkname header field. Checking only
+    // the header field would let a long target into a forbidden tree pass
+    // (security audit F-16df02b792).
+    if (type === "K") {
+      pendingLongLink = readName(tar, dataStart, size);
+      offset = dataStart + Math.ceil(size / TAR_BLOCK) * TAR_BLOCK;
+      continue;
+    }
     // PAX extended headers can carry path and linkpath overrides.
     if (type === "x" || type === "g") {
       const records = parsePax(tar.subarray(dataStart, dataEnd));
@@ -337,11 +360,12 @@ function scanTarBuffer(tar, result, budget, depth = 0, archivePrefix = "") {
     notePath(result, qualifiedName);
 
     if (type === "1" || type === "2") {
-      const linkName = paxLinkpath ?? readName(header, 157, 100);
+      const linkName = paxLinkpath ?? pendingLongLink ?? readName(header, 157, 100);
       if (linkName) {
         notePath(result, archivePrefix ? `${archivePrefix}/${linkName}` : linkName);
       }
     }
+    pendingLongLink = null;
 
     if (type === "0" || type === "7") {
       const data = tar.subarray(dataStart, dataEnd);

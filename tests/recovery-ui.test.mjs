@@ -12,15 +12,20 @@ const dictionary = read("frontend/src/i18n/gateway.generated.ts");
 
 section("only a verified address is a login recovery option");
 ok(
-  "email channel requires verified address and mask",
-  login.includes("state.recoveryEmailVerified && state.recoveryEmail &&"),
+  "email channel requires only the verified flag (address may be null)",
+  login.includes("{state.recoveryEmailVerified && (") &&
+    !login.includes("state.recoveryEmailVerified && state.recoveryEmail"),
 );
 ok(
-  "email subtitle requires verified address and mask",
-  login.includes("state.recoveryEmailVerified && state.recoveryEmail") &&
-    login.includes('"resetSubtitleChannels"'),
+  "email subtitle follows the verified flag",
+  login.includes("state.recoveryEmailVerified\n") && login.includes('"resetSubtitleChannels"'),
 );
-ok("email mask comes from server state", login.includes("{state.recoveryEmail}"));
+ok(
+  "mask is optional; generic localized hint otherwise",
+  login.includes("{state.recoveryEmail ? (") &&
+    login.includes("{state.recoveryEmail}") &&
+    login.includes('t("resetEmailHintGeneric")'),
+);
 ok("WhatsApp channel is always offered", login.includes('onClick={() => send("whatsapp")}'));
 
 section("recovery requests and states");
@@ -115,6 +120,24 @@ for (const language of ["en", "ar"]) {
 }
 
 section("React recovery reason mapping");
+{
+  // Removing the address re-verifies the panel password, so the React
+  // surface must ask for it and send it (security audit F-220d813890).
+  const clientSrc = read("frontend/src/api/client.ts");
+  ok(
+    "the client sends the current password with the delete",
+    /deleteRecoveryEmail: \(current: string\)[\s\S]*?"\/recovery-email", "DELETE", \{\s*current,/.test(
+      clientSrc,
+    ),
+  );
+  const settingsSrc = read("frontend/src/views/SettingsView.tsx");
+  ok(
+    "the remove dialog carries a password field",
+    settingsSrc.includes('id="recovery-remove-password"') &&
+      settingsSrc.includes("api.deleteRecoveryEmail(removePassword)"),
+  );
+}
+
 const reactSource = readFileSync(join(ROOT, "frontend/src/gateway/login.tsx"), "utf8");
 const mappingSource = /const RESET_REASON_KEYS: Record<string, GatewayKey> = (\{[\s\S]*?\});/.exec(
   reactSource,

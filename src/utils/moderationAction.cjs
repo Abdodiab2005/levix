@@ -18,7 +18,7 @@ const {
   markModerationNotice,
   markModerationKicked,
 } = require("./storage.cjs");
-const { roleIdentityAliases } = require("../db/store.cjs");
+const { roleIdentityAliases, canonicalWarningUserId } = require("../db/store.cjs");
 const {
   getSenderCandidatesSync,
   hasBotPrivilegesSync,
@@ -376,7 +376,7 @@ async function performKick(sock, ctx) {
     });
     if (accountEpochMoved(epoch)) return Boolean(result.kicked);
     if (result.kicked) {
-      markModerationKicked(ctx.groupId, ctx.messageId);
+      markModerationKicked(ctx.groupId, ctx.messageId, ctx.identity);
       return true;
     }
     logger.warn({ rule: ctx.rule, error: result.error }, "moderation kick skipped");
@@ -458,7 +458,9 @@ async function enforceHits(sock, opts) {
 
   if (accountEpochMoved(epoch)) return idleResult();
 
-  const committed = commitModerationDecision(groupId, messageId, () => {
+  // Use the warning ledger's canonical identity so verified aliases share a decision.
+  const identity = canonicalWarningUserId(mentionJid);
+  const committed = commitModerationDecision(groupId, messageId, identity, () => {
     const existingEvents = getUserWarnings(groupId, mentionJid);
     const flag = getModerationFlag(groupId, mentionJid);
     const flagWasOpen = Boolean(flag);
@@ -544,6 +546,7 @@ async function enforceHits(sock, opts) {
         mentionJid,
         rule: flag?.last_rule || "moderation",
         messageId,
+        identity: committed.identity,
         effective: flag?.warn_count || effectivePoints(events, policy, now),
         reasons: events.map((event) => event?.reason).filter(Boolean),
         repeatPoints: flag?.repeat_points || 0,
@@ -612,6 +615,7 @@ async function enforceHits(sock, opts) {
         markModerationNotice(groupId, messageId, committed.mentionJid, {
           flagNotice: announceFlag,
           at: now,
+          identity: committed.identity,
         });
       }
     } catch (err) {
@@ -638,6 +642,7 @@ async function enforceHits(sock, opts) {
       mentionJid,
       rule: committed.rule,
       messageId,
+      identity: committed.identity,
       effective: committed.effective,
       reasons: committed.reasons,
       repeatPoints: committed.repeatPoints,

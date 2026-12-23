@@ -20,7 +20,12 @@ module.exports = {
         });
       }
 
-      clearMemberModeration(groupId, mentionedJid);
+      // Warnings and flags were stored under the sender-candidate form in
+      // use when they were issued; the mention form can be a different
+      // alias of the same person, so clear across every known alias rather
+      // than the raw mentioned JID alone (security audit F-a925281658).
+      const aliases = target.candidates?.length ? target.candidates : [mentionedJid];
+      for (const alias of aliases) clearMemberModeration(groupId, alias);
 
       const replyText = t("bot.moderation.clearwarns.clearedEveryWarningFor", { member: mentionedJid.split("@")[0] });
       await sock.sendMessage(groupId, {

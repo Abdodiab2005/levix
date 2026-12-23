@@ -407,21 +407,27 @@ section("a manifest that does not match its contents is refused");
   equal("and changes nothing", settings.get("bot_language"), "ar");
 }
 
-section("adding a provider base URL needs the operator's confirmation");
+section("a provider base URL never travels in a backup");
 {
   settings.set("openai_base_url", "https://gateway.example/v1");
+  settings.set("whatsapp_proxy_host", "gateway.example");
   const withGateway = await createBackup({ password, kdf });
   settings.set("openai_base_url", "");
+  settings.set("whatsapp_proxy_host", "");
+  // The destination keys decide where this install's secrets go, so a backup
+  // — a file a stranger can hand the operator — never carries them, the same
+  // way the shared settings file refuses them (security audit F-a69c123e97).
   const plan = publicPlan(await planOf(withGateway.path));
-  equal("the preview asks for confirmation", plan.destructive, true);
-  let refused;
-  try { await restore.restoreUpload(upload(withGateway.path), password); }
-  catch (error) { refused = error; }
-  equal("an unconfirmed restore is refused", refused?.code, "CONFIRM_REQUIRED");
-  equal("the default endpoint stays", settings.sourceOf("openai_base_url") === "dashboard", false);
+  const endpointKeys = ["openai_base_url", "whatsapp_proxy_host"];
+  ok(
+    "the preview never lists the endpoint",
+    ![...plan.settings.added, ...plan.settings.replaced].some((key) => endpointKeys.includes(key)),
+  );
   await restore.restoreUpload(upload(withGateway.path), password, undefined, CONFIRM);
-  equal("a confirmed restore applies it", settings.get("openai_base_url"), "https://gateway.example/v1");
+  equal("the default endpoint stays", settings.get("openai_base_url"), "https://api.openai.com/v1");
+  equal("the WhatsApp proxy stays unset", settings.get("whatsapp_proxy_host"), "");
   settings.set("openai_base_url", "");
+  settings.set("whatsapp_proxy_host", "");
 }
 
 section("crash recovery keeps a persona the backup lacks");

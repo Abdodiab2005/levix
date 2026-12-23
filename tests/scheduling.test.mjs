@@ -9,6 +9,7 @@ import {
   ok,
   ROOT,
   section,
+  throws,
   useTempDataDir,
 } from "./harness.mjs";
 
@@ -667,6 +668,89 @@ section("unlink during a running one-off leaves it paused");
   const stored = storage.getSchedule(job.id);
   equal("unlink leaves the one-off paused", stored.status, "paused");
   equal("stale delivery does not record failure", stored.lastDeliveryStatus, null);
+}
+
+section("restored schedules resume only by explicit action");
+
+{
+  let sends = 0;
+  bindRaw(async () => {
+    sends += 1;
+  });
+  const base = {
+    type: "once",
+    targetJid: "201000000000@s.whatsapp.net",
+    creatorJid: "201000000000@s.whatsapp.net",
+    message: "restored",
+  };
+  const future = new Date(Date.now() + 60_000).toISOString();
+  scheduler.saveScheduledJob({ ...base, id: "rs-ok", date: future, status: "paused_restored" });
+  scheduler.saveScheduledJob({ ...base, id: "rs-old", date: future, status: "paused" });
+  scheduler.saveScheduledJob({
+    ...base,
+    id: "rs-expired",
+    date: new Date(Date.now() - 60_000).toISOString(),
+    status: "paused_restored",
+  });
+  scheduler.saveScheduledJob({
+    ...base,
+    id: "rs-bad",
+    type: "recurring",
+    cronString: "not a cron",
+    status: "paused_restored",
+  });
+  scheduler.saveScheduledJob({
+    ...base,
+    id: "rs-arm-error",
+    type: "recurring",
+    cronString: "30 9 * * *",
+    status: "paused_restored",
+  });
+  try {
+    equal("a generic paused job is never resumed", scheduler.resumeRestoredSchedule("rs-old").reason, "not_restorable");
+    equal("generic paused status is untouched", storage.getSchedule("rs-old").status, "paused");
+    equal("an unknown job is not found", scheduler.resumeRestoredSchedule("rs-missing").reason, "not_found");
+    equal("an expired job is rejected", scheduler.resumeRestoredSchedule("rs-expired").ok, false);
+    equal("the expired job is marked", storage.getSchedule("rs-expired").status, "expired");
+    equal("an invalid job is rejected", scheduler.resumeRestoredSchedule("rs-bad").ok, false);
+    equal("the invalid job is marked", storage.getSchedule("rs-bad").status, "invalid");
+    const realSchedule = cron.schedule;
+    cron.schedule = () => {
+      throw new Error("scheduler unavailable");
+    };
+    try {
+      throws("a timer installation failure is reported", () =>
+        scheduler.resumeRestoredSchedule("rs-arm-error"),
+      );
+      equal("a failed arm stays paused", storage.getSchedule("rs-arm-error").status, "paused_restored");
+    } finally {
+      cron.schedule = realSchedule;
+    }
+    ok("a restored job resumes", scheduler.resumeRestoredSchedule("rs-ok").ok);
+    equal("the resumed one-off is pending", storage.getSchedule("rs-ok").status, "pending");
+    equal("a repeated call is refused", scheduler.resumeRestoredSchedule("rs-ok").reason, "not_restorable");
+    equal("resuming sent nothing", sends, 0);
+
+    // Unlink/logged-out revokes eligibility.
+    scheduler.saveScheduledJob({ ...base, id: "rs-unlink", date: future, status: "paused_restored" });
+    const store = harnessRequire("./src/db/store.cjs");
+    store.pauseAllSchedules();
+    equal("unlink makes a restored job plain paused", storage.getSchedule("rs-unlink").status, "paused");
+    equal("it can no longer be resumed", scheduler.resumeRestoredSchedule("rs-unlink").reason, "not_restorable");
+
+    // No live connection: refused, status kept.
+    scheduler.saveScheduledJob({ ...base, id: "rs-offline", date: future, status: "paused_restored" });
+    scheduler.stopAllScheduledJobs();
+    equal("no connection refuses resume", scheduler.resumeRestoredSchedule("rs-offline").reason, "no_connection");
+    equal("the job stays restorable", storage.getSchedule("rs-offline").status, "paused_restored");
+  } finally {
+    scheduler.stopAllScheduledJobs();
+  }
+}
+
+{
+  const source = readFileSync(join(ROOT, "frontend", "src", "views", "SchedulesView.tsx"), "utf8");
+  ok("restored schedules expose a resume control", source.includes("api.resumeSchedule(id)"));
 }
 
 finish();

@@ -23,7 +23,7 @@ ARG NODE_VERSION=24.22.2
 # package pins the johnvansickle 7.0.2 build, so bake a checksum-pinned BtbN
 # FFmpeg 8.1.4 static build instead and point the bot at it (FFMPEG_PATH).
 FROM node:${NODE_VERSION}-slim AS ffmpeg
-ADD --checksum=sha256:b979d3dc0e574da03186e30704e220a12118ea631adb5cdaf5f26704c9c3a019 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/ffmpeg-n8.1.4-6-gb017be31ff-linux64-gpl-8.1.tar.xz /tmp/ffmpeg.tar.xz
+ADD --checksum=sha256:4bf1e3efffc0880c40e26901d03e1848bdfd8378771546b2a7502fefcc66ba13 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-23-12-40/ffmpeg-n8.1.4-43-gfc652537fd-linux64-gpl-8.1.tar.xz /tmp/ffmpeg.tar.xz
 RUN apt-get update && apt-get install -y --no-install-recommends xz-utils \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir /tmp/ff && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ff --strip-components=1 \

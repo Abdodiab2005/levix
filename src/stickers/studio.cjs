@@ -252,7 +252,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
             if (removeInput) dropWorkFile(inputPath);
           }
         },
-        { kind: "create" },
+        { kind: "create", owner: { owner: owner?.kind === "self" } },
       );
     } catch (error) {
       if (removeInput) dropWorkFile(inputPath);

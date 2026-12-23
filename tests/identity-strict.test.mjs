@@ -279,6 +279,34 @@ equal("tied first LID cannot inherit", perms.isOwnerJid("700000005@lid"), false)
 equal("tied second LID cannot inherit", perms.isOwnerJid("700000006@lid"), false);
 ok("primary identity still has role", perms.isOwnerJid(PN));
 
+section("a bound LID does not follow a wire rebind");
+{
+  reset();
+  store.setUserRole(PN, "owner");
+  const boundLid = "700000020@lid";
+  ok("the first binding stores", store.storeLidPnMapping(boundLid, PN));
+  equal(
+    "a rebind of the bound LID to another phone is refused",
+    store.storeLidPnMapping(boundLid, MEMBER),
+    false,
+  );
+  equal("the refused phone gains no role", store.isUserOwner(MEMBER), false);
+  equal("the refused phone gains no alias", perms.isOwnerJid(MEMBER), false);
+  ok("the bound LID keeps its role", perms.isOwnerJid(boundLid));
+  ok("the same phone refreshes the binding", store.storeLidPnMapping(boundLid, PN));
+  ok(
+    "a device-suffixed form of the same phone refreshes",
+    store.storeLidPnMapping(boundLid, PN.replace("@", ":7@")),
+  );
+  ok(
+    "another LID may still bind the same phone",
+    store.storeLidPnMapping("700000021@lid", PN),
+  );
+  equal("the rebind left the table alone", db
+    .prepare("SELECT pn FROM lid_mapping WHERE lid = ?").get(boundLid).pn.replace(/:\d+@/, "@"),
+    PN);
+}
+
 section("legacy metadata isolation");
 reset();
 store.saveUserMetadata({ jid: LID, isOwner: true, isAdmin: true });

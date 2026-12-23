@@ -32,10 +32,12 @@ function pair(account = backupAccount) {
 function fixture(account = backupAccount) {
   rmSync(pendingRoot, { recursive: true, force: true });
   for (const name of livePaths) rmSync(join(dir, name), { recursive: true, force: true });
-  db.exec("DELETE FROM ai_history; DELETE FROM schedules; DELETE FROM sticker_pack_items; DELETE FROM stickers; DELETE FROM sticker_packs; DELETE FROM sticker_owners; DELETE FROM user_metadata");
+  db.exec("DELETE FROM ai_history; DELETE FROM schedules; DELETE FROM sticker_pack_items; DELETE FROM stickers; DELETE FROM sticker_packs; DELETE FROM sticker_owners; DELETE FROM user_metadata; DELETE FROM lid_mapping");
   db.prepare("DELETE FROM bot_settings WHERE key = 'restore:activated'").run();
   db.prepare("INSERT INTO ai_history (chat_id, history, updated_at) VALUES ('live', '[]', 1)").run();
   db.prepare("INSERT INTO schedules (id,type,target_jid,message,status,created_at) VALUES ('live', 'once', 'chat@g.us', 'live', 'pending', 1)").run();
+  db.prepare("INSERT INTO lid_mapping (lid, pn, device_index, updated_at) VALUES (?, ?, 0, 5)")
+    .run("201000000066@lid", "201000000099@s.whatsapp.net");
   db.prepare("INSERT INTO sticker_owners (id, kind, account, created_at) VALUES (?, 'self', ?, 1)")
     .run("1".repeat(16), lid);
   db.prepare("INSERT INTO stickers (id, owner, sha256, file_size, source, created_at, updated_at) VALUES (?,?,?,?,?,1,1)")
@@ -54,6 +56,10 @@ function fixture(account = backupAccount) {
     copy.prepare("INSERT INTO user_metadata (user_jid, is_owner, is_admin, first_seen, last_seen) VALUES (?, 1, 0, 1, 1)").run(lid);
     copy.prepare("INSERT INTO user_metadata (user_jid, is_owner, is_admin, first_seen, last_seen) VALUES (?, 0, 1, 1, 1)")
       .run("201000000088@s.whatsapp.net");
+    // A crafted backup plants a mapping that rebinds the paired LID to the
+    // attacker's phone: identity history never follows a backup in.
+    copy.prepare("INSERT INTO lid_mapping (lid, pn, device_index, updated_at) VALUES (?, ?, 0, 9)")
+      .run(lid, "201000000077@s.whatsapp.net");
     copy.prepare("INSERT INTO sticker_owners (id, kind, account, created_at) VALUES (?, 'self', ?, 1)")
       .run("3".repeat(16), lid);
     copy.prepare("INSERT INTO stickers (id, owner, sha256, file_size, source, created_at, updated_at) VALUES (?,?,?,?,?,1,1)")
@@ -80,12 +86,34 @@ equal("restored reaction rules require fresh opt-in", db.prepare("SELECT enabled
 equal("scheduler sees backup rows", scheduledRows, "backup");
 equal("schedule replaced", db.prepare("SELECT id FROM schedules").get().id, "backup");
 equal("sticker rows replaced", db.prepare("SELECT id FROM stickers").get().id, "4".repeat(16));
-ok("admin roster seeded from backup", require("./src/utils/permissions.cjs")
+ok("a planted admin row does not seed from the backup", !require("./src/utils/permissions.cjs")
   .isBotAdminUserSync("201000000088@s.whatsapp.net"));
+equal("the paired account keeps its restored owner row",
+  db.prepare("SELECT is_owner FROM user_metadata WHERE user_jid = ?").get(lid).is_owner, 1);
+equal("the live LID mapping survives the restore",
+  db.prepare("SELECT pn FROM lid_mapping WHERE lid = ?").get("201000000066@lid").pn,
+  "201000000099@s.whatsapp.net");
+equal("a planted rebind of the paired LID never lands",
+  db.prepare("SELECT COUNT(*) AS n FROM lid_mapping WHERE lid = ?").get(lid).n, 0);
 ok("files replaced", filesAre("backup"));
 ok("legacy memory blocked", existsSync(join(dir, "memory", ".legacy-copied")));
 ok("pending and journal removed", !pendingExists() && !readJournal());
 equal("activation recorded", readLastActivation().status, "activated");
+
+section("a role this install already carries survives the restore");
+fixture();
+pair();
+db.prepare("INSERT INTO user_metadata (user_jid, is_admin, first_seen, last_seen) VALUES ('201000000088@s.whatsapp.net', 1, 1, 1)").run();
+await handleConnectionOpen(sock, () => {});
+ok("the live admin row keeps its role", require("./src/utils/permissions.cjs")
+  .isBotAdminUserSync("201000000088@s.whatsapp.net"));
+
+section("restored schedules land disarmed");
+fixture();
+pair();
+await handleConnectionOpen(sock, () => {});
+equal("a restored pending schedule is paused for resume, not armed",
+  db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status, "paused_restored");
 
 section("activation commit uses durable synchronous mode");
 fixture(); pair();
@@ -232,8 +260,8 @@ await sendStarted;
 ok("matching activation succeeds while send waits", activatePendingIfMatching());
 releaseSend();
 equal("old delivery is stale", (await delivery).reason, "stale");
-equal("restored schedule remains pending", db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status,
-  "pending");
+equal("restored schedule lands disarmed", db.prepare("SELECT status FROM schedules WHERE id = 'backup'").get().status,
+  "paused_restored");
 equal("restored media remains", readFileSync(join(dir, "media", "schedules", "backup"), "utf8"),
   "restored media");
 

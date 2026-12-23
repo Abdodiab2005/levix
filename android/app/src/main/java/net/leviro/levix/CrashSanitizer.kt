@@ -12,6 +12,13 @@ object CrashSanitizer {
     private val secret = Regex("[A-Za-z0-9_\\-+/=]{24,}")
     private val controls = Regex("[\\x00-\\x1f\\x7f]")
 
+    // A purely alphabetic run this long is a token, not a word: digit-free
+    // hex/base36 secrets (session salts, API keys) used to survive the
+    // replacement below verbatim (security audit F-a24871c88a). Shorter
+    // alphabetic runs stay: long camel-case identifiers in stack traces are
+    // log fuel, not secrets.
+    private const val PURE_ALPHA_SECRET_MIN = 32
+
     fun text(raw: String?, limit: Int, dataDir: String = "", homeDir: String = ""): String {
         var result = raw.orEmpty()
         val urls = mutableListOf<String>()
@@ -36,8 +43,10 @@ object CrashSanitizer {
         result = email.replace(result, "<email>")
         result = number.replace(result, "<number>")
         result = secret.replace(result) { match ->
-            if (match.value.any { it.isDigit() || it in "_-/+=" }) "<secret>"
-            else match.value
+            val value = match.value
+            if (value.any { it.isDigit() || it in "_-/+=" }) "<secret>"
+            else if (value.length >= PURE_ALPHA_SECRET_MIN) "<secret>"
+            else value
         }
         for (index in urls.indices) result = result.replace("\uE000$index\uE001", urls[index])
         return controls.replace(result, "").trim().take(limit)

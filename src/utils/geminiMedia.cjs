@@ -74,6 +74,41 @@ function baseMimeType(mime, kind = mediaKind(mime)) {
  * Baileys verifies the media MAC at the end. Return bytes only after the
  * stream finishes successfully.
  */
+// A message a peer forges can point url/directPath at any host:port. The
+// WhatsApp client only ever downloads from *.whatsapp.net CDN endpoints, and
+// the sibling AI media path already enforces exactly that (aiMedia.cjs). The
+// command layer must not be the one door that fetches an attacker-chosen
+// host with the bot's own network position — loopback panel port, LAN devices,
+// cloud metadata — while "resend failed" turns the attempt into a port-scan
+// oracle (security audit F-6178f9de16).
+function assertWhatsAppMediaUrl(media) {
+  if (media?.url) {
+    let url;
+    try {
+      url = new URL(media.url);
+    } catch {
+      throw new Error("MEDIA_URL_INVALID");
+    }
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.port ||
+      !/^(?:[a-z0-9-]+\.)*whatsapp\.net$/i.test(url.hostname)
+    )
+      throw new Error("MEDIA_URL_INVALID");
+  }
+  if (
+    media?.directPath &&
+    (typeof media.directPath !== "string" ||
+      !media.directPath.startsWith("/") ||
+      media.directPath.startsWith("//") ||
+      media.directPath.includes("\\"))
+  ) {
+    throw new Error("MEDIA_URL_INVALID");
+  }
+}
+
 async function downloadMedia(
   downloadContentFromMessage,
   mediaMessage,
@@ -82,6 +117,7 @@ async function downloadMedia(
 ) {
   signal?.throwIfAborted();
   if (Number(mediaMessage?.fileLength || 0) > maxBytes) throw new Error("MEDIA_TOO_LARGE");
+  assertWhatsAppMediaUrl(mediaMessage);
   const stream = await downloadContentFromMessage(mediaMessage, downloadType, {
     options: mediaDownloadOptions({ signal }),
   });
@@ -189,6 +225,7 @@ module.exports = {
   INLINE_MEDIA_LIMIT,
   mediaKind,
   baseMimeType,
+  assertWhatsAppMediaUrl,
   downloadMedia,
   uploadToGemini,
   geminiMediaPart,

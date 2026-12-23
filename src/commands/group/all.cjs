@@ -5,6 +5,10 @@ const { t } = require("../../utils/i18n.cjs");
 module.exports = {
   name: "all",
   chat: "group",
+  // Mass-mentioning the whole roster from the bot's trusted account is a
+  // moderator action: any member could otherwise ping everyone repeatedly
+  // (security audit F-b52041bd16). Locked like the sibling group commands.
+  userAdminRequired: true,
 
   async execute(sock, msg, args) {
     try {

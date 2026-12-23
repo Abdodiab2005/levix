@@ -18,6 +18,7 @@
   "schedule.wrongFormat": "Formato incorrecto. Usa:\n`!schedule \"HH:mm DD-MM-YYYY\" \"tu mensaje\"`",
   "schedule.wrongTime": "Formato de hora incorrecto. Usa `HH:mm DD-MM-YYYY` (por ejemplo `22:30 07-06-2025`).",
   "schedule.pastDate": "Esa fecha u hora no es válida o está en el pasado. Usa `HH:mm DD-MM-YYYY` con una fecha futura.",
+  "schedule.full":"Hay demasiados mensajes programados ({count}). Elimina uno antes de programar otro.",
   "schedule.couldNotSchedule": "No pude programar ese mensaje. Revisa la hora e inténtalo de nuevo.",
   "deleteschedule.missingId": "Indica el ID del mensaje programado a eliminar. `!listschedules` muestra los IDs.",
   "deleteschedule.notFound": "⚠️ Ningún mensaje programado tiene el ID `{id}`",

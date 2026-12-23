@@ -17,6 +17,15 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      ref:
+        description: >-
+          Commit SHA to check out and test. The release workflow passes the
+          exact commit it ships, so the tested code equals the shipped code
+          even if a tag or branch moves mid-run. Push and pull request runs
+          leave it empty and test the event commit.
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       qa_apk:
@@ -37,6 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Scan tracked source
@@ -56,6 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -80,6 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -116,6 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -143,6 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -172,6 +186,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -227,6 +242,10 @@ jobs:
         run: ./gradlew :app:assembleDebug --stacktrace
       - name: Build Android release APKs and AAB (debug key)
         working-directory: android
+        # Local validation artifacts only (never published): this step alone opts
+        # in to the debug-key fallback that the release signing gate refuses.
+        env:
+          LEVIX_ALLOW_DEBUG_SIGNING: "1"
         # Two invocations: a bundle build turns the ABI splits off
         # (app/build.gradle.kts). The APKs come last, so mapping.txt matches them.
         run: |

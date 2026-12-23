@@ -198,6 +198,20 @@ export async function processMessage(sock, msg, body, epoch) {
           { command, chat: isGroup ? "group" : "private", bodyLength: text.length },
           "[Message] Handled as command",
         );
+        // A parsed command is still a message in the group. The detectors and
+        // the anti-spam count must see it, or prefixing any command token —
+        // even a denied or unknown one — exempts the message from every
+        // moderation rule (security audit F-ef3b1159d8). The command already
+        // ran; this pass only enforces on the message itself. Protected
+        // senders and no-hit outcomes change nothing here, and the
+        // forwarded-command path above already moderated this message.
+        if (isGroup && !moderateFirst && accountEpoch() === epoch) {
+          try {
+            await handleGroupModeration(sock, msg, epoch);
+          } catch (error) {
+            logger.error({ err: error }, "Error moderating a command message");
+          }
+        }
         return;
       }
     } catch (error) {

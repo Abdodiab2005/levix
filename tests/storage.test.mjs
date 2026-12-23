@@ -447,10 +447,33 @@ const groupPeer = store.describePeer("120363@g.us");
 equal("group peer uses the stored subject", groupPeer.label, "Family");
 equal("group peer kind", groupPeer.kind, "group");
 
+// Per-account user rows are account-derived too: the next paired account must
+// not inherit the previous one's moderation counts, todos, notes or debts
+// (security audit X-74c5294738).
+store.saveUserWarnings("120363@g.us", "97055550001@s.whatsapp.net", [
+  { messageId: "m1", points: 1, rules: ["link"], reason: "link", by: "97055550002@s.whatsapp.net" },
+]);
+store.saveUserTodos("97055550001@s.whatsapp.net", [{ text: "buy milk", done: false }]);
+store.saveNote("120363@g.us", "wifi", "the network password");
+store.addDebt({
+  groupId: "120363@g.us",
+  debtorId: "97055550001@s.whatsapp.net",
+  creditorId: "97055550002@s.whatsapp.net",
+  amount: 5,
+});
+equal("warnings are seeded", store.getAllWarnings().length > 0, true);
+ok("todos are seeded", store.getAllTodos().length > 0);
+equal("notes are seeded", store.getAllNotes("120363@g.us").length, 1);
+equal("debts are seeded", store.listDebts("120363@g.us").length, 1);
+
 store.clearWhatsAppDirectory();
 ok("directory wipe removes users", store.getAllUsers().length === 0);
 ok("directory wipe removes groups", store.getAllGroupDirectory().length === 0);
 ok("directory wipe removes LID map", store.getPnForLid("123@lid") === null);
+equal("directory wipe removes warnings", store.getAllWarnings().length, 0);
+equal("directory wipe removes todos", store.getAllTodos().length, 0);
+equal("directory wipe removes notes", store.getAllNotes("120363@g.us").length, 0);
+equal("directory wipe removes debts", store.listDebts("120363@g.us").length, 0);
 
 section("settings layer");
 ok("setting default", settings.get("gemini_model") === "gemini-3.7-flash");

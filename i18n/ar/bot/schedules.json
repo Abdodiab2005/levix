@@ -18,6 +18,7 @@
   "schedule.wrongFormat": "الصيغة غير صحيحة. يرجى استخدام:\n`!schedule \"HH:mm DD-MM-YYYY\" \"رسالتك\"`",
   "schedule.wrongTime": "صيغة الوقت غير صحيحة. استخدم `HH:mm DD-MM-YYYY` (مثال: `22:30 07-06-2025`).",
   "schedule.pastDate": "التاريخ أو الوقت غير صالح أو في الماضي. يرجى استخدام صيغة `HH:mm DD-MM-YYYY` بتاريخ مستقبلي.",
+  "schedule.full":"عدد الرسائل المجدولة كثير جداً ({count}). احذف واحدة قبل جدولة أخرى.",
   "schedule.couldNotSchedule": "تعذّرت جدولة هذه الرسالة. راجع الوقت وحاول مرة أخرى.",
   "deleteschedule.missingId": "يرجى تحديد ID المهمة التي تريد حذفها. يمكنك الحصول على الـ ID باستخدام أمر `!listschedules`.",
   "deleteschedule.notFound": "⚠️ لم يتم العثور على مهمة بهذا الـ ID: `{id}`",

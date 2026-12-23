@@ -94,7 +94,9 @@ const LEVELS = {
   gemini: "MEMBERS",
   group: "ADMINS_OWNER",
   "group:add": "ADMINS_OWNER",
-  "group:all": "MEMBERS",
+  // !all and !tagadmins are admin-only: mass-mentioning everyone is a
+  // moderation action, not a member privilege (security audit F-b52041bd16).
+  "group:all": "ADMINS_ONLY",
   "group:antiforward": "ADMINS_ONLY",
   "group:antilink": "ADMINS_ONLY",
   "group:antispam": "ADMINS_OWNER",
@@ -116,7 +118,7 @@ const LEVELS = {
   "group:setpp": "ADMINS_OWNER",
   "group:setrules": "ADMINS_ONLY",
   "group:setwarn": "ADMINS_ONLY",
-  "group:tagadmins": "MEMBERS",
+  "group:tagadmins": "ADMINS_ONLY",
   "group:warn": "ADMINS_ONLY",
   "group:warns": "ADMINS_OWNER",
   "group:welcome": "ADMINS_OWNER",
@@ -400,6 +402,53 @@ section("an epoch move during metadata skips execute");
   } finally {
     ping.execute = realPing;
     rules.execute = realRules;
+  }
+}
+
+section("a command failure never puts a secret in the chat (F-7dc7ed18cc)");
+
+{
+  const { handleCommand } = await import(join(ROOT, "src/handlers/command.handler.js"));
+  const ping = require("./src/commands/ping.cjs");
+  const realPing = ping.execute;
+  const GROUP = "120363000000000002@g.us";
+  const MEMBER = "202222222222@s.whatsapp.net";
+
+  // A provider SDK exception can echo the API key back in its message; the
+  // failure reply is user-visible chat, so it must pass through the same
+  // redaction the error logs get.
+  settings.set("gemini_api_key", "sk-live-super-secret-value");
+  ping.execute = async () => {
+    throw new Error("upstream rejected the key sk-live-super-secret-value");
+  };
+
+  try {
+    const sent = [];
+    const fake = {
+      sent,
+      user: { id: "201111111111:1@s.whatsapp.net" },
+      async sendMessage(jid, content) {
+        sent.push({ jid, content });
+        return { key: { id: "out", remoteJid: jid } };
+      },
+      async sendPresenceUpdate() {},
+      async groupMetadata(jid) {
+        return { id: jid, participants: [{ id: MEMBER, admin: null }] };
+      },
+    };
+    const msg = {
+      key: { remoteJid: GROUP, fromMe: false, id: "in", participant: MEMBER },
+      message: { conversation: "!ping" },
+    };
+    // handleCommand rethrows after replying; the reply is what we assert.
+    await handleCommand(fake, msg, "!ping").catch(() => {});
+    const text = sent.map((entry) => entry.content?.text || "").join("\n");
+    ok("the failure is reported", text.includes("The command failed"));
+    ok("the secret does not reach the chat", !text.includes("sk-live-super-secret-value"));
+    ok("the redaction marker shows instead", text.includes("[redacted]"));
+  } finally {
+    ping.execute = realPing;
+    settings.set("gemini_api_key", "");
   }
 }
 

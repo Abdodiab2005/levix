@@ -24,11 +24,16 @@
 // The global cooldown is what bounds a client that forges its key.
 //
 // Five guesses per code and one code a minute still add up to 7,200 guesses
-// a day against a 6-digit code. So wrong codes also count against one budget
-// for the whole process: after MAX_FAILED_CODES_PER_DAY of them in 24 hours,
-// reset is locked (requests and redemptions) until the oldest one ages out.
-// That caps an attacker at about 1 in 100,000 per day. `levix reset-password`
-// on the server is not affected.
+// a day against a 6-digit code. Two budgets bound that. First, the send
+// throttle caps delivered codes per channel per day (five), so a rotating
+// client key cannot demand endless messages or fresh codes to guess at
+// (security audit X-5d04b61917, X-faa025f298). Second, wrong codes count
+// against one budget per client key: after MAX_FAILED_CODES_PER_DAY of them
+// in 24 hours, that key is locked out of reset (requests and redemptions)
+// until the oldest one ages out. The budget is per peer, not global — a
+// global budget let any unauthenticated client lock the operator out of both
+// doors forever (security audit X-1f40d038be, X-027b580ca6). `levix
+// reset-password` on the server is not affected.
 
 const logger = require("../utils/logger.cjs");
 const secrets = require("../config/secrets.cjs");
@@ -60,14 +65,30 @@ let emailGeneration = 0;
 
 const FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_FAILED_CODES_PER_DAY = 10;
-/** Times of the wrong codes inside the window, oldest first. */
-let failures = [];
+/**
+ * Wrong-code times per client key, oldest first. The budget is per peer, not
+ * global: a global budget let any unauthenticated client lock the operator
+ * out of both reset doors with ten wrong codes, repeatably forever (security
+ * audit X-1f40d038be, X-027b580ca6). One peer exhausting its own budget
+ * locks only that peer; the operator's own wrong guesses still cost them
+ * their own allowance.
+ */
+const failuresByPeer = new Map();
 
-/** Seconds until reset unlocks, or 0. */
-function lockedFor(now = Date.now()) {
-  failures = failures.filter((at) => now - at < FAILURE_WINDOW_MS);
+/** Seconds until this peer's reset unlocks, or 0. */
+function lockedFor(peer, now = Date.now()) {
+  const key = String(peer ?? "unknown");
+  const failures = (failuresByPeer.get(key) || []).filter((at) => now - at < FAILURE_WINDOW_MS);
+  failuresByPeer.set(key, failures);
   if (failures.length < MAX_FAILED_CODES_PER_DAY) return 0;
   return Math.max(1, Math.ceil((failures[0] + FAILURE_WINDOW_MS - now) / 1000));
+}
+
+function recordFailure(peer, now = Date.now()) {
+  const key = String(peer ?? "unknown");
+  const failures = failuresByPeer.get(key) || [];
+  failures.push(now);
+  failuresByPeer.set(key, failures);
 }
 
 function setSession(manager) {
@@ -77,7 +98,7 @@ function setSession(manager) {
 /** Tests: drop the in-memory reset code and the shared reset throttle. */
 function _resetForTests() {
   pending = null;
-  failures = [];
+  failuresByPeer.clear();
   throttle.reset();
 }
 
@@ -123,7 +144,8 @@ function resolveChannel(channel) {
  * the bot's reply language.
  *
  * @param {string} peer the client key, from clientKey()
- * @param {{ channel?: string, lang?: string }} [options]
+ * @param {{ channel?: string, lang?: string, now?: number }} [options]
+ *   `now` is a test-only fixed clock; production callers never pass it.
  * @returns {Promise<object>} { ok: true } or { ok: false, reason, ... }
  */
 async function requestResetCode(peer, options = {}) {
@@ -133,14 +155,18 @@ async function requestResetCode(peer, options = {}) {
 
   const lang = recoveryEmail.normalizeLang(opts.lang);
 
-  const now = Date.now();
-  const locked = lockedFor(now);
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  const key = String(peer ?? "");
+  // The failure budget is per peer: one client burning its wrong guesses
+  // locks itself, not the operator (security audit X-1f40d038be).
+  const locked = lockedFor(key, now);
   if (locked) return { ok: false, reason: "locked", retryAfter: locked };
 
-  const key = String(peer ?? "");
   // An open cooldown answers first, including when the session or address is
-  // already gone. The check does not take a slot.
-  const early = throttle.check(key, now);
+  // already gone. The check does not take a slot. The channel scope carries
+  // the per-channel delivery budget (security audit X-5d04b61917): a
+  // rotating client key cannot deliver past it.
+  const early = throttle.check(key, now, channel);
   if (!early.ok) return { ok: false, reason: early.reason, retryAfter: early.retryAfter };
 
   // Preconditions before a code exists, so a missing channel does not replace
@@ -197,6 +223,10 @@ async function requestResetCode(peer, options = {}) {
     logger.info({ ip: peer }, "[reset] Reset code sent over WhatsApp");
   }
 
+  // The message went out either way, so it spends the channel's daily
+  // delivery budget even when a newer request owns the pending slot.
+  throttle.deliver(channel, now);
+
   // Only a code the operator can actually have is stored. A failed send leaves
   // any previous code in place. A newer request, or an address change while
   // this send was in flight, owns the slot instead.
@@ -220,15 +250,19 @@ async function requestResetCode(peer, options = {}) {
  * burns one of the five attempts; a mismatched confirmation or a too-short
  * password does not.
  *
+ * @param {string} peer the client key, from clientKey(); wrong guesses count
+ *   against this peer's own failure budget.
  * @returns {object} { ok: true } or { ok: false, reason, ... }
  */
-function completeReset(code, password, confirm) {
+function completeReset(code, password, confirm, peer) {
+  const key = String(peer ?? "unknown");
+  const locked = lockedFor(key);
+  // A locked peer is refused without touching the pending code: the budget
+  // is this peer's, and destroying a live code here would let any locked
+  // client kill the operator's in-flight reset (security audit
+  // X-1f40d038be).
+  if (locked) return { ok: false, reason: "locked", retryAfter: locked };
   if (!pending) return { ok: false, reason: "no_pending" };
-  const locked = lockedFor();
-  if (locked) {
-    pending = null;
-    return { ok: false, reason: "locked", retryAfter: locked };
-  }
   if (Date.now() > pending.expiresAt) {
     pending = null;
     return { ok: false, reason: "expired" };
@@ -244,7 +278,7 @@ function completeReset(code, password, confirm) {
   const result = checkAttempt(pending, code);
   if (!result.ok) {
     if (result.reason === "wrong_code" || result.reason === "too_many_attempts") {
-      failures.push(Date.now());
+      recordFailure(key);
     }
     if (result.clear) pending = null;
     const failure = { ok: false, reason: result.reason };

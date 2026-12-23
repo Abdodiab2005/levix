@@ -13,6 +13,15 @@ const MAX_CODE_ATTEMPTS = 5;
 const REQUEST_WINDOW_MS = 15 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 3;
 const GLOBAL_COOLDOWN_MS = 60 * 1000;
+// Hard ceiling on delivered reset codes per channel per day. The per-client
+// request caps are worthless against a rotating client key (fresh IPs, or a
+// forged XFF), which would otherwise deliver one message to the owner's
+// channel every cooldown — about 1440 a day — forever (security audit
+// X-5d04b61917, X-faa025f298). Five codes a day is far past any legitimate
+// lockout and bounds both the message spam and the guess budget: five wrong
+// guesses kill a code, so an attacker gets about 25 guesses a day.
+const DELIVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_DELIVERIES_PER_WINDOW = 5;
 
 function hashCode(code, salt) {
   return crypto.createHash("sha256").update(`${salt}:${code}`).digest("hex");
@@ -74,8 +83,26 @@ function checkAttempt(pending, code, now = Date.now()) {
 function createThrottle() {
   let lastRequestAt = 0;
   const requests = new Map();
+  // Delivered-code timestamps per channel scope (security audit
+  // X-5d04b61917). Only successful sends land here; failed sends are given
+  // their cooldown slot back and never spend the budget.
+  const deliveries = new Map();
 
-  function check(peer, now = Date.now()) {
+  function deliveryLock(scope, now) {
+    if (!scope) return 0;
+    const list = (deliveries.get(scope) || []).filter((at) => now - at < DELIVERY_WINDOW_MS);
+    deliveries.set(scope, list);
+    if (list.length < MAX_DELIVERIES_PER_WINDOW) return 0;
+    return Math.max(1, Math.ceil((list[0] + DELIVERY_WINDOW_MS - now) / 1000));
+  }
+
+  function check(peer, now = Date.now(), scope = null) {
+    // The delivery budget is the hard cap: it answers before the cooldowns,
+    // so a client that forges its key still cannot push past it.
+    const locked = deliveryLock(scope, now);
+    if (locked) {
+      return { ok: false, reason: "locked", retryAfter: locked };
+    }
     for (const [key, entry] of requests) {
       if (now - entry.firstAt > REQUEST_WINDOW_MS) requests.delete(key);
     }
@@ -96,6 +123,14 @@ function createThrottle() {
       };
     }
     return { ok: true, entry: entry || null };
+  }
+
+  /** Record one delivered code for this scope. Call only after a real send. */
+  function deliver(scope, now = Date.now()) {
+    if (!scope) return;
+    const list = deliveries.get(scope) || [];
+    list.push(now);
+    deliveries.set(scope, list);
   }
 
   function record(peer, entry, now = Date.now()) {
@@ -138,9 +173,10 @@ function createThrottle() {
   function reset() {
     lastRequestAt = 0;
     requests.clear();
+    deliveries.clear();
   }
 
-  return { check, record, reserve, release, reset };
+  return { check, record, reserve, release, deliver, reset };
 }
 
 module.exports = {
@@ -149,6 +185,8 @@ module.exports = {
   REQUEST_WINDOW_MS,
   MAX_REQUESTS_PER_WINDOW,
   GLOBAL_COOLDOWN_MS,
+  DELIVERY_WINDOW_MS,
+  MAX_DELIVERIES_PER_WINDOW,
   hashCode,
   generateCode,
   checkAttempt,

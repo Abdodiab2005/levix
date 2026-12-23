@@ -93,6 +93,10 @@ sent. Audio and stickers take no caption, so their text follows separately.
 stops the previous timer for the same id first, or a weekly message would be
 sent twice after the first reconnect.
 
+**After restore**: active and pending jobs stay paused until the operator
+chooses **Resume schedule** in the connected panel. Expired one-time jobs
+cannot resume. Unlinking revokes resume for the previous account's jobs.
+
 **Delivery socket**: a job is always delivered through the scheduler's own live
 raw socket (`currentSock`, set by `initializeScheduledJobs()`, cleared by
 `stopAllScheduledJobs()`), captured once per attempt. The socket a caller passes

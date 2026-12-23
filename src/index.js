@@ -266,9 +266,18 @@ async function startWithPanel({ open }) {
   if (firstRun) {
     line();
     line("  First run — that link asks you to pick a password.");
-    line("  Opening it from another machine also needs this code:");
-    line();
-    line(`  ${require("./config/secrets.cjs").formatSetupCodeLine()}`);
+    if (process.env.LEVIX_ANDROID === "1") {
+      // Android has no terminal: its host copies stdout into a log file the
+      // user can share, and a remote client can POST /setup with the code to
+      // take over the panel (security audit F-0296a1f00f). Opening the link
+      // on the device itself is local and needs no code, so the code is not
+      // printed here.
+      line("  Open it on this device to finish setup.");
+    } else {
+      line("  Opening it from another machine also needs this code:");
+      line();
+      line(`  ${require("./config/secrets.cjs").formatSetupCodeLine()}`);
+    }
   }
 
   if (open) {

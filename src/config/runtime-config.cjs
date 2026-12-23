@@ -187,11 +187,15 @@ function isDisabled(commandName) {
   return disabledCommands().includes(commandName);
 }
 
+function setDisabledCommands(commands) {
+  writeSetting(KEY_DISABLED, [...new Set(commands)]);
+}
+
 function setEnabled(commandName, enabled) {
   const current = new Set(disabledCommands());
   if (enabled) current.delete(commandName);
   else current.add(commandName);
-  writeSetting(KEY_DISABLED, [...current]);
+  setDisabledCommands(current);
   logger.info(`[config] command ${commandName} -> ${enabled ? "enabled" : "disabled"}`);
   return !current.has(commandName);
 }
@@ -210,5 +214,6 @@ module.exports = {
   setAliases,
   disabledCommands,
   isDisabled,
+  setDisabledCommands,
   setEnabled,
 };

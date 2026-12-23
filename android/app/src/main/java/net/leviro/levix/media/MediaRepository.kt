@@ -393,7 +393,7 @@ class MediaRepository(context: Context) {
         var target: Uri? = null
         return try {
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, item.displayName)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, sanitizeMediaFileName(item.displayName))
                 put(MediaStore.MediaColumns.MIME_TYPE, item.mimeType.ifBlank { "application/octet-stream" })
                 put(MediaStore.MediaColumns.RELATIVE_PATH, path)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -450,4 +450,21 @@ class MediaRepository(context: Context) {
         }
         return DeleteOutcome(all)
     }
+}
+
+/**
+ * MediaStore DISPLAY_NAME must be a plain file name. A sender-controlled
+ * name carrying "/" or ".." segments lets MediaStore/FUSE resolve a path
+ * outside the fixed Levix RELATIVE_PATH, landing the sender's bytes at an
+ * attacker-chosen location (security audit F-e699341f22). Keep only the
+ * last path segment, drop traversal dots and control characters, and fall
+ * back to a neutral name when nothing printable remains.
+ */
+internal fun sanitizeMediaFileName(raw: String): String {
+    val segment = raw.substringAfterLast('/').substringAfterLast('\\')
+    val cleaned = segment
+        .replace("..", "")
+        .filter { it.code >= 0x20 && it.code != 0x7f }
+        .trim()
+    return cleaned.ifBlank { "levix-media" }
 }

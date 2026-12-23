@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-files-path name="external_logs" path="logs" />
-    <files-path name="internal_logs" path="." />
+    <!-- Narrowed to the logs/ sub-directory: a shared URI must never be able
+         to address levix.db, levix.key or the rest of filesDir (security audit
+         F-9bd0f0b5b1). -->
+    <files-path name="internal_logs" path="logs" />
     <!-- Sticker Studio exports handed to the share sheet from the panel. -->
     <cache-path name="shared_stickers" path="shared/" />
 </paths>

@@ -744,17 +744,17 @@ equal(
   true,
 );
 
-section("wrong reset codes across many codes lock reset for the day");
+section("wrong reset codes lock the guessing peer, not the process (X-1f40d038be)");
 
 reset._resetForTests();
 sent.length = 0;
 let lockedResult = null;
 let issued = 0;
 for (let round = 0; round < 4 && !lockedResult; round += 1) {
-  // Each round is a new code from a new peer once the cooldown is gone, the
-  // most an attacker rotating addresses could get.
+  // Each round is a new code once the cooldown is gone: the attacker keeps
+  // requesting and guessing from the same client key.
   reset._resetThrottleForTests();
-  result = await reset.requestResetCode(`10.6.0.${round}`);
+  result = await reset.requestResetCode("10.6.0.7");
   if (!result.ok) {
     lockedResult = result;
     break;
@@ -762,7 +762,7 @@ for (let round = 0; round < 4 && !lockedResult; round += 1) {
   issued += 1;
   const live = /\b(\d{6})\b/.exec(sent.at(-1).content.text)?.[1];
   for (const guess of wrongCodes(live)) {
-    const answer = reset.completeReset(guess, "lock-password-1", "lock-password-1");
+    const answer = reset.completeReset(guess, "lock-password-1", "lock-password-1", "10.6.0.7");
     if (answer.reason === "locked") {
       lockedResult = answer;
       break;
@@ -774,16 +774,21 @@ equal(
   issued,
   reset.MAX_FAILED_CODES_PER_DAY / 5,
 );
-equal("the next request is locked", lockedResult?.reason, "locked");
+equal("the attacker's next request is locked", lockedResult?.reason, "locked");
 ok(
   "locked carries a retryAfter of up to a day",
   lockedResult?.retryAfter > 0 && lockedResult?.retryAfter <= 86_400,
 );
 reset._resetThrottleForTests();
 const sentBeforeLock = sent.length;
-result = await reset.requestResetCode("10.6.0.99");
-equal("a fresh peer is locked too", result.reason, "locked");
+// The budget is per client key: the attacker's own requests are refused
+// without a send, while any other client — the operator included — is
+// untouched. The old global budget let this one attacker lock everyone out.
+result = await reset.requestResetCode("10.6.0.7");
+equal("the locked peer stays locked", result.reason, "locked");
 equal("the locked request sent nothing", sent.length, sentBeforeLock);
+result = await reset.requestResetCode("10.6.0.99");
+equal("a fresh peer is not locked", result.ok, true);
 equal("the password did not change", secrets.verifyDashboardPassword("wa-after-remove"), true);
 reset._resetForTests();
 
@@ -1013,9 +1018,15 @@ try {
   html = await res.text();
   ok("fallback login hides the address", !html.includes(ADDRESS));
   react = await reactLogin(server.base);
-  equal("React verified login shows the mask", react?.recoveryEmail, "re***@e***.com");
+  // The unauthenticated login page no longer carries the mask at all: even a
+  // partial address plus a known identity reconstructed the recovery mailbox
+  // (security audit X-7f43da76a4). Only the verified flag is announced.
+  equal("React verified login hides the mask", react?.recoveryEmail, null);
   equal("React verified login offers email", react?.recoveryEmailVerified, true);
-  ok("React verified login hides the address", !JSON.stringify(react).includes(ADDRESS));
+  ok(
+    "React verified login leaks neither address nor mask",
+    !JSON.stringify(react).includes(ADDRESS) && !JSON.stringify(react).includes("re***@e***.com"),
+  );
 
   const resetsBefore = received.length;
   res = await anon.json("/reset/request", { channel: "email", lang: "ar" });
@@ -1103,11 +1114,42 @@ try {
   });
   equal("a locked-out peer cannot bind an address either", res.status, 429);
 
-  res = await again.call("/dashboard/api/recovery-email", { method: "DELETE" });
-  equal("delete is 200", res.status, 200);
+  // Removing the channel blinds the whole email reset path, so it re-verifies
+  // the password like binding does (security audit F-220d813890).
+  res = await other.json("/dashboard/api/recovery-email", {}, "DELETE");
+  equal("delete without a password is 400", res.status, 400);
+  equal("with the wrong-password reason", (await res.json()).error, "wrong_password");
+  res = await other.json(
+    "/dashboard/api/recovery-email",
+    { current: "not-the-password" },
+    "DELETE",
+  );
+  equal("delete with a wrong password is 400", res.status, 400);
+  res = await other.call("/dashboard/api/recovery-email");
+  ok("and the address survived both", (await res.json()).verified === true);
+
+  // The locked-out browser cannot destroy the recovery channel either.
+  res = await again.json("/dashboard/api/recovery-email", {}, "DELETE");
+  equal("a locked-out peer cannot delete either", res.status, 429);
+
+  res = await other.json(
+    "/dashboard/api/recovery-email",
+    { current: NEXT_PASSWORD },
+    "DELETE",
+  );
+  equal("delete with the current password is 200", res.status, 200);
   body = await res.json();
   equal("delete clears verified", body.verified, false);
   ok("delete does not return an address", !JSON.stringify(body).includes(ADDRESS));
+
+  // The request limit applies even when every password check succeeds.
+  for (let attempt = 0; attempt < 30; attempt++) {
+    res = await other.json("/dashboard/api/recovery-email", { current: NEXT_PASSWORD }, "DELETE");
+    if (res.status !== 200) break;
+  }
+  equal("repeated removals with the current password are rate-limited", res.status, 429);
+  equal("the removal limit uses the recovery error contract", (await res.json()).error, "throttled");
+  ok("the removal limit advertises Retry-After", Number(res.headers.get("retry-after")) > 0);
 
   const fresh = httpClient(server2.base);
   res = await fresh.call("/login");
@@ -1185,7 +1227,9 @@ for (const state of ["legacy", "revoked"]) {
       200,
     );
     react = await reactLogin(fixture.base);
-    equal(`${state}: React verified address restores mask`, react?.recoveryEmail, "re***@e***.com");
+    // The unauthenticated login page carries no mask at all, even after a
+    // verified address (security audit X-7f43da76a4).
+    equal(`${state}: React login still hides the mask`, react?.recoveryEmail, null);
     equal(
       `${state}: React verified address restores email option`,
       react?.recoveryEmailVerified,

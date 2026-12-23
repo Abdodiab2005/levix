@@ -112,11 +112,23 @@ export function setupEventListeners(
   const connectionUpdate = contained("connection.update", (update) => onConnectionUpdate?.(update));
 
   listen(sock.ev, "connection.update", (update) => {
-    if (update?.connection === "open") reactions.open();
+    // The connection bookkeeping runs inside the listener chain Baileys
+    // emits from: a throw here (a SQLite fault in reactions.open, say)
+    // escapes to the emitter and can take the whole process down. Contain
+    // each step so the update still reaches the session handler
+    // (security audit F-16bfe43f89).
+    const step = (fn) => {
+      try {
+        fn();
+      } catch (err) {
+        logger.warn({ err }, "[Events] connection bookkeeping failed");
+      }
+    };
+    if (update?.connection === "open") step(() => reactions.open());
     if (update?.connection === "close") {
-      rawUpdates.close();
-      ownerNames.close();
-      reactions.close();
+      step(() => rawUpdates.close());
+      step(() => ownerNames.close());
+      step(() => reactions.close());
     }
     connectionUpdate(update);
   });

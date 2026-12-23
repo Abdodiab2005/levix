@@ -907,7 +907,15 @@ export function createReactionIntake(
       time,
       true,
     );
-    if (!transition) return null;
+    // The ledger caps its rows (REACTION_LEDGER_CAP): a saturated ledger
+    // refuses the claim rather than growing the install-wide reaction state
+    // without bound (security audit X-5b01d91ab3). Report it as capacity so
+    // the drop is visible instead of silent. A duplicate event key is the
+    // ordinary replay path and stays silent — only a real saturation counts.
+    if (!transition) {
+      if (store.isReactionLedgerSaturated()) recordDrop(entry, "REACTION_CAPACITY");
+      return null;
+    }
     const pushName = cleanPushName(entry);
     const value = {
       eventKey,

@@ -123,6 +123,108 @@ equal(
   7,
 );
 
+section("the delivery budget caps a rotating client key (X-5d04b61917)");
+
+{
+  const oneTime = harnessRequire("./src/panel/one-time-code.cjs");
+  const th = oneTime.createThrottle();
+  const t0 = 1_800_000_000_000;
+  for (let i = 0; i < oneTime.MAX_DELIVERIES_PER_WINDOW; i += 1) {
+    const gate = th.check(`peer-${i}`, t0 + i * 61_000, "whatsapp");
+    ok(`delivery ${i + 1} is within the budget`, gate.ok === true);
+    th.deliver("whatsapp", t0 + i * 61_000);
+  }
+  const over = th.check("peer-fresh", t0 + 5 * 61_000, "whatsapp");
+  equal("the sixth delivery is locked", over.reason, "locked");
+  ok("the lock carries a retryAfter", (over.retryAfter || 0) > 0);
+  const other = th.check("peer-fresh", t0 + 5 * 61_000, "email");
+  equal("another channel keeps its own budget", other.ok, true);
+}
+
+reset._resetForTests();
+sent.length = 0;
+reset.setSession({
+  socket: {
+    user: { id: "201234567890@s.whatsapp.net" },
+    async sendMessage(jid, content) {
+      sent.push({ jid, content });
+      return { key: { id: "fake" } };
+    },
+  },
+});
+{
+  // Fresh client keys, one per request: the per-client caps are worthless
+  // against a rotating key, but the channel delivery budget is not.
+  const t0 = Date.now();
+  for (let i = 0; i < 5; i += 1) {
+    const r = await reset.requestResetCode(`peer-d${i}`, { now: t0 + i * 61_000 });
+    equal(`rotating key ${i} gets a code`, r.ok, true);
+  }
+  const over = await reset.requestResetCode("peer-d5", { now: t0 + 5 * 61_000 + 1000 });
+  equal("the sixth request of the day is locked", over.reason, "locked");
+  ok("the lock carries a retryAfter", (over.retryAfter || 0) > 0);
+  equal("no message went out past the budget", sent.length, 5);
+}
+
+section("wrong codes lock the guesser, not the operator (X-1f40d038be)");
+
+reset._resetForTests();
+sent.length = 0;
+{
+  const wrongGuesses = (code) => {
+    const base = Number.parseInt(code, 10);
+    return [1, 2, 3, 4, 5].map((n) =>
+      String((base + n) % 1_000_000).padStart(6, "0"),
+    );
+  };
+
+  // The operator's live code, then an attacker burns it with five wrong guesses.
+  let r = await reset.requestResetCode("peer-operator", {});
+  equal("the operator requests a code", r.ok, true);
+  const liveCode = /\b(\d{6})\b/.exec(sent[0].content.text)[1];
+  for (const guess of wrongGuesses(liveCode)) {
+    reset.completeReset(guess, "x-pass", "x-pass", "peer-attacker");
+  }
+  equal("the code died after five wrong guesses", reset.completeReset("000000", "x-pass", "x-pass", "peer-attacker").reason, "no_pending");
+
+  // The attacker needs a fresh code to keep guessing; the send throttle is
+  // dropped so the test does not have to wait out the real cooldown.
+  reset._resetThrottleForTests();
+  sent.length = 0;
+  r = await reset.requestResetCode("peer-attacker", {});
+  equal("the attacker requests a second code", r.ok, true);
+  const secondCode = /\b(\d{6})\b/.exec(sent[0].content.text)[1];
+  for (const guess of wrongGuesses(secondCode)) {
+    reset.completeReset(guess, "x-pass", "x-pass", "peer-attacker");
+  }
+
+  // Ten wrong codes in 24h: the attacker is locked, the operator is not.
+  r = await reset.requestResetCode("peer-attacker", {});
+  equal("the attacker's own requests are locked", r.reason, "locked");
+  ok("with a retryAfter", (r.retryAfter || 0) > 0);
+  equal(
+    "the attacker's confirmations are locked",
+    reset.completeReset("123456", "x-pass", "x-pass", "peer-attacker").reason,
+    "locked",
+  );
+
+  // The operator keeps working: a new code, and a locked attacker cannot
+  // destroy it.
+  reset._resetThrottleForTests();
+  sent.length = 0;
+  r = await reset.requestResetCode("peer-operator-2", {});
+  equal("the operator is never locked out", r.ok, true);
+  const operatorCode = /\b(\d{6})\b/.exec(sent[0].content.text)[1];
+  const lockedGuess = reset.completeReset("000000", "x-pass", "x-pass", "peer-attacker");
+  equal("the locked attacker is refused", lockedGuess.reason, "locked");
+  equal(
+    "the operator's live code survives the locked peer",
+    reset.completeReset(operatorCode, "another-good-one", "another-good-one", "peer-operator-2").ok,
+    true,
+  );
+  equal("the password actually changed", secrets.verifyDashboardPassword("another-good-one"), true);
+}
+
 section("the HTTP surface");
 
 const webDir = useTempDataDir("levix-password-reset-http");

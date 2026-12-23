@@ -27,7 +27,11 @@ import {
 const dataDir = useTempDataDir("levix-connection");
 
 const PANEL_PORT = 34119;
+// The panel decides once, at import, whether it listens beyond loopback (the
+// first-run setup-code fail-closed). This test boots the real process against
+// this data dir, so declare the loopback bind before it starts.
 require("./src/config/settings.cjs").set("port", PANEL_PORT);
+require("./src/config/settings.cjs").set("bind_address", "127.0.0.1");
 require("./src/db/db.cjs").checkpoint();
 
 // The line src/core/socket.js logs the moment a Baileys socket is constructed.

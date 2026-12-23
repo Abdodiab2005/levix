@@ -5,6 +5,10 @@ const { t } = require("../../utils/i18n.cjs");
 module.exports = {
   name: "tagadmins",
   chat: "group",
+  // Batch-pinging every admin with attacker-chosen text is a moderator
+  // action, locked like the sibling group commands
+  // (security audit X-1a602bdfad).
+  userAdminRequired: true,
 
   async execute(sock, msg, args, body, groupMetadata) {
     const groupId = msg.key.remoteJid;

@@ -136,20 +136,15 @@ ok "nothing was written next to the application code (found '${stray}')" "$statu
 
 printf '\n· persistence\n'
 
-# Docker's published-port NAT makes a request from the host arrive from the
-# bridge gateway, so the panel correctly treats it as remote and asks for the
-# one-time setup code. Claim through loopback inside the container instead;
-# this test is about password persistence, while setup-code enforcement has
-# its own panel coverage.
-compose exec -T levix node --input-type=module -e '
-  const password = process.argv[1];
-  const response = await fetch("http://127.0.0.1:3001/setup", {
-    method: "POST",
-    body: new URLSearchParams({ password, confirm: password }),
-    redirect: "manual",
-  });
+# Use the test container's startup code through its published panel port.
+# An exposed panel requires it even for a request sent inside the container.
+compose logs --no-color --no-log-prefix levix | node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  import { claimTestPanel } from "./scripts/panel-setup-probe.mjs";
+  const [base, password] = process.argv.slice(1);
+  const response = await claimTestPanel(base, password, readFileSync(0, "utf8"));
   process.exitCode = response.status === 303 ? 0 : 1;
-' "$PASSWORD" >/dev/null 2>&1
+' "http://127.0.0.1:${PORT}" "$PASSWORD"
 ok "the first-run password can be set" "$?"
 
 check_login() {
@@ -184,9 +179,11 @@ ok "…and the password survived that too" "$?"
 
 printf '\n· upgrading the image, keeping the volume\n'
 
-compose build --no-cache >/dev/null 2>&1
-compose up -d --force-recreate >/dev/null 2>&1 && wait_for_panel
-ok "the panel comes back on a rebuilt image" "$?"
+compose build --no-cache >/tmp/levix-docker-build.log 2>&1 &&
+  compose up -d --force-recreate >/dev/null 2>&1 && wait_for_panel
+status=$?
+ok "the panel comes back on a rebuilt image" "$status"
+if [ "$status" != "0" ]; then tail -20 /tmp/levix-docker-build.log; exit 1; fi
 check_login
 ok "…and the data survived the upgrade" "$?"
 

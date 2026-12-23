@@ -50,6 +50,11 @@ const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
 const SORTS = new Set(["newest", "oldest", "name", "recent"]);
 const FILTERS = new Set(["all", "favorites", "recent", "animated", "static"]);
 const DEFAULT_LIBRARY_LIMIT = 1000;
+// Hard ceiling on the number of sticker libraries (owners) on one install.
+// The per-owner limit bounds each library; without a global bound every
+// distinct sender got a full allowance and N senders could exhaust the host
+// disk (security audit X-846e36ca7a).
+const MAX_OWNERS = 500;
 const MAX_BATCH = 100_000;
 let epoch = 0;
 
@@ -473,6 +478,16 @@ function saveSticker(owner, input) {
   }
 
   const limit = libraryLimit();
+  // Bound the number of libraries too: each owner carries a full per-owner
+  // allowance, so an unbounded owner count is unbounded disk use
+  // (security audit X-846e36ca7a). The panel owner is never refused.
+  if (bound.key !== "panel") {
+    const owners = store.stickerOwnerCount();
+    const isNew = store.stickerCount(bound.key) === 0;
+    if (isNew && owners >= MAX_OWNERS) {
+      throw new StickerError("LIBRARY_FULL", { limit: MAX_OWNERS });
+    }
+  }
   if (store.stickerCount(bound.key) >= limit) {
     throw new StickerError("LIBRARY_FULL", { limit });
   }

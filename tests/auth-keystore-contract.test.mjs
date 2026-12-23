@@ -365,7 +365,7 @@ section("memory backend");
   );
 }
 
-section("creds load and saveCreds still swallow");
+section("saveCreds swallows; the initial creds load must not");
 
 {
   const originalWrite = store.authWrite;
@@ -376,6 +376,11 @@ section("creds load and saveCreds still swallow");
   store.authWrite = originalWrite;
   ok("saveCreds does not reject", saveError === null);
 
+  // The load path is different: it runs while the socket is built, where a
+  // rejection is contained by the session's init-failure ladder. A read
+  // fault must surface — treating it as "no credentials" would mint fresh
+  // creds and overwrite the stored WhatsApp identity (security audit
+  // F-4566021da8).
   const originalRead = store.authRead;
   store.authRead = (key) => {
     if (key === "creds") throw new Error("creds-unreadable");
@@ -383,7 +388,8 @@ section("creds load and saveCreds still swallow");
   };
   const loadedError = await catchError(() => useDatabaseAuthState());
   store.authRead = originalRead;
-  ok("initial creds load does not reject", loadedError === null);
+  ok("initial creds load rejects on a read fault", loadedError !== null);
+  equal("with the storage error", loadedError?.message, "creds-unreadable");
 }
 
 section(

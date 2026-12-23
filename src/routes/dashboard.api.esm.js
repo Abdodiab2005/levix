@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { createRequire } from "module";
 import { fetchWhatsAppImage, groupMetadataCache } from "../core/socket.js";
 import { getCommandCatalog, rebuildCommandIndex } from "../handlers/command.handler.js";
@@ -105,6 +106,7 @@ const {
   SCHEDULE_MEDIA_MAX_BYTES,
   deleteScheduledJob,
   retryScheduledJob,
+  resumeRestoredSchedule,
   scheduleMediaPath,
   scheduleNewJob,
   saveScheduledJob,
@@ -1642,6 +1644,42 @@ router.post(
   }),
 );
 
+router.post("/schedules/:id/resume", (req, res) => {
+  try {
+    const id = String(req.params.id ?? "");
+    if (!id || id.length > 128) return badRequest(res, "Invalid schedule ID");
+    if (!sessionState().connected || !currentSocket()) {
+      return res.status(409).json({
+        success: false,
+        error: "Connect WhatsApp before resuming a schedule",
+      });
+    }
+    const result = resumeRestoredSchedule(id);
+    if (result.reason === "not_found") {
+      return res.status(404).json({ success: false, error: "Schedule not found" });
+    }
+    if (result.reason === "no_connection") {
+      return res.status(409).json({ success: false, error: "Connect WhatsApp before resuming a schedule" });
+    }
+    if (result.reason === "not_restorable") {
+      return res.status(409).json({
+        success: false,
+        error: "Only a restored schedule can be resumed",
+      });
+    }
+    if (!result.ok) {
+      return res.status(409).json({
+        success: false,
+        error: "This schedule is expired or invalid and was not resumed",
+        schedule: scheduleView(result.job),
+      });
+    }
+    res.json({ success: true, schedule: scheduleView(result.job) });
+  } catch (error) {
+    fail(res, error, "Error resuming a schedule");
+  }
+});
+
 // ===========================================================================
 // Security — the panel's own password
 // ===========================================================================
@@ -1753,7 +1791,33 @@ router.post(
   }),
 );
 
-router.delete("/recovery-email", (req, res) => {
+// Bound all requests before rechecking the password. Wrong guesses still
+// count against the shared panel password budget below.
+const recoveryEmailRemovalLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 30,
+  keyGenerator: (req) => clientKey(req),
+  legacyHeaders: false,
+  handler(req, res) {
+    const resetsAt = req.rateLimit.resetTime?.getTime();
+    const retryAfter = resetsAt ? Math.max(1, Math.ceil((resetsAt - Date.now()) / 1000)) : 60;
+    return recoveryFailure(res, { reason: "throttled", retryAfter });
+  },
+});
+
+// Removing the address blinds the email password-reset path (A6), so it asks
+// for the password again like changing or binding it does: an unattended
+// browser must not be able to destroy the operator's recovery channel, and
+// the operator only learns it is gone when recovery is needed (security
+// audit F-220d813890). Wrong passwords spend the same per-peer budget.
+router.delete("/recovery-email", recoveryEmailRemovalLimit, (req, res) => {
+  const retryAfter = blockedFor(req);
+  if (retryAfter) return recoveryFailure(res, { reason: "throttled", retryAfter });
+  if (!secrets.verifyDashboardPassword(req.body?.current)) {
+    recordFailure(req);
+    return recoveryFailure(res, { reason: "wrong_password" });
+  }
+  clearAttempts(req);
   recoveryEmail.remove();
   res.json({ success: true, verified: false });
 });

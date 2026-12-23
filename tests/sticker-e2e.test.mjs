@@ -18,6 +18,10 @@ import {
 } from "./harness.mjs";
 
 const dataDir = useTempDataDir("levix-stk-e2e");
+// The panel decides once, at import, whether it listens beyond loopback (the
+// first-run setup-code fail-closed). This test binds loopback via listen(),
+// so declare that bind before app.cjs loads.
+require("./src/config/settings.cjs").set("bind_address", "127.0.0.1");
 const bin = require("ffmpeg-static");
 const media = require("./src/stickers/media.cjs");
 const {
