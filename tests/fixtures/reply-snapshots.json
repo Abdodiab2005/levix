@@ -1,0 +1,948 @@
+{
+  "one text > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "one text > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "one text > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "one text > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "one text > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "one text > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "one text > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "one text > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "one text > reaction": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "ok"
+  ],
+  "two texts > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "two texts > reaction": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    },
+    "ok"
+  ],
+  "text that quotes the command > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "text that quotes the command > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "text that quotes the command > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "text that quotes the command > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "text that quotes the command > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "text that quotes the command > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "text that quotes the command > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ],
+  "text that quotes the command > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "text that quotes the command > reaction": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "ok"
+  ],
+  "image with a caption > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    }
+  ],
+  "image with a caption > reaction": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "caption image",
+      "quotes": "the command"
+    },
+    "ok"
+  ],
+  "react to the command > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    }
+  ],
+  "react to the command > reaction": [
+    {
+      "to": "source chat",
+      "content": "react",
+      "target": "the command",
+      "quotes": "nothing"
+    },
+    "ok"
+  ],
+  "edit and delete its own message > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    }
+  ],
+  "edit and delete its own message > reaction": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "image",
+      "quotes": "the command"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "new",
+      "edits": "own message",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "delete",
+      "target": "own message",
+      "quotes": "nothing"
+    },
+    "ok"
+  ],
+  "send to another chat > plain > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > plain > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > plain > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > plain > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > edits in place > private, someone else": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > edits in place > private, linked account": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > edits in place > group, someone else": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > edits in place > group, linked account": [
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "The reply couldn't be delivered to the selected chat.",
+      "quotes": "the command"
+    }
+  ],
+  "send to another chat > reaction": [
+    "REACTION_DELIVERY_REFUSED"
+  ],
+  "sendBotMessage helper > plain > private, someone else": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > plain > private, linked account": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > plain > group, someone else": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > plain > group, linked account": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > edits in place > private, someone else": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > edits in place > private, linked account": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > edits in place > group, someone else": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > edits in place > group, linked account": [
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    }
+  ],
+  "sendBotMessage helper > reaction": [
+    "composing",
+    "pause",
+    "paused",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "one",
+      "quotes": "the command"
+    },
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    "pause",
+    "composing",
+    "pause",
+    "paused",
+    {
+      "to": "source chat",
+      "content": "linkPreview text",
+      "text": "two",
+      "quotes": "the command"
+    },
+    "ok"
+  ],
+  "refused edit": [
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "edits": "the command",
+      "quotes": "nothing"
+    },
+    {
+      "to": "source chat",
+      "content": "text",
+      "text": "one",
+      "quotes": "the command"
+    }
+  ]
+}
