@@ -26,7 +26,7 @@ project); it is simply not operator-configurable.
 
 - **Core**: Node.js 24 with ES Modules (`"type": "module"`); a newer major
   starts with an unsupported-version warning
-- **WhatsApp**: `@whiskeysockets/baileys@7.2.4` (ESM), on `libsignal@7` and
+- **WhatsApp**: `@whiskeysockets/baileys@7.3.1` (ESM), on `libsignal@7` and
   the Rust/WebAssembly `baileys-core`
 - **Database**: SQLite through **`node:sqlite`** — Node's own module, so the
   datastore costs zero dependencies and there is no server to install
