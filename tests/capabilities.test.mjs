@@ -1,0 +1,488 @@
+// The one path of v6: invoke, authorize, deliver and ctx.effect
+// (docs/plans/v6/A1-PLAN.md, step 3). A small job stands in for PDF merge, and
+// the send goes through the real wrapper of core/socket.js.
+import { EventEmitter } from "node:events";
+import { registerHooks } from "node:module";
+import { setTimeout as sleep } from "node:timers/promises";
+import { equal, finish, ok, require, section, throws, useTempDataDir } from "./harness.mjs";
+
+useTempDataDir("levix-capabilities");
+const runtime = require("./src/config/runtime-config.cjs");
+const store = require("./src/db/store.cjs");
+const cache = require("./src/utils/groupMetadataCache.cjs");
+const entitlement = require("./src/extensions/entitlement/index.cjs");
+const { primePermissions } = require("./src/utils/permissions.cjs");
+const perms = await import("../src/utils/permissions.esm.js");
+const { actorFromMessage } = require("./src/capabilities/actors.cjs");
+const artifacts = require("./src/capabilities/artifacts.cjs");
+const { failure } = require("./src/capabilities/errors.cjs");
+const { runInWorker } = require("./src/capabilities/worker.cjs");
+const cap = require("./src/capabilities/index.cjs");
+await primePermissions();
+
+const SLOT = Symbol.for("levix-capabilities-test-socket");
+const socketUrl = new URL("../src/core/socket.js", import.meta.url).href;
+const hook = registerHooks({
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    if (url !== socketUrl) return result;
+    const needle = 'import { makeWASocket } from "@whiskeysockets/baileys";';
+    if (!String(result.source).includes(needle)) throw new Error("socket interception failed");
+    const fake =
+      'const makeWASocket = () => globalThis[Symbol.for("levix-capabilities-test-socket")];';
+    return { ...result, source: String(result.source).replace(needle, fake) };
+  },
+});
+const { createWhatsAppSocket } = await import("../src/core/socket.js");
+hook.deregister();
+
+const BOT = "201070000099@s.whatsapp.net";
+const USER = "201070000001@s.whatsapp.net";
+const OWNER = "201070000004@s.whatsapp.net";
+const FRIEND = "201070000006@s.whatsapp.net";
+const GROUP = "120363700000001@g.us";
+const OTHER_GROUP = "120363700000009@g.us";
+perms.grantRole(OWNER, "owner");
+
+const group = {
+  announce: false,
+  linkedAdmin: "admin",
+  userAdmin: null,
+  members: [BOT, USER, OWNER],
+};
+const sent = [];
+let onSend = null;
+globalThis[SLOT] = {
+  ev: new EventEmitter(),
+  user: { id: BOT },
+  async groupMetadata(id) {
+    const members = id === GROUP ? group.members : [BOT];
+    return {
+      id,
+      announce: group.announce,
+      participants: members.map((jid) => ({
+        id: jid,
+        admin: jid === BOT ? group.linkedAdmin : jid === USER ? group.userAdmin : null,
+      })),
+    };
+  },
+  async sendPresenceUpdate() {},
+  async sendMessage(jid) {
+    sent.push(jid);
+    await onSend?.();
+    return { key: { remoteJid: jid, id: `sent-${sent.length}` } };
+  },
+};
+const { sock } = await createWhatsAppSocket();
+let ready = true;
+sock[Symbol.for("levix.socketLive")] = () => ready;
+
+const from = (jid, chat = jid) =>
+  actorFromMessage(
+    {
+      key: {
+        remoteJid: chat,
+        id: "in",
+        fromMe: jid === BOT,
+        ...(chat.endsWith("@g.us") ? { participant: jid } : {}),
+      },
+    },
+    sock,
+  );
+const user = from(USER);
+const owner = from(OWNER);
+
+// The job joins its inputs, and can wait, so a test can change things meanwhile.
+const source = `
+const { parentPort, workerData } = require("node:worker_threads");
+setTimeout(() => {
+  if (workerData.fail) return parentPort.postMessage({ ok: false, code: workerData.fail });
+  const bytes = Uint8Array.from(workerData.parts.flatMap((part) => [...part])).buffer;
+  parentPort.postMessage({ ok: true, result: bytes }, [bytes]);
+}, workerData.wait || 0);`;
+const definition = {
+  id: "test.join",
+  schemaVersion: 1,
+  permissionKey: "ping",
+  effects: ["touch"],
+  parse(params) {
+    if (!Array.isArray(params?.parts) || params.parts.length < 2) throw failure("INVALID_INPUT");
+    return params;
+  },
+  async handler(ctx, input) {
+    const bytes = await runInWorker({ source, data: input, signal: ctx.signal });
+    return { bytes: Buffer.from(bytes), mime: "text/plain", name: "joined.txt" };
+  },
+};
+cap.register(definition);
+cap.register({ ...definition, id: "test.join.plus", entitlement: "plus" });
+cap.register({ ...definition, id: "test.group", chat: "group", userAdminRequired: true });
+cap.register({ ...definition, id: "test.private", chat: "private" });
+cap.register({ ...definition, id: "test.botAdmin", chat: "group", botAdminRequired: true });
+let touched = 0;
+cap.register({
+  ...definition,
+  id: "test.effect",
+  async handler(ctx, input) {
+    await input.before?.();
+    await ctx.effect(input.name || "touch", () => {
+      touched += 1;
+    });
+    return { bytes: Buffer.from("done"), mime: "text/plain", name: "done.txt" };
+  },
+});
+
+const parts = [Buffer.from("one "), Buffer.from("two")];
+const call = (overrides = {}) =>
+  cap.invoke({
+    capabilityId: "test.join",
+    params: { parts },
+    source: "command",
+    actor: user,
+    chat: USER,
+    sock,
+    accountEpoch: store.accountEpoch(),
+    ...overrides,
+  });
+const same = (name, result, status, reason) =>
+  equal(name, `${result.status} ${result.reason}`, `${status} ${reason}`);
+const inGroup = { chat: GROUP };
+
+section("the registry");
+throws("the same id twice", () => cap.register(definition));
+throws("an unknown schema version", () =>
+  cap.register({ ...definition, id: "test.v2", schemaVersion: 2 }),
+);
+
+section("every source takes the same path");
+for (const name of ["command", "dashboard", "ai"])
+  same(name, await call({ source: name }), "ok", undefined);
+const joined = await call();
+equal("the file", cap.ownArtifact(joined.artifact, user).bytes.toString(), "one two");
+same("a group member", await call(inGroup), "ok", undefined);
+same("an unknown capability", await call({ capabilityId: "x" }), "denied", "unknown");
+same("invalid input", await call({ params: { parts: [] } }), "failed", "INVALID_INPUT");
+same("a job that fails", await call({ params: { parts, fail: "BROKEN" } }), "failed", "BROKEN");
+
+section("who may run it");
+runtime.setPermission("ping", "OWNER_ONLY");
+same("a member, owner only", await call(), "denied", "permission");
+same("the AI gets no wider right", await call({ source: "ai" }), "denied", "permission");
+same("the owner", await call({ actor: owner, chat: OWNER }), "ok", undefined);
+runtime.setPermission("ping", "MEMBERS");
+runtime.setEnabled("ping", false);
+same("a disabled command", await call(), "disabled", "disabled");
+runtime.setEnabled("ping", true);
+same("a forged actor", await call({ actor: { id: OWNER } }), "denied", "actor");
+same("a copied actor", await call({ actor: { ...owner } }), "denied", "actor");
+same("no account epoch", await call({ accountEpoch: undefined }), "stale", "account");
+throws("a message without a sender makes no actor", () => actorFromMessage({ key: {} }, sock));
+
+section("chat rules");
+same("a group command in private", await call({ capabilityId: "test.group" }), "denied", "scope");
+same(
+  "a private command in a group",
+  await call({ capabilityId: "test.private", ...inGroup }),
+  "denied",
+  "scope",
+);
+same(
+  "an admin command from a member",
+  await call({ capabilityId: "test.group", ...inGroup }),
+  "denied",
+  "admin",
+);
+same(
+  "an admin command from the owner (A0-1)",
+  await call({ capabilityId: "test.group", actor: owner, ...inGroup }),
+  "ok",
+  undefined,
+);
+same(
+  "the linked account is admin",
+  await call({ capabilityId: "test.botAdmin", ...inGroup }),
+  "ok",
+);
+same("a group the person is not in", await call({ chat: OTHER_GROUP }), "denied", "destination");
+
+function reloadGroup(change) {
+  Object.assign(group, change);
+  cache.flushAll();
+}
+reloadGroup({ linkedAdmin: null });
+same(
+  "the linked account is not admin",
+  await call({ capabilityId: "test.botAdmin", ...inGroup }),
+  "denied",
+  "botAdmin",
+);
+reloadGroup({ linkedAdmin: "admin", announce: true });
+same("an admins-only group (A0-5)", await call(inGroup), "denied", "adminsOnly");
+same(
+  "a Levix role is not a WhatsApp admin",
+  await call({ actor: owner, ...inGroup }),
+  "denied",
+  "adminsOnly",
+);
+reloadGroup({ announce: true, userAdmin: "admin" });
+same("a group admin there", await call(inGroup), "ok", undefined);
+reloadGroup({ announce: undefined, userAdmin: null });
+same("unknown posting rights", await call(inGroup), "denied", "adminsOnly");
+reloadGroup({ announce: false });
+
+section("Plus");
+const plus = { capabilityId: "test.join.plus" };
+same("on a Free install", await call(plus), "denied", "entitlement");
+const { isActive } = entitlement;
+entitlement.isActive = () => true;
+same("with Plus", await call(plus), "ok", undefined);
+entitlement.isActive = isActive;
+
+section("changes while the job runs");
+const slow = { params: { parts, wait: 80 } };
+{
+  const job = call(slow);
+  await sleep(20);
+  runtime.setPermission("ping", "OWNER_ONLY");
+  same("the role is removed", await job, "denied", "permission");
+  runtime.setPermission("ping", "MEMBERS");
+}
+{
+  const controller = new AbortController();
+  const job = call({ params: { parts, wait: 20_000 }, signal: controller.signal });
+  await sleep(50);
+  const started = performance.now();
+  controller.abort();
+  same("cancel", await job, "cancelled", "aborted");
+  ok("the thread ends at once", performance.now() - started < 2000);
+}
+
+section("the worker slot");
+{
+  const order = [];
+  const first = runInWorker({ source, data: { parts, wait: 100 } }).then(() => order.push("first"));
+  const controller = new AbortController();
+  const waiting = runInWorker({ source, data: { parts }, signal: controller.signal }).catch(
+    (error) => order.push(error.code),
+  );
+  const third = runInWorker({ source, data: { parts } }).then(() => order.push("third"));
+  controller.abort();
+  await Promise.all([first, waiting, third]);
+  equal("a waiting job is cancelled, and the rest take turns", order.join(), "ABORTED,first,third");
+}
+for (const [name, options, code] of [
+  ["a job over its time", { source: "setInterval(() => {}, 1000)", timeoutMs: 100 }, "TIMEOUT"],
+  ["a job that ends without an answer", { source: "0" }, "WORKER_EXIT"],
+  ["a job that throws", { source: "throw new Error('x')" }, "WORKER"],
+  [
+    "a job over its memory",
+    { source: "const a = []; for (;;) a.push(new Array(1e5).fill({}));", heapMb: 16 },
+    "ERR_WORKER_OUT_OF_MEMORY",
+  ],
+]) {
+  equal(name, await runInWorker(options).catch((error) => error.code), code);
+}
+{
+  const env = await runInWorker({
+    source: `require("node:worker_threads").parentPort.postMessage({ ok: true, result: Object.keys(process.env).length });`,
+  });
+  equal("a job sees no environment", env, 0);
+}
+
+section("sending");
+ready = false;
+const made = await call();
+same("a local file needs no session", made, "ok", undefined);
+const content = (artifact) => ({ text: artifact.bytes.toString() });
+const send = (overrides = {}) =>
+  cap.deliver({ artifact: made.artifact, actor: user, target: USER, sock, content, ...overrides });
+same("a send needs a session", await send(), "denied", "session");
+ready = true;
+sent.length = 0;
+same("to the source chat", await send(), "ok", undefined);
+same("to another chat without approval", await send({ target: GROUP }), "denied", "approval");
+same("somebody else's file", await send({ actor: owner }), "denied", "artifact");
+same("a forged actor", await send({ actor: { id: USER } }), "denied", "artifact");
+equal("the same person from a group", (await send({ actor: from(USER, GROUP) })).status, "ok");
+same(
+  "a send that throws first",
+  await send({
+    content: () => {
+      throw failure("BAD");
+    },
+  }),
+  "failed",
+  "BAD",
+);
+
+section("approvals");
+const ask = (overrides = {}) =>
+  cap.requestApproval({ artifact: made.artifact, actor: user, target: GROUP, sock, ...overrides });
+const approved = async (overrides) => {
+  const { approval } = await ask(overrides);
+  cap.approve(approval, user);
+  return approval;
+};
+const toGroup = async (approval) => send({ target: GROUP, approval });
+same("asking does not approve", await toGroup((await ask()).approval), "denied", "pending");
+same("another person", cap.approve((await ask()).approval, owner), "denied", "approval");
+same("a group the person is not in", await ask({ target: OTHER_GROUP }), "denied", "destination");
+{
+  // The check is about the sender. The receiver being the owner changes nothing.
+  same("a stranger's private chat", await ask({ target: FRIEND }), "denied", "destination");
+  same("the owner's private chat", await ask({ target: OWNER }), "denied", "destination");
+  const own = await call({ actor: owner, chat: OWNER });
+  const request = { artifact: own.artifact, actor: owner, target: FRIEND, sock };
+  equal("the owner may ask for one", (await cap.requestApproval(request)).status, "awaiting");
+}
+{
+  const approval = await approved();
+  reloadGroup({ announce: true });
+  same("the group closed after the yes", await toGroup(approval), "denied", "adminsOnly");
+  reloadGroup({ announce: false });
+  same("a refused send keeps the approval", await toGroup(approval), "ok", undefined);
+  same("it works once", await toGroup(approval), "denied", "approval");
+}
+{
+  const approval = await approved();
+  const both = await Promise.all([toGroup(approval), toGroup(approval)]);
+  equal(
+    "two sends at once",
+    both
+      .map((r) => r.status)
+      .sort()
+      .join(),
+    "denied,ok",
+  );
+}
+same("an expired yes", await toGroup(await approved({ ttlMs: -1 })), "denied", "expired");
+{
+  const other = await call();
+  same(
+    "a yes for another file",
+    await send({ artifact: other.artifact, target: GROUP, approval: await approved() }),
+    "denied",
+    "approval",
+  );
+}
+
+section("changes while the send is prepared");
+// `content` runs after the first check and before the guard in core/socket.js.
+const during = async (change, overrides) =>
+  send({
+    target: GROUP,
+    approval: await approved(),
+    content(artifact) {
+      change();
+      return content(artifact);
+    },
+    ...overrides,
+  });
+{
+  const before = sent.length;
+  same(
+    "the role is removed",
+    await during(() => runtime.setPermission("ping", "OWNER_ONLY")),
+    "denied",
+    "permission",
+  );
+  runtime.setPermission("ping", "MEMBERS");
+  const controller = new AbortController();
+  same(
+    "cancel",
+    await during(() => controller.abort(), { signal: controller.signal }),
+    "cancelled",
+    "aborted",
+  );
+  same(
+    "the group closes",
+    await during(() => reloadGroup({ announce: true })),
+    "denied",
+    "adminsOnly",
+  );
+  reloadGroup({ announce: false });
+  same("the connection drops", await during(() => (ready = false)), "denied", "session");
+  ready = true;
+  same("the files are cleared", await during(() => artifacts.clear()), "denied", "artifact");
+  equal("nothing was sent", sent.length, before);
+}
+Object.assign(made, await call());
+{
+  const before = sent.length;
+  onSend = () => {
+    throw new Error("timeout");
+  };
+  same("a send that fails halfway is not repeated", await send(), "uncertain", "send");
+  equal("one attempt", sent.length, before + 1);
+  onSend = null;
+}
+{
+  const bare = { user: sock.user, sendMessage: async () => ({ key: {} }) };
+  same("a socket without the guard", await send({ sock: bare }), "uncertain", "guard");
+}
+
+section("ctx.effect");
+const effect = (params = {}) => call({ capabilityId: "test.effect", params: { parts, ...params } });
+same("allowed", await effect(), "ok", undefined);
+same("a name that is not declared", await effect({ name: "kick" }), "denied", "effect");
+same(
+  "the role is removed first",
+  await effect({ before: () => runtime.setPermission("ping", "OWNER_ONLY") }),
+  "denied",
+  "permission",
+);
+runtime.setPermission("ping", "MEMBERS");
+{
+  const controller = new AbortController();
+  same(
+    "cancelled first",
+    await call({
+      capabilityId: "test.effect",
+      params: { parts, before: () => controller.abort() },
+      signal: controller.signal,
+    }),
+    "cancelled",
+    "aborted",
+  );
+}
+ready = false;
+same("without a session", await effect(), "denied", "session");
+ready = true;
+equal("only the allowed one ran", touched, 1);
+
+section("the file store");
+{
+  const big = Buffer.alloc(artifacts.MAX_BYTES / 2 - 100);
+  const put = () => artifacts.putArtifact({ bytes: big, actor: user, chat: USER });
+  const [first, second] = [put(), put()];
+  ok("two files fit", cap.ownArtifact(first, user) && cap.ownArtifact(second, user));
+  const third = put();
+  equal("the oldest makes room", cap.ownArtifact(first, user), null);
+  ok("the newer ones stay", cap.ownArtifact(second, user) && cap.ownArtifact(third, user));
+  const tooBig = Buffer.alloc(artifacts.MAX_BYTES + 1);
+  const error = throws("a file over the budget", () => artifacts.putArtifact({ bytes: tooBig }));
+  equal("its code", error?.code, "LIMIT_EXCEEDED");
+  const now = Date.now;
+  Date.now = () => now() + artifacts.TTL_MS + 1;
+  equal("a file expires", cap.ownArtifact(third, user), null);
+  Date.now = now;
+}
+
+section("the account changes");
+{
+  const file = await call();
+  const job = call(slow);
+  await sleep(20);
+  store.advanceAccountEpoch();
+  same("while the job runs", await job, "stale", "account");
+  same("a file from before", await send({ artifact: file.artifact }), "stale", "account");
+}
+{
+  const file = await call();
+  const approval = (await ask({ artifact: file.artifact })).approval;
+  artifacts.clear();
+  equal("cleared files are gone", cap.ownArtifact(file.artifact, user), null);
+  equal("and their approvals", artifacts.getApproval(approval), null);
+}
+
+finish();

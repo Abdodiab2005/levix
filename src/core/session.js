@@ -138,6 +138,8 @@ function clearAccountScopedState() {
   // Same boundary as the memory wipe above: the next phone that pairs must
   // not inherit this account's stickers, packs, or files.
   require("../stickers/library.cjs").clearAll();
+  // Files made for this account, and the approvals to send them.
+  require("../capabilities/artifacts.cjs").clear();
   try {
     groupMetadataCache.flushAll();
   } catch {}

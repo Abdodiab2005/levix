@@ -752,7 +752,10 @@ section("unlink keeps staged account data pending");
   await h.session.start();
   h.latest().user = { id: "1@s.whatsapp.net" };
   await h.push({ connection: "open" });
+  const files = harnessRequire("./src/capabilities/artifacts.cjs");
+  const file = files.putArtifact({ bytes: Buffer.from("x") });
   await h.session.logout();
+  equal("unlink clears the files that capabilities made", files.getArtifact(file), null);
   ok("unlink leaves pending directory", existsSync(join(pending, "pending.json")));
 }
 
