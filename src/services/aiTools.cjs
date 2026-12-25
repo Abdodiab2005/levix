@@ -27,6 +27,7 @@ const axios = require("axios");
 const logger = require("../utils/logger.cjs");
 const memory = require("../utils/memory.cjs");
 const { decodeBuffer, stripHtml, decodeText } = require("../utils/textDecode.cjs");
+const { randomUUID } = require("node:crypto");
 const { authorize, callerAudio } = require("./aiToolAuth.cjs");
 const { globalMemoryAccess, stripMemoryToolParts } = require("./memoryPolicy.cjs");
 const {
@@ -980,8 +981,17 @@ const TOOLS = {
       // Same job shape the !schedule command stores, delivered by the same
       // scheduler — one mechanism, two doors into it.
       const scheduler = require("../../scheduler.cjs");
+      // The queue is shared with `!schedule`, so the cap is too.
+      const { MAX_JOBS } = require("../commands/schedule.cjs");
+      if (scheduler.getScheduledJobs().length >= MAX_JOBS) {
+        return inputError(
+          `the schedule list is full (${MAX_JOBS}); an old scheduled message must be deleted first`,
+        );
+      }
       const job = {
-        id: `${Date.now()}${Math.floor(Math.random() * 90) + 10}`,
+        // Two reminders in one millisecond must not share an id: the store
+        // replaces a job that has the same one.
+        id: randomUUID(),
         type: "once",
         date: when.toISOString(),
         message,

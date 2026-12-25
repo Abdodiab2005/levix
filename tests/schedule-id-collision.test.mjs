@@ -63,4 +63,47 @@ section("two jobs in the same millisecond both survive (F-b3e9ad7ab3)");
   for (const job of jobs) scheduler.deleteScheduledJob(job.id);
 }
 
+section("AI reminders in the same millisecond all survive");
+
+{
+  const cron = require("node-cron");
+  cron.schedule = () => ({ stop() {} }); // the media trim cron would keep the process alive
+  const { runTool } = require("./src/services/aiTools.cjs");
+  const { resolveCaller } = require("./src/services/aiToolAuth.cjs");
+  const sock = { user: { id: "209999999999@s.whatsapp.net" }, async sendMessage() {} };
+  const text = "!ai remind me";
+  const caller = await resolveCaller({
+    msg: { key: { remoteJid: CHAT, fromMe: true, id: "ai" }, message: { conversation: text } },
+    sock,
+    text,
+  });
+  scheduler.initializeScheduledJobs(sock);
+
+  // The old id was the clock plus one of 90 suffixes. Freezing both makes the
+  // collision certain instead of likely.
+  const realNow = Date.now;
+  const realRandom = Math.random;
+  const frozen = realNow();
+  Date.now = () => frozen;
+  Math.random = () => 0.5;
+  const results = [];
+  try {
+    for (const message of ["first", "second", "third"]) {
+      results.push(await runTool("create_reminder", { message, in_minutes: 60 }, { caller, sock }));
+    }
+  } finally {
+    Date.now = realNow;
+    Math.random = realRandom;
+  }
+  ok("all three are accepted", results.every((result) => result.scheduled === true));
+  const stored = scheduler.getScheduledJobs().map((job) => job.message).sort();
+  equal("all three are stored", stored.join(","), "first,second,third");
+  equal("ids are distinct", new Set(results.map((result) => result.id)).size, 3);
+  const cancelled = await runTool("cancel_reminder", { id: results[0].id }, { caller, sock });
+  ok("cancel_reminder accepts the new id", cancelled.cancelled === true);
+
+  for (const job of scheduler.getScheduledJobs()) scheduler.deleteScheduledJob(job.id);
+  scheduler.stopAllScheduledJobs();
+}
+
 finish();
