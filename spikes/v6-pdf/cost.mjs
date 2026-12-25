@@ -16,7 +16,7 @@ if (mode === "bomb") {
   for (let i = 0; i < count; i++) { head += `${i + 10} ${body.length} `; body += "<</A[1 2 3]>> "; }
   const z = deflateSync(Buffer.from(head + body));
   const bomb = Buffer.concat([Buffer.from(`%PDF-1.5\n1 0 obj\n<</Type/ObjStm/N ${count}/First ${head.length}/Filter/FlateDecode/Length ${z.length}>>\nstream\n`), z, Buffer.from("\nendstream\nendobj\ntrailer<</Root 2 0 R>>\n%%EOF")]);
-  for (const heapMb of [256, 48]) {
+  for (const heapMb of [256, 96]) {
     const t = performance.now(), r0 = process.memoryUsage().rss; let peak = r0; const timer = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 5);
     const out = await mergeInWorker([bomb, bomb], { toolkit, heapMb, timeoutMs: 20000 }).then(() => "ok", (e) => e.code);
     clearInterval(timer); console.log(`BOMB file ${Math.round(bomb.length / 1024)} KB, heap cap ${heapMb} MB: ${out} in ${(performance.now() - t).toFixed(0)} ms, rss +${mb(peak - r0)} MB, process alive`);

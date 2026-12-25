@@ -40,7 +40,24 @@ function parse(params) {
   return { files };
 }
 
-function mergeInWorker(files, { toolkit, signal, timeoutMs = 30_000, heapMb = 256 } = {}) {
+// One heavy job at a time for the whole process. The next one waits its turn.
+let tail = Promise.resolve();
+let active = 0;
+let peak = 0;
+function mergeInWorker(files, options) {
+  const run = tail.then(async () => {
+    peak = Math.max(peak, ++active);
+    try {
+      return await runWorker(files, options);
+    } finally {
+      active--;
+    }
+  });
+  tail = run.catch(() => {});
+  return run;
+}
+
+function runWorker(files, { toolkit, signal, timeoutMs = 30_000, heapMb = 96 } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(fail("ABORTED"));
     const copies = files.map((f) => f.buffer.slice(f.byteOffset, f.byteOffset + f.length));
@@ -85,4 +102,4 @@ const definePdfMerge = (toolkit, options = {}) => ({
   },
 });
 
-module.exports = { definePdfMerge, mergeInWorker, parse, LIMITS };
+module.exports = { peakWorkers: () => peak, definePdfMerge, mergeInWorker, parse, LIMITS };

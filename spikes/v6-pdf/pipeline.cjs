@@ -10,7 +10,17 @@ class Refused extends Error {
   }
 }
 
-function createPipeline({ gates, accountEpoch, sessionReady, entitled, audit = () => {} }) {
+const ARTIFACT_TTL_MS = 10 * 60_000;
+const ARTIFACT_BYTES = 64 * 1024 * 1024;
+
+function createPipeline({ gates, accountEpoch, sessionReady, entitled, refresh = async () => {}, audit = () => {} }) {
+  // Only Core mints an actor. A plain object with the owner's address is refused.
+  const minted = new WeakSet();
+  const mintActor = (jid) => {
+    const actor = Object.freeze({ jid });
+    minted.add(actor);
+    return actor;
+  };
   const capabilities = new Map();
   const artifacts = new Map();
   const approvals = new Map();
@@ -23,13 +33,30 @@ function createPipeline({ gates, accountEpoch, sessionReady, entitled, audit = (
 
   // One ordered list. The caller names the source; it cannot skip a gate.
   function authorize(definition, ctx, { effect = false } = {}) {
+    if (!minted.has(ctx.actor)) throw new Refused("denied", "actor");
+    if (ctx.signal?.aborted) throw new Refused("cancelled", "aborted");
     if (accountEpoch() !== ctx.accountEpoch) throw new Refused("stale", "account");
     // A local artifact needs no WhatsApp session. An external effect does.
     if (effect && !sessionReady()) throw new Refused("denied", "session");
-    const gate = gates(definition, ctx);
+    const gate = gates(definition, ctx, effect);
     if (gate.status !== "ready") throw new Refused(gate.status, gate.reason);
     if (definition.entitlement && !entitled(definition.entitlement))
       throw new Refused("denied", "entitlement");
+  }
+
+  // Results live for minutes and share one byte budget.
+  function prune(incoming = 0) {
+    const now = Date.now();
+    let total = incoming;
+    for (const [ref, a] of [...artifacts].reverse()) {
+      total += a.bytes.length;
+      if (a.expires <= now || total > ARTIFACT_BYTES) artifacts.delete(ref);
+    }
+  }
+
+  function clear() {
+    artifacts.clear();
+    approvals.clear();
   }
 
   async function invoke({ capabilityId, params, source, actor, chat, signal, epoch }) {
@@ -39,7 +66,7 @@ function createPipeline({ gates, accountEpoch, sessionReady, entitled, audit = (
       actor,
       chat,
       signal,
-      accountEpoch: epoch ?? accountEpoch(),
+      accountEpoch: epoch,
     });
     try {
       const definition = capabilities.get(capabilityId);
@@ -50,10 +77,12 @@ function createPipeline({ gates, accountEpoch, sessionReady, entitled, audit = (
       signal?.throwIfAborted();
       // The account, the role or the switch may have changed while the job ran.
       authorize(definition, ctx);
+      prune(output.bytes.length);
       const ref = `artifact:${randomUUID()}`;
       artifacts.set(ref, {
         ...output,
         owner: actor.jid,
+        expires: Date.now() + ARTIFACT_TTL_MS,
         chat,
         accountEpoch: ctx.accountEpoch,
         capabilityId,
@@ -74,43 +103,78 @@ function createPipeline({ gates, accountEpoch, sessionReady, entitled, audit = (
 
   const operation = (artifact, ref, actor, target) =>
     createHash("sha256")
-      .update(JSON.stringify([ref, artifact.digest, actor.jid, target, artifact.accountEpoch]))
+      .update(JSON.stringify([ref, artifact.digest, actor.jid, target.jid, artifact.accountEpoch]))
       .digest("hex");
 
-  function requestApproval({ artifact: ref, actor, target, ttlMs = 60_000, now = Date.now() }) {
+  const refusal = (error) => {
+    if (error instanceof Refused) return { status: error.status, reason: error.reason };
+    throw error;
+  };
+
+  // The destination is checked, never the chat that the caller names.
+  const destination = (artifact, actor, target, signal) => ({
+    actor,
+    chat: target,
+    signal,
+    source: "delivery",
+    accountEpoch: artifact.accountEpoch,
+  });
+
+  function requestApproval({ artifact: ref, actor, target, ttlMs = 60_000 }) {
     const artifact = artifacts.get(ref);
     if (!artifact || artifact.owner !== actor.jid) return { status: "denied", reason: "artifact" };
-    const nonce = randomUUID();
-    approvals.set(nonce, { op: operation(artifact, ref, actor, target), expires: now + ttlMs });
-    return { status: "awaiting", nonce };
+    try {
+      authorize(capabilities.get(artifact.capabilityId), destination(artifact, actor, target), {
+        effect: true,
+      });
+    } catch (error) {
+      return refusal(error);
+    }
+    const id = randomUUID();
+    const op = operation(artifact, ref, actor, target);
+    approvals.set(id, { op, by: actor.jid, state: "pending", expires: Date.now() + ttlMs });
+    return { status: "awaiting", id };
   }
 
-  async function deliver({ artifact: ref, actor, chat, target, nonce, send, now = Date.now() }) {
+  // A separate step for the person. Asking does not approve.
+  function approve(id, approver) {
+    const approval = approvals.get(id);
+    if (!approval || !minted.has(approver) || approval.by !== approver.jid)
+      return { status: "denied", reason: "approval" };
+    approval.state = "approved";
+    return { status: "ok" };
+  }
+
+  async function deliver({ artifact: ref, actor, target, approval: id, signal, send }) {
     const artifact = artifacts.get(ref);
     if (!artifact || artifact.owner !== actor.jid) return { status: "denied", reason: "artifact" };
-    // The source chat needs no approval. Any other destination does.
-    if (target !== artifact.chat.jid) {
-      const approval = approvals.get(nonce);
-      approvals.delete(nonce);
-      if (!approval) return { status: "denied", reason: "approval" };
-      if (approval.expires <= now) return { status: "denied", reason: "expired" };
-      if (approval.op !== operation(artifact, ref, actor, target))
-        return { status: "denied", reason: "approval" };
-    }
+    const definition = capabilities.get(artifact.capabilityId);
+    // Synchronous: nothing can run between this check and the first line of send.
+    const assert = () => {
+      authorize(definition, destination(artifact, actor, target, signal), { effect: true });
+      if (target.jid === artifact.chat.jid) return;
+      const approval = approvals.get(id);
+      if (!approval || approval.op !== operation(artifact, ref, actor, target))
+        throw new Refused("denied", "approval");
+      if (approval.expires <= Date.now()) throw new Refused("denied", "expired");
+      if (approval.state !== "approved") throw new Refused("denied", "pending");
+      approvals.delete(id);
+    };
+    let sending = false;
     try {
-      const definition = capabilities.get(artifact.capabilityId);
-      const ctx = { actor, chat, source: "delivery", accountEpoch: artifact.accountEpoch };
-      authorize(definition, ctx, { effect: true });
-      await send(target, artifact);
+      await refresh(target);
+      assert();
+      sending = true;
+      await send(target.jid, artifact);
       return { status: "ok" };
     } catch (error) {
-      if (error instanceof Refused) return { status: error.status, reason: error.reason };
+      if (!sending) return refusal(error);
       // The send started, so the message may have left. Never retry blindly.
       return { status: "uncertain", reason: "send" };
     }
   }
 
-  return { register, invoke, requestApproval, deliver, artifact: (ref) => artifacts.get(ref) };
+  return { register, mintActor, invoke, requestApproval, approve, deliver, clear, artifact: (ref) => artifacts.get(ref) };
 }
 
 module.exports = { createPipeline, Refused };
