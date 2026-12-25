@@ -1,0 +1,92 @@
+// Heavy work in a worker thread, so parsing a large file never blocks the
+// WhatsApp session. One job runs at a time in the whole process.
+//
+// The thread limits memory and time. It is not a sandbox for untrusted code.
+
+const { Worker } = require("node:worker_threads");
+const { failure } = require("./errors.cjs");
+
+const waiting = [];
+let busy = false;
+
+function acquire(signal) {
+  if (signal?.aborted) return Promise.reject(failure("ABORTED"));
+  if (!busy) {
+    busy = true;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const entry = {
+      start() {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      },
+    };
+    const onAbort = () => {
+      waiting.splice(waiting.indexOf(entry), 1);
+      reject(failure("ABORTED"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    waiting.push(entry);
+  });
+}
+
+function release() {
+  const next = waiting.shift();
+  if (next) next.start();
+  else busy = false;
+}
+
+/**
+ * Run `source`, a CommonJS script that posts `{ ok: true, result }` or
+ * `{ ok: false, code }` once.
+ */
+async function runInWorker({
+  source,
+  data,
+  transfer = [],
+  signal,
+  timeoutMs = 30_000,
+  heapMb = 96,
+}) {
+  await acquire(signal);
+  try {
+    return await run({ source, data, transfer, signal, timeoutMs, heapMb });
+  } finally {
+    release();
+  }
+}
+
+function run({ source, data, transfer, signal, timeoutMs, heapMb }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(failure("ABORTED"));
+    const worker = new Worker(source, {
+      eval: true,
+      // No credentials from the environment reach the job.
+      env: {},
+      workerData: data,
+      transferList: transfer,
+      resourceLimits: { maxOldGenerationSizeMb: heapMb },
+    });
+    let done = false;
+    // Settles after the thread has ended, so its memory is free before the next job.
+    const finish = async (settle) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      await worker.terminate();
+      settle();
+    };
+    const onAbort = () => finish(() => reject(failure("ABORTED")));
+    const timer = setTimeout(() => finish(() => reject(failure("TIMEOUT"))), timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    worker.on("message", (message) =>
+      finish(() => (message.ok ? resolve(message.result) : reject(failure(message.code)))),
+    );
+    worker.on("error", (error) => finish(() => reject(failure(error.code || "WORKER"))));
+    worker.on("exit", () => finish(() => reject(failure("WORKER_EXIT"))));
+  });
+}
+
+module.exports = { runInWorker };
