@@ -40,9 +40,9 @@ permissions:
 
 on:
   push:
-    branches: [main]
+    branches: [main, v6]
   pull_request:
-    branches: [main]
+    branches: [main, v6]
   schedule:
     # Monday 04:17 UTC, so a new query release is picked up without a push.
     - cron: "17 4 * * 1"
