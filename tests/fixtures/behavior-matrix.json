@@ -1,0 +1,2676 @@
+{
+  "commands": {
+    "autodelete": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "permission": "groupAdmin",
+          "runs": "linked"
+        },
+        "botNotAdmin": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "autoschedule": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "blacklist": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "block": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "calc": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "debt": {
+      "typed": {
+        "group": {
+          "⚠️ This command only works in private chats.": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "⚠️ This command only works in private chats.": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "⚠️ This command only works in private chats.": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "deleteschedule": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin",
+          "runs": "botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        }
+      }
+    },
+    "digit": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "gemini": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:add": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      }
+    },
+    "group:all": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member botAdmin owner linked",
+          "runs": "groupAdmin"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:antiforward": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:antilink": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:antispam": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member botAdmin owner linked",
+          "runs": "groupAdmin"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:approveall": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:clearwarns": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:deletenote": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin",
+          "runs": "botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:demote": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      }
+    },
+    "group:flagged": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member botAdmin owner linked",
+          "runs": "groupAdmin"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:kick": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:media": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:members": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:note": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin",
+          "runs": "botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "permission": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "permission": "member groupAdmin",
+          "runs": "botAdmin owner linked"
+        }
+      }
+    },
+    "group:policy": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member botAdmin owner linked",
+          "runs": "groupAdmin"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:promote": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      }
+    },
+    "group:removeall": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner",
+          "runs": "linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner",
+          "runs": "linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      }
+    },
+    "group:rules": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:save": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:setname": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      }
+    },
+    "group:setpp": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "⚠️ I need to be a group admin to do that.": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "⚠️ I need to be a group admin to do that.": "owner linked"
+        }
+      }
+    },
+    "group:setrules": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:setwarn": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:tagadmins": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member botAdmin owner linked",
+          "runs": "groupAdmin"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "group:warn": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups (or for the owner in private).": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:warns": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "group:welcome": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "group": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "help": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "lang": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "listschedules": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "owner"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin",
+          "runs": "botAdmin",
+          "⚠️ You need to be a group admin to use this command.": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "groupPermission": "member botAdmin owner linked",
+          "runs": "groupAdmin"
+        },
+        "private": {
+          "permission": "member groupAdmin",
+          "runs": "botAdmin",
+          "admin": "owner linked"
+        }
+      }
+    },
+    "loop": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "md": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "memory": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "mod": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "permission": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "scope": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "notes": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "pack": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "packs": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "perm": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "permission": "groupAdmin",
+          "runs": "linked"
+        },
+        "botNotAdmin": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "ping": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "poll": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "prayer": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "qr": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "rand": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "restart": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "schedule": {
+      "typed": {
+        "group": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only group admins and the owner can use this command.": "member",
+          "runs": "groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin",
+          "runs": "botAdmin owner linked"
+        }
+      }
+    },
+    "score": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "send": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "setprefix": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "permission": "groupAdmin",
+          "runs": "linked"
+        },
+        "botNotAdmin": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "shortlink": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "status": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "permission": "groupAdmin",
+          "runs": "linked"
+        },
+        "botNotAdmin": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "sticker": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "stickers": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "stopbot": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "stt": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "todo": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "toimage": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "translate": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "tts": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
+    "unblock": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "update": {
+      "typed": {
+        "group": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "botNotAdmin": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "🚫 Only the bot owner can use this command.": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "permission": "groupAdmin",
+          "runs": "linked"
+        },
+        "botNotAdmin": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        },
+        "private": {
+          "permission": "member groupAdmin botAdmin",
+          "runs": "owner linked"
+        }
+      }
+    },
+    "weather": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      },
+      "reaction": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "groupPermission": "member botAdmin owner",
+          "runs": "groupAdmin linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    }
+  },
+  "aiTools": {
+    "web_search": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "search_wikipedia": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "search_news": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "fetch_url": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "save_memory": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "search_memory": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "forget_memory": {
+      "group": {
+        "only the bot owner, a bot admin, or an admin of this group can do this": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "only the bot owner, a bot admin, or an admin of this group can do this": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "only the bot owner, a bot admin, or an admin of this group can do this": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "only the bot owner, a bot admin, or an admin of this group can do this": "member groupAdmin",
+        "runs": "botAdmin owner linked"
+      }
+    },
+    "grant_role": {
+      "group": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "adminsOnly": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "botNotAdmin": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "private": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      }
+    },
+    "revoke_role": {
+      "group": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "adminsOnly": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "botNotAdmin": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "private": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      }
+    },
+    "list_roles": {
+      "group": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "adminsOnly": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "botNotAdmin": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      },
+      "private": {
+        "not allowed: this does what !perm does, and that is OWNER_ONLY here": "member groupAdmin botAdmin",
+        "runs": "owner linked"
+      }
+    },
+    "get_datetime": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "calculate": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "create_reminder": {
+      "group": {
+        "not allowed: this does what !schedule does, and that is ADMINS_OWNER here": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "not allowed: this does what !schedule does, and that is ADMINS_OWNER here": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "not allowed: this does what !schedule does, and that is ADMINS_OWNER here": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "not allowed: this does what !schedule does, and that is ADMINS_OWNER here": "member groupAdmin",
+        "runs": "botAdmin owner linked"
+      }
+    },
+    "cancel_reminder": {
+      "group": {
+        "not allowed: this does what !deleteschedule does, and that is ADMINS_OWNER here": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "not allowed: this does what !deleteschedule does, and that is ADMINS_OWNER here": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "not allowed: this does what !deleteschedule does, and that is ADMINS_OWNER here": "member",
+        "runs": "groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "not allowed: this does what !deleteschedule does, and that is ADMINS_OWNER here": "member groupAdmin",
+        "runs": "botAdmin owner linked"
+      }
+    },
+    "speak": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "generate_image": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "transcribe_audio": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "search_levix_docs": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "open_levix_doc_section": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "create_poll": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "summarize_chat": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    }
+  }
+}
