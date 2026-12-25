@@ -9,6 +9,7 @@ const fs = require("fs");
 const path = require("path");
 const logger = require("../utils/logger.cjs");
 const runtimeConfig = require("../config/runtime-config.cjs");
+const settings = require("../config/settings.cjs");
 const {
   isOwnerJidSync,
   isAdminInGroupSync,
@@ -202,7 +203,9 @@ async function runSubCommand(sock, msg, args, body, groupMetadata, subCommand, c
     await sock.sendMessage(msg.key.remoteJid, {
       text: t("bot.group.group.failed", {
         errorName: error.name || "Error",
-        errorMessage: error.message || t("bot.group.group.unknownError"),
+        // Same rule as the dispatcher's failure reply: an SDK error can echo a
+        // credential, and the chat must never be where it lands.
+        errorMessage: settings.redactSecrets(error.message) || t("bot.group.group.unknownError"),
       }),
     });
   }

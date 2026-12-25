@@ -446,6 +446,27 @@ section("a command failure never puts a secret in the chat (F-7dc7ed18cc)");
     ok("the failure is reported", text.includes("The command failed"));
     ok("the secret does not reach the chat", !text.includes("sk-live-super-secret-value"));
     ok("the redaction marker shows instead", text.includes("[redacted]"));
+
+    // `!group <sub>` answers failures itself, so it needs the same redaction.
+    const rules = require("./src/commands/group/rules.cjs");
+    const realRules = rules.execute;
+    rules.execute = async () => {
+      throw new Error("upstream rejected the key sk-live-super-secret-value");
+    };
+    try {
+      sent.length = 0;
+      const nested = {
+        key: { ...msg.key, id: "in-nested" },
+        message: { conversation: "!group rules" },
+      };
+      await handleCommand(fake, nested, "!group rules").catch(() => {});
+      const reply = sent.map((entry) => entry.content?.text || "").join("\n");
+      ok("a !group failure is reported", reply.includes("upstream rejected the key"));
+      ok("…without the secret", !reply.includes("sk-live-super-secret-value"));
+      ok("…and with the redaction marker", reply.includes("[redacted]"));
+    } finally {
+      rules.execute = realRules;
+    }
   } finally {
     ping.execute = realPing;
     settings.set("gemini_api_key", "");

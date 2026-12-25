@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.9
+
+- **WhatsApp library update:** Baileys 7.3.1 fixes six security issues in message resends, logs, history sync, video thumbnails and shared group history. Sending to a large group no longer blocks the bot. Logs kept from older versions can contain media keys, so treat them as private.
+- **Group command errors:** A failed `!group` command no longer shows API keys in the chat, the same as commands sent without `!group`.
+- **AI reminders:** Reminders created by the AI follow the 50 scheduled message limit, and two reminders created at the same moment no longer replace each other.
+
 ## 5.2.8
 
 - **Dashboard security and recovery:** First-time setup requires a setup code when the panel listens beyond localhost. Verified email recovery stays available without displaying the address, and removing a recovery email requires the current password.

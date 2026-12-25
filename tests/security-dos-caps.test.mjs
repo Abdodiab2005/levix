@@ -137,6 +137,33 @@ section("schedule: the queue is capped (X-9085c2d30a)");
     "the overflow is reported",
     sent.some((payload) => typeof payload.text === "string" && payload.text.includes(String(schedule.MAX_JOBS))),
   );
+
+  // The AI reminder tool writes to the same queue, so it stops at the same cap.
+  // The media trim cron would keep this process alive.
+  const cron = require("node-cron");
+  const realCron = cron.schedule;
+  cron.schedule = () => ({ stop() {} });
+  const { runTool } = require("./src/services/aiTools.cjs");
+  const { resolveCaller } = require("./src/services/aiToolAuth.cjs");
+  const linked = { ...sock, user: { id: "201999999999@s.whatsapp.net" } };
+  const own = {
+    key: { remoteJid: "201555000004@s.whatsapp.net", fromMe: true, id: "own" },
+    message: { conversation: "!ai remind me" },
+  };
+  const caller = await resolveCaller({ msg: own, sock: linked, text: "!ai remind me" });
+  const remind = () =>
+    runTool("create_reminder", { message: "one more", in_minutes: 600 }, { caller, sock: linked });
+  scheduler.initializeScheduledJobs(linked);
+  cron.schedule = realCron;
+  const refused = await remind();
+  ok("create_reminder is refused at the cap", !refused.scheduled && Boolean(refused.error));
+  ok("…and names the limit", String(refused.error).includes(String(schedule.MAX_JOBS)));
+  equal("…and stores nothing", scheduler.getScheduledJobs().length, schedule.MAX_JOBS);
+  scheduler.deleteScheduledJob(jobs.pop().id);
+  const accepted = await remind();
+  ok("one free slot is enough for a reminder", accepted.scheduled === true);
+  scheduler.deleteScheduledJob(accepted.id);
+
   // Cleanup: remove the seeded jobs and their timers so the test process
   // can exit.
   for (const job of jobs) store.deleteSchedule(job.id);

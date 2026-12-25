@@ -1,6 +1,6 @@
 {
   "name": "levix-bot",
-  "version": "5.2.8",
+  "version": "5.2.9",
   "description": "A self-hosted personal WhatsApp bot with an AI agent, group moderation and a web control panel.",
   "main": "src/index.js",
   "scripts": {
@@ -44,7 +44,7 @@
   "dependencies": {
     "@google/genai": "^3.0.0",
     "@sefinek/google-tts-api": "^2.1.15",
-    "@whiskeysockets/baileys": "7.2.4",
+    "@whiskeysockets/baileys": "7.3.1",
     "axios": "^1.9.0",
     "express": "^5.1.0",
     "express-rate-limit": "8.7.6",
