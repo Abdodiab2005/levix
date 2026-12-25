@@ -26,6 +26,9 @@ Move from WhatsApp-specific command dispatch to a local-first, cross-channel aut
 | [ROADMAP.md](ROADMAP.md) | Month target, dependency order, alpha/beta/RC scope |
 | [ORCHESTRATION.md](ORCHESTRATION.md) | Agent work packages, review, evidence, stop conditions |
 | [DECISIONS.md](DECISIONS.md) | Binding direction vs proposed design and feasibility gates |
+| [A1-PLAN.md](A1-PLAN.md) | First phase as pull requests, with the recommended decisions |
+| [evidence/a0.md](evidence/a0.md) | A0 audit, external rules, PDF prototype, work packages and owner decisions |
+| [evidence/permission-matrix.md](evidence/permission-matrix.md) | Who can run each of the 71 commands today |
 
 ## Repository boundary
 

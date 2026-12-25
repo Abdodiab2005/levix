@@ -2,7 +2,7 @@
 
 ## A0 source audit
 
-Existing seams to inspect at the pinned baseline: src/handlers/command.handler.js, src/domain/command.js, src/messaging/{parser,message,identity,router}.cjs, middleware permissions and group policy, src/core/{session,socket,connection,events}.js, src/automation/, scheduler.cjs, src/services/{aiTools,aiToolAuth,aiAgent,aiProviders,aiRouter,aiMedia}.cjs, src/extensions/{contract,context,host}.cjs, src/db/, src/bootstrap/, panel routes, Android bridge and frontend. The v5 extension API is Plus-specific (one optional module, capability handlers); do not assume it is an isolation boundary. Reuse current auth, readiness, identity, routing, job and progress semantics. Inventory all entry points and side effects, existing DB schema/limits and Plus capabilities before selecting actual file paths.
+Existing seams to inspect at the pinned baseline: src/handlers/command.handler.js, src/commands/group.cjs, src/messaging/{parser,message,identity,router}.cjs, middleware permissions and group policy, src/core/{session,socket,connection,events}.js, src/automation/, scheduler.cjs, src/services/{aiTools,aiToolAuth,aiAgent,aiProviders,aiRouter,aiMedia}.cjs, src/extensions/{contract,context,host}.cjs, src/db/, src/bootstrap/, panel routes, Android bridge and frontend. The v5 extension API is Plus-specific (one optional module, capability handlers); do not assume it is an isolation boundary. Reuse current auth, readiness, identity, routing, job and progress semantics. Inventory all entry points and side effects, existing DB schema/limits and Plus capabilities before selecting actual file paths.
 
 ## Target flow
 
