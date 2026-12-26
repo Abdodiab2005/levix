@@ -14,6 +14,7 @@
 // the same evaluatePermissionLevel() the dispatcher runs, so a dashboard change
 // to `!schedule` moves create_reminder with it.
 
+const { actorFromMessage } = require("../capabilities/actors.cjs");
 const runtimeConfig = require("../config/runtime-config.cjs");
 const { accountEpoch } = require("../db/store.cjs");
 const { getCached, getRosterVersion, isRosterStale } = require("../utils/groupMetadataCache.cjs");
@@ -59,6 +60,7 @@ const ROLE_ERRORS = Object.freeze({
  * @param {object} [options.groupMetadata] - for group-admin detection
  * @param {number} [options.accountEpoch] - epoch captured when the message arrived
  * @param {string} [options.rosterVersion] - marker captured alongside groupMetadata
+ * @param {boolean} [options.directTextCommand] - a standalone text request from the AI command
  * @param {string} [options.text]          - what the sender typed (role tools bind targets to it)
  */
 async function resolveCaller({
@@ -68,6 +70,7 @@ async function resolveCaller({
   text = "",
   accountEpoch: receivedEpoch,
   rosterVersion: receivedRosterVersion,
+  directTextCommand = false,
 }) {
   if (!msg?.key?.remoteJid) throw new Error("resolveCaller needs the incoming message");
   const epoch = receivedEpoch ?? accountEpoch();
@@ -97,6 +100,9 @@ async function resolveCaller({
   minted.add(caller);
   authorityByCaller.set(caller, {
     epoch,
+    // Keep the capability actor private. An automatic reply or a batch must
+    // never pick up files the sender selected for a separate command.
+    pdfActor: directTextCommand && sender.candidates.length ? actorFromMessage(msg, sock) : null,
     fromMe: Boolean(msg.key.fromMe),
     groupMetadata,
     rosterVersion,
@@ -106,6 +112,12 @@ async function resolveCaller({
   const audio = own.audioMessage || unwrapMessage(quotedOf(msg)).audioMessage;
   if (audio) audioByCaller.set(caller, structuredClone(audio));
   return caller;
+}
+
+function callerPdfContext(caller) {
+  if (!isCurrentCaller(caller)) return null;
+  const { pdfActor, epoch } = authorityByCaller.get(caller);
+  return pdfActor ? { actor: pdfActor, chat: caller.chatId, accountEpoch: epoch } : null;
 }
 
 function callerAudio(caller) {
@@ -183,4 +195,12 @@ function authorize(access, caller) {
   return { allowed: true };
 }
 
-module.exports = { resolveCaller, isTrustedCaller, isCurrentCaller, callerAudio, authorize, ROLES };
+module.exports = {
+  resolveCaller,
+  isTrustedCaller,
+  isCurrentCaller,
+  callerAudio,
+  callerPdfContext,
+  authorize,
+  ROLES,
+};

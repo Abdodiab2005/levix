@@ -20,19 +20,19 @@
     },
     {
       "file": "i18n/en/commands.json",
-      "sha256": "7946c419a6058508366f07542ead23af8b07a115176e6be5a70bce69374a428b"
+      "sha256": "33d1692b4fc5848ced1b364dcb5052f998e8a17f963d6996a130bf8b45958f17"
     },
     {
       "file": "i18n/ar/commands.json",
-      "sha256": "169f0b7e88c8fbbffa2d6d64531010d96338d80fa30e1121b36ff3017e8c097b"
+      "sha256": "c3eb4e510e339657205c8ce105d279376d841cf9dec5c60a4e66dda9698dbd3b"
     },
     {
       "file": "i18n/pt-BR/commands.json",
-      "sha256": "8ef5fb9780949b6365d7b032c1404da76975b1e188a90c2c95df797c576245fd"
+      "sha256": "4d2c267ad42f98ea9b62b9e688080a4e0b745d3e05767535923d7a55621ec546"
     },
     {
       "file": "i18n/es-419/commands.json",
-      "sha256": "74894b2c7775c9d65421dad0e74fb2a04a410eec79d2ccd78deff9bbe0243564"
+      "sha256": "d4226b30cc250e446c50d59064e04f18b59dd297c986e0ab06119f921a7e479b"
     }
   ],
   "sections": [
@@ -989,6 +989,13 @@
       "text": "List your sticker packs and library total.\npacks"
     },
     {
+      "id": "i18n/en/commands.json#pdf",
+      "source": "i18n/en/commands.json",
+      "title": "!pdf",
+      "locale": "en",
+      "text": "Merge the PDFs you select in this chat, in order.\npdf add   (reply to a PDF or send it with this caption)\npdf merge\npdf clear"
+    },
+    {
       "id": "i18n/en/commands.json#perm",
       "source": "i18n/en/commands.json",
       "title": "!perm",
@@ -1484,6 +1491,13 @@
       "title": "!packs",
       "locale": "ar",
       "text": "يعرض حزم ملصقاتك وإجمالي المكتبة.\npacks"
+    },
+    {
+      "id": "i18n/ar/commands.json#pdf",
+      "source": "i18n/ar/commands.json",
+      "title": "!pdf",
+      "locale": "ar",
+      "text": "يدمج ملفات PDF التي تختارها في هذه المحادثة بالترتيب.\npdf add   (رد على ملف PDF أو أرسله واكتب الأمر في وصفه)\npdf merge\npdf clear"
     },
     {
       "id": "i18n/ar/commands.json#perm",
@@ -1983,6 +1997,13 @@
       "text": "Lista seus pacotes de figurinhas e o total da biblioteca.\npacks"
     },
     {
+      "id": "i18n/pt-BR/commands.json#pdf",
+      "source": "i18n/pt-BR/commands.json",
+      "title": "!pdf",
+      "locale": "pt-BR",
+      "text": "Mescla os PDFs selecionados nesta conversa, na ordem escolhida.\npdf add   (responda a um PDF ou envie o arquivo com esta legenda)\npdf merge\npdf clear"
+    },
+    {
       "id": "i18n/pt-BR/commands.json#perm",
       "source": "i18n/pt-BR/commands.json",
       "title": "!perm",
@@ -2478,6 +2499,13 @@
       "title": "!packs",
       "locale": "es-419",
       "text": "Lista tus paquetes de stickers y el total de la biblioteca.\npacks"
+    },
+    {
+      "id": "i18n/es-419/commands.json#pdf",
+      "source": "i18n/es-419/commands.json",
+      "title": "!pdf",
+      "locale": "es-419",
+      "text": "Combina los PDF que selecciones en este chat, en el orden que elijas.\npdf add   (responde a un PDF o envíalo con este texto)\npdf merge\npdf clear"
     },
     {
       "id": "i18n/es-419/commands.json#perm",

@@ -37,6 +37,7 @@ const commandList = new Map(); // canonicalName -> command module
 // instead of posting a second message).
 const EDIT_IN_PLACE_EXCLUDE = new Set([
   "gemini",
+  "pdf",
   "md",
   "prayer",
   "tts",

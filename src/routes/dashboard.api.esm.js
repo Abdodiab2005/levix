@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
+import { createPdfRouter } from "./pdf.api.esm.js";
 import { rateLimit } from "express-rate-limit";
 import { createRequire } from "module";
 import { fetchWhatsAppImage, groupMetadataCache } from "../core/socket.js";
@@ -126,6 +127,7 @@ const { createAccountProfile } = require("../panel/account-profile.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
 
 const router = Router();
+router.use("/pdf", createPdfRouter(currentSocket));
 
 // The backend's WhatsApp session manager (src/core/session.js). The routes ask
 // it questions and give it orders; they never create or destroy a socket

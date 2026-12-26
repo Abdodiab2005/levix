@@ -1,5 +1,5 @@
-// Minimal multipart/form-data reader for the two panel routes that carry a
-// file (the feedback attachment, scheduled-message media).
+// Bounded multipart reader for panel uploads. Existing single-file callers
+// keep their original cap and return shape.
 //
 // Node ships undici's Request/FormData/File, so there is no parser dependency
 // to install. undici buffers file parts in memory, so the cap has to bite
@@ -15,8 +15,8 @@ export class MultipartError extends Error {}
  * Parse a multipart request body.
  *
  * @param {import("express").Request} req
- * @param {{ maxFileSize?: number }} [options]
- * @returns {Promise<{ fields: Record<string, string>, file: File | null } | null>}
+ * @param {{ maxFileSize?: number, maxTotalSize?: number, fileField?: string, maxFiles?: number }} [options]
+ * @returns {Promise<{ fields: Record<string, string>, file: File | null, files?: File[] } | null>}
  *   null when the request is not multipart — the JSON parser owns those.
  */
 export async function readMultipartForm(req, options = {}) {
@@ -24,7 +24,8 @@ export async function readMultipartForm(req, options = {}) {
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) return null;
 
   const declared = Number(req.headers["content-length"] || 0);
-  if (declared > MAX_TOTAL_BYTES) {
+  const cap = options.maxTotalSize ?? MAX_TOTAL_BYTES;
+  if (declared > cap) {
     throw new MultipartError("Attachment is too large");
   }
 
@@ -33,7 +34,7 @@ export async function readMultipartForm(req, options = {}) {
     let received = 0;
     for await (const chunk of req) {
       received += chunk.length;
-      if (received > MAX_TOTAL_BYTES) {
+      if (received > cap) {
         tooLarge = true;
         throw new MultipartError("Attachment is too large");
       }
@@ -57,10 +58,17 @@ export async function readMultipartForm(req, options = {}) {
     throw new MultipartError("Could not read the upload");
   }
 
+  const files = [];
   const fields = {};
   let file = null;
   const maxFileSize = options.maxFileSize ?? 0;
   for (const [key, value] of form.entries()) {
+    if (options.fileField) {
+      if (key !== options.fileField || typeof value === "string")
+        throw new MultipartError("Invalid file field");
+      if (files.length >= options.maxFiles) throw new MultipartError("Too many files");
+      files.push(value);
+    }
     if (typeof value === "string") {
       fields[key] = value;
       continue;
@@ -71,7 +79,7 @@ export async function readMultipartForm(req, options = {}) {
     // The panel forms carry exactly one file each; a later one replaces it.
     file = value;
   }
-  return { fields, file };
+  return options.fileField ? { fields, file, files } : { fields, file };
 }
 
 /** Read the parsed file part into a Buffer for forwarding. */

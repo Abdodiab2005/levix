@@ -39,6 +39,8 @@
   "pack.usage": "pack <nome> (responda a uma mídia para adicionar)\npack <nome> (mostra sem resposta)\npack create <nome>\npack add <nome>\npack remove <nome>\npack rename <antigo> | <novo>\npack delete <nome>\npack show <nome>",
   "packs.description": "Lista seus pacotes de figurinhas e o total da biblioteca.",
   "packs.usage": "packs",
+  "pdf.description": "Mescla os PDFs selecionados nesta conversa, na ordem escolhida.",
+  "pdf.usage": "pdf add   (responda a um PDF ou envie o arquivo com esta legenda)\npdf merge\npdf clear",
   "perm.description": "Gerencia os papéis do bot: adiciona ou remove um dono ou admin e lista os atuais.",
   "perm.usage": "perm list\nperm add admin @membro\nperm add owner <número>\nperm remove admin @membro",
   "ping.description": "Verifica se o bot está respondendo.",
