@@ -164,6 +164,13 @@ wait_for_panel() {
 check_login
 ok "the password works right away" "$?"
 
+printf '\n· PDF merge\n'
+
+node scripts/pdf-probe.mjs "http://127.0.0.1:${PORT}" "$PASSWORD"
+ok "two PDFs become one inside the container" "$?"
+
+printf '\n· persistence after a restart\n'
+
 compose restart >/dev/null 2>&1 && wait_for_panel
 ok "the panel comes back after 'compose restart'" "$?"
 check_login

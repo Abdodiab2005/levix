@@ -344,6 +344,22 @@ same("a group the person is not in", await ask({ target: OTHER_GROUP }), "denied
   same("it works once", await toGroup(approval), "denied", "approval");
 }
 {
+  // No event reached Levix, so the cache still says the group is open.
+  const approval = await approved();
+  group.announce = true;
+  same("the group closed without an event", await toGroup(approval), "denied", "adminsOnly");
+  reloadGroup({ announce: false });
+  const query = globalThis[SLOT].groupMetadata;
+  globalThis[SLOT].groupMetadata = async () => {
+    throw new Error("offline");
+  };
+  same("WhatsApp does not answer about the group", await toGroup(approval), "denied", "roster");
+  same("asking needs that answer too", await ask(), "denied", "roster");
+  globalThis[SLOT].groupMetadata = query;
+  reloadGroup({ announce: false });
+  same("and the approval still works after that", await toGroup(approval), "ok", undefined);
+}
+{
   const approval = await approved();
   const both = await Promise.all([toGroup(approval), toGroup(approval)]);
   equal(

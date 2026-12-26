@@ -118,6 +118,7 @@
   "aiTools.calculate": "🧮 Calculating: {expression}",
   "aiTools.createReminder": "⏰ Setting a reminder: {message}",
   "aiTools.cancelReminder": "⏰ Cancelling reminder: {id}",
+  "aiTools.mergePdfs": "📄 Merging PDFs...",
   "aiTools.speak": "🎙️ Converting the reply to a voice note: {text}",
   "aiTools.createPoll": "📊 Creating a poll: {question}",
   "aiTools.summarizeChat": "🧠 Summarizing the chat and saving what matters...",

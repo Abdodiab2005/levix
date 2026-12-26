@@ -25,6 +25,7 @@ import { LogsView } from "./views/LogsView";
 import { TermsConsentDialog } from "./views/legal/TermsConsentDialog";
 // Views
 import { OverviewView } from "./views/OverviewView";
+import { PdfMergeView } from "./views/PdfMergeView";
 import { ReactionRulesView } from "./views/reactions/ReactionRulesView";
 import { SchedulesView } from "./views/SchedulesView";
 import { SettingsView } from "./views/SettingsView";
@@ -44,6 +45,7 @@ const VALID_VIEWS: ViewTab[] = [
   "settings",
   "logs",
   "stickers",
+  "pdf",
 ];
 
 // #settings/plus moved to #plus. The history entry is replaced, not added.
@@ -261,6 +263,7 @@ const MainLayout: React.FC = () => {
     settings: t("settings"),
     logs: t("logs"),
     stickers: t("stickers"),
+    pdf: t("pdfMerge"),
   };
 
   useEffect(() => {
@@ -317,6 +320,7 @@ const MainLayout: React.FC = () => {
             {currentView === "plus" && <PlusPage />}
             {currentView === "settings" && <SettingsView />}
             {currentView === "stickers" && <StickerStudioView isConnected={isConnected} />}
+            {currentView === "pdf" && <PdfMergeView isConnected={isConnected} />}
             {currentView === "logs" && <LogsView />}
           </ErrorBoundary>
         </main>

@@ -10,6 +10,13 @@ const MAX_BYTES = 64 * 1024 * 1024;
 
 const artifacts = new Map();
 const approvals = new Map();
+// Expire even when the operator never comes back. Keep the timer off the
+// event loop's critical path and the number of small entries bounded too.
+const sweep = setInterval(() => {
+  dropExpired(artifacts);
+  dropExpired(approvals);
+}, 15_000);
+sweep.unref();
 
 function dropExpired(map, now = Date.now()) {
   for (const [id, entry] of map) if (entry.expires <= now) map.delete(id);
@@ -22,7 +29,7 @@ function putArtifact({ bytes, mime, name, ...origin }) {
   for (const artifact of artifacts.values()) total += artifact.bytes.length;
   // The oldest go first. A Map keeps the order of insertion.
   for (const [id, artifact] of artifacts) {
-    if (total <= MAX_BYTES) break;
+    if (total <= MAX_BYTES && artifacts.size < 256) break;
     total -= artifact.bytes.length;
     artifacts.delete(id);
   }
@@ -42,6 +49,7 @@ function getArtifact(id) {
 
 function putApproval(approval) {
   dropExpired(approvals);
+  if (approvals.size >= 256) approvals.delete(approvals.keys().next().value);
   const id = randomUUID();
   approvals.set(id, { ...approval, approved: false });
   return id;

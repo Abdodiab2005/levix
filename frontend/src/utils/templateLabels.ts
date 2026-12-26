@@ -65,6 +65,7 @@ const COMMAND_WORDS = new Set([
   "notes",
   "pack",
   "packs",
+  "pdf",
   "perm",
   "ping",
   "policy",

@@ -136,6 +136,7 @@ const TABLE = {
   "group:warns": unsupported("KNOWN_DEFECT"),
   debt: unsupported("KNOWN_DEFECT"),
   memory: unsupported("REQUESTER_SCOPE"),
+  pdf: unsupported("REQUESTER_SCOPE"),
   todo: unsupported("REQUESTER_SCOPE"),
   packs: unsupported("REQUESTER_SCOPE"),
   stickers: unsupported("REQUESTER_SCOPE"),

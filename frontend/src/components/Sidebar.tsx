@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bot,
   Calendar,
+  Files,
   FileText,
   LayoutGrid,
   LogOut,
@@ -38,7 +39,8 @@ export type ViewTab =
   | "plus"
   | "settings"
   | "logs"
-  | "stickers";
+  | "stickers"
+  | "pdf";
 
 // One entry: a link, a group heading, or the Levix Plus group.
 interface NavItem {
@@ -89,6 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "reactions", label: t("reaction"), icon: SmilePlus },
     { id: "schedules", label: t("schedules"), icon: Calendar },
     { id: "stickers", label: t("stickers"), icon: Sticker },
+    { id: "pdf", label: t("pdfMerge"), icon: Files },
     ...(plusAvailable === true ? [{ plusItem: true }] : []),
     { labelCategory: t("settings") },
     { id: "settings", label: t("settings"), icon: Settings },

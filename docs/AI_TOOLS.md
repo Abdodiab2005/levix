@@ -10,6 +10,7 @@ the command catalog and README; an AI action still requires an AI command.
 | `open_levix_doc_section` | Exact `id` from search | At most 4000 characters from that bundled section; no path or URL lookup. |
 | `generate_image` | `prompt` (1–3000 characters) | Sends one validated PNG/JPEG/WebP; reports actual provider/model/MIME only after accepted delivery. Checks the live `gemini` permission and enabled state, like its alias `!generate`. |
 | `speak` | `text` (1–3000 characters), optional speech `language` | Reuses `!tts`; sends OGG/Opus PTT, or an MP3 attachment when FFmpeg is unavailable. Checks `tts`. |
+| `merge_pdfs` | None | Locally combines PDFs selected with `!pdf add` by this sender in this chat, in order. Checks `pdf` and sends the result only here. Returns `sent: true` after delivery. |
 | `transcribe_audio` | None | Reuses `!stt`; returns a transcript of up to 12000 characters as untrusted tool data. Checks `stt` and `ai_stt_enabled`. |
 
 The docs index includes only README, SETUP, ANDROID, PRIVACY and the four
@@ -32,6 +33,13 @@ quoted audio, including wrapped messages. Tool arguments cannot select an
 author, chat, media URL or message from history. Ordinary AI turns download
 audio only when the authorized transcription tool runs. The explicit `add` /
 `send` batch keeps its existing upload behavior.
+
+To merge files, add each PDF with `!pdf add`, then send a separate text command
+such as `!ai merge my PDFs`. The tool accepts no file names, URLs, paths,
+recipient or file bytes. The provider receives only the outcome. Auto Reply,
+forwarded messages, batches and replies to other messages cannot use the selection.
+Documents attached or quoted in ordinary AI commands still follow that command's
+provider upload policy.
 
 Model-initiated media shares a limit of three attempts per sender per minute
 and one in-flight operation per sender. Audio and image bytes are capped at

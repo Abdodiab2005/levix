@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimTestPanel } from "./panel-setup-probe.mjs";
+import { verifyPdfMerge } from "./pdf-probe.mjs";
 import { createRecoveryArtifactProbe } from "./recovery-artifact-probe.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -218,6 +219,9 @@ let panelUrl = null;
     body.stats?.commandCount > 50,
     "the generated manifests did not load",
   );
+
+  console.log("\n· PDF merge, in a worker inside the executable");
+  await verifyPdfMerge(base, jar.join("; "), ok);
 
   console.log("\n· logging");
 

@@ -251,17 +251,20 @@ export const api = {
   updateCommand: (name: string, payload: any) =>
     api.patch(`/commands/${encodeURIComponent(name)}`, payload),
   /**
-   * One multipart POST with small text fields and one file (schedule media,
-   * feedback attachments that need no progress). Never set a Content-Type
+   * Multipart with a single file or an ordered list of PDFs. Never set a Content-Type
    * here: the browser must build the multipart boundary itself.
    */
-  postMultipart: <T = any>(endpoint: string, fields: Record<string, string>, file: File) =>
+  postMultipart: <T = any>(endpoint: string, fields: Record<string, string>, file: File | File[]) =>
     new Promise<T>((resolve, reject) => {
       const form = new FormData();
       for (const [key, value] of Object.entries(fields)) {
         if (value !== undefined && value !== null && value !== "") form.set(key, value);
       }
-      form.set("file", file);
+      if (Array.isArray(file)) {
+        for (const [index, item] of file.entries()) form.append("files", item, `${index}.pdf`);
+      } else {
+        form.set("file", file);
+      }
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `/dashboard/api${endpoint}`);
       xhr.responseType = "json";
@@ -288,6 +291,8 @@ export const api = {
       xhr.onerror = () => reject(new ApiError(0, "Network error"));
       xhr.send(form);
     }),
+
+  downloadPdf: (artifact: string) => requestFile("/pdf/download/" + encodeURIComponent(artifact)),
 
   getSchedules: () =>
     api.get<{ schedules: any[]; timezone: string; success: boolean }>("/schedules"),
