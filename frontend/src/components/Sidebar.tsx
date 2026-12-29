@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bot,
   Calendar,
+  ChevronDown,
   Files,
   FileText,
   LayoutGrid,
@@ -15,6 +16,7 @@ import {
   SmilePlus,
   Sticker,
   Terminal,
+  Wrench,
   Users,
   X,
   type LucideIcon,
@@ -49,6 +51,7 @@ interface NavItem {
   icon?: LucideIcon;
   labelCategory?: string;
   plusItem?: boolean;
+  toolsItem?: boolean;
 }
 
 interface SidebarProps {
@@ -80,6 +83,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     studioSite: "https://leviro.net",
   };
 
+  const tools = [
+    { id: "stickers", label: t("stickers"), icon: Sticker },
+    { id: "pdf", label: t("pdfMerge"), icon: Files },
+  ] as const;
+
   const navItems: NavItem[] = [
     { id: "overview", label: t("overview"), icon: LayoutGrid },
     { id: "connection", label: t("connection"), icon: Radio },
@@ -90,13 +98,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: "autodelete", label: t("autoDelete"), icon: MessageSquareX },
     { id: "reactions", label: t("reaction"), icon: SmilePlus },
     { id: "schedules", label: t("schedules"), icon: Calendar },
-    { id: "stickers", label: t("stickers"), icon: Sticker },
-    { id: "pdf", label: t("pdfMerge"), icon: Files },
+    { toolsItem: true },
     ...(plusAvailable === true ? [{ plusItem: true }] : []),
     { labelCategory: t("settings") },
     { id: "settings", label: t("settings"), icon: Settings },
     { id: "logs", label: t("logs"), icon: FileText },
   ];
+
+  function renderLink(item: NavItem) {
+    const id = item.id;
+    if (!item.icon || !id) return null;
+    const Icon = item.icon;
+    const isActive = currentView === id;
+    return (
+      <Button
+        key={id}
+        aria-current={isActive ? "page" : undefined}
+        variant={isActive ? "primary" : "ghost"}
+        className="w-full justify-start"
+        icon={<Icon size={20} />}
+        onClick={() => {
+          onSelectView(id);
+          onCloseMobile();
+        }}
+      >
+        <span className="truncate">{item.label}</span>
+      </Button>
+    );
+  }
 
   return (
     <>
@@ -147,6 +176,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3" data-tour="sidebar-nav">
           {navItems.map((item) => {
+            if (item.toolsItem) {
+              return (
+                <details key="tools" className="group" open={tools.some(({ id }) => id === currentView)}>
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted hover:bg-panel-raised focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+                    <Wrench size={20} aria-hidden="true" />
+                    {t("toolsLbl")}
+                    <ChevronDown size={16} aria-hidden="true" className="ms-auto group-open:rotate-180" />
+                  </summary>
+                  <div className="ms-5 space-y-1 border-s border-line ps-2">{tools.map(renderLink)}</div>
+                </details>
+              );
+            }
             if (item.plusItem) {
               const isPlusView = currentView === "plus";
               return (
@@ -179,24 +220,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               );
             }
-            const id = item.id;
-            if (!item.icon || !id) return null;
-            const Icon = item.icon;
-            const isActive = currentView === id;
-            return (
-              <Button
-                key={id}
-                variant={isActive ? "primary" : "ghost"}
-                className="w-full justify-start"
-                icon={<Icon size={20} />}
-                onClick={() => {
-                  onSelectView(id);
-                  onCloseMobile();
-                }}
-              >
-                <span className="truncate">{item.label}</span>
-              </Button>
-            );
+            return renderLink(item);
           })}
         </nav>
 

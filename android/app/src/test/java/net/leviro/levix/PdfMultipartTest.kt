@@ -27,6 +27,15 @@ class PdfMultipartTest {
         assertNull(PdfMultipart.resolve("$large,$second", sources))
     }
 
+    @Test fun acceptsEightFilesAtTheTotalLimitButRejectsOneExtraByte() {
+        val exact = List(8) { pick(PdfMultipart.MAX_TOTAL / 8) }.joinToString(",")
+        assertEquals(8, PdfMultipart.resolve(exact, sources)?.size)
+        val big = pick(PdfMultipart.MAX_FILE)
+        val rest = PdfMultipart.MAX_TOTAL - PdfMultipart.MAX_FILE
+        assertEquals(2, PdfMultipart.resolve("$big," + pick(rest), sources)?.size)
+        assertNull(PdfMultipart.resolve("$big," + pick(rest + 1), sources))
+    }
+
     @Test fun documentStreamsAreLazyOrderedAndDoNotLeakNames() {
         val first = pick(uri = "content://picker/AB")
         val second = pick(uri = "content://picker/CD")
