@@ -1,6 +1,6 @@
 # A1 execution plan: one path for every command
 
-Status: proposed on 2026-12-26, waiting for owner approval. It turns the work packages in [evidence/a0.md](evidence/a0.md) into pull requests and ends at v6.0.0-alpha.1. It authorizes no merge, tag or publish.
+Status: approved by the owner on 2026-12-26 with every recommended decision. Steps 0 to 3 are merged into `v6`. Step 4 is in review. It turns the work packages in [evidence/a0.md](evidence/a0.md) into pull requests and ends at v6.0.0-alpha.1. It authorizes no merge, tag or publish.
 
 ## Result
 

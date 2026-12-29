@@ -60,7 +60,12 @@ const {
 } = require("../services/aiAgent.cjs");
 const { getProvider } = require("../services/aiRouter.cjs");
 const { downloadContentFromMessage } = require("@whiskeysockets/baileys");
-const { unwrapMessage, visibleText, quotedOf } = require("../utils/messageContent.cjs");
+const {
+  unwrapMessage,
+  visibleText,
+  quotedOf,
+  isForwarded,
+} = require("../utils/messageContent.cjs");
 const { assertProviderBaseUrl, assertProviderRequestUrl } = require("../utils/providerUrl.cjs");
 const { t } = require("../utils/i18n.cjs");
 
@@ -686,11 +691,18 @@ module.exports = {
       groupMetadata: callerRoster,
       accountEpoch: epoch,
       rosterVersion: ctx?.rosterVersion,
+      directTextCommand:
+        ctx?.source === "text" &&
+        !subCommand &&
+        !quotedMsg &&
+        !pickMedia(msg.message) &&
+        !isForwarded(msg.message),
       text: body || "",
     });
     if (!isCurrentCaller(caller)) return;
     const agentContext = {
       caller,
+      signal: ctx?.signal,
       // Infrastructure, not identity: tools that post media (speak, poll)
       // send through the socket this run started with. Who they act for is
       // `caller` and only `caller`.

@@ -22,6 +22,7 @@ const COMMAND_PERMISSIONS = Object.freeze({
   ping: "MEMBERS",
   gemini: "MEMBERS",
   qr: "MEMBERS",
+  pdf: "MEMBERS",
   shortlink: "MEMBERS",
   schedule: "ADMINS_OWNER",
   weather: "MEMBERS",

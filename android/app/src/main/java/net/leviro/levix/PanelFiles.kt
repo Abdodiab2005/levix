@@ -24,7 +24,15 @@ object PanelFiles {
         name.matches(Regex("levix-backup-[0-9]{8}-[0-9]{6}\\.levixbak"))
     fun backupSize(size: Long): Boolean = size in 1..BACKUP_MAX_BYTES
 
+    private val pdfPath = Regex("/dashboard/api/pdf/download/artifact%3A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+    fun exportMime(path: String, raw: String): String? =
+        if (pdfPath.matches(path)) raw.substringBefore(';').trim().lowercase(Locale.ROOT)
+            .takeIf { it == "application/pdf" }
+        else sharedMime(raw)
+
     fun exportAllowed(path: String, method: String): Boolean {
+        if (pdfPath.matches(path)) return method == "GET"
         if (method != "GET" && method != "POST") return false
         if (!path.startsWith("/dashboard/api/stickers/") &&
             !path.startsWith("/dashboard/api/sticker-packs/")) return false

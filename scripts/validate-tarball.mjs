@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimTestPanel } from "./panel-setup-probe.mjs";
+import { verifyPdfMerge } from "./pdf-probe.mjs";
 import { createRecoveryArtifactProbe } from "./recovery-artifact-probe.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -192,6 +193,8 @@ console.log("\n· restart");
     body: new URLSearchParams({ password: "a-good-password" }).toString(),
   });
   ok("the password survived the restart", login.status === 303);
+  const cookie = login.headers.getSetCookie().map((value) => value.split(";")[0]);
+  await verifyPdfMerge(base, cookie.join("; "), ok);
   await levixProcess.stop();
 }
 

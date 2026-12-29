@@ -118,6 +118,7 @@
   "aiTools.calculate": "🧮 جارٍ الحساب: {expression}",
   "aiTools.createReminder": "⏰ جارٍ إعداد التذكير: {message}",
   "aiTools.cancelReminder": "⏰ جارٍ إلغاء التذكير: {id}",
+  "aiTools.mergePdfs": "📄 جارٍ دمج ملفات PDF...",
   "aiTools.speak": "🎙️ جارٍ تحويل الرد لرسالة صوتية: {text}",
   "aiTools.createPoll": "📊 جارٍ إنشاء الاستفتاء: {question}",
   "aiTools.summarizeChat": "🧠 جارٍ تلخيص المحادثة وحفظ المهم...",

@@ -39,6 +39,8 @@
   "pack.usage": "pack <name> (reply to media to add)\npack <name> (show without a reply)\npack create <name>\npack add <name>\npack remove <name>\npack rename <old> | <new>\npack delete <name>\npack show <name>",
   "packs.description": "List your sticker packs and library total.",
   "packs.usage": "packs",
+  "pdf.description": "Merge the PDFs you select in this chat, in order.",
+  "pdf.usage": "pdf add   (reply to a PDF or send it with this caption)\npdf merge\npdf clear",
   "perm.description": "Manages bot roles: add or remove an owner or admin, and list the current ones.",
   "perm.usage": "perm list\nperm add admin @member\nperm add owner <number>\nperm remove admin @member",
   "ping.description": "Checks that the bot is responding.",

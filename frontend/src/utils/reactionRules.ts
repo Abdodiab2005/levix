@@ -188,6 +188,7 @@ export const DEFAULT_REACTION_COMMANDS: readonly ReactionCommandSpec[] = [
   makeSpec("group:warns", "unsupported", { reason: "KNOWN_DEFECT" }),
   makeSpec("debt", "unsupported", { reason: "KNOWN_DEFECT" }),
   makeSpec("memory", "unsupported", { reason: "REQUESTER_SCOPE" }),
+  makeSpec("pdf", "unsupported", { reason: "REQUESTER_SCOPE" }),
   makeSpec("todo", "unsupported", { reason: "REQUESTER_SCOPE" }),
   makeSpec("packs", "unsupported", { reason: "REQUESTER_SCOPE" }),
   makeSpec("stickers", "unsupported", { reason: "REQUESTER_SCOPE" }),

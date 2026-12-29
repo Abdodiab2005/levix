@@ -344,12 +344,26 @@ console.log(
 );
 
 step("Preparing the SEA blob");
+// The worker cannot resolve node_modules from a single executable. Keep its
+// code inside the binary and load the asset directly, without a writable script.
+const pdfWorker = path.join(BUILD, "pdf-worker.cjs");
+await esbuild.build({
+  entryPoints: [path.join(ROOT, "src", "capabilities", "pdf-worker.cjs")],
+  bundle: true,
+  minify: true,
+  platform: "node",
+  target: "node24",
+  format: "cjs",
+  external: ["sharp"],
+  outfile: pdfWorker,
+});
 const seaConfig = path.join(BUILD, "sea-config.json");
 fs.writeFileSync(
   seaConfig,
   JSON.stringify(
     {
       main: bundleFile,
+      assets: { "pdf-worker.cjs": pdfWorker },
       output: path.join(BUILD, "sea-prep.blob"),
       disableExperimentalSEAWarning: true,
       useSnapshot: false,

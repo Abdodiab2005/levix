@@ -43,6 +43,7 @@ function release() {
  */
 async function runInWorker({
   source,
+  file,
   data,
   transfer = [],
   signal,
@@ -51,17 +52,17 @@ async function runInWorker({
 }) {
   await acquire(signal);
   try {
-    return await run({ source, data, transfer, signal, timeoutMs, heapMb });
+    return await run({ source, file, data, transfer, signal, timeoutMs, heapMb });
   } finally {
     release();
   }
 }
 
-function run({ source, data, transfer, signal, timeoutMs, heapMb }) {
+function run({ source, file, data, transfer, signal, timeoutMs, heapMb }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(failure("ABORTED"));
-    const worker = new Worker(source, {
-      eval: true,
+    const worker = new Worker(file ?? source, {
+      eval: file == null,
       // No credentials from the environment reach the job.
       env: {},
       workerData: data,

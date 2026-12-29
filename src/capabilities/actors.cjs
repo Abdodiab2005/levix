@@ -26,6 +26,17 @@ function actorFromMessage(msg, sock) {
   return actor;
 }
 
+// Called only by authenticated dashboard routes. A panel session can build
+// files offline. For delivery its group membership comes from the live linked
+// account. A chat actor or another panel session cannot read its files.
+function actorFromPanel(sessionId, sock) {
+  if (typeof sessionId !== "string" || !sessionId) throw new Error("panel session required");
+  const candidates = sock?.user ? getSenderCandidatesSync({ key: { fromMe: true } }, sock) : [];
+  const actor = Object.freeze({ id: "panel" });
+  identities.set(actor, { panel: sessionId, fromMe: true, candidates });
+  return actor;
+}
+
 const isActor = (value) => identities.has(value);
 
 /** The same person can appear under a phone number and a LID. */
@@ -33,6 +44,7 @@ function isSameActor(left, right) {
   const a = identities.get(left);
   const b = identities.get(right);
   if (!a || !b) return false;
+  if (a.panel || b.panel) return a.panel === b.panel;
   return (a.fromMe && b.fromMe) || a.candidates.some((id) => b.candidates.includes(id));
 }
 
@@ -54,4 +66,4 @@ function rolesOf(actor, roster) {
 
 const isOwnChat = (actor, jid) => identities.get(actor).candidates.includes(normalizeJid(jid));
 
-module.exports = { actorFromMessage, isActor, isSameActor, rolesOf, isOwnChat };
+module.exports = { actorFromMessage, actorFromPanel, isActor, isSameActor, rolesOf, isOwnChat };

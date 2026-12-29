@@ -28,7 +28,7 @@ const logger = require("../utils/logger.cjs");
 const memory = require("../utils/memory.cjs");
 const { decodeBuffer, stripHtml, decodeText } = require("../utils/textDecode.cjs");
 const { randomUUID } = require("node:crypto");
-const { authorize, callerAudio } = require("./aiToolAuth.cjs");
+const { authorize, callerAudio, callerPdfContext } = require("./aiToolAuth.cjs");
 const { globalMemoryAccess, stripMemoryToolParts } = require("./memoryPolicy.cjs");
 const {
   withMediaLimit,
@@ -446,6 +446,7 @@ const TOOL_PHASE = Object.freeze({
   cancel_reminder: "thinking",
   speak: "speaking",
   generate_image: "converting",
+  merge_pdfs: "converting",
   transcribe_audio: "transcribing",
   search_levix_docs: "searching",
   open_levix_doc_section: "searching",
@@ -1132,6 +1133,55 @@ const TOOLS = {
         });
       } catch (error) {
         if (error?.code === "DENIED") throw error;
+        return reportedMediaFailure(error);
+      }
+    },
+  },
+
+  merge_pdfs: {
+    declaration: {
+      name: "merge_pdfs",
+      description:
+        "Only on a direct request to merge PDFs. Locally merge the sender's PDFs staged with !pdf add in this chat in selection order and send the result here. No arguments. Never attach, fetch or upload files to the model.",
+      parameters: { type: T.OBJECT, properties: {} },
+    },
+    access: { command: "pdf" },
+    describe: () => t("bot.ai.aiTools.mergePdfs"),
+    async run(_args, { caller, sock, signal: turnSignal, deliveryGuard }) {
+      const context = callerPdfContext(caller);
+      if (!context || !sock) {
+        return {
+          denied: true,
+          error: "Ask to merge the selected PDFs in a separate text-only !ai command.",
+        };
+      }
+      const refused = { denied: true, error: "PDF merge or delivery was refused." };
+      try {
+        return await withMediaLimit(caller, async (mediaSignal) => {
+          const signal = turnSignal ? AbortSignal.any([turnSignal, mediaSignal]) : mediaSignal;
+          signal.throwIfAborted();
+          const { mergeSelected } = require("../capabilities/pdf-inputs.cjs");
+          const result = await mergeSelected({
+            ...context,
+            source: "ai",
+            sock,
+            signal,
+            deliveryGuard,
+          });
+          if (result.status === "ok") return { sent: true };
+          if (result.reason === "INVALID_INPUT") {
+            return inputError("Select at least two valid PDFs with !pdf add in this chat first.");
+          }
+          if (result.status === "uncertain") {
+            return inputError(
+              "Delivery is uncertain. Do not retry. Ask the sender to check the chat.",
+            );
+          }
+          if (result.status === "failed" && result.reason !== "DENIED") return toolFailed();
+          return refused;
+        });
+      } catch (error) {
+        if (error?.code === "DENIED") return refused;
         return reportedMediaFailure(error);
       }
     },

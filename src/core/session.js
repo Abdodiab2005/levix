@@ -140,6 +140,7 @@ function clearAccountScopedState() {
   require("../stickers/library.cjs").clearAll();
   // Files made for this account, and the approvals to send them.
   require("../capabilities/artifacts.cjs").clear();
+  require("../capabilities/pdf-inputs.cjs").clear();
   try {
     groupMetadataCache.flushAll();
   } catch {}

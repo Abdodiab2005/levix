@@ -39,6 +39,8 @@
   "pack.usage": "pack <الاسم> (رد على وسائط للإضافة)\npack <الاسم> (عرض بلا رد)\npack إنشاء <الاسم>\npack إضافة <الاسم>\npack إزالة <الاسم>\npack تسمية <القديم> | <الجديد>\npack حذف <الاسم>\npack عرض <الاسم>",
   "packs.description": "يعرض حزم ملصقاتك وإجمالي المكتبة.",
   "packs.usage": "packs",
+  "pdf.description": "يدمج ملفات PDF التي تختارها في هذه المحادثة بالترتيب.",
+  "pdf.usage": "pdf add   (رد على ملف PDF أو أرسله واكتب الأمر في وصفه)\npdf merge\npdf clear",
   "perm.description": "يدير صلاحيات البوت: إضافة مالك أو أدمن أو إزالته، وعرض القائمة الحالية.",
   "perm.usage": "perm list\nperm add admin @عضو\nperm add owner <رقم>\nperm remove admin @عضو",
   "ping.description": "يتحقق من أن البوت يستجيب.",

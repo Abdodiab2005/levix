@@ -439,6 +439,7 @@ const SAMPLE_PLACEHOLDER_VALUES: Readonly<Record<string, string>> = Object.freez
   field: "name",
   fields: "2",
   fileName: "photo.jpg",
+  files: "20",
   globalCount: "12",
   globalJobs: "2",
   got: "3",

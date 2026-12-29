@@ -133,6 +133,7 @@ const LEVELS = {
   pack: "MEMBERS",
   packs: "MEMBERS",
   perm: "OWNER_ONLY",
+  pdf: "MEMBERS",
   ping: "MEMBERS",
   poll: "MEMBERS",
   prayer: "MEMBERS",
@@ -166,7 +167,7 @@ section("permission matrix");
   );
   await loadCommands();
   const catalog = getCommandCatalog();
-  equal("command catalog includes anti-forward", catalog.length, 71);
+  equal("command catalog includes PDF merge", catalog.length, 72);
   const live = Object.fromEntries(catalog.map((command) => [command.key, command.permission]));
   for (const [key, level] of Object.entries(LEVELS)) {
     equal(key, live[key], level);

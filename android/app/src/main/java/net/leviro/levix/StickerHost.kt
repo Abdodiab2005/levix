@@ -127,7 +127,7 @@ class StickerHost(
                 }
             }
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            val token = sources.register(uri.toString(), name, mime, size)
+            val token = sources.register(uri.toString(), name, mime, size, picked = true)
             val registered = sources.get(token)!!
             answer(id, JSONObject().put("ok", true).put("token", token).put("name", registered.name)
                 .put("mime", registered.mime).put("size", size).put("url", PanelHttp.ORIGIN + "/__levix-host/source/" + token))
@@ -313,6 +313,19 @@ class StickerHost(
      */
     fun uploadForm(id: String, path: String, payloadJson: String, token: String, maxBytes: Long): String {
         if (!valid(id)) return bad("invalid call id")
+        if (path == PdfMultipart.PATH) {
+            if (payloadJson != "{}" || maxBytes != PdfMultipart.MAX_TOTAL) return bad("invalid PDF request")
+            return submit(id) { transfer ->
+                val files = PdfMultipart.resolve(token, sources) ?: return@submit failure("INVALID_INPUT")
+                val boundary = "levix" + java.util.UUID.randomUUID().toString().replace("-", "")
+                val source = PdfMultipart.body(files, boundary) { uri ->
+                    if (transfer.cancelled) throw java.io.IOException("cancelled")
+                    context.contentResolver.openInputStream(uri.toUri()) ?: throw java.io.IOException("unavailable")
+                }
+                transfer.source = source
+                postForm(transfer, path, boundary, source, PdfMultipart.MAX_BODY)
+            }
+        }
         if (!PanelFiles.uploadAllowed(path)) return bad("invalid upload route")
         if (maxBytes < 1) return bad("invalid upload limit")
         if (payloadJson.toByteArray(Charsets.UTF_8).size > 64 * 1024) return bad("request is too large")
@@ -343,29 +356,32 @@ class StickerHost(
                 .append("\r\n\r\n")
             val preamble = fields.toString().toByteArray(Charsets.UTF_8)
             val epilogue = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
-            val body = ByteArrayOutputStream()
-            try {
-                val combined = java.io.SequenceInputStream(
-                    java.io.SequenceInputStream(preamble.inputStream(), stream),
-                    epilogue.inputStream(),
-                )
-                val response = PanelHttp.stream(sock, "POST", path,
-                    mapOf("Content-Type" to "multipart/form-data; boundary=$boundary"),
-                    null, combined, maxBytes, {
-                        // The feedback route forwards the file upstream and
-                        // may wait up to 120 s for the answer; the default 60 s
-                        // read timeout would report a delivered send as failed.
-                        it.soTimeout = FORM_RESPONSE_TIMEOUT_MS
-                        if (transfer.cancelled) it.close() else transfer.socket = it
-                    }, { 64 * 1024L }, { body })
-                JSONObject().put("ok", true).put("status", response.status)
-                    .put("body", body.toString(Charsets.UTF_8.name()))
-            } catch (_: PanelWire.TooLarge) {
-                failure("TOO_LARGE")
-            } catch (error: Exception) {
-                if (error.message == "NO_MEDIA") failure("NO_MEDIA")
-                else if (transfer.cancelled) cancelled() else failure("UNAVAILABLE")
-            }
+            val combined = java.io.SequenceInputStream(
+                java.io.SequenceInputStream(preamble.inputStream(), stream),
+                epilogue.inputStream(),
+            )
+            postForm(transfer, path, boundary, combined, maxBytes)
+        }
+    }
+
+    private fun postForm(transfer: Transfer, path: String, boundary: String,
+        source: InputStream, maxBytes: Long): JSONObject {
+        val body = ByteArrayOutputStream()
+        return try {
+            val response = PanelHttp.stream(sock, "POST", path,
+                mapOf("Content-Type" to "multipart/form-data; boundary=$boundary"),
+                null, source, maxBytes, {
+                    // Feedback can wait up to 120 seconds for its upstream response.
+                    it.soTimeout = FORM_RESPONSE_TIMEOUT_MS
+                    if (transfer.cancelled) it.close() else transfer.socket = it
+                }, { 64 * 1024L }, { body })
+            JSONObject().put("ok", true).put("status", response.status)
+                .put("body", body.toString(Charsets.UTF_8.name()))
+        } catch (_: PanelWire.TooLarge) {
+            failure("TOO_LARGE")
+        } catch (error: Exception) {
+            if (error.message == "NO_MEDIA") failure("NO_MEDIA")
+            else if (transfer.cancelled) cancelled() else failure("UNAVAILABLE")
         }
     }
 
@@ -374,7 +390,9 @@ class StickerHost(
         if (!valid(id)) return bad("invalid call id")
         if (action != "share" && action != "save") return bad("invalid action")
         if (!PanelFiles.exportAllowed(path, method)) return bad("invalid export route")
-        val panelMime = PanelFiles.sharedMime(mime) ?: return bad("invalid file type")
+        val panelMime = PanelFiles.exportMime(path, mime) ?: return bad("invalid file type")
+        if (panelMime == "application/pdf" && (action != "save" || !fileName.endsWith(".pdf", ignoreCase = true)))
+            return bad("invalid PDF export")
         if (jsonBody.toByteArray(Charsets.UTF_8).size > 64 * 1024) return bad("request is too large")
         return submit(id) { transfer ->
             val safe = PanelFiles.sanitizeName(fileName, "levix-sticker")
@@ -393,7 +411,7 @@ class StickerHost(
                     { head ->
                         if (head.status !in 200..299) errors
                         else {
-                            val actual = PanelFiles.sharedMime(head.header("Content-Type") ?: "")
+                            val actual = PanelFiles.exportMime(path, head.header("Content-Type") ?: "")
                             require(actual != null) { "invalid response file type" }
                             responseMime = actual
                             if (action == "share") {

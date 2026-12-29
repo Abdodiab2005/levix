@@ -39,6 +39,8 @@
   "pack.usage": "pack <nombre> (responde a un archivo multimedia para agregar)\npack <nombre> (muestra sin respuesta)\npack create <nombre>\npack add <nombre>\npack remove <nombre>\npack rename <anterior> | <nuevo>\npack delete <nombre>\npack show <nombre>",
   "packs.description": "Lista tus paquetes de stickers y el total de la biblioteca.",
   "packs.usage": "packs",
+  "pdf.description": "Combina los PDF que selecciones en este chat, en el orden que elijas.",
+  "pdf.usage": "pdf add   (responde a un PDF o envíalo con este texto)\npdf merge\npdf clear",
   "perm.description": "Administra los roles del bot: agrega o quita un propietario o admin, y lista los actuales.",
   "perm.usage": "perm list\nperm add admin @miembro\nperm add owner <número>\nperm remove admin @miembro",
   "ping.description": "Comprueba que el bot responde.",

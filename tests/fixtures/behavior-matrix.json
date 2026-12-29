@@ -1695,6 +1695,22 @@
         }
       }
     },
+    "pdf": {
+      "typed": {
+        "group": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "adminsOnly": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "botNotAdmin": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        },
+        "private": {
+          "runs": "member groupAdmin botAdmin owner linked"
+        }
+      }
+    },
     "perm": {
       "typed": {
         "group": {
@@ -2575,6 +2591,20 @@
       }
     },
     "speak": {
+      "group": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "adminsOnly": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "botNotAdmin": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      },
+      "private": {
+        "runs": "member groupAdmin botAdmin owner linked"
+      }
+    },
+    "merge_pdfs": {
       "group": {
         "runs": "member groupAdmin botAdmin owner linked"
       },

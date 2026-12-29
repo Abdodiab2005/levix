@@ -3,11 +3,11 @@
 //   invoke   checks, runs the handler, checks again, keeps the file
 //   deliver  checks the destination right before the send
 //
-// Nothing in Levix uses it yet (docs/plans/v6/A1-PLAN.md, step 3).
+// PDF merge is the first consumer (docs/plans/v6/A1-PLAN.md, step 4).
 
 const { createHash } = require("node:crypto");
 const logger = require("../utils/logger.cjs");
-const { resolveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
+const { readLiveGroupMetadata, resolveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
 const { isSameActor } = require("./actors.cjs");
 const artifacts = require("./artifacts.cjs");
 const { authorize, isGroupJid } = require("./authorize.cjs");
@@ -49,10 +49,33 @@ async function refreshRoster(sock, chat) {
   }
 }
 
+/**
+ * Before a file goes to another chat. The cache can keep a roster for an hour
+ * when WhatsApp did not report a change, so ask WhatsApp again.
+ */
+async function readRoster(sock, chat) {
+  if (!isGroupJid(chat)) return;
+  if (!(await readLiveGroupMetadata(sock, chat))) throw new Refused("denied", "roster");
+}
+
 const answer = (error) => {
   if (error instanceof Refused) return { status: error.status, reason: error.reason };
   return { status: "failed", reason: error?.code || "error" };
 };
+
+// Before fetching selected media or reading a temporary result. The handler
+// and its delivery still repeat the checks. Local panel work needs no socket.
+async function preflight(capabilityId, ctx) {
+  try {
+    const definition = capabilities.get(capabilityId);
+    if (!definition) throw new Refused("denied", "unknown");
+    await refreshRoster(ctx.sock, ctx.chat);
+    check(definition, ctx, Boolean(ctx.sock));
+    return { status: "ok" };
+  } catch (error) {
+    return answer(error);
+  }
+}
 
 /**
  * Run a capability for `actor`. Never throws.
@@ -115,18 +138,23 @@ async function requestApproval({ artifact: id, actor, target, sock, ttlMs = APPR
   const artifact = ownArtifact(id, actor);
   if (!artifact) return { status: "denied", reason: "artifact" };
   try {
-    await refreshRoster(sock, target);
+    await readRoster(sock, target);
     const definition = capabilities.get(artifact.capabilityId);
     check(definition, destination(artifact, { actor, target, sock }), true);
   } catch (error) {
     return answer(error);
   }
+  if (!ownArtifact(id, actor)) return { status: "denied", reason: "artifact" };
+  const expires = Math.min(artifact.expires, Date.now() + ttlMs);
   const approval = artifacts.putApproval({
+    artifact: id,
+    target,
+    socket: new WeakRef(sock),
     operation: operation(artifact, target),
     actor,
-    expires: Date.now() + ttlMs,
+    expires,
   });
-  return { status: "awaiting", approval };
+  return { status: "awaiting", approval, expires };
 }
 
 /** The person's separate yes. */
@@ -151,6 +179,7 @@ async function deliver({
   approval: approvalId,
   signal,
   content,
+  deliveryGuard: sourceGuard,
 }) {
   const artifact = ownArtifact(id, actor);
   if (!artifact) return { status: "denied", reason: "artifact" };
@@ -164,7 +193,11 @@ async function deliver({
     if (!ownArtifact(id, actor)) throw new Refused("denied", "artifact");
     if (target === artifact.chat || cleared) return;
     const approval = artifacts.getApproval(approvalId);
-    if (!approval || approval.operation !== operation(artifact, target))
+    if (
+      !approval ||
+      approval.socket.deref() !== sock ||
+      approval.operation !== operation(artifact, target)
+    )
       throw new Refused("denied", "approval");
     if (approval.expires <= Date.now()) throw new Refused("denied", "expired");
     if (!approval.approved) throw new Refused("denied", "pending");
@@ -174,8 +207,13 @@ async function deliver({
   // `assert` and the send. The approval is used up there, so a refused send
   // keeps it.
   const deliveryGuard = {
-    refresh: () => refreshRoster(sock, target),
+    async refresh() {
+      await sourceGuard?.refresh?.();
+      if (target === artifact.chat) await refreshRoster(sock, target);
+      else await readRoster(sock, target);
+    },
     assert() {
+      sourceGuard?.assert();
       assertAllowed();
       cleared = true;
       artifacts.dropApproval(approvalId);
@@ -189,7 +227,12 @@ async function deliver({
     return answer(error);
   }
   try {
-    await sock.sendMessage(target, content(artifact), { signal, deliveryGuard });
+    await sock.sendMessage(target, content(artifact), {
+      signal,
+      deliveryGuard,
+      // Never let a reply routing override redirect a source-bound file.
+      ...(target === artifact.chat ? { levix: { sensitivity: "secret" } } : {}),
+    });
     if (cleared) return { status: "ok" };
     // Sent by a socket without the wrapper of core/socket.js: a bug in Levix.
     artifacts.dropApproval(approvalId);
@@ -204,4 +247,4 @@ async function deliver({
   }
 }
 
-module.exports = { register, invoke, requestApproval, approve, deliver, ownArtifact };
+module.exports = { register, preflight, invoke, requestApproval, approve, deliver, ownArtifact };
