@@ -15,6 +15,16 @@ Target: roughly four weeks of development, not a delivery promise. v5.2.x stable
 
 A1 depends on A0 approval, A2/A3/A4 depend on stable A1 contracts. A3 and A4 can proceed in parallel with disjoint ownership after contract freeze. A5 depends on runtime, artifact, channels and registered capabilities. UX can prototype early against fake data, integrate only after contracts. Run regression and security review continuously, not all at the end.
 
+## 🔥 Hot Feature — Anti-Duplicate (منع تكرار الرسائل)
+
+Prioritize group-wide duplicate detection in v6. Track the moderation rule in A3 and its per-group controls in A6. This is independent of per-sender spam limits.
+
+- Keep the first eligible message. Automatically delete later exact copies in the same group during the configured window, even when each member posts only once. A rejected copy never extends the window.
+- Give each group an on/off switch, retention window (e.g. 6 or 24 hours), minimum text length and action. Proposed defaults are off, 6 hours, 50 characters and delete only.
+- Support delete only, delete and warn, or delete and kick. Warnings use the existing counter shared with banned words and spam. Apply at most one penalty per message, including on event retries.
+- Exempt owners and admins. Skip short messages and emoji-only replies. Store expiring, group-scoped text fingerprints locally and purge expired entries.
+- Verify that five members posting the same news simultaneously leave one original and four deletions. A changed score, a post in another group and a repost after expiry must each pass.
+
 ## Version strategy
 
 - v6.0.0-alpha.1: A1 foundation and vertical slice, internal test candidate.
