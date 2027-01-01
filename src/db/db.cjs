@@ -812,7 +812,7 @@ const MIGRATIONS = [
       CREATE TABLE duplicate_fingerprints (
         group_id TEXT NOT NULL, fingerprint BLOB NOT NULL, source BLOB NOT NULL,
         expires_at INTEGER NOT NULL, PRIMARY KEY(group_id, fingerprint)
-      ) WITHOUT ROWID;
+      );
       CREATE INDEX idx_duplicate_expiry ON duplicate_fingerprints(expires_at);
     `);
   },
