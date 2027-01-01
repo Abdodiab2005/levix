@@ -1,12 +1,12 @@
-import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/components/CrashBanner.tsx
-import { AlertTriangle, Trash2, Wrench } from "lucide-react";
+import { Trash2, Wrench } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../context/I18nContext";
+import { userErrorMessage } from "../utils/userError";
 import { useToast } from "./Toasts";
-import { Button, Card, ConfirmDialog } from "./ui";
+import { Button, Callout, ConfirmDialog, IconButton } from "./ui";
 
 let hasCheckedThisPageLoad = false;
 
@@ -59,42 +59,24 @@ export const CrashBanner: React.FC = () => {
 
   return (
     <>
-      <div className="mb-4">
-        <Card className="border-warn/30 bg-warn/5 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warn/15 text-warn">
-                <AlertTriangle size={18} />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <h4 className="text-sm font-bold text-text-main">{t("crashBannerTitle")}</h4>
-                <p className="text-xs leading-relaxed text-muted">{t("crashBannerDesc")}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleReview}
-                icon={<Wrench size={14} />}
-              >
-                {t("crashBannerReview")}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setVisible(false)}>
-                {t("crashBannerNotNow")}
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setConfirmDelete(true)}
-                icon={<Trash2 size={14} />}
-              >
-                {t("crashBannerDelete")}
-              </Button>
-            </div>
-          </div>
-        </Card>
-      </div>
+      <Callout tone="warn" className="mb-4" title={t("crashBannerTitle")}>
+        <p>{t("crashBannerDesc")}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="sm" onClick={handleReview} icon={<Wrench size={14} />}>
+            {t("crashBannerReview")}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setVisible(false)}>
+            {t("crashBannerNotNow")}
+          </Button>
+          <IconButton
+            variant="ghost"
+            className="ms-auto"
+            label={t("crashBannerDelete")}
+            onClick={() => setConfirmDelete(true)}
+            icon={<Trash2 size={16} />}
+          />
+        </div>
+      </Callout>
 
       <ConfirmDialog
         isOpen={confirmDelete}

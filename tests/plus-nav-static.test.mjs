@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { dailyPlaces, manageViews, placeFor } from "../frontend/src/utils/panelNavigation.ts";
 import { equal, finish, ok, ROOT, section } from "./harness.mjs";
 
 const src = join(ROOT, "frontend/src");
@@ -24,24 +25,100 @@ const hook = read("frontend/src/hooks/usePlusStatus.ts");
 const plusUi = read("frontend/src/components/ui/plus.tsx");
 const settingsView = read("frontend/src/views/SettingsView.tsx");
 
+section("Daily places and Manage reach every existing route");
+equal(
+  "place order",
+  dailyPlaces.map((place) => place.label).join(","),
+  "overview,workspace,automations",
+);
+equal(
+  "first views",
+  dailyPlaces.map((place) => place.views[0]).join(","),
+  "overview,pdf,schedules",
+);
+for (const [label, views] of [
+  ["overview", ["overview"]],
+  ["workspace", ["pdf", "stickers"]],
+  ["automations", ["schedules", "reactions", "autodelete"]],
+]) {
+  for (const view of views) {
+    const place = placeFor(view);
+    equal(`#${view} activates ${label}`, place?.label, label);
+    equal(`#${view} exposes all siblings in order`, place?.views.join(","), views.join(","));
+  }
+}
+for (const view of manageViews(true)) {
+  equal(`#${view} has no daily tabs`, placeFor(view), undefined);
+}
+const routes = app.match(/const VALID_VIEWS[^=]*= \[([\s\S]*?)\];/)?.[1] ?? "";
+const valid = [...routes.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
+const reachable = [...dailyPlaces.flatMap((place) => place.views), ...manageViews(true)];
+equal(
+  "each hash has exactly one navigation destination",
+  reachable.sort().join(","),
+  valid.join(","),
+);
+for (const view of valid) {
+  ok(`#${view} renders a view`, app.includes(`currentView === "${view}" &&`));
+}
+ok(
+  "the sidebar and mobile bar both open the first child and highlight its place",
+  sidebar.includes("renderPlaces(false)") &&
+    sidebar.includes("renderPlaces(true)") &&
+    sidebar.includes("select(place.views[0])") &&
+    sidebar.includes("currentPlace === place") &&
+    sidebar.includes("placeFor(currentView)"),
+);
+const tabs = app.match(/<Tabs<ViewTab>[\s\S]*?\/>/)?.[0] ?? "";
+ok(
+  "shared tabs switch views through the hash router",
+  app.includes("placeFor(currentView)") &&
+    app.includes("place.views.length > 1") &&
+    tabs.includes("value={currentView}") &&
+    tabs.includes("place.views.map") &&
+    tabs.includes("onChange={handleSelectView}") &&
+    app.includes("window.location.hash = view"),
+);
+ok("Back to the bare panel URL opens Home", app.includes('if (!head) setCurrentView("overview")'));
+ok(
+  "More opens the same drawer with the tour target, Android exit and sign out",
+  sidebar.includes('t("more")') &&
+    sidebar.includes("onClick={onOpenMobile}") &&
+    app.includes("onOpenMobile={() => setMobileMenuOpen(true)}") &&
+    sidebar.includes('data-tour="sidebar-nav"') &&
+    sidebar.includes("LevixHost.closePanel()") &&
+    sidebar.includes('action="/logout" method="POST"'),
+);
+
 section("Sidebar shows the Plus item only when Plus is available");
+for (const available of [null, false, "true", true]) {
+  equal(
+    `Manage with Plus availability ${available}`,
+    manageViews(available).join(","),
+    available === true
+      ? "connection,groups,commands,ai,plus,settings,logs"
+      : "connection,groups,commands,ai,settings,logs",
+  );
+}
+equal("one gated Manage list", count(sidebar, "manageViews(plusAvailable).map"), 1);
+ok("no independent Plus entry", !/id:\s*"plus"|select\("plus"\)/.test(sidebar));
 ok(
-  "the item is added behind plusAvailable === true",
-  /plusAvailable === true \? \[\{ plusItem: true \}\] : \[\]/.test(sidebar),
+  "Plus uses the crown icon",
+  /plus: CrownIcon/.test(sidebar) && /manageIcons\[view\]/.test(sidebar),
 );
-equal("one Plus entry in the nav list", count(sidebar, "plusItem: true"), 1);
-ok('no static id: "plus" nav entry', !/id:\s*"plus"/.test(sidebar));
 ok(
-  "the Plus group sits before the Settings group",
-  sidebar.indexOf("plusItem: true") < sidebar.indexOf('labelCategory: t("settings")'),
+  "Manage items open their own views",
+  sidebar.includes("onClick={() => select(view)}") && sidebar.includes("onSelectView(view)"),
 );
-ok("item uses the crown icon", /icon=\{<CrownIcon/.test(sidebar));
-ok("item opens the plus view", /onSelectView\("plus"\)/.test(sidebar));
+ok(
+  "active state uses server access",
+  sidebar.includes('accessFromStatus(plusStatus, plusAvailable) === "active"'),
+);
 ok("brand crown only when access is active", /\{plusActive && \(/.test(sidebar));
 ok("brand crown has an accessible label", /aria-label=\{t\("navPlusActiveLabel"\)\}/.test(sidebar));
 ok(
-  "active badge carries text",
-  /<PlusBadge[^>]*>\{t\("plusStateActive"\)\}<\/PlusBadge>/.test(sidebar),
+  "only the active Plus item carries a text badge",
+  /view === "plus" && plusActive && \(\s*<PlusBadge[^>]*>\{t\("plusStateActive"\)\}<\/PlusBadge>/.test(sidebar),
 );
 ok("no purchase nagging in the nav", !/plusSubscribe|plusRowLearnMore/.test(sidebar));
 
@@ -172,6 +249,8 @@ for (const text of [plusUi, sidebar, ai, commands]) {
     keys.add(match[1]);
 }
 ok("new keys are used", keys.size >= 9, [...keys].join(","));
+for (const { label } of dailyPlaces) keys.add(label);
+for (const key of ["manage", "mainNavigation", "more"]) keys.add(key);
 for (const locale of ["en", "ar", "pt-BR", "es-419"]) {
   const catalog = JSON.parse(read(`i18n/${locale}/dashboard.json`));
   for (const key of [...keys].sort()) {

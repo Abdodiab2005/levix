@@ -40,8 +40,22 @@ result = await reset.requestResetCode("10.0.0.2");
 equal("request succeeds", result.ok, true);
 equal("one WhatsApp message went out", sent.length, 1);
 equal("it went to the paired account's own jid", sent[0].jid, "201234567890@s.whatsapp.net");
-const code = /\b(\d{6})\b/.exec(sent[0].content.text)?.[1];
+const code = /\b(\d{6})\b/.exec(sent[0].content.interactive.body)?.[1];
 equal("the message carries a 6-digit code", code?.length, 6);
+
+const [copyButton] = sent[0].content.interactive.nativeFlow.buttons;
+equal("the copy button carries the same code", copyButton.code, code);
+equal("it is a copy button", copyButton.type, "cta_copy");
+// Built by the installed Baileys, so an upgrade that drops the shape fails here.
+const { generateWAMessageContent } = await import("@whiskeysockets/baileys");
+const wire = await generateWAMessageContent(sent[0].content, {});
+const [wireButton] = wire.interactiveMessage.nativeFlowMessage.buttons;
+equal("Baileys builds a native copy button", wireButton.name, "cta_copy");
+equal(
+  "WhatsApp receives the code to copy",
+  JSON.parse(wireButton.buttonParamsJson).copy_code,
+  code,
+);
 
 section("a second request too soon is throttled");
 
@@ -78,7 +92,7 @@ equal(
 reset._resetForTests();
 sent.length = 0;
 await reset.requestResetCode("10.0.0.4");
-const freshCode = /\b(\d{6})\b/.exec(sent[0].content.text)?.[1];
+const freshCode = /\b(\d{6})\b/.exec(sent[0].content.interactive.body)?.[1];
 equal(
   "a fresh request completes with the right code",
   reset.completeReset(freshCode, "another-good-one", "another-good-one").ok,
@@ -107,7 +121,9 @@ reset.setSession({
     },
   },
 });
-const burst = Promise.all(Array.from({ length: 8 }, (_, i) => reset.requestResetCode(`10.9.0.${i}`)));
+const burst = Promise.all(
+  Array.from({ length: 8 }, (_, i) => reset.requestResetCode(`10.9.0.${i}`)),
+);
 const burstStart = Date.now();
 while (sentDuringBurst < 1 && Date.now() - burstStart < 2000) {
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -173,19 +189,21 @@ sent.length = 0;
 {
   const wrongGuesses = (code) => {
     const base = Number.parseInt(code, 10);
-    return [1, 2, 3, 4, 5].map((n) =>
-      String((base + n) % 1_000_000).padStart(6, "0"),
-    );
+    return [1, 2, 3, 4, 5].map((n) => String((base + n) % 1_000_000).padStart(6, "0"));
   };
 
   // The operator's live code, then an attacker burns it with five wrong guesses.
   let r = await reset.requestResetCode("peer-operator", {});
   equal("the operator requests a code", r.ok, true);
-  const liveCode = /\b(\d{6})\b/.exec(sent[0].content.text)[1];
+  const liveCode = /\b(\d{6})\b/.exec(sent[0].content.interactive.body)[1];
   for (const guess of wrongGuesses(liveCode)) {
     reset.completeReset(guess, "x-pass", "x-pass", "peer-attacker");
   }
-  equal("the code died after five wrong guesses", reset.completeReset("000000", "x-pass", "x-pass", "peer-attacker").reason, "no_pending");
+  equal(
+    "the code died after five wrong guesses",
+    reset.completeReset("000000", "x-pass", "x-pass", "peer-attacker").reason,
+    "no_pending",
+  );
 
   // The attacker needs a fresh code to keep guessing; the send throttle is
   // dropped so the test does not have to wait out the real cooldown.
@@ -193,7 +211,7 @@ sent.length = 0;
   sent.length = 0;
   r = await reset.requestResetCode("peer-attacker", {});
   equal("the attacker requests a second code", r.ok, true);
-  const secondCode = /\b(\d{6})\b/.exec(sent[0].content.text)[1];
+  const secondCode = /\b(\d{6})\b/.exec(sent[0].content.interactive.body)[1];
   for (const guess of wrongGuesses(secondCode)) {
     reset.completeReset(guess, "x-pass", "x-pass", "peer-attacker");
   }
@@ -214,7 +232,7 @@ sent.length = 0;
   sent.length = 0;
   r = await reset.requestResetCode("peer-operator-2", {});
   equal("the operator is never locked out", r.ok, true);
-  const operatorCode = /\b(\d{6})\b/.exec(sent[0].content.text)[1];
+  const operatorCode = /\b(\d{6})\b/.exec(sent[0].content.interactive.body)[1];
   const lockedGuess = reset.completeReset("000000", "x-pass", "x-pass", "peer-attacker");
   equal("the locked attacker is refused", lockedGuess.reason, "locked");
   equal(
@@ -264,6 +282,32 @@ try {
   ok("with the wait", body.retryAfter > 0 && Number(res.headers.get("retry-after")) > 0);
 } finally {
   server.stop();
+}
+
+section("the WhatsApp code follows the language of the page that asked");
+
+{
+  const settings = harnessRequire("./src/config/settings.cjs");
+  const outbox = [];
+  reset.setSession({
+    socket: {
+      user: { id: "201234567890@s.whatsapp.net" },
+      async sendMessage(jid, content) {
+        outbox.push(content);
+        return { key: { id: "fake" } };
+      },
+    },
+  });
+  const buttonFor = async (options) => {
+    reset._resetForTests();
+    await reset.requestResetCode("language-check", options);
+    return outbox.at(-1).interactive.nativeFlow.buttons[0].text;
+  };
+  equal("an English page gets English", await buttonFor({ lang: "en" }), "Copy code");
+  equal("an Arabic page gets Arabic", await buttonFor({ lang: "ar" }), "انسخ الكود");
+  settings.set("bot_language", "ar");
+  equal("the page wins over the bot language", await buttonFor({ lang: "en" }), "Copy code");
+  equal("without a page language, the bot language", await buttonFor({}), "انسخ الكود");
 }
 
 finish();

@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Card,
+  CardGridSkeleton,
   Chip,
   ConfirmDialog,
   EmptyState,
@@ -19,11 +20,11 @@ import {
   Pagination,
   RadioGroup,
   RelativeTime,
-  Skeleton,
   SortMenu,
   Tabs,
   Toggle,
   Toolbar,
+  UserText,
   usePagination,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
@@ -40,6 +41,7 @@ import {
   sortRules,
 } from "../../utils/autoDelete";
 import { fill } from "../../utils/fill";
+import { useBackgroundRefresh, useRecipientNames } from "./automationHooks";
 import { CopiesPanel } from "./CopiesPanel";
 import { RuleEditor } from "./RuleEditor";
 
@@ -56,7 +58,9 @@ export const AutoDeleteView: React.FC = () => {
   const { toast } = useToast();
   const [tab, setTab] = useState<"rules" | "copies">("rules");
   const [rules, setRules] = useState<AutoDeleteRule[]>([]);
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const { names } = useRecipientNames({
+    onError: (err) => toast(userErrorMessage(t, err, "recipientsLoadFailed"), "error"),
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -135,41 +139,7 @@ export const AutoDeleteView: React.FC = () => {
     }
   }, [applyRules]);
 
-  useEffect(() => {
-    if (loading) return;
-    const pull = () => {
-      if (document.visibilityState === "hidden") return;
-      void refresh();
-    };
-    window.addEventListener("focus", pull);
-    document.addEventListener("visibilitychange", pull);
-    const timer = window.setInterval(pull, 30_000);
-    return () => {
-      window.removeEventListener("focus", pull);
-      document.removeEventListener("visibilitychange", pull);
-      window.clearInterval(timer);
-    };
-  }, [loading, refresh]);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getRecipients()
-      .then((res) => {
-        if (cancelled) return;
-        const map = new Map<string, string>();
-        for (const item of res.recipients) {
-          if (item.name) map.set(item.id, item.name);
-        }
-        setNames(map);
-      })
-      .catch((err) => {
-        if (!cancelled) toast(userErrorMessage(t, err, "recipientsLoadFailed"), "error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t, toast]);
+  useBackgroundRefresh(!loading, refresh);
 
   const visible = useMemo(
     () =>
@@ -362,22 +332,11 @@ export const AutoDeleteView: React.FC = () => {
             </Toolbar>
           )}
 
-          {loading && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy="true">
-              {["s1", "s2", "s3", "s4"].map((id) => (
-                <Card key={id} className="flex flex-col gap-3">
-                  <Skeleton className="h-5 w-40" />
-                  <Skeleton className="h-6 w-full" />
-                  <Skeleton className="h-8 w-24" />
-                </Card>
-              ))}
-            </div>
-          )}
+          {loading && <CardGridSkeleton />}
 
           {!loading && error && rules.length === 0 && (
             <EmptyState
               kind="error"
-              icon={<MessageSquareX size={28} />}
               description={error}
               action={
                 <Button
@@ -394,7 +353,7 @@ export const AutoDeleteView: React.FC = () => {
           {!loading && !error && rules.length === 0 && (
             <EmptyState
               kind="empty"
-              icon={<MessageSquareX size={28} />}
+              visual="autodelete"
               title={t("noRulesTitle")}
               description={t("noRulesBody")}
               action={
@@ -425,8 +384,8 @@ export const AutoDeleteView: React.FC = () => {
                   return (
                     <Card key={rule.id} className="flex flex-col gap-3">
                       <div className="flex items-start gap-2">
-                        <h3 dir="auto" className="min-w-0 flex-1 truncate text-sm font-bold">
-                          {label || "—"}
+                        <h3 className="min-w-0 flex-1 text-sm font-bold">
+                          <UserText lines={1}>{label || "—"}</UserText>
                         </h3>
                         <Toggle
                           checked={rule.enabled}
@@ -542,11 +501,11 @@ export const AutoDeleteView: React.FC = () => {
         onConfirm={() => void removeRule()}
         title={t("deleteRuleTitle")}
         description={
-          <span dir="auto">
+          <UserText>
             {fill(t("deleteRuleBody"), {
               name: pendingDelete ? ruleLabel(pendingDelete) : "",
             })}
-          </span>
+          </UserText>
         }
         confirmLabel={t("delete")}
         cancelLabel={t("cancel")}

@@ -12,20 +12,17 @@ const TONE: Record<BadgeTone, string> = {
   neutral: "border-line bg-panel-raised text-muted",
 };
 
+/** The pill shape, shared with PlusBadge. */
+export const badgeClass =
+  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold";
+
 export interface BadgeProps extends ComponentPropsWithoutRef<"span"> {
   tone?: BadgeTone;
 }
 
 export function Badge({ tone = "neutral", className, children, ...props }: BadgeProps) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold",
-        TONE[tone],
-        className,
-      )}
-      {...props}
-    >
+    <span className={cn(badgeClass, TONE[tone], className)} {...props}>
       {children}
     </span>
   );

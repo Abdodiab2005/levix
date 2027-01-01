@@ -49,8 +49,8 @@ export const BulkBar: React.FC<BulkBarProps> = ({
   if (count === 0) return null;
 
   return (
-    <div className="sticky bottom-2 z-20 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:static sm:pb-0">
-      <Card className="border-brand-blue/40 bg-panel/95 backdrop-blur-md shadow-lg shadow-black/15 p-2 sm:p-2.5">
+    <div className="sticky bottom-[calc(var(--panel-nav-height)+0.5rem)] z-20 sm:static">
+      <Card className="p-2 sm:p-2.5">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <span className="me-auto min-w-0 truncate text-xs sm:text-sm font-bold text-text-main">
             {fill(t("nSelected"), { n: count })}

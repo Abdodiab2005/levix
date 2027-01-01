@@ -3,10 +3,14 @@ package net.leviro.levix.media
 import android.app.Dialog
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Typeface
+import android.text.TextUtils
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.MediaController
@@ -16,9 +20,11 @@ import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -53,18 +59,45 @@ class StatusViewer(
             setBackgroundColor(ContextCompat.getColor(activity, R.color.viewer_bg))
         }
         val title = TextView(activity).apply {
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.viewer_surface))
             setTextColor(ContextCompat.getColor(activity, R.color.viewer_text))
-            setPadding(dp(18), dp(18), dp(18), dp(8))
+            textSize = 14f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val topDivider = View(activity).apply {
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.viewer_divider))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val pager = ViewPager2(activity)
         pager.adapter = PageAdapter(pager)
 
+        val bottomDivider = View(activity).apply {
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.viewer_divider))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         // Only the two everyday actions stay inline; everything else lives in
         // the overflow menu so the bar stays one short, calm row.
         val actions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(10))
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.viewer_surface))
+            setPadding(dp(8), dp(6), dp(8), dp(10))
+        }
+        val rippleAttr = TypedValue().also {
+            activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
+        }
+        fun asButton(view: View) {
+            if (rippleAttr.resourceId != 0) view.setBackgroundResource(rippleAttr.resourceId)
+            view.isClickable = true
+            view.isFocusable = true
+            ViewCompat.setAccessibilityDelegate(view, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                }
+            })
         }
         fun inline(label: Int, onClick: (MediaItem) -> Unit) {
             val button = TextView(activity).apply {
@@ -73,6 +106,7 @@ class StatusViewer(
                 minWidth = dp(72)
                 minHeight = dp(48)
                 textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 setTextColor(ContextCompat.getColor(activity, R.color.viewer_cyan))
                 setOnClickListener {
@@ -80,6 +114,7 @@ class StatusViewer(
                     onClick(target)
                 }
             }
+            asButton(button)
             actions.addView(button)
         }
         inline(R.string.media_save, onSave)
@@ -131,6 +166,7 @@ class StatusViewer(
                 menu.show()
             }
         }
+        asButton(more)
         actions.addView(more)
 
         fun updatePage(position: Int) {
@@ -158,7 +194,9 @@ class StatusViewer(
         pager.registerOnPageChangeCallback(pageChange)
 
         root.addView(title)
+        root.addView(topDivider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)))
         root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(bottomDivider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)))
         root.addView(actions)
         window.setContentView(root)
         // Android 15+ draws this full-screen dialog behind the navigation bar

@@ -5,40 +5,26 @@
     android:viewportWidth="100"
     android:viewportHeight="100">
 
-    <!-- Speech bubble outline -->
+    <!-- Bubble (from assets/brand/source/levix-2027/levix-icon-small.svg) -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="8.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M75.5,55.2C77.8,50.9 79,46 79,41C79,22 63.5,7.5 44,7.5C24.2,7.5 8.5,22.1 8.5,41C8.5,53.5 15.8,64.6 27.2,70.4L23.3,84.5L39.6,76.7C44.3,78.1 49.2,78.4 54.4,76.8" />
+        android:fillColor="@android:color/white"
+        android:pathData="M82.217,52.162A38.75,38.75 0 1,0 18.548,70.482L17.266,87.57A5.75,5.75 0 0,0 25.925,92.95L46.644,80.708A38.75,38.75 0 0,0 52.776,79.925A23,23 0 0,1 52.779,68.063A27.25,27.25 0 0,1 44.969,69.25A5.75,5.75 0 0,0 42.075,70.05L29.558,77.446L30.234,68.43A5.75,5.75 0 0,0 28.041,63.47A27.25,27.25 0 1,1 70.375,51.47A23,23 0 0,1 82.217,52.162Z" />
 
     <!-- Left Eye -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34.8,38.6A4.1,4.1 0 1,0 34.8,46.8A4.1,4.1 0 1,0 34.8,38.6Z" />
+        android:fillColor="@android:color/white"
+        android:pathData="M28,38.5A5.5,5.5 0 0,1 39,38.5V44.5A5.5,5.5 0 0,1 28,44.5Z" />
 
     <!-- Right Eye -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M55.4,38.6A4.1,4.1 0 1,0 55.4,46.8A4.1,4.1 0 1,0 55.4,38.6Z" />
-
-    <!-- Smile -->
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.8"
-        android:strokeLineCap="round"
-        android:pathData="M39.5,51.8C42.7,55.8 47.7,55.8 50.9,51.8" />
+        android:fillColor="@android:color/white"
+        android:pathData="M50,38.5A5.5,5.5 0 0,1 61,38.5V44.5A5.5,5.5 0 0,1 50,44.5Z" />
 
     <!-- X mark -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="8.2"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="13"
         android:strokeLineCap="round"
-        android:pathData="M59.2,59.2L83.2,83.2M84.2,57.8L58.4,83.2" />
-
-    <!-- Sparkle / Star -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M83.2,16.5C84.3,20.7 86.3,22.8 90.5,23.9C86.3,25 84.3,27.1 83.2,31.3C82.1,27.1 80.1,25 75.9,23.9C80.1,22.8 82.1,20.7 83.2,16.5Z" />
+        android:strokeLineJoin="round"
+        android:pathData="M64.5,63.5L85.5,84.5M85.5,63.5L64.5,84.5" />
 </vector>

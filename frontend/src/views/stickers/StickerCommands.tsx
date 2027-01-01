@@ -3,16 +3,15 @@ import { api } from "../../api/client";
 import { useToast } from "../../components/Toasts";
 import { useI18n } from "../../context/I18nContext";
 import type { Pack, Sticker } from "../../types";
-import { fill } from "../../utils/fill";
-import { deliverSound, markUsed, saveOne, saveZip, shareOne, shareZip } from "../../utils/stickerDelivery";
-import { explainError } from "./errors";
-import type { Delivered } from "../../utils/stickerFiles";
+import { deliverSound, saveOne, saveZip, shareOne, shareZip } from "../../utils/stickerDelivery";
 import { EXPORT_MAX_IDS, SEND_MAX_IDS, STICKER_NAME_MAX } from "../../utils/stickerLimits";
 import { DeleteStickersDialog } from "./DeleteStickersDialog";
+import { explainError } from "./errors";
 import { PackPicker } from "./PackPicker";
 import { RecipientPicker } from "./RecipientPicker";
 import { StickerDetail } from "./StickerDetail";
 import { packsForStickers, useDeleteStickers } from "./useDeleteStickers";
+import { useStickerDelivery } from "./useStickerDelivery";
 
 interface StickerCommandsProps {
   items: Sticker[];
@@ -41,6 +40,7 @@ export function useStickerCommands({
 }: StickerCommandsProps) {
   const { t } = useI18n();
   const { toast } = useToast();
+  const { announceDelivered, completeDelivery, sendToChat } = useStickerDelivery();
   const lock = useRef(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [picker, setPicker] = useState<null | "add" | "move">(null);
@@ -67,13 +67,6 @@ export function useStickerCommands({
         : packsForStickers(deletion.phase.ids, items, packs)
       : [];
 
-  const announce = (result: Delivered) => {
-    if (!result.ok) return;
-    if (result.via === "host") toast(fill(t("stickerShareSaved"), { dir: result.dir }), "success");
-    else if (result.via === "share") toast(t("shareDone"), "success");
-    else toast(t("downloaded"), "success");
-  };
-
   const guard = async (work: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;
@@ -98,11 +91,7 @@ export function useStickerCommands({
         ids.length === 1 && single
           ? await (share ? shareOne(single, format) : saveOne(single, format))
           : await (share ? shareZip(ids, format) : saveZip(ids, format));
-      announce(result);
-      if (result.ok) {
-        await markUsed(ids);
-        reload();
-      }
+      if (await completeDelivery(result, ids)) reload();
     });
 
   const setFavorite = (ids: string[], favorite: boolean) =>
@@ -196,14 +185,13 @@ export function useStickerCommands({
             void guard(async () => {
               setSendBusy(true);
               try {
-                const res = await api.sendStickers({ ids: sendIds, jid });
-                if (res.sent > 0) {
-                  toast(sendIds.length > 1 ? t("stickersSent") : t("stickerSent"), "success");
-                  setSendIds([]);
-                  reload();
-                } else {
-                  toast(t("stickerErr_NOT_CONNECTED"), "error");
-                }
+                await sendToChat(sendIds, jid, {
+                  plural: sendIds.length > 1,
+                  onSent: () => {
+                    setSendIds([]);
+                    reload();
+                  },
+                });
               } finally {
                 setSendBusy(false);
               }
@@ -269,12 +257,7 @@ export function useStickerCommands({
             if (!detail) return;
             if (format === "gif") {
               void guard(async () => {
-                const result = await saveOne(detail, "gif");
-                announce(result);
-                if (result.ok) {
-                  await markUsed([detail.id]);
-                  reload();
-                }
+                if (await completeDelivery(await saveOne(detail, "gif"), [detail.id])) reload();
               });
               return;
             }
@@ -286,7 +269,7 @@ export function useStickerCommands({
           onSound={(share) => {
             if (!detail) return;
             void guard(async () => {
-              announce(await deliverSound(detail, share));
+              announceDelivered(await deliverSound(detail, share));
             });
           }}
           onSend={() => {

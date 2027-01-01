@@ -3,7 +3,9 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import {
   Button,
+  checkerboard,
   Dialog,
+  Field,
   IconButton,
   Input,
   MenuItem,
@@ -33,9 +35,6 @@ interface StickerDetailProps {
   onDelete: () => void;
   onOpenInCreate: () => void;
 }
-
-const checker =
-  "bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:20px_20px]";
 
 export const StickerDetail: React.FC<StickerDetailProps> = ({
   sticker,
@@ -74,15 +73,12 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
       onClose={onClose}
       title={<UserText>{sticker.name || t("stickerPreview")}</UserText>}
       maxWidth="38rem"
-      footer={
-        <div className="flex w-full justify-end gap-2">
-          <Button onClick={onClose}>{t("close")}</Button>
-        </div>
-      }
+      variant="mobileFullscreen"
+      footer={<Button onClick={onClose}>{t("close")}</Button>}
     >
       <div className="flex flex-col gap-4 min-w-0">
         <div
-          className={`relative mx-auto aspect-square w-full max-w-[240px] sm:max-w-[280px] max-h-[min(40vh,280px)] overflow-hidden rounded-2xl border border-line ${checker}`}
+          className={`relative mx-auto aspect-square w-full max-w-[240px] sm:max-w-[280px] max-h-[min(40vh,280px)] overflow-hidden rounded-2xl border border-line ${checkerboard.preview}`}
         >
           <img
             src={sticker.url}
@@ -166,17 +162,18 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
         {sticker.animated && <p className="text-xs text-muted">{t("firstFrameHint")}</p>}
         {!isConnected && <p className="text-xs text-muted">{t("notConnectedHint")}</p>}
 
-        <div className="flex gap-2 min-w-0">
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={STICKER_NAME_MAX}
-            dir="auto"
-            aria-label={t("stickerName")}
-            placeholder={t("stickerNamePlaceholder")}
-            className="min-w-0 flex-1"
-          />
-          <Button variant="secondary" onClick={() => onRename(name.trim())}>
+        <div className="flex items-end gap-2 min-w-0">
+          <Field label={t("stickerName")} htmlFor="sticker-detail-name" className="min-w-0 flex-1">
+            <Input
+              id="sticker-detail-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={STICKER_NAME_MAX}
+              dir="auto"
+              placeholder={t("stickerNamePlaceholder")}
+            />
+          </Field>
+          <Button variant="secondary" onClick={() => onRename(name.trim())} className="shrink-0">
             {t("rename")}
           </Button>
         </div>
@@ -201,21 +198,24 @@ export const StickerDetail: React.FC<StickerDetailProps> = ({
             </ul>
           )}
           {available.length > 0 && (
-            <div className="mt-2 flex gap-2">
-              <Select
-                value={packId}
-                onChange={(event) => setPackId(event.target.value)}
-                aria-label={t("addToPack")}
-              >
-                <option value="">{t("selectPack")}</option>
-                {available.map((pack) => (
-                  <option key={pack.id} value={pack.id}>
-                    {pack.name}
-                  </option>
-                ))}
-              </Select>
+            <div className="mt-2 flex items-end gap-2">
+              <Field label={t("addToPack")} htmlFor="sticker-add-pack" className="min-w-0 flex-1">
+                <Select
+                  id="sticker-add-pack"
+                  value={packId}
+                  onChange={(event) => setPackId(event.target.value)}
+                >
+                  <option value="">{t("selectPack")}</option>
+                  {available.map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {pack.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               <Button
-                variant="primary"
+                variant="secondary"
+                className="shrink-0"
                 disabled={!packId}
                 onClick={() => packId && onAddToPack(packId)}
               >

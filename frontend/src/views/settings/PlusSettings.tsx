@@ -5,32 +5,32 @@ import {
   Badge,
   Button,
   Callout,
-  Card,
-  CardHeader,
   ConfirmDialog,
   CrownIcon,
   IconButton,
   LoadingState,
   MenuItem,
   OverflowMenu,
+  Section,
   Spinner,
   StatusPill,
+  StatusText,
   Toggle,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import { ensurePlusStatus, usePlusStatus } from "../../hooks/usePlusStatus";
 import { fill } from "../../utils/fill";
-import { accessFromStatus } from "../../utils/plusAccess";
 import {
+  isAndroidHost,
   type PlusProductResult,
   type PlusPurchaseResult,
-  isAndroidHost,
   plusManage,
   plusPendingPurchases,
   plusProduct,
   plusPurchase,
   plusRestore,
 } from "../../utils/hostBridge";
+import { accessFromStatus } from "../../utils/plusAccess";
 import { userErrorMessage } from "../../utils/userError";
 import { TermsViewerDialog } from "../legal/TermsConsentDialog";
 import { PlusFeaturesView } from "../plus/PlusFeaturesView";
@@ -40,6 +40,7 @@ import {
   showsPlusUntil,
 } from "../plus/plusUiLogic";
 import { presentPlusOffer } from "./plusOffer";
+import { RetryError } from "./RetryError";
 
 const STATE_LABELS = {
   none: "plusStateNone",
@@ -332,39 +333,24 @@ export function PlusSettings({
     : null;
   if (loading) return <LoadingState text={t("loading")} />;
   if (status?.extension.state === "absent")
-    return (
-      <Callout tone="info" title={t("plusTitle")}>
-        {t("plusNotIncluded")}
-      </Callout>
-    );
-  if (status && !status.configured)
-    return (
-      <Callout tone="info" title={t("plusTitle")}>
-        {t("plusNotAvailable")}
-      </Callout>
-    );
+    return <Callout tone="info">{t("plusNotIncluded")}</Callout>;
+  if (status && !status.configured) return <Callout tone="info">{t("plusNotAvailable")}</Callout>;
   if (!status)
     return (
-      <Card className="flex items-center justify-between gap-3">
-        <p role="alert" className="text-sm text-danger">
-          {message || t("plusErrorFailed")}
-        </p>
-        <IconButton
-          label={t("refresh")}
-          icon={<RefreshCw size={18} />}
-          disabled={!!busy}
-          onClick={() =>
-            void run("reload", async () => {
-              const next = await readStatus();
-              if (android && next.configured && next.extension.state !== "absent") {
-                const info = await plusProduct();
-                setProduct(info);
-                if (!info.ok) failure(info.code);
-              }
-            })
-          }
-        />
-      </Card>
+      <RetryError
+        error={message || t("plusErrorFailed")}
+        disabled={!!busy}
+        onRetry={() =>
+          void run("reload", async () => {
+            const next = await readStatus();
+            if (android && next.configured && next.extension.state !== "absent") {
+              const info = await plusProduct();
+              setProduct(info);
+              if (!info.ok) failure(info.code);
+            }
+          })
+        }
+      />
     );
 
   const until = status.entitlement.until ? new Date(status.entitlement.until) : null;
@@ -374,52 +360,51 @@ export function PlusSettings({
   const disabled = !!busy || productLoading;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-3">
-        <CardHeader
-          icon={<CrownIcon className="size-5 text-brand-cyan" />}
-          title={t("plusTitle")}
-          description={t(EXTENSION_LABELS[status.extension.state])}
-          actions={
-            android ? (
-              <>
-                <IconButton
-                  label={t("plusManage")}
-                  icon={<ExternalLink size={18} />}
+    <div className="flex flex-col gap-6">
+      <Section
+        icon={<CrownIcon className="size-5 text-brand-cyan" />}
+        title={t("plusStatus")}
+        description={t(EXTENSION_LABELS[status.extension.state])}
+        actions={
+          android ? (
+            <>
+              <IconButton
+                label={t("plusManage")}
+                icon={<ExternalLink size={18} />}
+                disabled={disabled}
+                onClick={() =>
+                  void run("manage", async () => {
+                    const result = plusManage();
+                    if (!result.ok) failure(result.code);
+                  })
+                }
+              />
+              <IconButton
+                label={t("refresh")}
+                icon={<RefreshCw size={18} />}
+                disabled={disabled}
+                loading={busy === "refresh"}
+                onClick={refresh}
+              />
+              <OverflowMenu label={t("more")}>
+                <MenuItem
+                  icon={<RotateCcw size={16} />}
                   disabled={disabled}
-                  onClick={() =>
-                    void run("manage", async () => {
-                      const result = plusManage();
-                      if (!result.ok) failure(result.code);
-                    })
-                  }
-                />
-                <IconButton
-                  label={t("refresh")}
-                  icon={<RefreshCw size={18} />}
-                  disabled={disabled}
-                  loading={busy === "refresh"}
-                  onClick={refresh}
-                />
-                <OverflowMenu label={t("more")}>
-                  <MenuItem
-                    icon={<RotateCcw size={16} />}
-                    disabled={disabled}
-                    onSelect={() => setConfirmRestore(true)}
-                  >
-                    {t("plusRestore")}
-                  </MenuItem>
-                  <MenuItem icon={<FileText size={16} />} onSelect={() => setTermsOpen(true)}>
-                    {t("plusViewTerms")}
-                  </MenuItem>
-                </OverflowMenu>
-              </>
-            ) : undefined
-          }
-        />
+                  onSelect={() => setConfirmRestore(true)}
+                >
+                  {t("plusRestore")}
+                </MenuItem>
+                <MenuItem icon={<FileText size={16} />} onSelect={() => setTermsOpen(true)}>
+                  {t("plusViewTerms")}
+                </MenuItem>
+              </OverflowMenu>
+            </>
+          ) : undefined
+        }
+        className="gap-3"
+      >
 
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-          <span className="text-xs font-medium text-muted">{t("plusStatus")}</span>
           <StatusPill tone={subscribed ? "ok" : "neutral"}>
             {t(STATE_LABELS[status.entitlement.state])}
           </StatusPill>
@@ -479,17 +464,9 @@ export function PlusSettings({
           </>
         )}
 
-        {notice && (
-          <p role="status" className="text-xs text-info">
-            {t(notice)}
-          </p>
-        )}
-        {message && (
-          <p role="alert" className="text-xs text-danger">
-            {message}
-          </p>
-        )}
-      </Card>
+        {notice && <StatusText tone="info">{t(notice)}</StatusText>}
+        {message && <StatusText>{message}</StatusText>}
+      </Section>
 
       <ConfirmDialog
         isOpen={confirmRestore}

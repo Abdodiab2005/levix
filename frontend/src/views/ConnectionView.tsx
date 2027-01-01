@@ -4,7 +4,6 @@ import {
   Check,
   Copy,
   Key,
-  Phone,
   QrCode,
   Radio,
   RefreshCw,
@@ -15,7 +14,7 @@ import {
 } from "lucide-react";
 import * as QRCode from "qrcode";
 import type React from "react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toasts";
@@ -23,15 +22,21 @@ import {
   Button,
   Callout,
   Card,
+  CardHeader,
   CodeText,
-  Dialog,
+  ConfirmDialog,
+  Field,
   IconButton,
   Input,
+  LevixMark,
+  LevixVisual,
+  ListRow,
+  LoadingState,
   MenuItem,
   MenuSeparator,
   OverflowMenu,
+  Section,
   SegmentedControl,
-  Spinner,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import type { MessageKey } from "../i18n/translations";
@@ -77,6 +82,18 @@ function subtitleKey({
   return linked ? "connectionSavedReady" : "sessionOffline";
 }
 
+/** The code to scan or type, with what to do about it beside it from md up. */
+function LinkStep({ media, children }: { media: ReactNode; children: ReactNode }) {
+  return (
+    <Section className="grid gap-6 md:grid-cols-[auto_minmax(0,24rem)] md:items-center md:justify-center md:gap-10">
+      <div className="justify-self-center">{media}</div>
+      <div className="flex min-w-0 flex-col items-center gap-3 text-center md:items-start md:text-start">
+        {children}
+      </div>
+    </Section>
+  );
+}
+
 interface ConnectionViewProps {
   status: SessionStatus | null;
   onRefresh?: () => Promise<unknown>;
@@ -93,6 +110,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
   const { t } = useI18n();
   const { toast } = useToast();
   const moreActionsId = useId();
+  const phoneId = useId();
   const unlinkTriggerRef = useRef<HTMLElement | null>(null);
   const wasUnlinkOpenRef = useRef(false);
   const [showUnlinkModal, setShowUnlinkModal] = useState(false);
@@ -306,25 +324,48 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     }
   };
 
+  // ConnectedAccountCard already shows the profile refresh icon while connected;
+  // move Reconnect into the overflow menu so two identical refresh glyphs never sit side by side.
+  const reconnectInMenu = isConnected && controls.reconnect;
+  const menuItemCount =
+    Number(reconnectInMenu) + Number(controls.restart) + Number(controls.unlink);
+
   const overflowControl =
-    controls.restart && controls.unlink ? (
+    menuItemCount >= 2 ? (
       <OverflowMenu id={moreActionsId} label={t("moreActions")}>
-        <MenuItem
-          icon={<RotateCcw size={16} />}
-          onSelect={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
-          disabled={acting}
-        >
-          {t("restart")}
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          danger
-          icon={<Unlink size={16} />}
-          onSelect={() => openUnlinkModal(document.getElementById(moreActionsId))}
-          disabled={acting}
-        >
-          {t("unlink")}
-        </MenuItem>
+        {reconnectInMenu && (
+          <MenuItem
+            icon={<RefreshCw size={16} />}
+            onSelect={() =>
+              handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+            }
+            disabled={acting}
+          >
+            {t("reconnect")}
+          </MenuItem>
+        )}
+        {controls.restart && (
+          <MenuItem
+            icon={<RotateCcw size={16} />}
+            onSelect={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
+            disabled={acting}
+          >
+            {t("restart")}
+          </MenuItem>
+        )}
+        {controls.unlink && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              danger
+              icon={<Unlink size={16} />}
+              onSelect={() => openUnlinkModal(document.getElementById(moreActionsId))}
+              disabled={acting}
+            >
+              {t("unlink")}
+            </MenuItem>
+          </>
+        )}
       </OverflowMenu>
     ) : controls.unlink ? (
       <IconButton
@@ -340,6 +381,17 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         onClick={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
         disabled={acting}
       />
+    ) : reconnectInMenu ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() =>
+          handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+        }
+        disabled={acting}
+      >
+        {t("reconnect")}
+      </Button>
     ) : null;
 
   const stopControl = controls.stop ? (
@@ -351,18 +403,219 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     />
   ) : null;
 
-  const reconnectControl = controls.reconnect ? (
-    <IconButton
-      label={isReconnecting ? t("connectionReconnectNow") : t("reconnect")}
-      icon={<RefreshCw size={16} />}
-      onClick={() => handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")}
-      disabled={acting}
-    />
+  const reconnectControl =
+    controls.reconnect && !reconnectInMenu ? (
+      <IconButton
+        label={isReconnecting ? t("connectionReconnectNow") : t("reconnect")}
+        icon={<RefreshCw size={16} />}
+        onClick={() =>
+          handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+        }
+        disabled={acting}
+      />
+    ) : null;
+
+  const headerActions =
+    reconnectControl || stopControl || overflowControl ? (
+      <>
+        {reconnectControl}
+        {stopControl}
+        {overflowControl}
+      </>
+    ) : undefined;
+
+  const activeBody = showProgressCard ? (
+    <Section>
+      <ListRow
+        variant="ghost"
+        leading={<LevixMark state="loading" size={28} />}
+        title={
+          isInitializing
+            ? t("accountCardInitializing")
+            : state === "linking"
+              ? t("connectionFinishingLink")
+              : t("connectionInitializing")
+        }
+        meta={
+          isInitializing ? t("connectionInitializingAccount") : t("connectionCreatingSocket")
+        }
+      />
+    </Section>
+  ) : showPairingCard ? (
+    status?.pairingCode ? (
+      <LinkStep
+        media={
+          <div className="flex flex-col items-center gap-3 rounded-xl bg-panel-raised p-5 sm:p-6">
+            <p className="text-xs font-bold text-muted">{t("connectionEightDigit")}</p>
+            <CodeText className="select-all text-3xl font-extrabold tracking-widest text-brand-cyan sm:text-4xl">
+              {status.pairingCode.length === 8
+                ? `${status.pairingCode.slice(0, 4)} - ${status.pairingCode.slice(4)}`
+                : status.pairingCode}
+            </CodeText>
+            <IconButton
+              label={copiedCode ? t("connectionCopied") : t("connectionCopyCode")}
+              icon={copiedCode ? <Check size={18} /> : <Copy size={18} />}
+              onClick={copyPairingCode}
+            />
+          </div>
+        }
+      >
+        <CardHeader title={t("connectionPairingCodeTitle")} />
+        <p className="text-sm font-bold text-text-main">{t("connectionStepsTitle")}</p>
+        <ol className="list-inside list-decimal space-y-2 text-start text-sm text-muted">
+          <li>{t("connectionStepOpen")}</li>
+          <li>{t("connectionStepLinkedDevices")}</li>
+          <li>
+            <strong className="text-text-main">{t("connectionStepLinkWithPhone")}</strong>
+          </li>
+          <li>{t("connectionStepEnterCode")}</li>
+        </ol>
+      </LinkStep>
+    ) : !isRequestingCode && !isAwaitingCode && qrDataUrl ? (
+      <LinkStep
+        media={
+          <div dir="ltr" className="rounded-2xl border border-line bg-panel p-3 sm:p-4">
+            <img
+              src={qrDataUrl}
+              alt={t("connectionQrAlt")}
+              dir="ltr"
+              className="block h-56 w-56 rounded-lg sm:h-64 sm:w-64"
+            />
+          </div>
+        }
+      >
+        <CardHeader title={t("connectionQrScan")} description={t("connectionScanHint")} />
+        {/* A phone cannot scan its own screen. */}
+        <p className="text-xs text-muted">{t("connectionSamePhone")}</p>
+        <Button
+          variant="secondary"
+          icon={<Smartphone size={16} />}
+          onClick={handleSwitchToPhone}
+          disabled={acting}
+        >
+          {t("connectionLinkWithPhoneInstead")}
+        </Button>
+      </LinkStep>
+    ) : (
+      <LoadingState
+        text={
+          isRequestingCode
+            ? t("connectionRequestingCodeBody")
+            : isAwaitingCode
+              ? t("connectionWaitingCodeBody")
+              : t("connectionPreparing")
+        }
+      />
+    )
+  ) : controls.resume ? (
+    <Section className="sm:max-w-xl">
+      {isPaused && (
+        <p className="text-sm text-muted">
+          {isOnline ? t("connectionPausedResume") : t("connectionPausedOffline")}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          icon={<Radio size={16} />}
+          onClick={() => handleAction(api.startSession, resumeLabel, "sessionStartError")}
+          disabled={acting}
+          data-tour="connection-start"
+        >
+          {resumeLabel}
+        </Button>
+      </div>
+    </Section>
+  ) : controls.pairing ? (
+    <Section
+      className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-center"
+      data-tour="connection-pairing"
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        <SegmentedControl
+          aria-label={t("connection")}
+          value={pairingMethod}
+          onChange={setPairingMethod}
+          className="w-full sm:w-fit"
+          options={[
+            {
+              value: "pairing",
+              label: t("connectionPairingCodePhone"),
+              icon: <Smartphone size={16} />,
+            },
+            {
+              value: "qr",
+              label: t("connectionQrScan"),
+              icon: <QrCode size={16} />,
+            },
+          ]}
+        />
+
+        {pairingMethod === "pairing" && (
+          <form onSubmit={handleStartPairing} className="flex w-full flex-col gap-3">
+            <Field
+              label={t("accountProfilePhone")}
+              description={t("connectionPairingHint")}
+              htmlFor={phoneId}
+            >
+              <Input
+                id={phoneId}
+                aria-describedby={`${phoneId}-message`}
+                type="tel"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                placeholder={t("connectionPhonePlaceholder")}
+                technical
+              />
+            </Field>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="submit"
+                variant="primary"
+                icon={<Key size={16} />}
+                disabled={acting}
+                data-tour="connection-start"
+              >
+                {t("connectionGetPairingCode")}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {pairingMethod === "qr" && (
+          <div className="flex w-full flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                icon={<QrCode size={18} />}
+                onClick={handleStartQr}
+                disabled={acting}
+                data-tour="connection-start"
+              >
+                {t("connectionStartQr")}
+              </Button>
+            </div>
+            <p className="text-xs text-muted">{t("connectionQrHint")}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden items-center justify-center lg:flex">
+        <LevixVisual name="connect" className="h-56 w-auto max-w-full" />
+      </div>
+    </Section>
   ) : null;
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5">
-      <ConnectedAccountCard status={status} variant="expanded" />
+    <div className="flex flex-col gap-6">
+      <Card>
+        <ConnectedAccountCard
+          status={status}
+          variant="embedded"
+          subtitle={subtitle}
+          actions={headerActions}
+        />
+      </Card>
 
       {isConnected && status?.proxyChanged ? (
         <Callout
@@ -386,133 +639,16 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         </Callout>
       ) : null}
 
-      {/* The account card states the session once; this card only acts on it. */}
-      <Card className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <p className="text-xs text-muted sm:text-sm">{subtitle}</p>
-          {controls.stop && (
-            <div className="flex items-center gap-1.5">
-              {reconnectControl}
-              {stopControl}
-              {overflowControl}
-            </div>
-          )}
-        </div>
-
-        {status?.retryInSeconds ? (
-          <Callout tone="warn" title={t("connectionReconnectingSoon")}>
-            {fill(t("connectionNextAttempt"), { seconds: status.retryInSeconds })}
-          </Callout>
-        ) : null}
-
-        {/* Known session (paused / idle / disconnected): resume, never QR or pairing codes */}
-        {controls.resume && (
-          <div className="flex w-full flex-col gap-3 sm:max-w-xl">
-            {isPaused && (
-              <p className="text-xs leading-relaxed text-muted sm:text-sm">
-                {isOnline ? t("connectionPausedResume") : t("connectionPausedOffline")}
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="primary"
-                icon={<Radio size={16} />}
-                onClick={() => handleAction(api.startSession, resumeLabel, "sessionStartError")}
-                disabled={acting}
-                data-tour="connection-start"
-              >
-                {resumeLabel}
-              </Button>
-              {overflowControl}
-            </div>
-          </div>
-        )}
-
-        {/* No saved session / logged out: QR or pairing code */}
-        {controls.pairing && (
-          <div className="flex w-full flex-col gap-4" data-tour="connection-pairing">
-            <SegmentedControl
-              aria-label={t("connection")}
-              value={pairingMethod}
-              onChange={setPairingMethod}
-              className="w-full sm:w-fit"
-              options={[
-                {
-                  value: "pairing",
-                  label: t("connectionPairingCodePhone"),
-                  icon: <Smartphone size={16} />,
-                },
-                {
-                  value: "qr",
-                  label: t("connectionQrScan"),
-                  icon: <QrCode size={16} />,
-                },
-              ]}
-            />
-
-            {/* Method 1: Phone Pairing Form */}
-            {pairingMethod === "pairing" && (
-              <form
-                onSubmit={handleStartPairing}
-                className="flex w-full flex-col gap-3 sm:max-w-xl"
-              >
-                <div className="relative">
-                  <Phone
-                    size={17}
-                    className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted"
-                  />
-                  <Input
-                    type="tel"
-                    aria-label={t("accountProfilePhone")}
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value)}
-                    placeholder={t("connectionPhonePlaceholder")}
-                    dir="ltr"
-                    className="ps-10"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    icon={<Key size={16} />}
-                    disabled={acting}
-                    data-tour="connection-start"
-                  >
-                    {t("connectionGetPairingCode")}
-                  </Button>
-                  {overflowControl}
-                </div>
-                <p className="text-xs leading-relaxed text-muted">{t("connectionPairingHint")}</p>
-              </form>
-            )}
-
-            {/* Method 2: QR Scan Start */}
-            {pairingMethod === "qr" && (
-              <div className="flex w-full flex-col gap-2 sm:max-w-xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="primary"
-                    icon={<QrCode size={18} />}
-                    onClick={handleStartQr}
-                    disabled={acting}
-                    data-tour="connection-start"
-                  >
-                    {t("connectionStartQr")}
-                  </Button>
-                  {overflowControl}
-                </div>
-                <p className="text-xs text-muted">{t("connectionQrHint")}</p>
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
+      {status?.retryInSeconds ? (
+        <Callout tone="warn" title={t("connectionReconnectingSoon")}>
+          {fill(t("connectionNextAttempt"), { seconds: status.retryInSeconds })}
+        </Callout>
+      ) : null}
 
       {unlinkIncomplete && (
-        <Card className="flex flex-col items-start gap-4">
-          <p className="text-sm text-text-main">{t("connectionUnlinkIncompleteHint")}</p>
-          <div className="flex flex-wrap items-center gap-2">
+        <Callout
+          tone="warn"
+          action={
             <Button
               variant="primary"
               onClick={(e) => openUnlinkModal(e.currentTarget)}
@@ -520,166 +656,40 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
             >
               {t("connectionUnlinkRetry")}
             </Button>
-            {overflowControl}
-          </div>
-        </Card>
+          }
+        >
+          {t("connectionUnlinkIncompleteHint")}
+        </Callout>
       )}
 
       {isConsentRequired && (
-        <Card className="flex flex-col items-start gap-4">
-          <p className="text-sm text-text-main">{consentReasonText(status?.reason, t)}</p>
-          <div className="flex flex-wrap items-center gap-2">
+        <Callout
+          tone="warn"
+          action={
             <Button variant="primary" onClick={onReviewTerms}>
               {t("legalReviewTerms")}
             </Button>
-            {overflowControl}
-          </div>
-        </Card>
+          }
+        >
+          {consentReasonText(status?.reason, t)}
+        </Callout>
       )}
 
-      {/* Starting / Linking / Initializing progress: one line, no empty space */}
-      {showProgressCard && (
-        <Card className="flex items-center gap-3">
-          <RefreshCw size={20} className="shrink-0 animate-spin text-brand-blue" aria-hidden />
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-text-main">
-              {isInitializing
-                ? t("accountCardInitializing")
-                : state === "linking"
-                  ? t("connectionFinishingLink")
-                  : t("connectionInitializing")}
-            </p>
-            <p className="text-xs text-muted">
-              {isInitializing ? t("connectionInitializingAccount") : t("connectionCreatingSocket")}
-            </p>
-          </div>
-        </Card>
-      )}
-
-      {/* QR Code / Pairing Container */}
-      {showPairingCard && (
-        <Card className="mx-auto flex w-full max-w-2xl flex-col items-center text-center">
-          {status?.pairingCode ? (
-            /* 1. Pairing Code Display with Copy Button & Steps */
-            <div className="flex w-full flex-col items-center animate-in fade-in zoom-in-95 duration-300">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-cyan/30 bg-brand-cyan/15 text-brand-cyan">
-                <Smartphone size={26} />
-              </div>
-              <h3 className="mb-1.5 text-lg font-bold text-text-main sm:text-xl">
-                {t("connectionPairingCodeTitle")}
-              </h3>
-              <p className="mb-6 max-w-md text-xs text-muted sm:text-sm">
-                {t("connectionWaitingCodeBody")}
-              </p>
-
-              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border-2 border-brand-cyan/40 bg-brand-cyan/10 p-5 shadow-lg shadow-brand-cyan/10 sm:p-6">
-                <div className="text-xs font-bold uppercase tracking-wider text-brand-cyan">
-                  {t("connectionEightDigit")}
-                </div>
-                <CodeText className="select-all text-3xl font-extrabold tracking-widest text-brand-cyan sm:text-4xl">
-                  {status.pairingCode.length === 8
-                    ? `${status.pairingCode.slice(0, 4)} - ${status.pairingCode.slice(4)}`
-                    : status.pairingCode}
-                </CodeText>
-                <Button
-                  variant="primary"
-                  icon={copiedCode ? <Check size={18} /> : <Copy size={18} />}
-                  onClick={copyPairingCode}
-                >
-                  {copiedCode ? t("connectionCopied") : t("connectionCopyCode")}
-                </Button>
-              </div>
-
-              {/* Instructions Box */}
-              <div className="mt-6 w-full max-w-md rounded-xl border border-line bg-panel-raised p-4 text-start">
-                <div className="mb-3 text-xs font-bold text-text-main">
-                  {t("connectionStepsTitle")}
-                </div>
-                <ol className="list-inside list-decimal space-y-2 text-xs leading-relaxed text-muted">
-                  <li>{t("connectionStepOpen")}</li>
-                  <li>{t("connectionStepLinkedDevices")}</li>
-                  <li>
-                    <strong className="text-text-main">{t("connectionStepLinkWithPhone")}</strong>
-                  </li>
-                  <li>{t("connectionStepEnterCode")}</li>
-                </ol>
-              </div>
-            </div>
-          ) : !isRequestingCode && !isAwaitingCode && qrDataUrl ? (
-            /* 2. QR Code Display with Switch to Phone Option */
-            <div className="flex w-full flex-col items-center">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-cyan/30 bg-brand-cyan/15 text-brand-cyan">
-                <QrCode size={26} />
-              </div>
-              <h3 className="mb-1.5 text-lg font-bold text-text-main">{t("connectionQrScan")}</h3>
-              <p className="mb-6 max-w-md text-xs text-muted sm:text-sm">
-                {t("connectionScanHint")}
-              </p>
-
-              <div
-                dir="ltr"
-                className="rounded-2xl border border-line bg-panel p-3 shadow-xl animate-in fade-in zoom-in-95 duration-300 sm:p-4"
-              >
-                <img
-                  src={qrDataUrl}
-                  alt={t("connectionQrAlt")}
-                  dir="ltr"
-                  className="block h-56 w-56 rounded-lg sm:h-64 sm:w-64"
-                />
-              </div>
-
-              {/* Helper for users on mobile who can't scan their own screen */}
-              <div className="mt-6 flex w-full max-w-md flex-col items-center gap-2.5 border-t border-line pt-5">
-                <p className="text-center text-xs text-muted">{t("connectionSamePhone")}</p>
-                <Button
-                  variant="secondary"
-                  icon={<Smartphone size={16} />}
-                  onClick={handleSwitchToPhone}
-                  disabled={acting}
-                >
-                  {t("connectionLinkWithPhoneInstead")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            /* 3. Generating / Waiting Spinner */
-            <div className="flex flex-col items-center gap-3 py-8">
-              <Spinner className="size-8" />
-              <span className="animate-pulse text-xs font-semibold text-muted sm:text-sm">
-                {isRequestingCode
-                  ? t("connectionRequestingCodeBody")
-                  : isAwaitingCode
-                    ? t("connectionWaitingCodeBody")
-                    : t("connectionPreparing")}
-              </span>
-            </div>
-          )}
-        </Card>
-      )}
+      {activeBody}
 
       {/* Confirm Unlink Modal */}
-      <Dialog
+      <ConfirmDialog
         isOpen={showUnlinkModal}
         onClose={() => setShowUnlinkModal(false)}
+        onConfirm={confirmUnlink}
         title={t("unlink")}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setShowUnlinkModal(false)}>
-              {t("cancel")}
-            </Button>
-            <Button variant="danger" onClick={confirmUnlink}>
-              {t("unlink")}
-            </Button>
-          </>
-        }
+        description={t("connectionUnlinkConfirm")}
+        confirmLabel={t("unlink")}
+        cancelLabel={t("cancel")}
+        variant="danger"
       >
-        <p className="text-xs leading-relaxed text-text-main sm:text-sm">
-          {t("connectionUnlinkConfirm")}
-        </p>
-        <p className="mt-2 text-xs leading-relaxed text-muted sm:text-sm">
-          {t("unlinkStickersWarning")}
-        </p>
-      </Dialog>
+        <p className="text-sm text-muted">{t("unlinkStickersWarning")}</p>
+      </ConfirmDialog>
     </div>
   );
 };

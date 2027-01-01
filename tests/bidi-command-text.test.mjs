@@ -38,7 +38,6 @@ section("prefix preview keeps the prefix first");
 
 section("command views render names, aliases, and usage through CodeText");
 for (const rel of [
-  "frontend/src/views/CommandsView.tsx",
   "frontend/src/views/commands/CommandTable.tsx",
   "frontend/src/views/commands/CommandMobileList.tsx",
   "frontend/src/views/commands/CommandDetails.tsx",
@@ -48,6 +47,13 @@ for (const rel of [
   const text = source(rel);
   ok(`${rel} uses CodeText`, text.includes("<CodeText"));
   ok(`${rel} has no bare code element`, !text.includes("<code"));
+}
+
+section("the prefix editor keeps the prefix left to right");
+{
+  const text = source("frontend/src/views/CommandsView.tsx");
+  ok("the prefix input is technical", /<Input\s+id="command-prefix"\s+technical/.test(text));
+  ok("CommandsView has no bare code element", !text.includes("<code"));
 }
 
 section("RTL catalog strings isolate embedded commands");

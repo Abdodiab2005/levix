@@ -67,6 +67,7 @@ function activeDatabase() {
     if (from > MIGRATIONS.length) throw newerSchemaError(from);
     configure(database);
     migrate(database);
+    dropRetiredSettings(database);
   }
   return connection;
 }
@@ -808,6 +809,15 @@ const MIGRATIONS = [
   },
 ];
 
+// Settings the code no longer reads. Deleting them on open needs no schema
+// step, which would stop an older release from opening this database.
+const RETIRED_SETTINGS = ["setting:command_parser"];
+
+function dropRetiredSettings(database) {
+  const remove = database.prepare("DELETE FROM bot_settings WHERE key = ?");
+  for (const key of RETIRED_SETTINGS) remove.run(key);
+}
+
 function migrate(database, migrations = MIGRATIONS) {
   const { user_version: current } = database.prepare("PRAGMA user_version").get();
   if (current > migrations.length) throw newerSchemaError(current, migrations.length);
@@ -926,6 +936,7 @@ async function prepareDatabase(migrations = MIGRATIONS) {
     error.code = "MIGRATION_FAILED";
     throw error;
   }
+  dropRetiredSettings(database);
   prepared = true;
   return { from, to: migrations.length, copyPath };
 }

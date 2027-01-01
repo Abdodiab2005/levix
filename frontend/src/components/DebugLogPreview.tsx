@@ -3,7 +3,34 @@
 import type React from "react";
 import { useI18n } from "../context/I18nContext";
 import { formatByteSize } from "../utils/byteSize";
+import { cn } from "../utils/cn";
 import { Disclosure } from "./ui";
+
+/** Machine text (JSON, logs, licence files): left-to-right, wrapped and selectable. */
+export function CodeBlock({ className, children }: { className?: string; children: string }) {
+  return (
+    <pre
+      dir="ltr"
+      lang="en"
+      className={cn(
+        "overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-line bg-panel-raised p-3 font-mono text-xs leading-relaxed text-text-main select-text",
+        className,
+      )}
+    >
+      {children}
+    </pre>
+  );
+}
+
+/** What a report carries: the diagnostics JSON and the debug log under it. */
+export function DiagnosticsData({ data, debugLog }: { data: unknown; debugLog?: string | null }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <CodeBlock>{JSON.stringify(data, null, 2)}</CodeBlock>
+      <DebugLogPreview debugLog={debugLog} />
+    </div>
+  );
+}
 
 /**
  * The technical debug log, as both previews show it: a collapsed disclosure
@@ -28,12 +55,7 @@ export const DebugLogPreview: React.FC<{ debugLog?: string | null }> = ({ debugL
         }
       >
         <p className="mb-2 text-xs leading-relaxed text-muted">{t("debugLogHint")}</p>
-        <pre
-          dir="ltr"
-          className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-panel-raised p-2.5 font-mono text-[11px] leading-relaxed text-text-main select-text"
-        >
-          {debugLog}
-        </pre>
+        <CodeBlock className="max-h-64">{debugLog}</CodeBlock>
       </Disclosure>
     </div>
   );

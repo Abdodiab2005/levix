@@ -434,6 +434,7 @@ export class WhatsAppSession {
     // can be tested without a database.
     checkConsent = () => consent.consentStatus(),
     consentPollMs = CONSENT_POLL_MS,
+    initialOnline = true,
   } = {}) {
     this.createSocket = createSocket;
     this.attachListeners = attachListeners;
@@ -453,6 +454,7 @@ export class WhatsAppSession {
     this.pairingCodeDelayMs = pairingCodeDelayMs;
     this.checkConsent = checkConsent;
     this.consentPollMs = consentPollMs;
+    this.#isOnline = !!initialOnline;
   }
 
   // -------------------------------------------------------------------------
@@ -615,7 +617,12 @@ export class WhatsAppSession {
       this.#wasActiveBeforeOffline = false;
       this.#attempt = 0;
       this.#cancelRetry();
-      await this.start({ reason: "network_restored" });
+      const { method, phone } = this.#pairingIntent || {};
+      const startOpts =
+        method === "pairing" && phone
+          ? { reason: "network_restored", method, phone }
+          : { reason: "network_restored" };
+      await this.start(startOpts);
     }
     return this.getState();
   }

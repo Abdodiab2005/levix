@@ -15,6 +15,7 @@ import {
   PageHeader,
   RadioGroup,
   SegmentedControl,
+  StatusText,
   Toolbar,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -202,14 +203,10 @@ export const LogsView: React.FC = () => {
       >
         {t("clearLogsBody")} · {source === "host" ? t("logSourceHost") : t("logSourceBot")}
       </ConfirmDialog>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {t("logsLoadFailed")}
-        </p>
-      )}
+      {error && <StatusText>{t("logsLoadFailed")}</StatusText>}
       <Card
         padded={false}
-        className="h-[65vh] overflow-y-auto bg-bg p-4 font-mono text-xs leading-relaxed text-muted shadow-2xl md:p-5"
+        className="h-[65vh] overflow-y-auto bg-bg p-4 font-mono text-xs leading-relaxed text-muted md:p-5"
         dir="ltr"
         data-tour="logs-stream"
       >
@@ -221,13 +218,10 @@ export const LogsView: React.FC = () => {
               {filtered.map((l, i) => (
                 <div key={i} className="rounded px-1 py-0.5 hover:bg-panel-hover/40">
                   <div className="flex items-center gap-2">
-                    <span className="shrink-0 select-none text-[11px] text-faint">
+                    <span className="shrink-0 select-none text-xs text-faint">
                       {l.time || new Date().toLocaleTimeString(intlLocale(language))}
                     </span>
-                    <Badge
-                      tone={levelTone(l.level || "info")}
-                      className="px-1.5 py-px font-mono text-[10px]"
-                    >
+                    <Badge tone={levelTone(l.level || "info")} className="font-mono">
                       {(l.level || "info").toUpperCase()}
                     </Badge>
                   </div>

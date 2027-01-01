@@ -13,7 +13,15 @@ export {
   type LinkButtonProps,
   type IconButtonProps,
 } from "./button";
-export { Card, CardHeader, type CardProps, PageHeader, Panel, Section } from "./card";
+export {
+  Card,
+  CardHeader,
+  type CardProps,
+  PageHeader,
+  Panel,
+  Section,
+  type SectionProps,
+} from "./card";
 export {
   Chip,
   ChipInput,
@@ -21,32 +29,51 @@ export {
   type ChipProps,
   type ChipRejectReason,
 } from "./chip";
+export { checkerboard } from "./checkerboard";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
   Dialog,
+  DialogActions,
+  type DialogActionsProps,
   type DialogProps,
   type DialogVariant,
 } from "./dialog";
-export { Disclosure } from "./disclosure";
-export { EmptyState, type EmptyStateProps, LoadingState, Skeleton, Spinner } from "./feedback";
+export { Disclosure, type DisclosureProps, type DisclosureVariant } from "./disclosure";
+export {
+  CardGridSkeleton,
+  EmptyState,
+  type EmptyStateProps,
+  LoadingState,
+  Skeleton,
+  Spinner,
+  StatusText,
+  type StatusTone,
+} from "./feedback";
 export {
   Checkbox,
   type CheckboxProps,
+  ColorInput,
+  type ColorInputProps,
   Field,
   FieldLabel,
   fieldClass,
+  FileInput,
+  type FileInputProps,
   Input,
   type InputProps,
   inputClass,
   RadioGroup,
   type RadioOption,
+  RangeInput,
+  type RangeInputProps,
   Select,
   Textarea,
   Toggle,
   type ToggleProps,
 } from "./field";
 export { FilterButton, type FilterButtonProps } from "./filter";
+export { useFocusTrap } from "./focus";
 export { InfoTip, type InfoTipProps } from "./info-tip";
 export {
   Menu,
@@ -77,6 +104,7 @@ export {
   useSavedValue,
 } from "./save";
 export { SortMenu, type SortMenuProps, type SortOption } from "./sort";
+export { Scrim } from "./scrim";
 export { SegmentedControl, type TabOption, Tabs } from "./tabs";
 export { Toolbar } from "./toolbar";
 export { Spotlight, Tour, type TourLabels, type TourProps, type TourStep } from "./tour";
@@ -85,3 +113,5 @@ export { UserText, type UserTextProps } from "./user-text";
 export { Callout, type CalloutProps, type CalloutTone } from "./callout";
 export { ListRow, type ListRowProps, type ListRowVariant } from "./list-row";
 export { StatTile, type StatTileProps, type StatTileVariant } from "./stat-tile";
+export { LevixMark, type LevixMarkState } from "../levix/LevixMark";
+export { LevixHomeScene, LevixVisual, type LevixVisualName } from "../levix/LevixVisual";

@@ -30,7 +30,11 @@ const { ensureDataDir } = require("../config/paths.cjs");
  *   already-paired session.
  * @returns {Promise<{ session: object, commandCount: number, wasPaired: boolean }>}
  */
-export async function bootstrapCore({ autoStart = false } = {}) {
+export async function bootstrapCore({
+  autoStart = false,
+  initialOnline = true,
+  onSessionCreated = null,
+} = {}) {
   // Claim the data directory before anything touches the WhatsApp session. A
   // second copy has to fail here, not after it has written to the auth rows
   // the first one is using.
@@ -71,6 +75,9 @@ export async function bootstrapCore({ autoStart = false } = {}) {
   // GET /qr would happily serve it to somebody who then waits for nothing.
   deleteQrCode();
 
+  const resolvedInitialOnline =
+    typeof initialOnline === "function" ? initialOnline() : initialOnline;
+
   const session = new WhatsAppSession({
     // The bot reports into the hub; whoever is listening decides what that
     // means — a socket.io broadcast, a line in the terminal, or nothing.
@@ -78,11 +85,13 @@ export async function bootstrapCore({ autoStart = false } = {}) {
     initializeScheduledJobs,
     stopScheduledJobs: stopAllScheduledJobs,
     log: logger,
+    initialOnline: resolvedInitialOnline,
   });
 
   // WhatsApp commands (!stopbot, !restart) drive the same state machine the
   // panel does — nothing here ever touches a socket directly.
   require("../core/session-holder.cjs").setSession(session);
+  onSessionCreated?.(session);
 
   // One recovery before any socket. The session owns marker read/write errors:
   // unreadable progress stays ERROR unlink_incomplete without crashing boot.

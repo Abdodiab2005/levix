@@ -13,13 +13,12 @@ import { Dialog, IconButton, Menu, MenuItem, MenuLabel } from "./ui";
 
 interface HeaderProps {
   onToggleMobileMenu: () => void;
-  title: string;
   /** The active screen, for the "guide for this screen" action. */
   view: ViewTab;
   status: SessionStatus | null;
 }
 
-export const Header: FC<HeaderProps> = ({ onToggleMobileMenu, title, view, status: _status }) => {
+export const Header: FC<HeaderProps> = ({ onToggleMobileMenu, view, status: _status }) => {
   const { language, setLanguage, theme, setTheme, t } = useI18n();
   const guided = useGuidedTour();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -30,21 +29,14 @@ export const Header: FC<HeaderProps> = ({ onToggleMobileMenu, title, view, statu
 
   return (
     <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b py-2 border-line bg-panel/85 px-4 backdrop-blur-md md:px-6">
-      <div className="flex min-w-[10rem] flex-1 items-center gap-3">
-        <IconButton
-          id="mobile-menu-btn"
-          className="md:hidden"
-          label={t("openNavigation")}
-          icon={<MenuIcon size={20} />}
-          onClick={onToggleMobileMenu}
-        />
-        <h1
-          className="line-clamp-2 break-words text-lg font-bold tracking-tight text-text-main md:text-xl"
-          title={title}
-        >
-          {title}
-        </h1>
-      </div>
+      {/* Each screen owns its h1. The top bar holds tools only. */}
+      <IconButton
+        id="mobile-menu-btn"
+        className="md:hidden"
+        label={t("openNavigation")}
+        icon={<MenuIcon size={20} />}
+        onClick={onToggleMobileMenu}
+      />
 
       <div className="ms-auto flex items-center gap-2 md:gap-3">
         <Menu

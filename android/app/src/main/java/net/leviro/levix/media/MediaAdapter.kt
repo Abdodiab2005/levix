@@ -3,6 +3,7 @@ package net.leviro.levix.media
 import android.content.ContentResolver
 import android.content.Context
 import android.os.Build
+import android.text.TextUtils
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
@@ -63,7 +64,7 @@ class MediaAdapter(
         val visual = viewType == 1
         val root = LinearLayout(parent.context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_card_panel)
+            setBackgroundResource(R.drawable.bg_card_media)
             // Keep the thumbnail inside the card's widest (selected) stroke.
             // Without this inset it paints over the border around the image.
             setPadding(dp(2), dp(2), dp(2), dp(2))
@@ -71,7 +72,9 @@ class MediaAdapter(
             isClickable = true
             isFocusable = true
         }
-        val frame = FrameLayout(parent.context)
+        val frame = FrameLayout(parent.context).apply {
+            if (!visual) setBackgroundColor(ContextCompat.getColor(context, R.color.levix_panel_raised))
+        }
         val picture = ImageView(parent.context).apply {
             scaleType = if (visual) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER
             contentDescription = context.getString(R.string.media_preview)
@@ -79,7 +82,7 @@ class MediaAdapter(
         val badge = ImageView(parent.context).apply {
             setImageResource(R.drawable.ic_media_check)
             scaleType = ImageView.ScaleType.CENTER
-            setBackgroundResource(R.drawable.bg_badge_subtle)
+            setBackgroundResource(R.drawable.bg_badge_selected_check)
             contentDescription = context.getString(R.string.media_selected_state)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             visibility = View.GONE
@@ -88,28 +91,30 @@ class MediaAdapter(
             setTextColor(ContextCompat.getColor(context, R.color.levix_text))
             textSize = 12f
             maxLines = 2
-            setPadding(dp(8), dp(5), dp(8), dp(8))
+            ellipsize = TextUtils.TruncateAt.END
+            if (visual) minHeight = dp(44)
+            setPadding(dp(8), dp(6), dp(8), dp(8))
         }
         frame.addView(
             picture,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        frame.addView(badge, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.END).apply {
-            setMargins(dp(4), dp(4), dp(4), dp(4))
+        frame.addView(badge, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
+            setMargins(dp(6), dp(6), dp(6), dp(6))
         })
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (visual) 115 else 64)))
         root.addView(
             label,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                if (visual) dp(48) else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
         root.layoutParams = RecyclerView.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply {
-            setMargins(dp(3), dp(3), dp(3), dp(3))
+            setMargins(dp(4), dp(4), dp(4), dp(4))
         }
         return Holder(root, picture, badge, label)
     }
@@ -190,7 +195,7 @@ class MediaAdapter(
         val selected = item.id in selection.selected
         holder.root.isSelected = selected
         holder.root.setBackgroundResource(
-            if (selected) R.drawable.bg_card_media_selected else R.drawable.bg_card_panel,
+            if (selected) R.drawable.bg_card_media_selected else R.drawable.bg_card_media,
         )
         holder.badge.visibility = if (selected) View.VISIBLE else View.GONE
         val date = DateFormat.format(

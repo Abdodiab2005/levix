@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="20dp"
     android:height="20dp"
@@ -5,7 +6,7 @@
     android:viewportHeight="24">
     <path
         android:strokeColor="@color/levix_cyan"
-        android:strokeWidth="2"
+        android:strokeWidth="1.9"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:pathData="M12,3V15M7.5,10.5L12,15L16.5,10.5M4,19H20" />

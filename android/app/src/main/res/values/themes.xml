@@ -3,7 +3,8 @@
     <!-- Edge-to-edge system bars on API 29 to 34, with SystemBars.kt:
          transparent bars, no status bar scrim, and the platform's contrast
          scrim behind three-button navigation. Android 15+ ignores these and
-         always draws transparent bars. values-v30 adds the cutout mode. -->
+         always draws transparent bars. values-v30 adds the cutout mode;
+         values-v31 adds the platform Splash Screen. -->
     <style name="Theme.Levix.Platform" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -14,21 +15,54 @@
     <style name="Theme.Levix.Base" parent="Theme.Levix.Platform">
         <item name="fontFamily">sans-serif</item>
         <item name="android:fontFamily">sans-serif</item>
-        <!-- Brand Colors -->
-        <item name="colorPrimary">@color/levix_blue</item>
-        <item name="colorPrimaryContainer">@color/levix_panel_raised</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">@color/levix_cyan</item>
-        <item name="colorOnSecondary">@color/levix_bg</item>
-        <item name="coachMarkAccent">@color/levix_blue</item>
 
-        <!-- System & Surfaces -->
+        <!-- C · Today semantic color roles -->
+        <item name="colorPrimary">@color/levix_blue</item>
+        <item name="colorOnPrimary">@color/levix_on_solid</item>
+        <item name="colorPrimaryContainer">@color/levix_selected</item>
+        <item name="colorOnPrimaryContainer">@color/levix_cyan</item>
+        <item name="colorSecondary">@color/levix_cyan</item>
+        <item name="colorOnSecondary">@color/levix_on_solid</item>
+        <item name="colorSecondaryContainer">@color/levix_selected</item>
+        <item name="colorOnSecondaryContainer">@color/levix_text</item>
+        <item name="colorTertiary">@color/levix_purple</item>
+        <item name="colorError">@color/levix_danger</item>
+        <item name="colorOnError">@color/levix_on_solid</item>
+        <item name="colorErrorContainer">@color/levix_danger_soft</item>
+        <item name="colorOnErrorContainer">@color/levix_danger</item>
+        <item name="coachMarkAccent">@color/levix_cyan</item>
+
+        <!-- Surfaces & outlines -->
         <item name="android:windowBackground">@color/levix_bg</item>
+        <item name="android:colorBackground">@color/levix_bg</item>
         <item name="colorSurface">@color/levix_panel</item>
+        <item name="colorSurfaceContainerLowest">@color/levix_bg</item>
+        <item name="colorSurfaceContainerLow">@color/levix_panel_raised</item>
+        <item name="colorSurfaceContainer">@color/levix_panel</item>
+        <item name="colorSurfaceContainerHigh">@color/levix_panel_raised</item>
+        <item name="colorSurfaceContainerHighest">@color/levix_panel_hover</item>
         <item name="colorSurfaceVariant">@color/levix_panel_raised</item>
         <item name="colorOnSurface">@color/levix_text</item>
         <item name="colorOnSurfaceVariant">@color/levix_text_muted</item>
+        <item name="colorOutline">@color/levix_stroke</item>
+        <item name="colorOutlineVariant">@color/levix_border</item>
+        <item name="colorControlActivated">@color/levix_blue</item>
+        <item name="colorControlHighlight">@color/levix_ripple</item>
+        <item name="colorControlNormal">@color/levix_text_muted</item>
+        <item name="android:textColorPrimary">@color/levix_text</item>
+        <item name="android:textColorSecondary">@color/levix_text_muted</item>
 
+        <!-- Unified native overlays: dialogs, sheets and menus -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Levix.MaterialAlertDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Levix.BottomSheetDialog</item>
+        <item name="popupMenuStyle">@style/Widget.Levix.PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/Widget.Levix.PopupMenu</item>
     </style>
+
     <style name="Theme.Levix" parent="Theme.Levix.Base" />
+
+    <!-- API 29-30 cold-start splash window; MainActivity restores Theme.Levix in onCreate. -->
+    <style name="Theme.Levix.Launch" parent="Theme.Levix">
+        <item name="android:windowBackground">@drawable/bg_splash_window</item>
+    </style>
 </resources>

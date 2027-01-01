@@ -1,17 +1,9 @@
-import {
-  AlertTriangle,
-  Clock,
-  Images,
-  Package,
-  PlusCircle,
-  Star,
-  Sticker as StickerIcon,
-} from "lucide-react";
+import { Clock, Images, Package, PlusCircle, Star, Sticker as StickerIcon } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toasts";
-import { PageHeader, Tabs } from "../components/ui";
+import { Callout, PageHeader, Tabs } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import type { Capabilities, Sticker } from "../types";
 import { canPickHostSource } from "../utils/hostBridge";
@@ -174,11 +166,8 @@ export const StickerStudioView: React.FC<StickerStudioViewProps> = ({ isConnecte
         description={t("stickersDesc")}
       />
 
-      {encoderMissing && (
-        <div className="rounded-2xl border border-warn/30 bg-warn/10 p-4 flex items-center gap-3">
-          <AlertTriangle size={20} className="text-warn shrink-0" />
-          <span className="text-sm text-warn font-medium">{t("stickerErr_ENCODER_MISSING")}</span>
-        </div>
+      {encoderMissing && activeTab !== "create" && (
+        <Callout tone="warn">{t("stickerErr_ENCODER_MISSING")}</Callout>
       )}
 
       <div className="-mx-4 overflow-x-auto no-scrollbar px-4 sm:mx-0 sm:px-0" data-tour="stickers-tabs">

@@ -295,37 +295,38 @@ class LevixHostService : Service() {
 
         val activeNet = cm.activeNetwork
         val caps = activeNet?.let { cm.getNetworkCapabilities(it) }
-        isNetworkOnline = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        isNetworkOnline = HostNetwork.isValidated(caps)
+        NodeRuntime.setNetworkOnline(isNetworkOnline)
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                // On API 26+ (minSdk 29), onCapabilitiesChanged always follows
+                // onAvailable. Wait for NET_CAPABILITY_VALIDATED there so
+                // WhatsApp does not dial before DNS/TLS work after reboot.
                 HostLog.event("network callback: available ($network)")
-                handler.post {
-                    isNetworkOnline = true
-                    NodeRuntime.setNetworkOnline(true)
-                    checkStateAndNotify()
-                }
             }
 
             override fun onLost(network: Network) {
                 HostLog.event("network callback: lost ($network)")
                 handler.post {
-                    isNetworkOnline = false
-                    NodeRuntime.setNetworkOnline(false)
-                    checkStateAndNotify()
+                    if (isNetworkOnline) {
+                        isNetworkOnline = false
+                        NodeRuntime.setNetworkOnline(false)
+                        checkStateAndNotify()
+                    }
                 }
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val validated = HostNetwork.isValidated(networkCapabilities)
                 handler.post {
                     // Android calls this on every signal-strength or bandwidth
                     // update — a quarter of host.log was the same line — so
                     // only an actual change is logged.
-                    if (isNetworkOnline != hasInternet) {
-                        HostLog.event("network callback: capabilities internet=$hasInternet")
-                        isNetworkOnline = hasInternet
-                        NodeRuntime.setNetworkOnline(hasInternet)
+                    if (isNetworkOnline != validated) {
+                        HostLog.event("network callback: capabilities validated=$validated")
+                        isNetworkOnline = validated
+                        NodeRuntime.setNetworkOnline(validated)
                         checkStateAndNotify()
                     }
                 }

@@ -1,11 +1,10 @@
 // file: frontend/src/views/commands/CommandMobileList.tsx
 
-import { ChevronDown } from "lucide-react";
-import { Badge, CodeText, IconButton, Toggle, UserText } from "../../components/ui";
+import { Badge, CodeText, Toggle, UserText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { CommandItem } from "../../types";
-import { cn } from "../../utils/cn";
-import { CommandDetails } from "./CommandDetails";
+import { isRowClick } from "../../utils/rowClick";
+import { CommandDetails, CommandStatusBadge, DetailsToggle } from "./CommandDetails";
 import { type CommandActions, commandDomId, commandId, useCommandLabels } from "./shared";
 
 /**
@@ -39,7 +38,15 @@ export function CommandMobileList({
         const commandText = `${prefix}${command.name}`;
         return (
           <li key={id}>
-            <div className="flex items-start gap-2 px-3 py-2">
+            {/* The details button is the keyboard path. */}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: same action as that button */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: same action as that button */}
+            <div
+              className="flex cursor-pointer items-start gap-2 px-3 py-2"
+              onClick={(event) => {
+                if (isRowClick(event)) onToggleDetails(id);
+              }}
+            >
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
                   <CodeText
@@ -62,9 +69,7 @@ export function CommandMobileList({
                   >
                     {permissionLabel(command.permission)}
                   </Badge>
-                  <Badge tone={command.enabled ? "ok" : "neutral"} className="whitespace-normal">
-                    {command.enabled ? t("statusEnabled") : t("statusDisabled")}
-                  </Badge>
+                  <CommandStatusBadge enabled={command.enabled} />
                 </div>
               </div>
               <Toggle
@@ -72,20 +77,7 @@ export function CommandMobileList({
                 aria-label={`${t("thStatus")}: ${commandText}`}
                 onChange={(enabled) => actions.onToggleEnabled(command, enabled)}
               />
-              <IconButton
-                size="md"
-                variant="ghost"
-                label={open ? t("hideDetails") : t("details")}
-                aria-expanded={open}
-                aria-controls={panelId}
-                icon={
-                  <ChevronDown
-                    size={18}
-                    className={cn("transition-transform", open && "rotate-180")}
-                  />
-                }
-                onClick={() => onToggleDetails(id)}
-              />
+              <DetailsToggle open={open} controls={panelId} onToggle={() => onToggleDetails(id)} />
             </div>
             {open && (
               <div id={panelId} className="border-t border-line/40 bg-panel-raised/40 px-4 py-4">

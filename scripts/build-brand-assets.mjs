@@ -12,8 +12,11 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SRC = join(__dirname, "..", "assets", "brand", "source");
-const OUT = join(__dirname, "..", "public", "brand");
+const ROOT = join(__dirname, "..");
+const SRC = join(ROOT, "assets", "brand", "source");
+const KIT = join(SRC, "levix-2027");
+const OUT = join(ROOT, "public", "brand");
+const ANDROID_MIPMAP = join(ROOT, "android", "app", "src", "main", "res", "mipmap-xxxhdpi");
 
 // The wordmark and the plain mark were exported on a white card. Anything that
 // close to white becomes transparent so they sit on a dark dashboard without a
@@ -38,55 +41,86 @@ async function whiteToAlpha(input) {
     .toBuffer();
 }
 
+async function writeAt(dest, label, buffer) {
+  await writeFile(dest, buffer);
+  console.log(`  ${label}  ${(buffer.length / 1024).toFixed(1)} KB`);
+}
+
 async function write(name, buffer) {
-  await writeFile(join(OUT, name), buffer);
-  console.log(`  ${name}  ${(buffer.length / 1024).toFixed(1)} KB`);
+  await writeAt(join(OUT, name), name, buffer);
 }
 
 await mkdir(OUT, { recursive: true });
+await mkdir(ANDROID_MIPMAP, { recursive: true });
 
 // --- Canonical mark + app icon --------------------------------------------
-// The SVG is the source of truth. Raster fallbacks remain generated for older
-// browsers and package consumers, but the mark itself cannot drift anymore.
-const markSvg = join(SRC, "mark.svg");
-const markSvgBuffer = await readFile(markSvg);
+// The 2027 icon kit in assets/brand/source/levix-2027/ is the source of truth:
+// levix-icon.svg for the mark, levix-icon-small.svg for 16/32px favicons, and
+// levix-app-icon-1024.png for large app icons and the Android launcher.
+const markSvgBuffer = await readFile(join(KIT, "levix-icon.svg"));
+const smallMarkSvgBuffer = await readFile(join(KIT, "levix-icon-small.svg"));
+const appIconSource = await readFile(join(KIT, "levix-app-icon-1024.png"));
+
 await write("mark.svg", markSvgBuffer);
+await writeAt(join(ROOT, "public", "logo.svg"), "public/logo.svg", markSvgBuffer);
 
 const markRaster = await sharp(markSvgBuffer).resize(512, 512, { fit: "contain" }).png().toBuffer();
 
-const icon = await sharp({
-  create: {
-    width: 512,
-    height: 512,
-    channels: 4,
-    background: { r: 0, g: 0, b: 0, alpha: 0 },
-  },
+for (const size of [512, 192, 180]) {
+  const name = size === 180 ? "apple-touch-icon.png" : `icon-${size}.png`;
+  const buf = await sharp(appIconSource)
+    .resize(size, size, { fit: "cover" })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+  await write(name, buf);
+  if (size === 192) {
+    await writeAt(join(ANDROID_MIPMAP, "ic_launcher.png"), "android/ic_launcher.png", buf);
+  }
+}
+await write(
+  "icon-512.webp",
+  await sharp(appIconSource).resize(512, 512, { fit: "cover" }).webp({ quality: 90 }).toBuffer(),
+);
+
+// Round Android launcher icon: circular #070C17 badge with the canonical mark.
+const roundLauncher = await sharp({
+  create: { width: 192, height: 192, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+})
+  .composite([
+    { input: Buffer.from('<svg width="192" height="192"><circle cx="96" cy="96" r="96" fill="#070C17"/></svg>') },
+    { input: await sharp(markRaster).resize(130, 130).png().toBuffer(), left: 31, top: 31 },
+  ])
+  .png({ compressionLevel: 9 })
+  .toBuffer();
+await writeAt(join(ANDROID_MIPMAP, "ic_launcher_round.png"), "android/ic_launcher_round.png", roundLauncher);
+
+// Small favicons (32px, 16px) use the dedicated small-size mark on the app icon tile.
+const smallMarkRaster = await sharp(smallMarkSvgBuffer)
+  .resize(348, 348, { fit: "contain" })
+  .png()
+  .toBuffer();
+const smallIcon = await sharp({
+  create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
 })
   .composite([
     {
       input: Buffer.from(
-        '<svg width="512" height="512"><rect x="8" y="8" width="496" height="496" rx="112" fill="#070C17"/></svg>',
+        '<svg width="512" height="512"><rect width="512" height="512" rx="118" fill="#070C17"/></svg>',
       ),
     },
-    {
-      input: await sharp(markRaster).resize(366, 366).png().toBuffer(),
-      left: 73,
-      top: 73,
-    },
+    { input: smallMarkRaster, left: 82, top: 82 },
   ])
   .png()
   .toBuffer();
-for (const size of [512, 192, 180, 32, 16]) {
-  const name = size === 180 ? "apple-touch-icon.png" : `icon-${size}.png`;
+for (const size of [32, 16]) {
   await write(
-    name,
-    await sharp(icon).resize(size, size, { fit: "cover" }).png({ compressionLevel: 9 }).toBuffer(),
+    `icon-${size}.png`,
+    await sharp(smallIcon)
+      .resize(size, size, { fit: "cover" })
+      .png({ compressionLevel: 9 })
+      .toBuffer(),
   );
 }
-await write(
-  "icon-512.webp",
-  await sharp(icon).resize(512, 512, { fit: "cover" }).webp({ quality: 90 }).toBuffer(),
-);
 
 // --- Wordmark (logo + "Levix") --------------------------------------------
 const wordmark = await whiteToAlpha(join(SRC, "wordmark.png"));

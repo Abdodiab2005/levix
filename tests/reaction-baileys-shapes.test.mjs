@@ -270,9 +270,9 @@ section("B2 · a verified DM pair survives Baileys target cleanup");
     const beforePhoneReaction = transitions.length;
     const phoneReaction = deliverReaction(ev, paired, ++clock, { actorFromMe: true });
     equal(
-      "Baileys puts the linked phone's PN on its reaction stanza",
+      "Baileys never names our own PN as the chat's alternate on a phone reaction",
       phoneReaction.reaction.key.remoteJidAlt,
-      bot,
+      undefined,
     );
     equal(
       "the linked phone reaction produces one transition",
@@ -324,9 +324,9 @@ section("B2 · a verified DM pair survives Baileys target cleanup");
     cleanMessage(phoneOriginal, bot, botLid);
     deliverStanza(sock, phoneOriginal, node.attrs);
     equal(
-      "Baileys puts the linked phone's PN on its original stanza",
+      "Baileys never names our own PN as the chat's alternate on a phone original",
       phoneOriginal.key.remoteJidAlt,
-      bot,
+      undefined,
     );
     equal(
       "the linked phone's original is cached without a counterpart",

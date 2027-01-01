@@ -1,16 +1,19 @@
 import type React from "react";
 import {
   Button,
-  Card,
   Checkbox,
-  FieldLabel,
+  ColorInput,
+  Field,
   Input,
+  RangeInput,
+  Section,
   SegmentedControl,
   Select,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { Capabilities, EditOptions, Pack } from "../../types";
 import { STICKER_NAME_MAX } from "../../utils/stickerLimits";
+import { CUSTOM_COLOR_FALLBACK, LAYER_COLOR_BLACK, LAYER_COLOR_WHITE } from "./colors";
 
 interface CreateControlsProps {
   options: EditOptions;
@@ -25,8 +28,8 @@ interface CreateControlsProps {
 
 function choice(background: string | undefined): "transparent" | "white" | "black" | "custom" {
   if (!background || background === "transparent") return "transparent";
-  if (background === "#ffffff") return "white";
-  if (background === "#000000") return "black";
+  if (background === LAYER_COLOR_WHITE) return "white";
+  if (background === LAYER_COLOR_BLACK) return "black";
   return "custom";
 }
 
@@ -47,8 +50,7 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <div>
-        <FieldLabel htmlFor="sticker-fit">{t("fit")}</FieldLabel>
+      <Field label={t("fit")} htmlFor="sticker-fit">
         <Select
           id="sticker-fit"
           value={options.fit || "contain"}
@@ -59,48 +61,37 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
           <option value="contain">{t("contain")}</option>
           <option value="cover">{t("cover")}</option>
         </Select>
-      </div>
+      </Field>
 
-      <label className="text-xs font-bold" htmlFor="sticker-zoom">
-        {t("zoom")} ({(options.zoom ?? 1).toFixed(2)})
-      </label>
-      <input
+      <RangeInput
         id="sticker-zoom"
-        type="range"
+        label={t("zoom")}
         min={1}
         max={4}
         step={0.01}
         value={options.zoom ?? 1}
-        onChange={(event) => onChange({ zoom: Number(event.target.value) })}
-        className="w-full accent-brand-blue"
+        valueText={(options.zoom ?? 1).toFixed(2)}
+        onValueChange={(zoom) => onChange({ zoom })}
       />
-
-      <label className="text-xs font-bold" htmlFor="sticker-pan-x">
-        {t("panX")} ({(options.panX ?? 0).toFixed(2)})
-      </label>
-      <input
+      <RangeInput
         id="sticker-pan-x"
-        type="range"
+        label={t("panX")}
         min={-1}
         max={1}
         step={0.01}
         value={options.panX ?? 0}
-        onChange={(event) => onChange({ panX: Number(event.target.value) })}
-        className="w-full accent-brand-blue"
+        valueText={(options.panX ?? 0).toFixed(2)}
+        onValueChange={(panX) => onChange({ panX })}
       />
-
-      <label className="text-xs font-bold" htmlFor="sticker-pan-y">
-        {t("panY")} ({(options.panY ?? 0).toFixed(2)})
-      </label>
-      <input
+      <RangeInput
         id="sticker-pan-y"
-        type="range"
+        label={t("panY")}
         min={-1}
         max={1}
         step={0.01}
         value={options.panY ?? 0}
-        onChange={(event) => onChange({ panY: Number(event.target.value) })}
-        className="w-full accent-brand-blue"
+        valueText={(options.panY ?? 0).toFixed(2)}
+        onValueChange={(panY) => onChange({ panY })}
       />
 
       <div className="flex flex-wrap gap-2">
@@ -121,9 +112,9 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
         value={background}
         onChange={(id) => {
           if (id === "transparent") onChange({ background: "transparent" });
-          else if (id === "white") onChange({ background: "#ffffff" });
-          else if (id === "black") onChange({ background: "#000000" });
-          else onChange({ background: "#3366ff" });
+          else if (id === "white") onChange({ background: LAYER_COLOR_WHITE });
+          else if (id === "black") onChange({ background: LAYER_COLOR_BLACK });
+          else onChange({ background: CUSTOM_COLOR_FALLBACK });
         }}
         options={[
           { value: "transparent", label: t("transparent") },
@@ -133,12 +124,11 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
         ]}
       />
       {background === "custom" && (
-        <input
-          type="color"
-          aria-label={t("customColor")}
-          value={/^#[0-9a-f]{6}$/i.test(options.background || "") ? options.background : "#3366ff"}
-          onChange={(event) => onChange({ background: event.target.value.toLowerCase() })}
-          className="h-10 w-full rounded-xl border border-line bg-panel-raised"
+        <ColorInput
+          label={t("customColor")}
+          value={options.background}
+          fallback={CUSTOM_COLOR_FALLBACK}
+          onValueChange={(next) => onChange({ background: next })}
         />
       )}
 
@@ -155,31 +145,25 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
             description={t("stickerRemoveHint")}
           />
           {options.removeBackground?.mode === "plain" && (
-            <>
-              <label className="text-xs font-bold" htmlFor="sticker-tolerance">
-                {t("tolerance")} ({tolerance.toFixed(2)})
-              </label>
-              <input
-                id="sticker-tolerance"
-                type="range"
-                min={0.02}
-                max={0.6}
-                step={0.01}
-                value={tolerance}
-                onChange={(event) =>
-                  onChange({
-                    removeBackground: { mode: "plain", tolerance: Number(event.target.value) },
-                  })
-                }
-                className="w-full accent-brand-blue"
-              />
-            </>
+            <RangeInput
+              id="sticker-tolerance"
+              label={t("tolerance")}
+              min={0.02}
+              max={0.6}
+              step={0.01}
+              value={tolerance}
+              valueText={tolerance.toFixed(2)}
+              onValueChange={(next) =>
+                onChange({
+                  removeBackground: { mode: "plain", tolerance: next },
+                })
+              }
+            />
           )}
         </div>
       )}
 
-      <div>
-        <FieldLabel htmlFor="sticker-name">{t("stickerName")}</FieldLabel>
+      <Field label={t("stickerName")} htmlFor="sticker-name">
         <Input
           id="sticker-name"
           value={name}
@@ -188,9 +172,8 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
           onChange={(event) => onName(event.target.value)}
           placeholder={t("stickerNamePlaceholder")}
         />
-      </div>
-      <div>
-        <FieldLabel htmlFor="sticker-pack">{t("targetPack")}</FieldLabel>
+      </Field>
+      <Field label={t("targetPack")} htmlFor="sticker-pack">
         <Select id="sticker-pack" value={packId} onChange={(event) => onPack(event.target.value)}>
           <option value="">{t("noPack")}</option>
           {packs.map((pack) => (
@@ -199,7 +182,7 @@ export const CreateControls: React.FC<CreateControlsProps> = ({
             </option>
           ))}
         </Select>
-      </div>
+      </Field>
     </div>
   );
 };
@@ -227,7 +210,7 @@ export const TrimControls: React.FC<{
     onChange({ trim: { start: safeStart, duration: safeDuration } });
   };
   return (
-    <Card className="flex flex-col gap-2">
+    <Section divided className="gap-2 pt-3">
       {kind === "video" && (
         <div className="flex flex-col gap-1">
           <Checkbox
@@ -257,35 +240,29 @@ export const TrimControls: React.FC<{
       {!animatedOk && <p className="text-xs text-warn">{t("animatedUnavailable")}</p>}
       <p className="text-xs text-muted">{kind === "gif" ? t("gifTrimNote") : t("trimApplied")}</p>
       {options.trim && (
-        <>
-          <label className="text-xs font-bold" htmlFor="trim-start">
-            {t("trimStart")} ({options.trim.start.toFixed(1)} {t("trimSeconds")})
-          </label>
-          <input
+        <div className="flex flex-col gap-3">
+          <RangeInput
             id="trim-start"
-            type="range"
+            label={t("trimStart")}
             min={0}
             max={maxStart}
             step={0.1}
             value={options.trim.start}
-            onChange={(event) => setTrim(Number(event.target.value), options.trim?.duration ?? 0.5)}
-            className="w-full accent-brand-blue"
+            valueText={`${options.trim.start.toFixed(1)} ${t("trimSeconds")}`}
+            onValueChange={(start) => setTrim(start, options.trim?.duration ?? 0.5)}
           />
-          <label className="text-xs font-bold" htmlFor="trim-duration">
-            {t("trimDuration")} ({options.trim.duration.toFixed(1)} {t("trimSeconds")})
-          </label>
-          <input
+          <RangeInput
             id="trim-duration"
-            type="range"
+            label={t("trimDuration")}
             min={0.5}
             max={limits.stickerSeconds}
             step={0.1}
             value={options.trim.duration}
-            onChange={(event) => setTrim(options.trim?.start ?? 0, Number(event.target.value))}
-            className="w-full accent-brand-blue"
+            valueText={`${options.trim.duration.toFixed(1)} ${t("trimSeconds")}`}
+            onValueChange={(duration) => setTrim(options.trim?.start ?? 0, duration)}
           />
-        </>
+        </div>
       )}
-    </Card>
+    </Section>
   );
 };

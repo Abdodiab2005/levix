@@ -1,5 +1,6 @@
 import type React from "react";
 import { useEffect, useRef } from "react";
+import { checkerboard } from "../../components/ui";
 import type { EditOptions } from "../../types";
 import { CANVAS, placement } from "../../utils/stickerPlacement";
 import { type HitBox, hitTest, type OverlayLayer, paintOverlay } from "./overlay";
@@ -181,7 +182,7 @@ export const CreateStage: React.FC<CreateStageProps> = ({
       dir="ltr"
       role="img"
       aria-label={label}
-      className="relative mx-auto aspect-square w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:6.25%_6.25%]"
+      className={`relative mx-auto aspect-square w-full max-w-lg overflow-hidden rounded-2xl border border-line ${checkerboard.canvas}`}
     >
       {background && <div className="absolute inset-0" style={{ background }} />}
       {place && kind === "video" ? (

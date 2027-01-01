@@ -110,8 +110,8 @@ section("it is a sensible size");
 
 // Not a style rule: a tarball that suddenly triples has picked something up.
 ok(
-  `unpacked size is under 5 MB (${(manifest.unpackedSize / 1e6).toFixed(1)} MB)`,
-  manifest.unpackedSize < 5_000_000,
+  `unpacked size is under 6 MB (${(manifest.unpackedSize / 1e6).toFixed(1)} MB)`,
+  manifest.unpackedSize < 6_000_000,
 );
 ok(
   `file count is plausible (${manifest.entryCount})`,

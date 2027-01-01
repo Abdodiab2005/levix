@@ -16,7 +16,7 @@ const runtimeConfig = require("../config/runtime-config.cjs");
 const settings = require("../config/settings.cjs");
 const { localize, allLanguages, attachCommandDocs } = require("../utils/commandDocs.cjs");
 const { langForCommand, withLang, t } = require("../utils/i18n.cjs");
-const { parseCommandText, parseCommandTextV1 } = require("../messaging/parser.cjs");
+const { parseCommandText } = require("../messaging/parser.cjs");
 const { createMessage, renderMessage, stampWatermark } = require("../messaging/message.cjs");
 const { routeSend, planDelivery, canonicalJid } = require("../messaging/router.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
@@ -514,24 +514,19 @@ export function getAliasIndex() {
 // Handle command execution
 function parseBody(body) {
   const prefix = runtimeConfig.getPrefix();
-  const useV1 = settings.get("command_parser") === "v1";
-  const parse = useV1 ? parseCommandTextV1 : parseCommandText;
-  return { prefix, useV1, parsed: parse(body, { prefix }) };
+  return { prefix, parsed: parseCommandText(body, { prefix }) };
 }
 
 export async function handleCommand(sock, msg, body, accountEpoch) {
   const epoch = Number.isInteger(accountEpoch) ? accountEpoch : readAccountEpoch();
   const isGroup = msg.key.remoteJid.endsWith("@g.us");
-  const { prefix, useV1, parsed } = parseBody(body);
+  const { prefix, parsed } = parseBody(body);
   if (parsed.kind !== "command") return false;
 
   const args = parsed.args;
   const invokedName = parsed.name;
   const command = commands.get(invokedName);
   if (!command) {
-    // v1 stayed silent, and a token that is not a command name never reaches
-    // here. v2 answers a real typo so the person gets an example.
-    if (useV1) return false;
     const text = renderMessage(
       createMessage({
         messageKey: "bot.core.commandHandler.unknown",

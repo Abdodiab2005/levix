@@ -1,7 +1,7 @@
 // file: frontend/src/views/ConnectedAccountCard.tsx
 
 import { Eye, EyeOff, Play, RefreshCw, Settings2, Smartphone } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import {
   Avatar,
@@ -12,6 +12,7 @@ import {
   Skeleton,
   Spinner,
   StatusDot,
+  StatusText,
   UserText,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -44,14 +45,18 @@ type SavedEntry = {
 
 interface ConnectedAccountCardProps {
   status: SessionStatus | null;
-  /** `compact` is the Overview card; `expanded` is the Connection card. */
-  variant?: "compact" | "expanded" | "full";
+  /** `compact` is the Overview card; `embedded` is the Connection card header. */
+  variant?: "compact" | "expanded" | "full" | "embedded";
   /** Overview only. Navigates to the Connection screen; it never touches the session. */
   onManage?: () => void;
   /** Overview only. Starts a linked session directly from the compact card. */
   onStart?: () => void;
   /** True while the session start request is in flight. */
   starting?: boolean;
+  /** Embedded header subtitle line. */
+  subtitle?: ReactNode;
+  /** Embedded header action controls, rendered in one cluster with profile refresh. */
+  actions?: ReactNode;
 }
 
 const ACTION_ICON = {
@@ -60,19 +65,14 @@ const ACTION_ICON = {
   reconnect: <RefreshCw size={16} />,
 } as const;
 
-function cleanUserName(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === "~") return null;
-  return trimmed;
-}
-
 export function ConnectedAccountCard({
   status,
   variant = "expanded",
   onManage,
   onStart,
   starting = false,
+  subtitle,
+  actions,
 }: ConnectedAccountCardProps) {
   const { t } = useI18n();
   const card = mapSessionToCard(status);
@@ -184,10 +184,10 @@ export function ConnectedAccountCard({
       ? fill(t("accountCardAttempt"), { attempt: card.attempt, max: card.maxAttempts })
       : null;
 
-  // The state is one dot in the top corner of the card; the label is its tooltip
+  // The state is one dot beside the account name; the label is its tooltip
   // and screen reader text.
   const statusDot = card.loading ? null : (
-    <span className="mt-0.5 shrink-0">
+    <span className="flex shrink-0">
       <StatusDot tone={card.tone} pulse={card.pulsing} label={t(card.labelKey)} />
     </span>
   );
@@ -195,8 +195,20 @@ export function ConnectedAccountCard({
   const fallbackName = t("accountCardTitle");
   const revealTarget = status?.user?.id || retained?.accountId || null;
 
-  const headerBlock = (
-    <div className="flex min-w-0 items-start gap-3">
+  const refreshControl =
+    variant !== "compact" && connected ? (
+      <IconButton
+        label={cooldown ? t("accountProfileRefreshSoon") : t("accountProfileRefresh")}
+        icon={<RefreshCw size={18} />}
+        disabled={loading || cooldown}
+        onClick={() => void load(true)}
+      />
+    ) : null;
+
+  const hasActionCluster = Boolean(refreshControl || (variant === "embedded" && actions));
+
+  const identityRow = (
+    <div className="flex min-w-0 flex-1 items-start gap-3">
       {card.loading ? (
         <Skeleton className="size-12 shrink-0 rounded-xl" />
       ) : (
@@ -215,7 +227,7 @@ export function ConnectedAccountCard({
           </>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {displayName ? (
                 <UserText lines={2} className="min-w-0 text-sm font-bold text-text-main">
                   {displayName}
@@ -240,6 +252,7 @@ export function ConnectedAccountCard({
                 />
               </div>
             ) : null}
+            {subtitle ? <p className="text-sm text-muted">{subtitle}</p> : null}
           </>
         )}
         {attemptText || loading ? (
@@ -249,16 +262,46 @@ export function ConnectedAccountCard({
           </div>
         ) : null}
       </div>
-      {variant !== "compact" && connected && (
-        <IconButton
-          label={cooldown ? t("accountProfileRefreshSoon") : t("accountProfileRefresh")}
-          icon={<RefreshCw size={18} />}
-          disabled={loading || cooldown}
-          onClick={() => void load(true)}
-        />
-      )}
     </div>
   );
+
+  const headerBlock =
+    variant === "embedded" ? (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        {identityRow}
+        {hasActionCluster ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {refreshControl}
+            {actions}
+          </div>
+        ) : null}
+      </div>
+    ) : (
+      <div className="flex min-w-0 items-start gap-3">
+        {identityRow}
+        {refreshControl}
+      </div>
+    );
+
+  const aboutBlock = visible?.about ? (
+    <div className="border-t border-line pt-2.5">
+      <UserText as="bdi" dir="auto" lines={2} className="text-xs text-muted">
+        {visible.about}
+      </UserText>
+    </div>
+  ) : null;
+
+  if (variant === "embedded") {
+    return (
+      <div className="flex flex-col gap-3">
+        {headerBlock}
+        {aboutBlock}
+        {profileUnavailable ? (
+          <StatusText tone="muted">{t("accountProfileUnavailable")}</StatusText>
+        ) : null}
+      </div>
+    );
+  }
 
   if (variant === "compact") {
     const isStartable = Boolean(
@@ -270,9 +313,7 @@ export function ConnectedAccountCard({
       <Card className="flex flex-col gap-3">
         {headerBlock}
         {profileUnavailable ? (
-          <p role="status" className="text-xs text-muted">
-            {t("accountCardProfileUnavailable")}
-          </p>
+          <StatusText tone="muted">{t("accountCardProfileUnavailable")}</StatusText>
         ) : null}
         {onManage || canStart ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -304,19 +345,11 @@ export function ConnectedAccountCard({
   return (
     <Card className="flex flex-col gap-3">
       {headerBlock}
-      {visible?.about ? (
-        <div className="border-t border-line pt-2.5">
-          <UserText as="bdi" dir="auto" lines={2} className="text-xs text-muted">
-            {visible.about}
-          </UserText>
-        </div>
-      ) : null}
+      {aboutBlock}
       {!connected && !visible ? (
         <p className="text-xs text-muted">{t("accountProfileDisconnected")}</p>
       ) : profileUnavailable ? (
-        <p role="status" className="text-xs text-muted">
-          {t("accountProfileUnavailable")}
-        </p>
+        <StatusText tone="muted">{t("accountProfileUnavailable")}</StatusText>
       ) : null}
     </Card>
   );

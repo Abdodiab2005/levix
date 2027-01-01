@@ -1,11 +1,13 @@
 package net.leviro.levix
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.drawable.Animatable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -25,8 +27,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -53,6 +55,7 @@ class PanelActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var container: FrameLayout
     private lateinit var loadingScreen: FrameLayout
+    private lateinit var loadingMark: ImageView
     private lateinit var loadingText: TextView
     private lateinit var sock: File
     private lateinit var bridgeJs: String
@@ -145,8 +148,18 @@ class PanelActivity : AppCompatActivity() {
         val loadingBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            setPadding(dp(24), 0, dp(24), 0)
         }
-        loadingBox.addView(ProgressBar(this))
+        loadingMark = ImageView(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                setImageResource(R.drawable.avd_levix_loading)
+                (drawable as? Animatable)?.start()
+            } else {
+                setImageResource(R.drawable.ic_levix_mark)
+            }
+        }
+        loadingBox.addView(loadingMark, LinearLayout.LayoutParams(dp(56), dp(56)))
         loadingText = TextView(this).apply {
             text = getString(R.string.panel_starting)
             gravity = Gravity.CENTER
@@ -400,6 +413,7 @@ class PanelActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 guard.onPageFinished(url ?: "")
+                (loadingMark.drawable as? Animatable)?.stop()
                 loadingScreen.visibility = View.GONE
                 pushUiPrefs()
             }
@@ -630,6 +644,7 @@ class PanelActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::loadingMark.isInitialized) (loadingMark.drawable as? Animatable)?.stop()
         if (::billingHost.isInitialized) billingHost.destroy()
         if (::playExperience.isInitialized) playExperience.destroy()
         stickerHost.destroy()

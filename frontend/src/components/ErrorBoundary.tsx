@@ -1,11 +1,11 @@
 // file: frontend/src/components/ErrorBoundary.tsx
-import { AlertTriangle, RefreshCw, Wrench } from "lucide-react";
+import { RefreshCw, Wrench } from "lucide-react";
 import React, { Component, type ErrorInfo, type ReactNode } from "react";
 import { I18nContext } from "../context/I18nContext";
 import { resolveLocale } from "../i18n/locale";
 import { type MessageKey, translations } from "../i18n/translations";
 import { captureReport } from "../utils/errorCapture";
-import { Button, Card } from "./ui";
+import { Button, Card, LevixMark } from "./ui";
 
 interface Props {
   children: ReactNode;
@@ -51,9 +51,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="flex min-h-[50vh] items-center justify-center p-4">
           <Card className="max-w-md w-full text-center border-danger/30">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-danger/10 text-danger">
-              <AlertTriangle size={24} />
-            </div>
+            <LevixMark state="error" size={56} className="mx-auto" />
             <h2 className="mt-4 text-lg font-bold text-text-main">{t("errorBoundaryTitle")}</h2>
             <p className="mt-2 text-xs leading-relaxed text-muted sm:text-sm">
               {t("errorBoundaryDesc")}

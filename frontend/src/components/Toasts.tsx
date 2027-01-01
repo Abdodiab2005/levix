@@ -1,10 +1,10 @@
 // file: frontend/src/components/Toasts.tsx
 
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
 import type React from "react";
 import { createContext, useCallback, useContext, useState } from "react";
 import { useI18n } from "../context/I18nContext";
-import { IconButton } from "./ui";
+import { IconButton, LevixMark } from "./ui";
 
 export interface Toast {
   id: string;
@@ -40,7 +40,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ toast }}>
       {children}
       <div
-        className="fixed bottom-5 end-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 pointer-events-none"
+        className="fixed bottom-[calc(var(--panel-nav-height)+1.25rem)] end-0 md:end-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 pointer-events-none"
         aria-live="polite"
       >
         {toasts.map((item) => (
@@ -56,10 +56,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     : "border-line"
             }`}
           >
-            {item.type === "success" && <CheckCircle2 size={18} className="shrink-0 text-ok" />}
-            {item.type === "error" && <XCircle size={18} className="shrink-0 text-danger" />}
+            {item.type === "success" && <LevixMark state="success" size={24} className="shrink-0" />}
+            {item.type === "error" && <LevixMark state="error" size={24} className="shrink-0" />}
             {item.type === "warning" && <AlertTriangle size={18} className="shrink-0 text-warn" />}
-            {item.type === "info" && <Info size={18} className="shrink-0 text-info" />}
+            {item.type === "info" && <LevixMark state="notify" size={24} className="shrink-0" />}
             <span className="flex-1 font-medium">{item.message}</span>
             <IconButton
               variant="ghost"
