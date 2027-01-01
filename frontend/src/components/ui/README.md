@@ -594,3 +594,14 @@ An inline notice box with semantic tone styling (`ok` | `warn` | `danger` | `inf
   {t("backupWarningBody")}
 </Callout>
 ```
+
+## Android native UI
+
+Native Android views (`android/app/src/main/res/` and Kotlin UI classes) mirror the same **C · Today** tokens and rules without adding third-party UI libraries (`minSdk` 29).
+
+- **One source of truth**: light and night colors live only in `res/values/colors.xml` and `res/values-night/colors.xml` (mirrored 1:1 from `frontend/src/index.css`). Type scale, spacing (`4dp` rhythm), and radii (`6dp` checks, `12dp` controls, `16dp` cards, `22dp` dialogs/sheets, `24dp` hero, `999dp` pills) live in `res/values/dimens.xml` and `res/values-ar/dimens.xml`. Component styles, dialogs, bottom sheets, and menus live in `res/values/styles.xml`, `res/values-ar/styles.xml`, and `res/values*/themes.xml`.
+- **No inline hex or repeated blocks**: layouts, themes, styles, drawables, color selectors, and Kotlin UI code never hardcode hex colors or `Color.parseColor()`. Screens compose `Widget.Levix.*` styles.
+- **Surfaces and overlays**: `Theme.Levix.Base` maps Material 3 color roles, `materialAlertDialogTheme`, `bottomSheetDialogTheme`, and `popupMenuStyle` to C · Today surfaces (`levix_panel`, `levix_panel_raised`, `levix_selected`, `levix_border`, `levix_stroke`). `Theme.Levix.Launch` provides the branded launch window on API 29–30 and the platform Splash Screen (`values-v31/themes.xml`) on API 31+. Notifications use `levix_blue` (ongoing host) and `levix_warn` (offline/terms alerts).
+- **Accessibility, RTL, and reflow**: minimum `48dp` touch targets, logical `Start`/`End` layout attributes only, TalkBack headings and `Button` roles on clickable cards/rows, `0` letter spacing in Arabic (`values-ar/styles.xml`), no forced all-caps in localized labels, and vertical stacking/wrapping so `320dp` widths and `200%` font scale never clip.
+- **Motion**: only cheap `AnimatedVectorDrawable`s (`avd_levix_splash`, `avd_levix_idle`, `avd_levix_loading`) and existing platform APIs. Every runtime animation checks `ValueAnimator.areAnimatorsEnabled()` and stops when hidden or destroyed.
+- **Automated guard**: `tests/android-design-contract.test.mjs` enforces XML validity, zero raw hex outside `colors.xml`, token parity with `index.css`, WCAG AA contrast, logical RTL attributes, resource/ID existence, AVD target matching, and reduced-motion checks.

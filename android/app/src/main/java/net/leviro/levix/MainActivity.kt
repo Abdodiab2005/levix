@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Animatable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -91,12 +92,20 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_Levix)
         super.onCreate(savedInstanceState)
         // Edge-to-edge on every Android version, not only the 15+ that force
         // it; the root pads itself from the insets below.
         SystemBars.applyEdgeToEdge(window)
         setContentView(R.layout.activity_main)
         onBackPressedDispatcher.addCallback(this, coachBack)
+
+        if (savedInstanceState == null && ValueAnimator.areAnimatorsEnabled()) {
+            findViewById<ImageView>(R.id.headerBrandMark)?.apply {
+                setImageResource(R.drawable.avd_levix_idle)
+                (drawable as? Animatable)?.start()
+            }
+        }
 
         val root = findViewById<View>(R.id.rootScrollView)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, windowInsets ->
@@ -154,19 +163,18 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
 
         cardDiagnostics = findViewById(R.id.cardDiagnostics)
 
-        ViewCompat.setAccessibilityDelegate(primaryAction, object : AccessibilityDelegateCompat() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = Button::class.java.name
-            }
-        })
+        val cardMediaHub = findViewById<View>(R.id.cardMediaHub)
+        val cardShowGuide = findViewById<View>(R.id.cardShowGuide)
+        listOf(primaryAction, cardWhatsApp, cardMediaHub, cardDiagnostics, cardShowGuide).forEach {
+            announceAsButton(it)
+        }
         primaryAction.setOnClickListener { performPrimaryAction() }
         stopCorner.setOnClickListener {
             stopCorner.isEnabled = false
             LevixHostService.stop(this)
         }
         panelButton.setOnClickListener { performPrimaryAction() }
-        findViewById<View>(R.id.cardMediaHub).setOnClickListener {
+        cardMediaHub.setOnClickListener {
             startActivity(Intent(this, MediaHubActivity::class.java))
         }
         batteryButton.setOnClickListener { HostBattery.requestUnrestricted(this) }
@@ -473,12 +481,12 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
         primaryAction.isEnabled = stopped
         val density = resources.displayMetrics.density
         val available = resources.displayMetrics.widthPixels - (80 * density).toInt()
-        val diameter = ((192 * resources.configuration.fontScale.coerceIn(1f, 1.4f)) * density).toInt().coerceAtMost(available)
+        val diameter = ((184 * resources.configuration.fontScale.coerceIn(1f, 1.35f)) * density).toInt().coerceAtMost(available)
         if (primaryAction.layoutParams.width != diameter) {
             primaryAction.layoutParams = primaryAction.layoutParams.apply { width = diameter; height = diameter }
         }
         primaryAction.contentDescription = getString(R.string.btn_start_host)
-        primaryActionIcon.setColorFilter(ContextCompat.getColor(this, R.color.levix_on_gradient))
+        primaryActionIcon.setColorFilter(ContextCompat.getColor(this, R.color.levix_on_solid))
         primaryActionLabel.setText(R.string.btn_start_host)
         findViewById<View>(R.id.homeProgress).visibility = if (home.busy) View.VISIBLE else View.GONE
         panelButton.visibility = if (stopped) View.GONE else View.VISIBLE
@@ -510,8 +518,22 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
             else -> R.string.status_unknown_short
         }
         whatsAppBadge.setText(label)
-        whatsAppBadge.setTextColor(ContextCompat.getColor(this,
-            if (home.state == HomePresentation.State.READY) R.color.levix_ok else R.color.levix_text_muted))
+        val (waBadgeBg, waBadgeFg) = when {
+            !snapshot.running || home.step == 1 -> R.drawable.bg_badge_subtle to R.color.levix_text_muted
+            home.state == HomePresentation.State.READY -> R.drawable.bg_badge_ok to R.color.levix_ok
+            home.state in listOf(HomePresentation.State.FAILED, HomePresentation.State.EXPIRED) ->
+                R.drawable.bg_badge_danger to R.color.levix_danger
+            home.state in listOf(
+                HomePresentation.State.PAIRING,
+                HomePresentation.State.RECONNECTING,
+                HomePresentation.State.PAUSED,
+                HomePresentation.State.ATTENTION,
+            ) -> R.drawable.bg_badge_warn to R.color.levix_warn
+            home.busy -> R.drawable.bg_badge_info to R.color.levix_info
+            else -> R.drawable.bg_badge_subtle to R.color.levix_text_muted
+        }
+        whatsAppBadge.setBackgroundResource(waBadgeBg)
+        whatsAppBadge.setTextColor(ContextCompat.getColor(this, waBadgeFg))
         whatsAppDetailText.setText(if (!snapshot.running || home.step == 1) R.string.card_whatsapp_desc_offline
             else if (home.state == HomePresentation.State.READY) R.string.card_whatsapp_desc_connected_short
             else R.string.home_connection_details)
@@ -519,24 +541,28 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
 
     private fun renderEngineTile(snapshot: HostState.Snapshot) {
         if (!snapshot.running) {
-            engineBadge.text = getString(R.string.status_stopped).uppercase()
+            engineBadge.setText(R.string.status_stopped)
+            engineBadge.setBackgroundResource(R.drawable.bg_badge_subtle)
             engineBadge.setTextColor(ContextCompat.getColor(this, R.color.levix_text_muted))
             engineDetailText.text = getString(R.string.card_engine_desc_stopped_short)
             return
         }
 
         if (snapshot.levixReady && snapshot.nodeAlive && snapshot.nodeError == null) {
-            engineBadge.text = getString(R.string.status_operational).uppercase()
+            engineBadge.setText(R.string.status_operational)
+            engineBadge.setBackgroundResource(R.drawable.bg_badge_ok)
             engineBadge.setTextColor(ContextCompat.getColor(this, R.color.levix_ok))
             engineDetailText.text = getString(R.string.card_engine_desc_running_short)
         } else if (snapshot.nodeError != null) {
             engineBadge.setText(R.string.status_failed)
+            engineBadge.setBackgroundResource(R.drawable.bg_badge_danger)
             engineBadge.setTextColor(ContextCompat.getColor(this, R.color.levix_danger))
             engineDetailText.setText(R.string.home_engine_error_body)
         } else {
             val home = HomePresentation.from(snapshot, System.currentTimeMillis(), requestedAt)
             engineBadge.setText(if (home.busy) R.string.status_starting else R.string.status_unknown_short)
-            engineBadge.setTextColor(ContextCompat.getColor(this, R.color.levix_cyan))
+            engineBadge.setBackgroundResource(if (home.busy) R.drawable.bg_badge_info else R.drawable.bg_badge_subtle)
+            engineBadge.setTextColor(ContextCompat.getColor(this, if (home.busy) R.color.levix_info else R.color.levix_text_muted))
             engineDetailText.setText(if (home.busy) R.string.card_engine_desc_starting_short else R.string.home_start_timeout)
         }
     }
@@ -549,7 +575,8 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
 
         if (restricted) {
             cardBattery.setBackgroundResource(R.drawable.bg_banner_warn)
-            batteryBadge.text = getString(R.string.status_restricted).uppercase()
+            batteryBadge.setText(R.string.status_restricted)
+            batteryBadge.setBackgroundResource(R.drawable.bg_badge_warn)
             batteryBadge.setTextColor(ContextCompat.getColor(this, R.color.levix_warn))
             batteryIcon.setColorFilter(ContextCompat.getColor(this, R.color.levix_warn))
             batteryHint.text = getString(R.string.battery_hint)
@@ -557,12 +584,22 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
             batteryButton.text = getString(R.string.btn_battery)
         } else {
             cardBattery.setBackgroundResource(R.drawable.bg_card_panel)
-            batteryBadge.text = getString(R.string.status_protected).uppercase()
+            batteryBadge.setText(R.string.status_protected)
+            batteryBadge.setBackgroundResource(R.drawable.bg_badge_ok)
             batteryBadge.setTextColor(ContextCompat.getColor(this, R.color.levix_ok))
             batteryIcon.setColorFilter(ContextCompat.getColor(this, R.color.levix_ok))
             batteryHint.text = getString(R.string.battery_ok_short)
             batteryButton.visibility = View.GONE
         }
+    }
+
+    private fun announceAsButton(view: View) {
+        ViewCompat.setAccessibilityDelegate(view, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+            }
+        })
     }
 
     companion object {

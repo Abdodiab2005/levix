@@ -9,22 +9,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="24dp">
+        android:paddingStart="@dimen/space_5"
+        android:paddingTop="@dimen/space_1"
+        android:paddingEnd="@dimen/space_5"
+        android:paddingBottom="@dimen/space_6">
 
-        <!-- Drag handle: it only hints the sheet can be swiped down. -->
-        <View
-            android:layout_width="36dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="18dp"
-            android:background="@color/levix_border_bright"
-            android:importantForAccessibility="no" />
+        <View style="@style/Widget.Levix.SheetHandle" />
 
-        <!-- Status header: coloured dot + state title. -->
+        <!-- Status header: semantic dot + state title. -->
         <LinearLayout
             android:id="@+id/waStatusHeader"
             android:layout_width="match_parent"
@@ -40,14 +32,14 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/space_2"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <ImageView
                     android:id="@+id/waStatusDot"
-                    android:layout_width="12dp"
-                    android:layout_height="12dp"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_dot_red" />
@@ -57,7 +49,7 @@
                     style="@style/Widget.Levix.SheetTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="@dimen/space_3"
                     android:layout_weight="1"
                     android:text="@string/status_offline" />
             </LinearLayout>
@@ -68,27 +60,22 @@
             style="@style/Widget.Levix.SheetBody"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="@dimen/space_2"
             android:text="@string/card_whatsapp_desc_offline_long" />
 
-        <!-- Read-only detail rows. -->
+        <!-- Read-only detail rows separated by 1dp hairlines. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="@dimen/space_5"
             android:background="@drawable/bg_card_raised"
             android:orientation="vertical"
-            android:paddingStart="14dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="4dp">
+            android:paddingStart="@dimen/space_4"
+            android:paddingTop="@dimen/space_1"
+            android:paddingEnd="@dimen/space_4"
+            android:paddingBottom="@dimen/space_1">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <LinearLayout style="@style/Widget.Levix.DetailRow">
 
                 <TextView
                     style="@style/Widget.Levix.DetailLabel"
@@ -102,16 +89,13 @@
                     style="@style/Widget.Levix.DetailValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="@dimen/space_3"
                     android:text="@string/wa_detail_unknown" />
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <View style="@style/Widget.Levix.Divider" />
+
+            <LinearLayout style="@style/Widget.Levix.DetailRow">
 
                 <TextView
                     style="@style/Widget.Levix.DetailLabel"
@@ -125,7 +109,7 @@
                     style="@style/Widget.Levix.DetailValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="@dimen/space_3"
                     android:text="@string/wa_detail_unknown" />
             </LinearLayout>
 
@@ -134,14 +118,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingBottom="10dp"
                 android:visibility="gone">
+
+                <View style="@style/Widget.Levix.Divider" />
 
                 <TextView
                     style="@style/Widget.Levix.DetailLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_3"
                     android:text="@string/wa_detail_error" />
 
                 <TextView
@@ -149,15 +134,13 @@
                     style="@style/Widget.Levix.DetailValue.Danger"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp" />
+                    android:layout_marginTop="@dimen/space_1"
+                    android:layout_marginBottom="@dimen/space_3" />
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <View style="@style/Widget.Levix.Divider" />
+
+            <LinearLayout style="@style/Widget.Levix.DetailRow">
 
                 <TextView
                     style="@style/Widget.Levix.DetailLabel"
@@ -171,16 +154,13 @@
                     style="@style/Widget.Levix.DetailValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="@dimen/space_3"
                     android:text="@string/wa_detail_unknown" />
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <View style="@style/Widget.Levix.Divider" />
+
+            <LinearLayout style="@style/Widget.Levix.DetailRow">
 
                 <TextView
                     style="@style/Widget.Levix.DetailLabel"
@@ -194,7 +174,7 @@
                     style="@style/Widget.Levix.DetailValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="@dimen/space_3"
                     android:text="@string/wa_detail_unknown" />
             </LinearLayout>
         </LinearLayout>

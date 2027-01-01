@@ -51,15 +51,15 @@ class CoachMarkOverlay @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val holePadding = 8f * density
-    private val holeRadius = 20f * density
+    private val holeRadius = 16f * density
     private val glowWidth = 2f * density
     private val cardGap = 12f * density
-    private val cardMargin = 20f * density
+    private val cardMargin = 16f * density
 
     private val accent: Int = run {
         val typed = context.obtainStyledAttributes(intArrayOf(R.attr.coachMarkAccent))
         try {
-            typed.getColor(0, ContextCompat.getColor(context, R.color.levix_blue))
+            typed.getColor(0, ContextCompat.getColor(context, R.color.levix_cyan))
         } finally {
             typed.recycle()
         }

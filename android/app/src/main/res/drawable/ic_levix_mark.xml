@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="44dp"
@@ -15,9 +16,9 @@
                 android:startY="86"
                 android:endX="87"
                 android:endY="14">
-                <item android:color="#0045FF" android:offset="0.0" />
-                <item android:color="#0066F5" android:offset="0.55" />
-                <item android:color="#00D4FF" android:offset="1.0" />
+                <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                <item android:color="@color/levix_mark_end" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
@@ -32,9 +33,9 @@
                 android:startY="86"
                 android:endX="87"
                 android:endY="14">
-                <item android:color="#0045FF" android:offset="0.0" />
-                <item android:color="#0066F5" android:offset="0.55" />
-                <item android:color="#00D4FF" android:offset="1.0" />
+                <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                <item android:color="@color/levix_mark_end" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
@@ -48,9 +49,9 @@
                 android:startY="86"
                 android:endX="87"
                 android:endY="14">
-                <item android:color="#0045FF" android:offset="0.0" />
-                <item android:color="#0066F5" android:offset="0.55" />
-                <item android:color="#00D4FF" android:offset="1.0" />
+                <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                <item android:color="@color/levix_mark_end" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
@@ -68,9 +69,9 @@
                 android:startY="86"
                 android:endX="87"
                 android:endY="14">
-                <item android:color="#0045FF" android:offset="0.0" />
-                <item android:color="#0066F5" android:offset="0.55" />
-                <item android:color="#00D4FF" android:offset="1.0" />
+                <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                <item android:color="@color/levix_mark_end" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
@@ -88,9 +89,9 @@
                 android:startY="86"
                 android:endX="87"
                 android:endY="14">
-                <item android:color="#0045FF" android:offset="0.0" />
-                <item android:color="#0066F5" android:offset="0.55" />
-                <item android:color="#00D4FF" android:offset="1.0" />
+                <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                <item android:color="@color/levix_mark_end" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

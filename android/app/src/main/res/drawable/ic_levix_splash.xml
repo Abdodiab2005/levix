@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Padded 288dp Android 12+ splash vector: mark sits within the inner 62.5% safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="160"
+    android:viewportHeight="160">
+
+    <group
+        android:translateX="30"
+        android:translateY="30">
+
+        <path
+            android:pathData="M80.794,53.295A37.5,37.5 0 1,0 21.669,71.327L19.544,86.371A4.5,4.5 0 0,0 26.463,90.766L43.727,79.475A37.5,37.5 0 0,0 53.959,78.42A21.5,21.5 0 0,1 54.084,69.023A28.5,28.5 0 0,1 42.846,70.413A4.5,4.5 0 0,0 40.037,71.134L29.844,77.801L30.956,69.929A4.5,4.5 0 0,0 29.028,65.577A28.5,28.5 0 1,1 71.408,52.802A21.5,21.5 0 0,1 80.794,53.295Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="15"
+                    android:startY="86"
+                    android:endX="87"
+                    android:endY="14">
+                    <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                    <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                    <item android:color="@color/levix_mark_end" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <group
+            android:name="eye_left"
+            android:pivotX="33.5"
+            android:pivotY="39.5">
+            <path android:pathData="M33.5,34.3A5.2,5.2 0 1,0 33.5,44.7A5.2,5.2 0 1,0 33.5,34.3Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="15"
+                        android:startY="86"
+                        android:endX="87"
+                        android:endY="14">
+                        <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                        <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                        <item android:color="@color/levix_mark_end" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
+
+        <group
+            android:name="eye_right"
+            android:pivotX="56.5"
+            android:pivotY="39.5">
+            <path android:pathData="M56.5,34.3A5.2,5.2 0 1,0 56.5,44.7A5.2,5.2 0 1,0 56.5,34.3Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="15"
+                        android:startY="86"
+                        android:endX="87"
+                        android:endY="14">
+                        <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                        <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                        <item android:color="@color/levix_mark_end" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
+
+        <path
+            android:pathData="M37,51.5C41,57 49,57 53,51.5"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="15"
+                    android:startY="86"
+                    android:endX="87"
+                    android:endY="14">
+                    <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                    <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                    <item android:color="@color/levix_mark_end" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <group
+            android:name="x_group"
+            android:pivotX="75"
+            android:pivotY="74">
+            <path
+                android:pathData="M64.5,63.5L85.5,84.5M85.5,63.5L64.5,84.5"
+                android:strokeWidth="10"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round">
+                <aapt:attr name="android:strokeColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="15"
+                        android:startY="86"
+                        android:endX="87"
+                        android:endY="14">
+                        <item android:color="@color/levix_mark_start" android:offset="0.0" />
+                        <item android:color="@color/levix_mark_mid" android:offset="0.55" />
+                        <item android:color="@color/levix_mark_end" android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
+    </group>
+</vector>

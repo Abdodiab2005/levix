@@ -1,4 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_enabled="true" android:color="@color/levix_on_gradient" />
+    <item android:state_enabled="true" android:color="@color/levix_on_solid" />
     <item android:color="@color/btn_disabled_text" />
 </selector>

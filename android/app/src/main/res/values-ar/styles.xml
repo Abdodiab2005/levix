@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Arabic never adds tracking to joined letters and uses relaxed leading. -->
+    <style name="Widget.Levix.Eyebrow" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text_faint</item>
+        <item name="android:textSize">@dimen/home_eyebrow</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="Widget.Levix.Body" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_body</item>
+        <item name="android:lineSpacingMultiplier">1.45</item>
+    </style>
+</resources>
