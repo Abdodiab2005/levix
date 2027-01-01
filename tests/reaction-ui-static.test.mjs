@@ -185,7 +185,9 @@ section("PR-2b command picker, args, sender modes, linked switch, callout, and R
   ok("editor has no FormActions in the body", !editor.includes("<FormActions"));
   ok(
     "footer has the submit button bound to form=reaction-rule-form",
-    /footer=\{[\s\S]*?<Button[^>]*type="submit"[^>]*form="reaction-rule-form"/.test(editor),
+    /footer=\{[\s\S]*?<(?:DialogActions|Button[^>]*type="submit")[^>]*form="reaction-rule-form"/.test(
+      editor,
+    ),
   );
   ok(
     "view renders single Callout when automation is off with enabled rules",

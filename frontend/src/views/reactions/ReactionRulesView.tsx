@@ -1,4 +1,3 @@
-import { userErrorMessage } from "../../utils/userError";
 import { CircleHelp, Pencil, Plus, RotateCcw, SmilePlus, Trash2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,10 +8,12 @@ import {
   Button,
   Callout,
   Card,
+  CardGridSkeleton,
   CodeText,
   ConfirmDialog,
   EmptyState,
   FilterButton,
+  IconButton,
   InfoTip,
   MenuItem,
   OverflowMenu,
@@ -22,7 +23,6 @@ import {
   RelativeTime,
   SaveField,
   Select,
-  Skeleton,
   SortMenu,
   StatusPill,
   Toggle,
@@ -32,12 +32,7 @@ import {
   useSavedValue,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
-import type {
-  ReactionOverview,
-  ReactionCommandSpec,
-  ReactionRule,
-  ReactionSenderMode,
-} from "../../types";
+import type { ReactionCommandSpec, ReactionOverview, ReactionRule } from "../../types";
 import { fill } from "../../utils/fill";
 import {
   DEFAULT_REACTION_COMMANDS,
@@ -58,21 +53,18 @@ import {
   type ReactionFilters,
   type ReactionSort,
 } from "../../utils/reactionRules";
+import { useBackgroundRefresh, useRecipientNames } from "../autoDelete/automationHooks";
+import {
+  fallbackChatLabel,
+  reactionErrorMessage,
+  type ReactionTFn,
+  senderModeLabel,
+} from "./helpers";
 import { ReactionRuleEditor } from "./ReactionRuleEditor";
 
-type TFn = (key: string) => string;
+type TFn = ReactionTFn;
 type RefreshOutcome = "discarded" | "failed";
 type AutomationSnapshot = { automation?: { enabled?: boolean; revision?: string } };
-
-function failureMessage(t: TFn, err: unknown, fallbackKey: string): string {
-  const code = reactionApiCode(err);
-  if (code === "REACTION_RULE_INVALID") return t("reactionErrorRuleInvalid");
-  if (code === "REACTION_RULE_MISSING") return t("reactionErrorRuleMissing");
-  if (code === "REACTION_RULE_CHANGED") return t("reactionErrorRuleChanged");
-  if (code === "REACTION_SWITCH_INVALID") return t("reactionErrorSwitchInvalid");
-  if (code === "INTERNAL") return t("reactionErrorInternal");
-  return userErrorMessage(t, err, fallbackKey);
-}
 
 function statusCopy(t: TFn, code: string): { label: string; hint: string } {
   switch (code) {
@@ -166,27 +158,6 @@ function destinationLabel(t: TFn, mode: string): string {
   return "?";
 }
 
-function senderModeLabel(t: TFn, mode: ReactionSenderMode): string {
-  switch (mode) {
-    case "any":
-      return t("reactionRoleEveryone");
-    case "owner_group_admin":
-      return t("reactionRoleOwnerGroupAdmin");
-    case "owner":
-      return t("reactionRoleOwnerOnly");
-    case "group_admin":
-      return t("reactionRoleGroupAdminOnly");
-    case "selected":
-      return t("reactionRoleSelected");
-    case "custom":
-      return t("reactionRoleCustom");
-  }
-}
-
-function fallbackChatLabel(t: TFn, chatJid: string): string {
-  return chatJid.endsWith("@g.us") ? t("recipientUnnamedGroup") : t("recipientUnknownContact");
-}
-
 function scopeLabel(t: TFn, rule: ReactionRule, names: ReadonlyMap<string, string>): string {
   if (rule.scope === "all") return t("reactionAllChats");
   if (rule.chatJids?.length > 1) return fill(t("reactionChatCount"), { n: rule.chatJids.length });
@@ -215,7 +186,10 @@ export const ReactionRulesView: React.FC = () => {
   const [ownerLinked, setOwnerLinked] = useState(false);
   const [latest, setLatest] = useState<ReactionOverview["latest"]>(null);
   const [limitsText, setLimitsText] = useState("");
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const { names, remember: rememberRecipient } = useRecipientNames({
+    acceptName: (name) => !isRawJid(name),
+    onError: (err) => toast(reactionErrorMessage(t, err, "reactionRecipientsFailed"), "error"),
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -239,16 +213,6 @@ export const ReactionRulesView: React.FC = () => {
   const toastRef = useRef(toast);
   tRef.current = t;
   toastRef.current = toast;
-
-  const rememberRecipient = useCallback((jid: string, label: string) => {
-    if (!jid || !label || isRawJid(label)) return;
-    setNames((prev) => {
-      if (prev.get(jid) === label) return prev;
-      const next = new Map(prev);
-      next.set(jid, label);
-      return next;
-    });
-  }, []);
 
   const applyOverview = useCallback(
     (res: {
@@ -309,7 +273,7 @@ export const ReactionRulesView: React.FC = () => {
       })
       .catch((err) => {
         if (!alive.current || listSeq.current !== token) return;
-        const message = failureMessage(t, err, "reactionLoadFailed");
+        const message = reactionErrorMessage(t, err, "reactionLoadFailed");
         setError(message);
         toast(message, "error");
       })
@@ -334,7 +298,7 @@ export const ReactionRulesView: React.FC = () => {
         }
       })
       .catch((err) => {
-        if (!cancelled) toast(failureMessage(t, err, "reactionCommandsLoadFailed"), "error");
+        if (!cancelled) toast(reactionErrorMessage(t, err, "reactionCommandsLoadFailed"), "error");
       });
     api
       .getCommands()
@@ -391,7 +355,7 @@ export const ReactionRulesView: React.FC = () => {
         busy: (pending) => setAutomationBusy(pending),
         failed: (err) => {
           const tNow = tRef.current;
-          toastRef.current(failureMessage(tNow, err, "reactionSwitchFailed"), "error");
+          toastRef.current(reactionErrorMessage(tNow, err, "reactionSwitchFailed"), "error");
         },
         conflict: () => {
           toastRef.current(tRef.current("reactionAutomationChanged"), "warning");
@@ -404,41 +368,7 @@ export const ReactionRulesView: React.FC = () => {
     [],
   );
 
-  useEffect(() => {
-    if (loading) return;
-    const pull = () => {
-      if (document.visibilityState === "hidden") return;
-      void refresh();
-    };
-    window.addEventListener("focus", pull);
-    document.addEventListener("visibilitychange", pull);
-    const timer = window.setInterval(pull, 30_000);
-    return () => {
-      window.removeEventListener("focus", pull);
-      document.removeEventListener("visibilitychange", pull);
-      window.clearInterval(timer);
-    };
-  }, [loading, refresh]);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getRecipients()
-      .then((res) => {
-        if (cancelled) return;
-        const map = new Map<string, string>();
-        for (const item of res.recipients) {
-          if (item.name && !isRawJid(item.name)) map.set(item.id, item.name);
-        }
-        setNames(map);
-      })
-      .catch((err) => {
-        if (!cancelled) toast(failureMessage(t, err, "reactionRecipientsFailed"), "error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t, toast]);
+  useBackgroundRefresh(!loading, refresh);
 
   const filterActionOptions = useMemo(() => {
     const seen = new Set<string>(["stt", "ping"]);
@@ -513,7 +443,7 @@ export const ReactionRulesView: React.FC = () => {
       if (reactionApiCode(err) === "REACTION_RULE_CHANGED") {
         toast(t("reactionErrorRuleChanged"), "warning");
       } else {
-        toast(failureMessage(t, err, "reactionToggleFailed"), "error");
+        toast(reactionErrorMessage(t, err, "reactionToggleFailed"), "error");
       }
     } finally {
       written.current += 1;
@@ -542,7 +472,7 @@ export const ReactionRulesView: React.FC = () => {
         setPendingDelete(null);
         await refresh();
       } else {
-        toast(failureMessage(t, err, "ruleDeleteError"), "error");
+        toast(reactionErrorMessage(t, err, "ruleDeleteError"), "error");
       }
     } finally {
       written.current += 1;
@@ -625,15 +555,13 @@ export const ReactionRulesView: React.FC = () => {
                 </div>
                 <span>{latestLabel(t, latest)}</span>
               </div>
-              <Button
-                variant="secondary"
+              <IconButton
+                label={t("refresh")}
                 icon={<RotateCcw size={16} />}
                 onClick={async () => {
                   if ((await refresh()) === "failed") toast(t("reactionLoadFailed"), "error");
                 }}
-              >
-                {t("refresh")}
-              </Button>
+              />
             </div>
           )}
           {!connected && (
@@ -698,17 +626,7 @@ export const ReactionRulesView: React.FC = () => {
           </Toolbar>
         )}
 
-        {loading && (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy="true">
-            {["s1", "s2", "s3", "s4"].map((id) => (
-              <Card key={id} className="flex flex-col gap-3">
-                <Skeleton className="h-5 w-40" />
-                <Skeleton className="h-6 w-full" />
-                <Skeleton className="h-8 w-24" />
-              </Card>
-            ))}
-          </div>
-        )}
+        {loading && <CardGridSkeleton />}
 
         {!loading && error && rules.length === 0 && (
           <EmptyState
@@ -889,11 +807,11 @@ export const ReactionRulesView: React.FC = () => {
         onConfirm={() => void removeRule()}
         title={t("reactionDeleteTitle")}
         description={
-          <span dir="auto">
+          <UserText>
             {fill(t("reactionDeleteBody"), {
               name: pendingDelete ? ruleTitle(t, pendingDelete, names) : "",
             })}
-          </span>
+          </UserText>
         }
         confirmLabel={t("reactionDelete")}
         cancelLabel={t("reactionCancel")}
