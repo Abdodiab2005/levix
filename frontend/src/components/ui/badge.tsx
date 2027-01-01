@@ -22,14 +22,7 @@ export interface BadgeProps extends ComponentPropsWithoutRef<"span"> {
 
 export function Badge({ tone = "neutral", className, children, ...props }: BadgeProps) {
   return (
-    <span
-      className={cn(
-        badgeClass,
-        TONE[tone],
-        className,
-      )}
-      {...props}
-    >
+    <span className={cn(badgeClass, TONE[tone], className)} {...props}>
       {children}
     </span>
   );

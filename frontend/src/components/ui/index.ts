@@ -21,26 +21,44 @@ export {
   type ChipProps,
   type ChipRejectReason,
 } from "./chip";
+export { checkerboard } from "./checkerboard";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
   Dialog,
+  DialogActions,
+  type DialogActionsProps,
   type DialogProps,
   type DialogVariant,
 } from "./dialog";
 export { Disclosure } from "./disclosure";
-export { EmptyState, type EmptyStateProps, LoadingState, Skeleton, Spinner } from "./feedback";
+export {
+  CardGridSkeleton,
+  EmptyState,
+  type EmptyStateProps,
+  LoadingState,
+  Skeleton,
+  Spinner,
+  StatusText,
+  type StatusTone,
+} from "./feedback";
 export {
   Checkbox,
   type CheckboxProps,
+  ColorInput,
+  type ColorInputProps,
   Field,
   FieldLabel,
   fieldClass,
+  FileInput,
+  type FileInputProps,
   Input,
   type InputProps,
   inputClass,
   RadioGroup,
   type RadioOption,
+  RangeInput,
+  type RangeInputProps,
   Select,
   Textarea,
   Toggle,

@@ -128,6 +128,48 @@ export function Dialog({
   );
 }
 
+export interface DialogActionsProps {
+  cancelLabel: string;
+  onCancel: () => void;
+  confirmLabel: string;
+  onConfirm?: () => void;
+  /** Id of the form the confirm button submits. Use it in place of onConfirm. */
+  form?: string;
+  variant?: "danger" | "primary";
+  loading?: boolean;
+  disabled?: boolean;
+}
+
+/** The cancel and confirm pair for a Dialog `footer`. */
+export function DialogActions({
+  cancelLabel,
+  onCancel,
+  confirmLabel,
+  onConfirm,
+  form,
+  variant = "primary",
+  loading = false,
+  disabled = false,
+}: DialogActionsProps) {
+  return (
+    <>
+      <Button variant="secondary" onClick={onCancel} disabled={loading}>
+        {cancelLabel}
+      </Button>
+      <Button
+        variant={variant}
+        type={form ? "submit" : "button"}
+        form={form}
+        onClick={onConfirm}
+        loading={loading}
+        disabled={disabled}
+      >
+        {confirmLabel}
+      </Button>
+    </>
+  );
+}
+
 export interface ConfirmDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -164,18 +206,14 @@ export function ConfirmDialog({
       description={description}
       maxWidth={maxWidth}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={loading}>
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={variant === "danger" ? "danger" : "primary"}
-            onClick={onConfirm}
-            loading={loading}
-          >
-            {confirmLabel}
-          </Button>
-        </>
+        <DialogActions
+          cancelLabel={cancelLabel}
+          onCancel={onClose}
+          confirmLabel={confirmLabel}
+          onConfirm={onConfirm}
+          variant={variant}
+          loading={loading}
+        />
       }
     >
       {children}

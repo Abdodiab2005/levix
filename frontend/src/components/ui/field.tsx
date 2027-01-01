@@ -265,3 +265,94 @@ export const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle
     </div>
   );
 });
+
+export interface RangeInputProps
+  extends Omit<ComponentPropsWithoutRef<"input">, "type" | "value" | "onChange"> {
+  label: ReactNode;
+  value: number;
+  /** Shown in parentheses after the label. */
+  valueText?: string;
+  onValueChange: (value: number) => void;
+}
+
+export const RangeInput = forwardRef<HTMLInputElement, RangeInputProps>(function RangeInput(
+  { label, value, valueText, onValueChange, id, className, ...props },
+  ref,
+) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  return (
+    <div className="flex flex-col">
+      <FieldLabel htmlFor={inputId}>
+        {label}
+        {valueText !== undefined && ` (${valueText})`}
+      </FieldLabel>
+      <input
+        ref={ref}
+        id={inputId}
+        type="range"
+        value={value}
+        onChange={(event) => onValueChange(Number(event.target.value))}
+        className={cn("min-h-12 w-full accent-brand-blue md:min-h-10", className)}
+        {...props}
+      />
+    </div>
+  );
+});
+
+export interface ColorInputProps
+  extends Omit<ComponentPropsWithoutRef<"input">, "type" | "value" | "onChange"> {
+  label?: ReactNode;
+  value: string | undefined;
+  /** Used while `value` is not a #rrggbb colour. */
+  fallback: string;
+  onValueChange: (value: string) => void;
+}
+
+export const ColorInput = forwardRef<HTMLInputElement, ColorInputProps>(function ColorInput(
+  { label, value, fallback, onValueChange, id, className, ...props },
+  ref,
+) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  return (
+    <div className="flex flex-col">
+      {label && <FieldLabel htmlFor={inputId}>{label}</FieldLabel>}
+      <input
+        ref={ref}
+        id={inputId}
+        type="color"
+        value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback}
+        onChange={(event) => onValueChange(event.target.value.toLowerCase())}
+        className={cn("h-12 w-full rounded-xl border border-stroke bg-panel md:h-11", className)}
+        {...props}
+      />
+    </div>
+  );
+});
+
+export interface FileInputProps
+  extends Omit<ComponentPropsWithoutRef<"input">, "type" | "value" | "onChange"> {
+  /** Called with the chosen files. The input is then reset, so the same file can be picked again. */
+  onFiles: (files: File[]) => void;
+}
+
+/** Visually hidden. Open it through a wrapping label or `ref.current.click()`. */
+export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(function FileInput(
+  { onFiles, className, ...props },
+  ref,
+) {
+  return (
+    <input
+      ref={ref}
+      type="file"
+      className={cn("sr-only", className)}
+      onChange={(event) => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = "";
+        if (files.length) onFiles(files);
+      }}
+      {...props}
+    />
+  );
+});

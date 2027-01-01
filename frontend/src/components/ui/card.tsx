@@ -14,11 +14,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   return (
     <div
       ref={ref}
-      className={cn(
-        "rounded-2xl border border-line bg-panel",
-        padded && "p-4 md:p-6",
-        className,
-      )}
+      className={cn("rounded-2xl border border-line bg-panel", padded && "p-4 md:p-6", className)}
       {...props}
     />
   );
@@ -62,7 +58,9 @@ export function CardHeader({
           </div>
         )}
         <div className="min-w-0">
-          <Heading className={cn("break-words tracking-tight text-text-main", headingClasses[level])}>
+          <Heading
+            className={cn("break-words tracking-tight text-text-main", headingClasses[level])}
+          >
             {title}
           </Heading>
           {description && <p className="mt-1 text-sm text-muted">{description}</p>}

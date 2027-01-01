@@ -1,4 +1,5 @@
 // file: frontend/src/components/ui/list-row.tsx
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../utils/cn";
 
@@ -29,6 +30,10 @@ export interface ListRowProps {
   trailing?: ReactNode;
   /** Makes the leading, title and meta area one button. */
   onClick?: () => void;
+  /** Makes the row a choice: tint, check mark and aria-pressed. Needs onClick. */
+  selected?: boolean;
+  /** Disables the onClick button. */
+  disabled?: boolean;
   /** Makes the leading, title and meta area one link. Ignored when onClick is set. */
   href?: string;
   variant?: ListRowVariant;
@@ -44,6 +49,8 @@ export function ListRow({
   meta,
   trailing,
   onClick,
+  selected,
+  disabled,
   href,
   variant = "default",
   as: Component = "div",
@@ -78,8 +85,19 @@ export function ListRow({
   let area: ReactNode;
   if (onClick) {
     area = (
-      <button type="button" onClick={onClick} className={cn(areaClass, interactiveClass)}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={selected}
+        disabled={disabled}
+        className={cn(
+          areaClass,
+          interactiveClass,
+          "disabled:cursor-not-allowed disabled:opacity-50",
+        )}
+      >
         {body}
+        {selected && <Check size={18} className="shrink-0 text-brand-cyan" aria-hidden="true" />}
       </button>
     );
   } else if (href) {
@@ -97,6 +115,7 @@ export function ListRow({
       className={cn(
         "flex flex-col gap-2 py-2.5",
         listRowVariants[variant],
+        selected && "bg-selected",
         className,
       )}
     >

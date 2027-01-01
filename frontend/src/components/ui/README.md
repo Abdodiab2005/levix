@@ -253,6 +253,16 @@ Per-row settings stay as `Select` (with `SaveField`) or `Toggle`. A list filter 
 </Field>
 ```
 
+### RangeInput / ColorInput / FileInput
+
+`RangeInput` is a labelled slider (`value`, `valueText`, `onValueChange(number)`). `ColorInput` is a swatch that shows `fallback` while `value` is not `#rrggbb`. `FileInput` is a hidden picker: `onFiles(files)` receives the selection and the input resets.
+
+```tsx
+<RangeInput label={t("zoom")} valueText={zoom.toFixed(2)} min={1} max={4} step={0.01} value={zoom} onValueChange={setZoom} />
+<ColorInput aria-label={t("customColor")} value={background} fallback={DEFAULT_COLOR} onValueChange={setBackground} />
+<FileInput ref={picker} accept=".levixbak" aria-label={t("backupChooseFile")} onFiles={([file]) => upload(file)} />
+```
+
 ### SaveField / useSavedValue / FormActions / useDirtyForm
 
 Settings that the operator types or picks do not save on blur or on every change. A `Toggle` still applies immediately — that is what a switch means.
@@ -327,6 +337,14 @@ The backdrop of `Dialog`, the `Popover` sheet and the phone drawer. `label` is i
 
 ```tsx
 <Scrim className="fixed z-40" label={t("closeNavigation")} onClick={close} />
+```
+
+### DialogActions
+
+The cancel and confirm pair for a `Dialog` footer when `ConfirmDialog` does not fit: a form to submit (`form`), a confirm that can be `disabled`, or a long editor. `ConfirmDialog` uses it.
+
+```tsx
+<Dialog isOpen={open} onClose={close} title={t("mergeTitle")} footer={<DialogActions cancelLabel={t("cancel")} onCancel={close} confirmLabel={t("confirmMerge")} onConfirm={merge} disabled={!target} loading={busy} />}>
 ```
 
 ### Popover
@@ -448,6 +466,23 @@ A `<time>` whose text comes from `Intl.RelativeTimeFormat` in the active languag
 
 Set `kind="empty"` for no records, `kind="no-results"` for an empty search/filter, or `kind="error"` for a failed load. Each has a translated default title; `title` overrides it. Pass at most one `action` (Create, Clear filters, or Retry). Render the empty state outside any min-width table wrapper so it fits mobile screens.
 
+### CardGridSkeleton / StatusText
+
+`CardGridSkeleton` is the loading state of a card list (`leading` adds the avatar block, `count` defaults to 4). `StatusText` is one line of error or status text (`tone`: `danger` | `warn` | `ok` | `info` | `muted`); `danger` is an alert, the others are a status. Use `Callout` for a boxed notice.
+
+```tsx
+{loading && <CardGridSkeleton leading />}
+{error && <StatusText>{error}</StatusText>}
+```
+
+### checkerboard
+
+Class strings for the transparency backdrop: `tile` (16px), `preview` (20px), `canvas` (16 squares across).
+
+```tsx
+<img src={src} alt="" className={cn("size-full object-contain", checkerboard.tile)} />
+```
+
 ### Pagination / usePagination
 
 `<Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} label={optionalAccessibleLabel} />` shows a count even for one page, and hides the controls when there is only one page. Its arrows follow RTL. Server-paged screens can use it directly.
@@ -506,7 +541,7 @@ A compact metric tile designed for a 2-column mobile grid (`grid-cols-2`). Displ
 
 ### ListRow
 
-A compact list row for dense collections (Needs Attention items, Auto Reply chat targets, message templates). Accepts leading icons or avatars, a `title`, an optional `titleLines` (`1` | `2` | `3` | `"none"`, default `2`; pass `"none"` to expand the full title), an optional `meta` line, and an optional `trailing` slot for action buttons or badges. Supports `as="li"` or `as="div"`, and optional `onClick` / `href` for interactive rows. `variant`: `default` | `raised` | `ghost`.
+A compact list row for dense collections (Needs Attention items, Auto Reply chat targets, message templates). Accepts leading icons or avatars, a `title`, an optional `titleLines` (`1` | `2` | `3` | `"none"`, default `2`; pass `"none"` to expand the full title), an optional `meta` line, and an optional `trailing` slot for action buttons or badges. Supports `as="li"` or `as="div"`, and optional `onClick` / `href` for interactive rows. With `onClick`, `selected` makes it a choice (tint, check mark, `aria-pressed`) and `disabled` blocks it: `<ListRow variant="ghost" title={name} selected={id === value} onClick={() => pick(id)} />`. `variant`: `default` | `raised` | `ghost`.
 
 ```tsx
 <ListRow

@@ -55,8 +55,7 @@ export function StatTile({
   const sharedClassName = cn(
     "flex min-w-0 flex-col gap-1 rounded-2xl border p-3 text-start transition-colors sm:p-4",
     statTileVariants[variant],
-    (onClick || href) &&
-      "cursor-pointer hover:border-stroke hover:bg-panel-hover",
+    (onClick || href) && "cursor-pointer hover:border-stroke hover:bg-panel-hover",
     className,
   );
 
