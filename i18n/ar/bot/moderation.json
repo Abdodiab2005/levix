@@ -1,4 +1,7 @@
 {
+  "duplicate.label": "رسالة مكررة",
+  "moderationAction.duplicate": "سبق نشر هذه الرسالة في المجموعة.",
+  "moderationSummary.duplicate": "• منع التكرار لمدة {hours} ساعة، بدءًا من {minLength} حرفًا. الإجراء: {action}.",
   "moderationSummary.photos": "الصور",
   "moderationSummary.videos": "الفيديو",
   "moderationSummary.voiceNotes": "الصوتيات",

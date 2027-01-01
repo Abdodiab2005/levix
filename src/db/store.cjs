@@ -232,6 +232,11 @@ function getGroupSettings(groupId) {
 }
 
 function saveGroupSettings(groupId, settings) {
+  const previous = getGroupSettings(groupId).antiduplicate;
+  const next = settings?.antiduplicate;
+  if (previous?.enabled && (!next?.enabled || previous.hours !== next.hours || previous.minLength !== next.minLength)) {
+    q("DELETE FROM duplicate_fingerprints WHERE group_id = ?").run(groupId);
+  }
   q(
     `INSERT INTO group_settings (group_id, settings) VALUES (?, ?)
      ON CONFLICT(group_id) DO UPDATE SET settings = excluded.settings`,
@@ -289,6 +294,7 @@ function clearGroupDirectory() {
 }
 
 function clearGroupSettings() {
+  q("DELETE FROM duplicate_fingerprints").run();
   q("DELETE FROM group_settings").run();
 }
 

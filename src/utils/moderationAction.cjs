@@ -44,6 +44,7 @@ const RULE_FEATURE = {
   media: "media",
   forward: "antiforward",
   spam: "antispam",
+  duplicate: "antiduplicate",
   warn: "manual",
 };
 const ACTION_RANK = { DELETE: 1, WARN: 2, KICK: 3 };
@@ -144,6 +145,8 @@ function ruleNotice({
       lines.push(
         t("bot.moderation.moderationAction.mediaNotAllowed", { label }),
       );
+    } else if (rule === "duplicate") {
+      lines.push(t("bot.moderation.moderationAction.duplicate"));
     } else if (rule === "forward") {
       lines.push(t("bot.moderation.moderationAction.forwardsNotAllowed"));
     } else if (rule === "forbidden") {
@@ -453,7 +456,7 @@ async function enforceHits(sock, opts) {
   const botAdmin = isBotAdminInGroupSync(meta, sock);
   const actor = opts.actorJid || systemActor(sock);
   const shouldDelete = hits.some(
-    (hit) => hit.rule === "link" || hit.rule === "media" || hit.rule === "forward" || hit.rule === "forbidden",
+    (hit) => hit.rule === "link" || hit.rule === "media" || hit.rule === "forward" || hit.rule === "duplicate" || hit.rule === "forbidden",
   );
 
   if (accountEpochMoved(epoch)) return idleResult();
@@ -489,7 +492,8 @@ async function enforceHits(sock, opts) {
       repeatPoints += added;
     }
     const effective = effectivePoints(events, policy, now);
-    const decision = decideOutcome({
+    const silentDuplicate = primary.rule === "duplicate" && primary.action === "DELETE";
+    const decision = silentDuplicate ? "delete" : decideOutcome({
       policy,
       immediate: primary.action,
       effective,
@@ -590,7 +594,7 @@ async function enforceHits(sock, opts) {
   const sendNeedAdmin = converted;
   const sendRule =
     committed.decision === "warn" ||
-    committed.decision === "delete" ||
+    (committed.decision === "delete" && committed.rule !== "duplicate") ||
     (committed.wantKick && committed.botAdmin) ||
     announceFlag ||
     sendNeedAdmin;

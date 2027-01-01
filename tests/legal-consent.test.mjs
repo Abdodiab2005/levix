@@ -33,7 +33,7 @@ const bundled = require("./src/legal/bundled/en.json");
 // Computed from canonicalJson + sha256 of src/legal/bundled/en.json (same
 // algorithm as documentHash). A mismatch means the text changed.
 const PINNED_BUNDLED_EN_SHA256 =
-  "51a92cd516b78df8176aa30914515f3671d86ae941afc05a3ef7068650e782f9";
+  "f114228c90a47461009267a03705411cfa7716861d16c27b8a75946097768636";
 
 function cloneDoc() {
   return JSON.parse(JSON.stringify(bundled));
@@ -313,8 +313,21 @@ section("consentStatus and recordAcceptance");
     terms.documentFor = originalDocumentFor;
   }
 
+  equal("REASONS has no APP_UPDATED", Object.hasOwn(consent.REASONS, "APP_UPDATED"), false);
+
   store.saveBotSetting(consent.KEY, validRecord({ appVersion: "0.0.1" }));
-  equal("another appVersion", consent.consentStatus().reason, "app_updated");
+  const olderAppStatus = consent.consentStatus();
+  equal("another appVersion stays ok", olderAppStatus.ok, true);
+  equal("another appVersion reason is null", olderAppStatus.reason, null);
+
+  store.saveBotSetting(consent.KEY, validRecord({ appVersion: "" }));
+  equal("empty appVersion fails closed", consent.consentStatus().reason, "terms_not_accepted");
+
+  store.saveBotSetting(consent.KEY, validRecord({ appVersion: 123 }));
+  equal("non-string appVersion fails closed", consent.consentStatus().reason, "terms_not_accepted");
+
+  store.saveBotSetting(consent.KEY, "corrupt-record");
+  equal("non-object record fails closed", consent.consentStatus().reason, "terms_not_accepted");
 
   store.saveBotSetting(consent.KEY, validRecord({ schema: 2 }));
   equal("wrong schema", consent.consentStatus().reason, "terms_not_accepted");
@@ -624,20 +637,28 @@ function childDetail(run) {
     equal("ordinary restart keeps acceptance", consent.consentStatus().ok, true);
 
     consent._setAppVersionForTests("5.0.0");
-    equal("desktop package update is app_updated", consent.consentStatus().reason, "app_updated");
+    equal("desktop package update stays ok", consent.consentStatus().ok, true);
+    equal("desktop package update reason is null", consent.consentStatus().reason, null);
+    equal(
+      "desktop package update does not rewrite the record",
+      store.getBotSetting(consent.KEY).appVersion,
+      "4.9.2",
+    );
 
     acceptAs("4.9.2");
     consent._setAppVersionForTests("4.9.2+android.69");
+    equal("plain record read by an android build stays ok", consent.consentStatus().ok, true);
     equal(
-      "plain record read by an android build is app_updated",
+      "plain record read by an android build has null reason",
       consent.consentStatus().reason,
-      "app_updated",
+      null,
     );
 
     acceptAs("4.9.2+android.69");
     equal("android restart keeps the same versionCode", consent.consentStatus().reason, null);
     consent._setAppVersionForTests("4.9.2+android.70");
-    equal("android versionCode bump is app_updated", consent.consentStatus().reason, "app_updated");
+    equal("android versionCode bump stays ok", consent.consentStatus().ok, true);
+    equal("android versionCode bump has null reason", consent.consentStatus().reason, null);
     equal(
       "a versionCode bump does not rewrite the record",
       store.getBotSetting(consent.KEY).appVersion,
@@ -646,7 +667,8 @@ function childDetail(run) {
 
     acceptAs("4.9.2+android.70");
     consent._setAppVersionForTests("4.9.2+android.69");
-    equal("android versionCode downgrade is app_updated", consent.consentStatus().reason, "app_updated");
+    equal("android versionCode downgrade stays ok", consent.consentStatus().ok, true);
+    equal("android versionCode downgrade has null reason", consent.consentStatus().reason, null);
 
     writeFileSync(join(invalidRoot, "levix-build.json"), "{");
     const invalidStatus = probeBody(invalidRoot, "status");

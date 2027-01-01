@@ -30,7 +30,6 @@ class WhatsAppReasonTextTest {
         "consent_accepted" to Key.NONE,
         "terms_not_accepted" to Key.NONE,
         "terms_changed" to Key.NONE,
-        "app_updated" to Key.NONE,
         "consent_unreadable" to Key.NONE,
         "manual" to Key.NONE,
         "dashboard" to Key.NONE,

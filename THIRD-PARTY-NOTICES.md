@@ -200,7 +200,7 @@ distribution is worth a sentence rather than a shrug.
 `baileys-core` 0.6.2 is the Rust/WebAssembly Signal core that Baileys 7.4.0
 runs on. It is MIT, and it ships its own
 `node_modules/baileys-core/THIRD_PARTY_LICENSES.md` with the full text for
-every crate it links, 4225 lines of it. That file travels with the package in
+every crate it links, 4190 lines of it. That file travels with the package in
 the npm tarball and the Docker image; the SEA carries the two `.wasm` modules
 and this notice points at the package for the rest.
 

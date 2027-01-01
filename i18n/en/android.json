@@ -286,7 +286,7 @@
   "home_unknown": "Checking assistant status",
   "home_unknown_body": "The engine is ready, but WhatsApp status is not confirmed. Open Connection to check it.",
   "home_terms": "Accept the Terms to connect",
-  "home_terms_body": "Levix is waiting for you to accept the Terms of Use and Privacy Notice. This appears on first use, when the Terms change, and after an app update. WhatsApp connects once you accept.",
+  "home_terms_body": "Levix is waiting for you to accept the Terms of Use and Privacy Notice. This appears on first use and when the Terms change. WhatsApp connects once you accept.",
   "home_review_terms": "Review Terms",
   "home_linking": "Connecting WhatsApp…",
   "home_linking_body": "The engine is ready. Waiting for WhatsApp to confirm the connection.",

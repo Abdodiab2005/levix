@@ -784,6 +784,71 @@ const { handleGroupModeration } = await import("../src/handlers/message.handler.
 const forwardCommand = require("./src/commands/group/antiforward.cjs");
 const forwardedText = { extendedTextMessage: { text: "hello", contextInfo: { isForwarded: true } } };
 
+section("exact group duplicates use one moderation decision across members");
+{
+  const id = "120363-duplicates@g.us";
+  const { sock, meta, sent, kicks } = makeSock();
+  const text = "نتيجة المباراة النهائية بعد انتهاء الوقت الإضافي للفريقين 2-1";
+  const members = Array.from({ length: 5 }, (_, i) => `20133333333${i}@s.whatsapp.net`);
+  for (const jid of members) meta.participants.push({ id: jid, admin: null });
+  cache(id, meta);
+  const post = (key, who, body = text) =>
+    withId(id, key, { text: body, participant: who, participantAlt: who });
+  const run = (msg) => handleGroupModeration(sock, msg, store.accountEpoch());
+  const configure = (action) => store.saveGroupSettings(id, {
+    antiduplicate: { enabled: true, hours: 6, minLength: 50, action },
+  });
+  await run(post("disabled", members[0]));
+  configure("DELETE");
+  await run(post("admin", ADMIN_PN));
+  await run({ ...post("recovered", members[1]), [Symbol.for("levix.recoveredDelivery")]: true });
+  const batch = members.map((who, i) => post(`news-${i}`, who));
+  await Promise.all(batch.map(run));
+  equal("five members, one original and four silent deletions", sent.length, 4);
+  ok("original stays", sent.every((item) => item.delete && item.delete.id !== "news-0"));
+  await run(batch[0]);
+  await run(batch[1]);
+  await run(post("admin-copy", ADMIN_PN));
+  await run(post("updated-score", members[3], text.replace("2-1", "3-1")));
+  await run(post("short1", members[1], "إيه"));
+  await run(post("short2", members[2], "إيه"));
+  await run(post("emoji1", members[1], "⚽".repeat(60)));
+  await run(post("emoji2", members[2], "⚽".repeat(60)));
+  equal("replays, admins, score changes and short or emoji-only posts pass", sent.length, 4);
+  equal("delete only does not warn", store.getUserWarnings(id, members[1]).length, 0);
+  configure("WARN");
+  const copy = post("warn-copy", members[2]);
+  copy.message = { imageMessage: { caption: text } };
+  await run(copy);
+  await run(copy);
+  equal("caption shares text, retry counts once", store.getUserWarnings(id, members[2]).length, 1);
+  equal("one extra delete for the caption", sent.filter((item) => item.delete).length, 5);
+  await enforceHits(sock, { msg: post("spam-hit", members[2]), groupMetadata: meta,
+    hits: [{ rule: "spam", action: "WARN" }] });
+  equal("same counter as spam", store.getUserWarnings(id, members[2]).length, 2);
+  configure("KICK");
+  await run(post("kick-copy", members[4]));
+  equal("kick removes only the sender of the copy", kicks[0]?.users[0], members[4]);
+  equal("kick deletes too", sent.filter((item) => item.delete).length, 6);
+
+  const { detectDuplicate } = require("./src/services/antiDuplicate.cjs");
+  const { q, sweepExpired } = require("./src/db/db.cjs");
+  const rows = () => q("SELECT COUNT(*) AS n FROM duplicate_fingerprints WHERE group_id=?").get(id).n;
+  const config = store.getGroupSettings(id);
+  store.saveGroupSettings(id, { antiduplicate: { enabled: false } });
+  equal("disable clears all references", rows(), 0);
+  configure("DELETE");
+  const now = Date.now();
+  const ttl = 6 * 3600000;
+  equal("after re-enable the first message stays", detectDuplicate(batch[0], config, now), null);
+  equal("isolated by group", detectDuplicate(withId("elsewhere@g.us", "x", { text }), config, now), null);
+  equal("window active before expiry", detectDuplicate(batch[1], config, now + ttl - 1)?.rule, "duplicate");
+  equal("copy did not extend expiry", detectDuplicate(batch[2], config, now + ttl), null);
+  q("UPDATE duplicate_fingerprints SET expires_at=0 WHERE group_id=?").run(id);
+  sweepExpired();
+  equal("expired rows swept", rows(), 0);
+}
+
 section("anti-forward detection and tracking");
 {
   const { detectForward } = forwardCommand;
@@ -1547,6 +1612,20 @@ section("the command and the panel persist the same limit");
     return { status: response.status, json: await response.json() };
   }
   try {
+    const duplicateGroup = "120363-duplicate-panel@g.us";
+    const edit = (antiduplicate) => call("PATCH", `/groups/${encodeURIComponent(duplicateGroup)}`, { antiduplicate });
+    const enabled = await edit({ enabled: true });
+    equal("group duplicate defaults", enabled.json.group?.antiduplicate?.hours, 6);
+    equal("default action", enabled.json.group?.antiduplicate?.action, "DELETE");
+    equal("default minimum", enabled.json.group?.antiduplicate?.minLength, 50);
+    const custom = await edit({ hours: 24, minLength: 30, action: "WARN" });
+    equal("partial update keeps enabled", custom.json.group?.antiduplicate?.enabled, true);
+    equal("preview lists the configured minimum", custom.json.group?.moderation_summary?.en.includes("30 characters"), true);
+    for (const bad of [{ enabled: "true" }, { action: "BAN" }, { hours: 0 }, { hours: 25 },
+      { minLength: 0 }, { minLength: 3.5 }, [], null, { unknown: true }]) {
+      equal("invalid duplicate patch refused", (await edit(bad)).status, 400);
+    }
+    equal("invalid patches preserve settings", store.getGroupSettings(duplicateGroup).antiduplicate.hours, 24);
     const cmdGroup = "120363-policy-cmd@g.us";
     const apiGroup = "120363-policy-api@g.us";
     const badGroup = "120363-policy-bad@g.us";
