@@ -69,6 +69,9 @@ object NodeRuntime {
     @Volatile
     private var process: Process? = null
 
+    private var latestNetworkOnline: Boolean? = null
+    private var sentNetworkOnline: Boolean? = null
+
     @Volatile
     var unexpectedExitListener: ((Int) -> Unit)? = null
 
@@ -118,7 +121,11 @@ object NodeRuntime {
             live.destroyForcibly()
         }
         synchronized(lock) {
-            if (process === live) process = null
+            if (process === live) {
+                process = null
+                sentNetworkOnline = null
+            }
+            latestNetworkOnline = null
         }
     }
 
@@ -128,18 +135,27 @@ object NodeRuntime {
     }
 
     fun setNetworkOnline(online: Boolean) {
-        val cmd = if (online) "network online\n" else "network offline\n"
-        val live: Process?
         synchronized(lock) {
-            live = process
+            latestNetworkOnline = online
+            val live = process
+            if (live == null || !live.isAlive) return
+            if (sentNetworkOnline == online) return
+            if (writeNetworkCommandLocked(live, online)) {
+                sentNetworkOnline = online
+            }
         }
-        if (live == null || !live.isAlive) return
-        try {
-            live.outputStream.write(cmd.toByteArray(StandardCharsets.UTF_8))
-            live.outputStream.flush()
+    }
+
+    private fun writeNetworkCommandLocked(child: Process, online: Boolean): Boolean {
+        val cmd = if (online) "network online\n" else "network offline\n"
+        return try {
+            child.outputStream.write(cmd.toByteArray(StandardCharsets.UTF_8))
+            child.outputStream.flush()
             HostLog.event("node stdin: ${cmd.trim()}")
+            true
         } catch (e: Exception) {
             HostLog.event("failed to write to node stdin: ${e.message}")
+            false
         }
     }
 
@@ -153,18 +169,22 @@ object NodeRuntime {
         }
         mainHandler.post { HostState.markNodeStarting() }
         val appDir = LevixAppBundle.ensure(app)
-        if (HostNetwork.awaitValidated(app, 8_000L)) {
+        val initialOnline = synchronized(lock) { latestNetworkOnline } ?: HostNetwork.isValidated(app)
+        if (initialOnline) {
             HostLog.event("node start: network validated")
         } else {
-            HostLog.event("node start: starting without validated network")
+            HostLog.event("node start: network not validated; starting Node with WhatsApp paused")
         }
         val boot = File(appDir, LevixAppBundle.BOOT_FILE)
         val dataDir = LevixAppBundle.dataDir(app)
-        // The install channel is an internal boot fact, not a setting: only a
-        // package installed by Google Play receives the flag. The backend
-        // still requires the existing LEVIX_ANDROID marker beside it.
+        // Boot facts (not operator settings): install channel and initial
+        // validated-network state. Only a package installed by Google Play
+        // receives --levix-play-install; --levix-network-offline prevents
+        // WhatsApp from dialling before DNS/TLS work while letting Node and
+        // the panel start immediately.
         val args = mutableListOf(binary.absolutePath, boot.absolutePath)
         if (PlayExperience.installedByPlay(app)) args.add("--levix-play-install")
+        if (!initialOnline) args.add("--levix-network-offline")
         val builder = ProcessBuilder(args)
             .directory(appDir)
             .redirectErrorStream(true)
@@ -190,6 +210,11 @@ object NodeRuntime {
         }
         synchronized(lock) {
             process = started
+            sentNetworkOnline = initialOnline
+            val currentOnline = latestNetworkOnline ?: HostNetwork.isValidated(app)
+            if (currentOnline != initialOnline && writeNetworkCommandLocked(started, currentOnline)) {
+                sentNetworkOnline = currentOnline
+            }
         }
         HostLog.event("node started")
         Thread({ pumpOutput(started) }, "levix-node-out").apply { isDaemon = true }.start()
@@ -317,7 +342,10 @@ object NodeRuntime {
             -1
         }
         synchronized(lock) {
-            if (process === child) process = null
+            if (process === child) {
+                process = null
+                sentNetworkOnline = null
+            }
         }
         val user = stopping.getAndSet(false)
         if (user) {

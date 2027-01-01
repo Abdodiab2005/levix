@@ -443,6 +443,64 @@ if (python.status !== 0) {
       const leftovers = readdirSync(root).filter((name) => name.startsWith(".levix-extract-"));
       equal("the extract temp dir is removed", leftovers.join(" "), "");
     }
+
+    section("filtered libicudata replacement helper and ICU filter config");
+    {
+      const replaceCheck = spawnSync(
+        "python3",
+        [
+          "-B",
+          "-c",
+          `
+import importlib.util, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("node_runtime_archive", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+root = Path(sys.argv[2])
+usr_lib = mod.termux_usr(root / "extract") / "lib"
+usr_lib.mkdir(parents=True)
+orig = usr_lib / "libicudata.so.78.3"
+orig.write_bytes(b"\\x7fELF" + b"A" * 100)
+os.symlink("libicudata.so.78.3", usr_lib / "libicudata.so.78")
+os.symlink("libicudata.so.78.3", usr_lib / "libicudata.so")
+icu_dir = root / "icu"
+(icu_dir / "aarch64").mkdir(parents=True)
+filtered = b"\\x7fELF" + b"B" * 20
+(icu_dir / "aarch64" / "libicudata.so.78.3").write_bytes(filtered)
+orig_sz, filt_sz = mod.replace_icudata(root / "extract", "aarch64", icu_dir)
+assert orig_sz == 104 and filt_sz == 24
+assert orig.read_bytes() == filtered
+assert os.readlink(usr_lib / "libicudata.so.78") == "libicudata.so.78.3"
+assert "rebuilt from upstream ICU 78.3 source" in mod.license_readme(filtered_icu=True)
+assert "unmodified Termux builds" in mod.license_readme(filtered_icu=False)
+`,
+          SCRIPT,
+          join(root, "icu-replace"),
+        ],
+        { encoding: "utf8" },
+      );
+      ok("replace_icudata swaps ELF bytes and preserves symlinks", replaceCheck.status === 0, replaceCheck.stderr);
+
+      const filterCfg = JSON.parse(
+        readFileSync(join(ROOT, "android", "scripts", "icu-filter.json"), "utf8"),
+      );
+      const locales = filterCfg.localeFilter?.includelist ?? [];
+      for (const locale of ["en", "en_001", "en_GB", "en_US", "ar", "ar_EG", "es", "es_419", "pt", "pt_BR"]) {
+        ok(`icu-filter.json includes ${locale}`, locales.includes(locale));
+      }
+      equal("brkitr_dictionaries excluded", filterCfg.featureFilters?.brkitr_dictionaries, "exclude");
+      equal("rbnf_tree excluded", filterCfg.featureFilters?.rbnf_tree, "exclude");
+      equal("translit excluded", filterCfg.featureFilters?.translit, "exclude");
+      equal("unames excluded", filterCfg.featureFilters?.unames, "exclude");
+      ok(
+        "conversion_mappings keeps Arabic and Western legacy converters",
+        Array.isArray(filterCfg.featureFilters?.conversion_mappings?.includelist) &&
+          filterCfg.featureFilters.conversion_mappings.includelist.some((p) => p.includes("9448")) &&
+          filterCfg.featureFilters.conversion_mappings.includelist.some((p) => p.includes("1089")) &&
+          filterCfg.featureFilters.conversion_mappings.includelist.some((p) => p.includes("5348")),
+      );
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
