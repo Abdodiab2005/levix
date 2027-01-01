@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { cn } from "../../utils/cn";
 
 const listRowVariants = {
-  default: "border-line bg-panel",
-  raised: "border-line bg-panel-raised/40",
-  ghost: "border-transparent bg-transparent",
+  // Flat row with a separator. raised is a tinted group, ghost has neither.
+  default: "border-b border-line px-1 last:border-b-0",
+  raised: "rounded-xl bg-panel-raised px-3",
+  ghost: "px-1",
 } as const;
 
 const titleLineClasses = {
@@ -60,20 +61,19 @@ export function ListRow({
         {/* Two lines by default so a long name stays readable; "none" expands in full. */}
         <span
           className={cn(
-            "break-words text-sm font-semibold text-text-main",
+            "break-words text-sm font-bold text-text-main",
             titleLineClasses[titleLines],
           )}
         >
           {title}
         </span>
-        {meta && <span className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{meta}</span>}
+        {meta && <span className="mt-0.5 line-clamp-2 break-words text-sm text-muted">{meta}</span>}
       </span>
     </>
   );
 
-  const areaClass = "flex min-h-10 min-w-0 flex-1 items-center gap-3 text-start";
-  const interactiveClass =
-    "-m-1 rounded-lg p-1 transition-colors hover:bg-panel-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50";
+  const areaClass = "flex min-h-12 min-w-0 flex-1 items-center gap-3 text-start";
+  const interactiveClass = "-m-1 rounded-lg p-1 transition-colors hover:bg-panel-hover";
 
   let area: ReactNode;
   if (onClick) {
@@ -95,7 +95,7 @@ export function ListRow({
   return (
     <Component
       className={cn(
-        "flex flex-col gap-2 rounded-xl border p-3",
+        "flex flex-col gap-2 py-2.5",
         listRowVariants[variant],
         className,
       )}

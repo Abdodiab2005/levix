@@ -14,7 +14,7 @@ export function Avatar({
   const [failed, setFailed] = useState(false);
   const initial = Array.from(name.trim())[0]?.toUpperCase();
   return (
-    <span className="relative inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-blue/10 text-lg font-bold text-brand-cyan">
+    <span className="relative inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-selected text-lg font-bold text-brand-cyan">
       <span aria-hidden>{initial || icon}</span>
       {src && !failed && (
         <img

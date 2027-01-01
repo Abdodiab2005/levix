@@ -23,7 +23,7 @@ import { cn } from "../utils/cn";
 import { officialLinks, openOfficialLink } from "../utils/officialLinks";
 import { dailyPlaces, manageViews, placeFor } from "../utils/panelNavigation";
 import { accessFromStatus } from "../utils/plusAccess";
-import { Button, CrownIcon, IconButton, PlusBadge, useFocusTrap } from "./ui";
+import { Button, CrownIcon, IconButton, PlusBadge, Scrim, useFocusTrap } from "./ui";
 
 export type ViewTab =
   | "overview"
@@ -121,7 +121,7 @@ export const Sidebar: FC<SidebarProps> = ({
         <Button
           key={place.label}
           aria-current={active ? "page" : undefined}
-          variant={active ? "primary" : "ghost"}
+          variant="ghost"
           size={mobile ? "sm" : "md"}
           className={mobile ? mobileItem : "w-full justify-start"}
           icon={<Icon size={20} />}
@@ -136,12 +136,11 @@ export const Sidebar: FC<SidebarProps> = ({
   return (
     <>
       {isOpenMobile && (
-        <button
-          type="button"
+        <Scrim
           tabIndex={-1}
-          className="fixed inset-0 z-40 cursor-default border-0 bg-black/60 p-0 backdrop-blur-sm md:hidden"
+          className="fixed z-40 md:hidden"
           onClick={onCloseMobile}
-          aria-label={t("closeNavigation")}
+          label={t("closeNavigation")}
         />
       )}
       <aside
@@ -152,7 +151,7 @@ export const Sidebar: FC<SidebarProps> = ({
         data-overlay={isOpenMobile ? "dialog" : undefined}
         aria-modal={isOpenMobile || undefined}
         className={cn(
-          "fixed start-0 top-0 bottom-0 z-50 flex w-72 shrink-0 flex-col overflow-y-auto border-e border-line bg-panel pb-[env(safe-area-inset-bottom)] transition-transform duration-200 ease-out",
+          "fixed start-0 top-0 bottom-0 z-50 flex w-72 shrink-0 flex-col overflow-y-auto border-e border-line bg-rail pb-[env(safe-area-inset-bottom)] transition-transform duration-200 ease-out",
           "md:sticky md:z-auto md:h-screen md:w-64 md:supports-[height:100dvh]:h-dvh",
           isOpenMobile
             ? "translate-x-0"
@@ -162,14 +161,14 @@ export const Sidebar: FC<SidebarProps> = ({
       >
         <div className="flex items-center justify-between border-b border-line p-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-panel-raised shadow-md">
+            <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-panel">
               <img src="/brand/mark.svg" alt={brand.name} className="size-6" />
               {plusActive && (
                 <span
                   role="img"
                   aria-label={t("navPlusActiveLabel")}
                   title={t("navPlusActiveLabel")}
-                  className="absolute -top-1.5 -end-1.5 flex size-5 items-center justify-center rounded-full border border-line bg-panel text-brand-purple shadow-sm"
+                  className="absolute -top-1.5 -end-1.5 flex size-5 items-center justify-center rounded-full border border-line bg-panel text-brand-purple"
                 >
                   <CrownIcon size={12} />
                 </span>
@@ -192,7 +191,7 @@ export const Sidebar: FC<SidebarProps> = ({
 
         <nav className="min-h-20 flex-1 space-y-1 overflow-y-auto p-3" data-tour="sidebar-nav">
           {renderPlaces(false)}
-          <h2 className="px-3 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wider text-faint">
+          <h2 className="px-3 pt-4 pb-1 text-xs font-bold uppercase tracking-wider text-faint">
             {t("manage")}
           </h2>
           {manageViews(plusAvailable).map((view) => {
@@ -201,7 +200,7 @@ export const Sidebar: FC<SidebarProps> = ({
             return (
               <Button
                 key={view}
-                variant={active ? "primary" : "ghost"}
+                variant="ghost"
                 className="w-full justify-start"
                 icon={<Icon size={20} />}
                 aria-current={active ? "page" : undefined}
@@ -240,13 +239,13 @@ export const Sidebar: FC<SidebarProps> = ({
         </div>
 
         <div className="flex flex-col gap-2.5 border-t border-line p-4 text-xs text-faint">
-          <div className="flex items-center justify-between text-[11px] text-muted">
+          <div className="flex items-center justify-between text-xs text-muted">
             <span className="font-mono">{brand.version ? `v${brand.version}` : ""}</span>
             <span className="flex items-center gap-1.5">
               <Shield size={14} className="text-brand-cyan" /> Local-first
             </span>
           </div>
-          <div className="truncate text-[11px] text-muted">
+          <div className="truncate text-xs text-muted">
             &copy; {brand.copyrightYear || 2026}{" "}
             <a
               href={officialLinks.portfolio}
@@ -285,7 +284,8 @@ export const Sidebar: FC<SidebarProps> = ({
         {renderPlaces(true)}
         <Button
           size="sm"
-          variant={currentPlace ? "ghost" : "primary"}
+          variant="ghost"
+          aria-current={currentPlace ? undefined : "true"}
           className={mobileItem}
           icon={<Menu size={20} />}
           aria-controls="panel-sidebar"

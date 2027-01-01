@@ -12,7 +12,7 @@ export function Spinner({ className, label }: { className?: string; label?: stri
       <span
         aria-hidden
         className={cn(
-          "size-4 shrink-0 rounded-full border-2 border-brand-blue border-t-transparent animate-spin",
+          "size-4 shrink-0 rounded-full border-2 border-brand-cyan border-t-transparent animate-spin",
           className,
         )}
       />
@@ -68,11 +68,11 @@ export function EmptyState({
     <div
       role={kind === "error" ? "alert" : undefined}
       className={cn(
-        "flex flex-col items-center justify-center gap-2 px-4 py-12 text-center sm:py-16",
+        "flex flex-col items-center justify-center gap-2 rounded-2xl bg-panel-raised px-4 py-12 text-center sm:py-16",
         className,
       )}
     >
-      {icon && <div className="text-muted">{icon}</div>}
+      {icon && <div className="text-brand-cyan">{icon}</div>}
       {(title || defaultTitle) && (
         <p className="text-base font-bold text-text-main">{title ?? defaultTitle}</p>
       )}

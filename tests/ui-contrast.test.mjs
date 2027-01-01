@@ -88,7 +88,8 @@ const palettes = {
 
 export function resolveToken(token, theme) {
   const themeProp = `--color-${token}`;
-  const themeVal = themeBlock[themeProp];
+  // A theme block may override a literal @theme colour.
+  const themeVal = palettes[theme]?.[themeProp] ?? themeBlock[themeProp];
   if (!themeVal) {
     throw new Error(`Token "${token}" (${themeProp}) not found in @theme block`);
   }
@@ -105,8 +106,18 @@ export function resolveToken(token, theme) {
   return raw;
 }
 
-const tokens = ["ok", "warn", "danger", "info", "muted", "faint", "text-main"];
-const surfaces = ["panel", "panel-raised"];
+const tokens = [
+  "ok",
+  "warn",
+  "danger",
+  "info",
+  "muted",
+  "faint",
+  "text-main",
+  "brand-cyan",
+  "brand-purple",
+];
+const surfaces = ["bg", "rail", "panel", "panel-raised", "panel-hover"];
 
 section("WCAG relative luminance formula and hex handling");
 equal("pure black luminance is 0", relativeLuminance("#000000"), 0);
@@ -126,17 +137,17 @@ equal("--color-warn references var(--warn)", themeBlock["--color-warn"], "var(--
 equal("--color-danger references var(--danger)", themeBlock["--color-danger"], "var(--danger)");
 equal("--color-info references var(--info)", themeBlock["--color-info"], "var(--info)");
 
-equal("dark theme (:root) --ok is #10b981", rootBlock["--ok"], "#10b981");
-equal("dark theme (:root) --warn is #f59e0b", rootBlock["--warn"], "#f59e0b");
-equal("dark theme (:root) --danger is #f87171", rootBlock["--danger"], "#f87171");
-equal("dark theme (:root) --info is #60a5fa", rootBlock["--info"], "#60a5fa");
+equal("dark theme (:root) --ok is #63e0b6", rootBlock["--ok"], "#63e0b6");
+equal("dark theme (:root) --warn is #ffbb7b", rootBlock["--warn"], "#ffbb7b");
+equal("dark theme (:root) --danger is #ff9aac", rootBlock["--danger"], "#ff9aac");
+equal("dark theme (:root) --info is #91baff", rootBlock["--info"], "#91baff");
 
-equal('light theme ([data-theme="light"]) --ok is #047857', lightBlock["--ok"], "#047857");
-equal('light theme ([data-theme="light"]) --warn is #b45309', lightBlock["--warn"], "#b45309");
-equal('light theme ([data-theme="light"]) --danger is #b91c1c', lightBlock["--danger"], "#b91c1c");
-equal('light theme ([data-theme="light"]) --info is #1d4ed8', lightBlock["--info"], "#1d4ed8");
+equal('light theme ([data-theme="light"]) --ok is #0c744e', lightBlock["--ok"], "#0c744e");
+equal('light theme ([data-theme="light"]) --warn is #954305', lightBlock["--warn"], "#954305");
+equal('light theme ([data-theme="light"]) --danger is #b02339', lightBlock["--danger"], "#b02339");
+equal('light theme ([data-theme="light"]) --info is #114fcb', lightBlock["--info"], "#114fcb");
 
-section("light theme contrast (>= 4.5:1 against panel and panel-raised)");
+section("light theme contrast (>= 4.5:1 against every surface)");
 for (const surface of surfaces) {
   const surfaceColor = resolveToken(surface, "light");
   for (const token of tokens) {
@@ -149,7 +160,7 @@ for (const surface of surfaces) {
   }
 }
 
-section("dark theme contrast (>= 4.5:1 against panel and panel-raised)");
+section("dark theme contrast (>= 4.5:1 against every surface)");
 for (const surface of surfaces) {
   const surfaceColor = resolveToken(surface, "dark");
   for (const token of tokens) {
@@ -171,7 +182,22 @@ for (const theme of ["light", "dark"]) {
     ratio >= 4.5,
   );
 }
-const brand = themeBlock["--color-brand-blue"];
-ok(`white on brand-blue (${brand}) >= 4.5:1`, contrastRatio("#ffffff", brand) >= 4.5);
+for (const theme of ["light", "dark"]) {
+  for (const fill of ["brand-blue", "brand-blue-deep"]) {
+    const color = resolveToken(fill, theme);
+    ok(`${theme} theme: white on ${fill} (${color}) >= 4.5:1`, contrastRatio("#ffffff", color) >= 4.5);
+  }
+}
+
+section("selected surface and control stroke");
+for (const theme of ["light", "dark"]) {
+  const selected = resolveToken("selected", theme);
+  for (const token of ["brand-cyan", "text-main", "muted"]) {
+    const ratio = contrastRatio(resolveToken(token, theme), selected);
+    ok(`${theme} theme: ${token} on selected ${ratio.toFixed(2)}:1 >= 4.5:1`, ratio >= 4.5);
+  }
+  const stroke = contrastRatio(resolveToken("stroke", theme), resolveToken("panel", theme));
+  ok(`${theme} theme: stroke on panel ${stroke.toFixed(2)}:1 >= 3:1`, stroke >= 3);
+}
 
 finish();

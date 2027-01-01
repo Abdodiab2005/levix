@@ -522,15 +522,24 @@ export const AIAssistantView: React.FC = () => {
     savedLabel: t("saved"),
   };
 
+  const pageHeader = (
+    <PageHeader icon={<Bot size={20} />} title={t("aiTitle")} description={t("aiSubtitle")} />
+  );
+
   if (loading) {
-    return <LoadingState text={t("starting")} />;
+    return (
+      <>
+        {pageHeader}
+        <LoadingState text={t("starting")} />
+      </>
+    );
   }
 
   const agentOn = Boolean(settings["ai_agent"]);
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
-      <PageHeader icon={<Bot size={20} />} title={t("aiTitle")} description={t("aiSubtitle")} />
+      {pageHeader}
 
       <PlusFeatureRow
         tab="autoReply"

@@ -78,6 +78,7 @@ export {
   useSavedValue,
 } from "./save";
 export { SortMenu, type SortMenuProps, type SortOption } from "./sort";
+export { Scrim } from "./scrim";
 export { SegmentedControl, type TabOption, Tabs } from "./tabs";
 export { Toolbar } from "./toolbar";
 export { Spotlight, Tour, type TourLabels, type TourProps, type TourStep } from "./tour";

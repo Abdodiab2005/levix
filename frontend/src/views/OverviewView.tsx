@@ -18,7 +18,7 @@ import {
   Terminal,
   Users,
 } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { ViewTab } from "../components/Sidebar";
@@ -67,13 +67,13 @@ interface OverviewViewProps {
 
 const QUICK_ACTION_ICON = {
   connect: <Radio size={18} className="text-brand-cyan" />,
-  reaction: <SmilePlus size={18} className="text-brand-blue" />,
+  reaction: <SmilePlus size={18} className="text-brand-cyan" />,
   ai: <Bot size={18} className="text-brand-purple" />,
   backup: <HardDrive size={18} className="text-ok" />,
 } as const;
 
 const shortcutClass =
-  "h-auto min-h-14 min-w-0 flex-col px-1 py-3 text-center text-xs sm:flex-row sm:px-3 sm:text-sm";
+  "min-h-14 min-w-0 flex-col px-1 py-3 text-center text-xs sm:flex-row sm:px-3 sm:text-sm md:min-h-14";
 
 function HomeGreeting() {
   const { t, language } = useI18n();
@@ -95,10 +95,31 @@ function HomeGreeting() {
         <time className="text-xs font-semibold text-text-main sm:text-sm" dateTime={now.toISOString()}>
           {now.toLocaleDateString(language, { weekday: "long", month: "long", day: "numeric" })}
         </time>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight text-text-main lg:text-4xl">
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-text-main lg:text-4xl">
           {greeting}
-        </h2>
+        </h1>
       </div>
+    </Card>
+  );
+}
+
+/** One column of Up next: eyebrow heading, total and rows. */
+function UpcomingCard({
+  title,
+  total,
+  children,
+}: {
+  title: string;
+  total: number | null;
+  children: ReactNode;
+}) {
+  return (
+    <Card className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-faint">{title}</h3>
+        {Boolean(total) && <Badge tone="neutral">{total}</Badge>}
+      </div>
+      {children}
     </Card>
   );
 }
@@ -297,7 +318,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
 
       {attentionItems.length > 0 && (
         <Section title={t("overviewNeedsAttentionTitle")}>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col">
             {attentionItems.map((item) => {
               const metaText =
                 typeof item.metaCount === "number"
@@ -335,73 +356,53 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
         {hasUpcoming ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:[&>:only-child]:col-span-2">
             {upcomingSchedules.length > 0 && (
-              <Card className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-faint">
-                    {t("overviewUpcomingSchedulesHeading")}
-                  </h3>
-                  {typeof totalActiveSchedules === "number" && totalActiveSchedules > 0 && (
-                    <Badge tone="neutral">{totalActiveSchedules}</Badge>
-                  )}
-                </div>
-                <div className="flex flex-col gap-2">
-                  {upcomingSchedules.map((item) => {
-                    const whenText = item.whenByLocale?.[language] || item.when;
-                    const targetText = resolveScheduleTarget(item);
-                    const isPhone =
-                      item.targetNameSource === "phone" ||
-                      targetText.startsWith("+") ||
-                      /^\+?\d+$/.test(targetText);
-                    return (
-                      <ListRow
-                        key={item.id}
-                        variant="raised"
-                        leading={<Calendar size={16} className="text-brand-purple" />}
-                        title={
-                          <UserText lines={1}>
-                            {item.message || item.media?.fileName || t("schedules")}
-                          </UserText>
-                        }
-                        meta={
-                          <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                            {isPhone ? (
-                              <CodeText className="text-xs text-muted">{targetText}</CodeText>
-                            ) : (
-                              <UserText lines={1}>{targetText}</UserText>
-                            )}
-                            <span aria-hidden="true">·</span>
-                            <span>{whenText}</span>
-                          </span>
-                        }
-                        onClick={() => onNavigate("schedules")}
-                      />
-                    );
-                  })}
-                </div>
-              </Card>
+              <UpcomingCard title={t("overviewUpcomingSchedulesHeading")} total={totalActiveSchedules}>
+                {upcomingSchedules.map((item) => {
+                  const whenText = item.whenByLocale?.[language] || item.when;
+                  const targetText = resolveScheduleTarget(item);
+                  const isPhone =
+                    item.targetNameSource === "phone" ||
+                    targetText.startsWith("+") ||
+                    /^\+?\d+$/.test(targetText);
+                  return (
+                    <ListRow
+                      key={item.id}
+                      variant="raised"
+                      leading={<Calendar size={16} className="text-brand-purple" />}
+                      title={
+                        <UserText lines={1}>
+                          {item.message || item.media?.fileName || t("schedules")}
+                        </UserText>
+                      }
+                      meta={
+                        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                          {isPhone ? (
+                            <CodeText className="text-xs text-muted">{targetText}</CodeText>
+                          ) : (
+                            <UserText lines={1}>{targetText}</UserText>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>{whenText}</span>
+                        </span>
+                      }
+                      onClick={() => onNavigate("schedules")}
+                    />
+                  );
+                })}
+              </UpcomingCard>
             )}
 
             {openTodos.length > 0 && (
-              <Card className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-faint">
-                    {t("overviewOpenTodosHeading")}
-                  </h3>
-                  {typeof totalOpenTodos === "number" && totalOpenTodos > 0 && (
-                    <Badge tone="neutral">{totalOpenTodos}</Badge>
-                  )}
-                </div>
-                <div className="flex flex-col gap-2">
-                  {openTodos.map((todo) => (
-                    <ListRow
-                      key={todo.id}
-                      variant="raised"
-                      leading={<CheckSquare size={16} className="text-brand-cyan" />}
-                      title={<UserText lines={2}>{todo.text}</UserText>}
-                    />
-                  ))}
-                </div>
-              </Card>
+              <UpcomingCard title={t("overviewOpenTodosHeading")} total={totalOpenTodos}>
+                {openTodos.map((todo) => (
+                  <ListRow
+                    key={todo.id}
+                    variant="raised"
+                    leading={<CheckSquare size={16} className="text-brand-cyan" />}
+                    title={<UserText lines={2}>{todo.text}</UserText>}
+                  />
+                ))}
+              </UpcomingCard>
             )}
           </div>
         ) : loading ? (
@@ -461,6 +462,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
           {quickActions.map((action) => (
             <ListRow
               key={action.id}
+              variant="raised"
               leading={QUICK_ACTION_ICON[action.id]}
               title={t(action.labelKey)}
               meta={t(action.descKey)}

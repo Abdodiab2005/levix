@@ -11,7 +11,7 @@ export function Disclosure({ summary, children }: { summary: ReactNode; children
     <Card padded={false} className="min-w-0 self-start overflow-hidden">
       <Button
         variant="ghost"
-        className="h-auto w-full justify-between gap-3 p-4 text-start"
+        className="h-auto w-full justify-between gap-3 p-4 text-start focus-visible:-outline-offset-3"
         aria-expanded={open}
         aria-controls={id}
         id={`${id}-trigger`}

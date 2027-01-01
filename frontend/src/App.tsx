@@ -8,7 +8,7 @@ import { GuidedTourProvider } from "./components/GuidedTour";
 import { Header } from "./components/Header";
 import { Sidebar, type ViewTab } from "./components/Sidebar";
 import { ToastProvider, useToast } from "./components/Toasts";
-import { Spinner, Tabs } from "./components/ui";
+import { PageHeader, Spinner, Tabs } from "./components/ui";
 import { I18nProvider, useI18n } from "./context/I18nContext";
 import { useSocket } from "./hooks/useSocket";
 import type { SessionState, SessionStatus } from "./types";
@@ -276,7 +276,7 @@ const MainLayout: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen min-h-[100dvh] flex bg-bg text-text-main bg-ambient-glow overflow-x-clip relative">
+    <div className="min-h-screen min-h-[100dvh] flex bg-bg text-text-main overflow-x-clip relative">
       <Sidebar
         currentView={currentView}
         viewTitles={viewTitles}
@@ -289,7 +289,6 @@ const MainLayout: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 pb-[var(--panel-nav-height)]">
         <Header
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
-          title={place ? t(place.label) : viewTitles[currentView]}
           view={currentView}
           status={activeStatus}
         />
@@ -304,6 +303,12 @@ const MainLayout: React.FC = () => {
               options={place.views.map((value) => ({ value, label: viewTitles[value] }))}
               onChange={handleSelectView}
             />
+          )}
+          {/* These views have no PageHeader of their own. */}
+          {(currentView === "connection" ||
+            currentView === "settings" ||
+            currentView === "plus") && (
+            <PageHeader className="mb-2" title={viewTitles[currentView]} />
           )}
           <ErrorBoundary>
             {currentView === "overview" && (

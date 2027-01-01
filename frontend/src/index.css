@@ -3,18 +3,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-blue: #176bfa;
-  --color-brand-blue-deep: #0b50d0;
+  /* brand-blue, brand-blue-deep and brand-purple stay literal so Tailwind can
+     emit opacity fallbacks for old WebViews. The theme blocks override them. */
+  --color-brand-blue: #1556db;
+  --color-brand-blue-deep: #0c45b5;
+  --color-brand-purple: #6637b4;
+  /* brand-cyan is the link, focus ring and accent text colour. */
   --color-brand-cyan: var(--brand-cyan);
-  --color-brand-purple: #a855f7;
   --color-bg: var(--bg);
   --color-bg-soft: var(--bg-soft);
+  --color-rail: var(--rail);
   --color-panel: var(--panel);
   --color-panel-raised: var(--panel-raised);
   --color-panel-hover: var(--panel-hover);
   --color-panel-solid: var(--panel-solid);
+  --color-selected: var(--selected);
   --color-line: var(--line);
   --color-line-soft: var(--line-soft);
+  --color-stroke: var(--stroke);
+  --color-scrim: var(--scrim);
   --color-text-main: var(--text);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
@@ -23,6 +30,7 @@
   --color-danger: var(--danger);
   --color-danger-fill: var(--danger-fill);
   --color-info: var(--info);
+  --radius-dialog: 22px;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-arabic: "Tajawal", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", monospace;
@@ -30,50 +38,61 @@
 
 :root {
   color-scheme: dark;
+  /* Height of the phone bottom bar. The Sidebar measures and sets it. */
   --panel-nav-height: 0px;
   scroll-padding-block-end: var(--panel-nav-height);
-  --bg: #060d19;
-  --bg-soft: #0a1629;
-  --panel: #0e1d35;
-  --panel-raised: #122543;
-  --panel-hover: #172d52;
-  --panel-solid: #0e1d35;
-  --line: rgba(70, 105, 155, 0.25);
-  --line-soft: rgba(70, 105, 155, 0.15);
-  --text: #f3f7fd;
-  --muted: #9ab0ce;
-  --faint: #8297b5;
-  --brand-cyan: #21cef3;
-  --ok: #10b981;
-  --warn: #f59e0b;
-  --danger: #f87171;
-  --danger-fill: #dc2626;
-  --info: #60a5fa;
-  --grad-primary: linear-gradient(135deg, #176bfa 0%, #087ff2 50%, #21cef3 100%);
-  --grad-glow: radial-gradient(circle at 50% 0%, rgba(33, 206, 243, 0.09) 0%, transparent 70%);
+  --color-brand-blue: #275fcf;
+  --color-brand-blue-deep: #1f4eae;
+  --color-brand-purple: #ceb7ff;
+  --brand-cyan: #91baff;
+  --bg: #101b2e;
+  --bg-soft: #1a2941;
+  --rail: #0b1424;
+  --panel: #101b2e;
+  --panel-raised: #1a2941;
+  --panel-hover: #22334f;
+  --panel-solid: #101b2e;
+  --selected: #213c69;
+  --line: #2b3d57;
+  --line-soft: #223149;
+  --stroke: #869ab6;
+  --scrim: #06152d99;
+  --text: #eff5ff;
+  --muted: #adbed7;
+  --faint: #97a9c4;
+  --ok: #63e0b6;
+  --warn: #ffbb7b;
+  --danger: #ff9aac;
+  --danger-fill: #b02339;
+  --info: #91baff;
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f8fafc;
-  --bg-soft: #f1f5f9;
+  --color-brand-blue: #1556db;
+  --color-brand-blue-deep: #0c45b5;
+  --color-brand-purple: #6637b4;
+  --brand-cyan: #114fcb;
+  --bg: #ffffff;
+  --bg-soft: #f5f7fc;
+  --rail: #f6f8fc;
   --panel: #ffffff;
-  --panel-raised: #f8fafc;
-  --panel-hover: #f1f5f9;
+  --panel-raised: #f5f7fc;
+  --panel-hover: #edf1f9;
   --panel-solid: #ffffff;
-  --line: #e2e8f0;
-  --line-soft: #edf2f7;
-  --text: #0f172a;
-  --muted: #526176;
-  --faint: #5b697d;
-  --brand-cyan: #007b91;
-  --ok: #047857;
-  --warn: #b45309;
-  --danger: #b91c1c;
-  --danger-fill: #b91c1c;
-  --info: #1d4ed8;
-  --grad-primary: linear-gradient(135deg, #176bfa 0%, #087ff2 50%, #21cef3 100%);
-  --grad-glow: radial-gradient(circle at 50% 0%, rgba(23, 107, 250, 0.07) 0%, transparent 70%);
+  --selected: #e5eeff;
+  --line: #e2e7ef;
+  --line-soft: #edf0f6;
+  --stroke: #8390a6;
+  --scrim: #06152d77;
+  --text: #15233e;
+  --muted: #52627b;
+  --faint: #5b6a84;
+  --ok: #0c744e;
+  --warn: #954305;
+  --danger: #b02339;
+  --danger-fill: #b02339;
+  --info: #114fcb;
 }
 
 html,
@@ -83,16 +102,43 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
 }
 
 html[dir="rtl"],
-html[lang="ar"] {
+html[lang="ar"],
+html[lang="ar"] body {
   font-family: var(--font-arabic);
   line-height: 1.65;
   letter-spacing: normal !important;
+}
+
+html[lang="ar"] {
+  font-size: 108%;
+}
+
+/* Tracking utilities must not split joined Arabic letters. */
+:lang(ar) :is(h1, h2, h3, button, strong) {
+  letter-spacing: 0;
+}
+
+/* One focus ring for the panel. :where() has no specificity, so a composite
+   control can move or hide it with a utility. */
+:where(:focus-visible) {
+  outline: 3px solid var(--brand-cyan);
+  outline-offset: 2px;
+}
+.focus-visible\:ring-inset:focus-visible {
+  outline-offset: -3px;
+}
+
+/* brand-blue is a fill. Older screens use it for text, where the dark fill is
+   below 4.5:1, so that text takes the link colour. */
+.text-brand-blue {
+  color: var(--brand-cyan);
 }
 
 /* Subtle Custom Scrollbar — the thumb is inset from the content edge, so
@@ -130,13 +176,7 @@ html {
   display: none;
 }
 
-/* Radial ambient background glow */
-.bg-ambient-glow {
-  background-image: var(--grad-glow);
-  background-repeat: no-repeat;
-  background-attachment: fixed;
-}
-
+/* The Home illustration. The gradient keeps the greeting on the panel colour. */
 .home-landscape {
   background:
     linear-gradient(145deg, var(--panel) 22%, transparent 78%),
@@ -161,8 +201,10 @@ html {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tour-glow {
-    animation: none;
+  .tour-glow,
+  .pulse-dot::after,
+  [data-overlay] {
+    animation: none !important;
   }
 }
 

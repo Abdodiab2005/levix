@@ -98,10 +98,374 @@
     "count": 1
   },
   {
-    "file": "frontend/src/components/Sidebar.tsx",
-    "rule": "native-element",
-    "matched": "<button",
-    "reason": "legitimate: mobile navigation backdrop click target",
+    "file": "frontend/src/views/SettingsView.tsx",
+    "rule": "control-size",
+    "matched": "<Input h-11",
+    "reason": "pre-redesign: drop the override and keep the 48px target",
     "count": 1
+  },
+  {
+    "file": "frontend/src/views/reactions/ReactionRuleEditor.tsx",
+    "rule": "control-size",
+    "matched": "<Button min-h-11",
+    "reason": "pre-redesign: drop the override and keep the 48px target",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/PacksView.tsx",
+    "rule": "control-size",
+    "matched": "<Button min-h-11",
+    "reason": "pre-redesign: drop the override and keep the 48px target",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "control-size",
+    "matched": "<Button min-h-0",
+    "reason": "pre-redesign: drop the override and keep the 48px target",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "control-size",
+    "matched": "<IconButton min-h-10",
+    "reason": "pre-redesign: drop the override and keep the 48px target",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "control-size",
+    "matched": "<IconButton size-10",
+    "reason": "pre-redesign: drop the override and keep the 48px target",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/components/Toasts.tsx",
+    "rule": "decoration",
+    "matched": "shadow-xl",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/ConnectionView.tsx",
+    "rule": "decoration",
+    "matched": "shadow-lg",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/ConnectionView.tsx",
+    "rule": "decoration",
+    "matched": "shadow-xl",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/LogsView.tsx",
+    "rule": "decoration",
+    "matched": "shadow-2xl",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/BulkBar.tsx",
+    "rule": "decoration",
+    "matched": "shadow-lg",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/CreateStage.tsx",
+    "rule": "decoration",
+    "matched": "conic-gradient(",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/CreateView.tsx",
+    "rule": "decoration",
+    "matched": "conic-gradient(",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerDetail.tsx",
+    "rule": "decoration",
+    "matched": "conic-gradient(",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "decoration",
+    "matched": "conic-gradient(",
+    "reason": "pre-redesign: flatten the surface",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/utils/errorCapture.ts",
+    "rule": "error-message",
+    "matched": "err.message",
+    "reason": "legitimate: the message goes into a diagnostic report",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/components/RecipientPicker.tsx",
+    "rule": "fill-as-text",
+    "matched": "text-brand-blue",
+    "reason": "pre-redesign: use text-brand-cyan",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/AIAssistantView.tsx",
+    "rule": "fill-as-text",
+    "matched": "text-brand-blue",
+    "reason": "pre-redesign: use text-brand-cyan",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/ConnectionView.tsx",
+    "rule": "fill-as-text",
+    "matched": "text-brand-blue",
+    "reason": "pre-redesign: use text-brand-cyan",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/legal/TermsConsentDialog.tsx",
+    "rule": "fill-as-text",
+    "matched": "text-brand-blue",
+    "reason": "pre-redesign: use text-brand-cyan",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/reactions/ReactionRuleEditor.tsx",
+    "rule": "fill-as-text",
+    "matched": "text-brand-blue",
+    "reason": "pre-redesign: use text-brand-cyan",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "focus-override",
+    "matched": "focus-visible:ring-inset",
+    "reason": "pre-redesign: drop it and use the shared focus ring",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "focus-override",
+    "matched": "focus-visible:ring-offset-0",
+    "reason": "pre-redesign: drop it and use the shared focus ring",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/components/GuidedTour.tsx",
+    "rule": "hand-rolled-role",
+    "matched": "role=\"dialog\"",
+    "reason": "pre-redesign: replace with a components/ui primitive",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "hand-rolled-role",
+    "matched": "role=\"checkbox\"",
+    "reason": "pre-redesign: replace with a components/ui primitive",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/components/FeedbackForm.tsx",
+    "rule": "native-element",
+    "matched": "<details",
+    "reason": "pre-redesign: replace with a components/ui primitive",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/components/FeedbackForm.tsx",
+    "rule": "native-element",
+    "matched": "<summary",
+    "reason": "pre-redesign: replace with a components/ui primitive",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/DiagnosticsView.tsx",
+    "rule": "native-element",
+    "matched": "<details",
+    "reason": "pre-redesign: replace with a components/ui primitive",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/DiagnosticsView.tsx",
+    "rule": "native-element",
+    "matched": "<summary",
+    "reason": "pre-redesign: replace with a components/ui primitive",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/components/DebugLogPreview.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/components/FeedbackForm.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 4
+  },
+  {
+    "file": "frontend/src/components/RecipientPicker.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/AIAssistantView.tsx",
+    "rule": "off-scale",
+    "matched": "text-[10px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/AIAssistantView.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 4
+  },
+  {
+    "file": "frontend/src/views/DiagnosticsView.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/LogsView.tsx",
+    "rule": "off-scale",
+    "matched": "text-[10px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/LogsView.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/SchedulesView.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 3
+  },
+  {
+    "file": "frontend/src/views/ai/ModelCapabilityIndicators.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/ai/ModelCapabilityIndicators.tsx",
+    "rule": "off-scale",
+    "matched": "text-[9px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/autoDelete/CopiesPanel.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/commands/AliasToken.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/commands/AliasToken.tsx",
+    "rule": "off-scale",
+    "matched": "text-[9px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/plus/PresetsTab.tsx",
+    "rule": "off-scale",
+    "matched": "text-[11px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "off-scale",
+    "matched": "text-[10px]",
+    "reason": "pre-redesign: use the type and radius scale",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/BulkBar.tsx",
+    "rule": "raw-color",
+    "matched": "shadow-black/15",
+    "reason": "pre-redesign: replace with a colour token",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "raw-color",
+    "matched": "text-white",
+    "reason": "pre-redesign: replace with a colour token",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/stickers/overlay.ts",
+    "rule": "raw-color",
+    "matched": "rgba(0",
+    "reason": "pre-redesign: replace with a colour token",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/components/FeedbackForm.tsx",
+    "rule": "repeated-classes",
+    "matched": "[&::-webkit-details-marker]:hidden cursor-pointer flex font-semibold gap-2 hover:text-text-main items-center list-none min-h-10 px-3 py-2 select-none text-muted text-xs",
+    "reason": "pre-redesign: move into components/ui",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/ConnectionView.tsx",
+    "rule": "repeated-classes",
+    "matched": "bg-brand-cyan/15 border border-brand-cyan/30 flex h-12 items-center justify-center mb-4 rounded-2xl text-brand-cyan w-12",
+    "reason": "pre-redesign: move into components/ui",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/DiagnosticsView.tsx",
+    "rule": "repeated-classes",
+    "matched": "[&::-webkit-details-marker]:hidden cursor-pointer flex font-semibold gap-2 hover:text-text-main items-center list-none min-h-10 px-3 py-2 select-none text-muted text-xs",
+    "reason": "pre-redesign: move into components/ui",
+    "count": 1
+  },
+  {
+    "file": "frontend/src/views/legal/TermsConsentDialog.tsx",
+    "rule": "repeated-classes",
+    "matched": "bg-panel-raised border border-line max-h-[50dvh] overflow-y-auto p-4 rounded-xl space-y-6",
+    "reason": "pre-redesign: move into components/ui",
+    "count": 2
+  },
+  {
+    "file": "frontend/src/views/stickers/StickerTile.tsx",
+    "rule": "repeated-classes",
+    "matched": "border flex items-center justify-center rounded-lg shadow-xs size-7 transition-all",
+    "reason": "pre-redesign: move into components/ui",
+    "count": 2
   }
 ]
