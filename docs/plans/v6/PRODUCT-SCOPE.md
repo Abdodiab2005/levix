@@ -36,6 +36,7 @@ MVP for each item is the smallest end-to-end secure slice. Rich PPTX, OCR, docum
 | Other tools invoked by voice, including MCP and extensions | no | yes, subject to grants |
 | Call triggers, call actions and workflows invoked by voice | no | yes, subject to grants |
 | Voice inference | BYOK or optional prepaid Leviro minutes | BYOK or optional prepaid Leviro minutes |
+| [Buttons, lists and scheduled polls](CHANNELS-WORKFLOWS.md#plus) | text forms and numbered replies | yes |
 | Basic schedule | existing Free allowance; do not invent a number | expanded/unlimited according to actual existing product contract |
 | Basic sequential workflow, basic triggers/conditions | yes | yes |
 | Advanced branching, bounded loops, advanced scheduling, advanced history | no | yes |

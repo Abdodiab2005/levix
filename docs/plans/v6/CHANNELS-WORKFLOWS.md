@@ -28,22 +28,50 @@ Proposed owner direction, added 2027-01-01. It authorizes no implementation, pus
 | `!todo` | a list of open tasks | removes the task (see [DATA-PAGES.md](DATA-PAGES.md#open)) |
 | `!debt` | a "settled" button on a debt | marks the debt as settled |
 | `!help` | a list of the commands this person may run | the command's help |
-| Scheduled messages | optional buttons or a list | nothing |
-| Send now from the panel (new: the panel only schedules today) | optional buttons or a list | nothing |
-| A command in chat, like `!poll` | buttons or a list the person writes | nothing |
+| Scheduled messages | optional buttons, a list or a poll | nothing |
 | AI tool, like `create_poll` | buttons or a list; the model gives text and choices only | nothing |
 
 "Nothing" means the choice arrives as an ordinary reply. A tap on a message written by a person, a schedule or the model never runs a command or an approval. Button ids are made by Core.
 
-Scheduled messages need the buttons stored with the row, which takes a migration.
+There is no command for writing buttons in chat: the schedule and the AI tool cover it.
+
+### Scheduled messages
+
+The schedule is the only panel screen that writes buttons, lists and polls. One schedule takes one or several recipients. Sends to several recipients are paced. This needs a migration: a schedule holds one recipient and no buttons today.
+
+The form hides what a recipient cannot take, and the send checks again, because a group can close after saving.
+
+| Recipient | Link, copy and call buttons | Reply buttons and lists | Poll |
+|---|---|---|---|
+| A person | yes | yes | yes |
+| An open group | yes | yes | yes |
+| A group where only admins send | after a phone test | refused | after a phone test |
+| A channel | after a phone test | refused | after a phone test |
+| Status | refused | refused | refused |
+
+"After a phone test" means refused until the test passes.
+
+Posting to status is new: Levix sends no status today. It gets the phone's three audiences: all contacts, all contacts except some, and only the chosen ones. To settle first: where the contact list comes from, and whether the bot can read the phone's own setting.
+
+### Plus
+
+| Plus | Free, unchanged |
+|---|---|
+| Buttons and lists in schedules, the AI tool, `!todo`, `!debt` and `!help` | the text form of those commands |
+| Scheduled polls | `!poll` and the AI `create_poll` tool |
+| Confirm and Cancel buttons | confirmation by a numbered reply |
+| | the copy button on the password reset code |
+
+Confirmation and account recovery never depend on Plus. The tier of status posting is not decided.
 
 ### Order
 
 1. The builder and the reader, after step 6 of [A1-PLAN.md](A1-PLAN.md) (`deliver`). They do not wait for Telegram.
 2. Confirmations.
 3. `!todo`, `!debt` and `!help`.
-4. Scheduled messages and send now.
-5. The AI tool and the chat command.
+4. Scheduled messages.
+5. The AI tool.
+6. Status posting and its audiences.
 
 Each button type is tried on a real phone, in a private chat and in a group, before a caller depends on it. The copy button on Android is the only one tried so far.
 

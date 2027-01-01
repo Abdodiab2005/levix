@@ -9,7 +9,7 @@ This register distinguishes owner product requirements from proposed engineering
 | V6-03 | Three Levix repos, public marketplace registry and Core client, private Plus | agreed |
 | V6-04 | Leviro/trusted/local publishers, free vetted marketplace, paid custom upload and capability entitlement enforcement | agreed direction; safe platform runtime gate |
 | V6-05 | Telegram personal Bot Token, owner/admin/allow/deny UI, groups, inherit/override settings, manual transfer, Relay | agreed |
-| V6-06 | [Interactive buttons](CHANNELS-WORKFLOWS.md#interactive-messages) via functions, parser and permission pipeline, same policy across channels | agreed; WA client feasibility gate |
+| V6-06 | [Interactive buttons](CHANNELS-WORKFLOWS.md#interactive-messages) via functions, parser and permission pipeline, same policy across channels. Buttons, lists and scheduled polls are Plus (2027-01-01). | agreed; WA client feasibility gate |
 | V6-07 | MCP client only; configured remote servers; no public Levix MCP/API | agreed |
 | V6-08 | Official in-app chatbot uses Leviro.si only via private Plus repo; other AI BYOK except the V6-16 voice pilot; larger Plus allowance, pricing later | agreed; official Free packaging and allowance pending |
 | V6-09 | Internal chatbot processing consent required; owner requests improvement access and revocation | agreed intent; secondary human-review opt-in recommended, privacy/legal decision needed before launch |
