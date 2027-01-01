@@ -12,6 +12,7 @@ import {
   Skeleton,
   Spinner,
   StatusDot,
+  StatusText,
   UserText,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -270,9 +271,7 @@ export function ConnectedAccountCard({
       <Card className="flex flex-col gap-3">
         {headerBlock}
         {profileUnavailable ? (
-          <p role="status" className="text-xs text-muted">
-            {t("accountCardProfileUnavailable")}
-          </p>
+          <StatusText tone="muted">{t("accountCardProfileUnavailable")}</StatusText>
         ) : null}
         {onManage || canStart ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -314,9 +313,7 @@ export function ConnectedAccountCard({
       {!connected && !visible ? (
         <p className="text-xs text-muted">{t("accountProfileDisconnected")}</p>
       ) : profileUnavailable ? (
-        <p role="status" className="text-xs text-muted">
-          {t("accountProfileUnavailable")}
-        </p>
+        <StatusText tone="muted">{t("accountProfileUnavailable")}</StatusText>
       ) : null}
     </Card>
   );

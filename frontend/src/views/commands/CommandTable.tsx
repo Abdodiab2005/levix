@@ -1,13 +1,16 @@
 // file: frontend/src/views/commands/CommandTable.tsx
 
-import { ChevronDown } from "lucide-react";
 import { Fragment } from "react";
-import { Badge, CodeText, IconButton, Toggle, UserText } from "../../components/ui";
+import { Badge, CodeText, Toggle, UserText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { CommandItem } from "../../types";
-import { cn } from "../../utils/cn";
 import { AliasToken } from "./AliasToken";
-import { CommandDetails, CommandPermissionControl } from "./CommandDetails";
+import {
+  CommandDetails,
+  CommandPermissionControl,
+  CommandStatusBadge,
+  DetailsToggle,
+} from "./CommandDetails";
 import { type CommandActions, commandDomId, commandId, useCommandLabels } from "./shared";
 
 const ALIAS_PREVIEW = 2;
@@ -15,7 +18,7 @@ const ALIAS_PREVIEW = 2;
 function AliasPreview({ command, prefix }: { command: CommandItem; prefix: string }) {
   const aliases = command.aliases || [];
   if (aliases.length === 0) {
-    return <span className="text-xs text-faint">—</span>;
+    return <span className="text-xs text-muted">—</span>;
   }
   const extra = aliases.length - ALIAS_PREVIEW;
   return (
@@ -49,7 +52,7 @@ export function CommandTable({
   actions: CommandActions;
 }) {
   const { t } = useI18n();
-  const { describe, permissionLabel } = useCommandLabels();
+  const { describe } = useCommandLabels();
 
   return (
     <div className="overflow-hidden">
@@ -97,28 +100,11 @@ export function CommandTable({
                     <AliasPreview command={command} prefix={prefix} />
                   </td>
                   <td className="min-w-0 px-3 py-2.5 whitespace-normal">
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                      <Badge
-                        tone="neutral"
-                        className="min-w-0 max-w-full whitespace-normal break-words text-start"
-                      >
-                        {permissionLabel(command.permission)}
-                      </Badge>
-                      <CommandPermissionControl
-                        command={command}
-                        levels={levels}
-                        actions={actions}
-                      />
-                    </div>
+                    <CommandPermissionControl command={command} levels={levels} actions={actions} />
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-col items-center gap-1">
-                      <Badge
-                        tone={command.enabled ? "ok" : "neutral"}
-                        className="whitespace-normal text-center"
-                      >
-                        {command.enabled ? t("statusEnabled") : t("statusDisabled")}
-                      </Badge>
+                      <CommandStatusBadge enabled={command.enabled} />
                       <Toggle
                         checked={command.enabled}
                         aria-label={`${t("thStatus")}: ${commandText}`}
@@ -127,19 +113,10 @@ export function CommandTable({
                     </div>
                   </td>
                   <td className="px-3 py-2.5 text-end">
-                    <IconButton
-                      size="md"
-                      variant="ghost"
-                      label={open ? t("hideDetails") : t("details")}
-                      aria-expanded={open}
-                      aria-controls={panelId}
-                      icon={
-                        <ChevronDown
-                          size={18}
-                          className={cn("transition-transform", open && "rotate-180")}
-                        />
-                      }
-                      onClick={() => onToggleDetails(id)}
+                    <DetailsToggle
+                      open={open}
+                      controls={panelId}
+                      onToggle={() => onToggleDetails(id)}
                     />
                   </td>
                 </tr>
