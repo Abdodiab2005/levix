@@ -108,6 +108,9 @@ async function exercise({
   ingress = true,
   rawSender = me.lid,
   rawRecipient = wireChat,
+  // Since Baileys 7.4 the decoded key names the recipient's number from this
+  // attribute. Leave it out to exercise the raw envelope alone.
+  decodedAlt = alt,
   reason,
   code,
   transitions = ["add", "change", "remove"],
@@ -145,7 +148,12 @@ async function exercise({
           ? { from: group, participant: me.lid }
           : { from: group, participant: lid, participant_pn: peer }
         : own
-          ? { from: me.lid, recipient: wireChat, sender_pn: me.id, recipient_pn: alt }
+          ? {
+              from: me.lid,
+              recipient: wireChat,
+              sender_pn: me.id,
+              ...(decodedAlt ? { recipient_pn: decodedAlt } : {}),
+            }
           : { from: wireChat, sender_pn: alt },
       command === "stt"
         ? {
@@ -298,7 +306,8 @@ for (const own of [false, true]) {
   }
 }
 section("Only a matching linked phone envelope can establish a recipient pair");
-for (const invalid of [
+for (const envelope of [
+  { expect: true },
   { rawSender: peer },
   { rawRecipient: "55555555@lid" },
   { alt: undefined },
@@ -313,8 +322,9 @@ for (const invalid of [
     member: true,
     role: "any",
     allowOthers: true,
+    decodedAlt: null,
     expect: false,
-    ...invalid,
+    ...envelope,
   });
 }
 section("Small clock skew between a live WhatsApp stanza and Android");
@@ -486,17 +496,23 @@ section("Reactions across socket generations on the same account");
     equal("one original after 1000 reconnects", f.engine.intake.stats().items, 1);
     equal("no growth in retained bytes", f.engine.intake.stats().bytes, size);
     time += 2000;
-    const reaction = stanza({ from: peer }, {
-      reactionMessage: {
-        key: { remoteJid: me.id, fromMe: true, id: original.key.id },
-        text: "👍",
-        senderTimestampMs: time,
+    const reaction = stanza(
+      { from: peer },
+      {
+        reactionMessage: {
+          key: { remoteJid: me.id, fromMe: true, id: original.key.id },
+          text: "👍",
+          senderTimestampMs: time,
+        },
       },
-    });
+    );
     await f.receive(reaction);
     equal("new socket delivers one reply", f.sent.length, 1);
-    equal("reply quotes the pre-reconnect original",
-      f.sent[0]?.message.extendedTextMessage?.contextInfo?.stanzaId, original.key.id);
+    equal(
+      "reply quotes the pre-reconnect original",
+      f.sent[0]?.message.extendedTextMessage?.contextInfo?.stanzaId,
+      original.key.id,
+    );
     f.close();
     f = fixture(recovery);
     await f.receive(reaction);
@@ -602,7 +618,13 @@ section("Only verified inbound offline deliveries are eligible on resume");
   function stamp(msg, attrs = {}) {
     f.sock.ws.emit("CB:message", {
       tag: "message",
-      attrs: { id: msg.key.id, from: peer, offline: "1", t: String(msg.messageTimestamp), ...attrs },
+      attrs: {
+        id: msg.key.id,
+        from: peer,
+        offline: "1",
+        t: String(msg.messageTimestamp),
+        ...attrs,
+      },
     });
   }
   try {
@@ -614,16 +636,23 @@ section("Only verified inbound offline deliveries are eligible on resume");
     const original = stanza({ from: peer }, { conversation: "offline" });
     const history = stanza({ from: peer }, { conversation: "history" });
     time += 2000;
-    const reaction = stanza({ from: peer }, {
-      reactionMessage: {
-        key: { remoteJid: me.id, fromMe: true, id: original.key.id },
-        text: "👍",
-        senderTimestampMs: time,
+    const reaction = stanza(
+      { from: peer },
+      {
+        reactionMessage: {
+          key: { remoteJid: me.id, fromMe: true, id: original.key.id },
+          text: "👍",
+          senderTimestampMs: time,
+        },
       },
-    });
+    );
     time = second;
     f = fixture(recovery);
-    equal("60-minute window retains a 49-minute-old live original", f.engine.intake.stats().items, 1);
+    equal(
+      "60-minute window retains a 49-minute-old live original",
+      f.engine.intake.stats().items,
+      1,
+    );
     await f.receive(history, "append");
     stamp(history, { from: lid });
     await f.receive(history, "append");
