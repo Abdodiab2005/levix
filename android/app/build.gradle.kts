@@ -17,12 +17,12 @@ val nodeRuntimeLicenses = file("$cacheDir/node-runtime-licenses")
 val requiredNativeLicenseFiles = listOf(
     "README.md",
     "c-ares-1.34.9-LICENSE.md",
-    "icu-78.3-LICENSE",
+    "icu-79.1-LICENSE",
     "libcxx-llvm-9f872551-LICENSE.TXT",
-    "nodejs-24.22.1-LICENSE",
-    "openssl-3.6.5-LICENSE.txt",
-    "sqlite-3.54.1-LICENSE.md",
-    "zlib-1.3.2-LICENSE",
+    "nodejs-24.24.0-LICENSE",
+    "openssl-4.1.1-LICENSE.txt",
+    "sqlite-3.55.0-LICENSE.md",
+    "zlib-1.4-LICENSE",
 )
 
 // ABIs to package, shared with the fetch script through LEVIX_ANDROID_ABIS

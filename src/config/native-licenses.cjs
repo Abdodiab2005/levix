@@ -1,5 +1,5 @@
 // Fixed list of Android native runtime licence texts packaged from the pinned
-// runtime archive (levix-node-runtime-24.22.1-android.tar.xz). Keeping the
+// runtime archive (levix-node-runtime-24.24.0-android.tar.xz). Keeping the
 // filenames frozen in code prevents any request parameter from reaching a file
 // path when the control panel serves these texts.
 
@@ -16,8 +16,8 @@ const NATIVE_LICENSE_ENTRIES = Object.freeze([
   }),
   Object.freeze({
     id: "icu",
-    label: "ICU 78.3 (Unicode-3.0)",
-    file: "icu-78.3-LICENSE",
+    label: "ICU 79.1 (Unicode-3.0)",
+    file: "icu-79.1-LICENSE",
   }),
   Object.freeze({
     id: "libcxx",
@@ -26,23 +26,23 @@ const NATIVE_LICENSE_ENTRIES = Object.freeze([
   }),
   Object.freeze({
     id: "nodejs",
-    label: "Node.js 24.22.1 (MIT)",
-    file: "nodejs-24.22.1-LICENSE",
+    label: "Node.js 24.24.0 (MIT)",
+    file: "nodejs-24.24.0-LICENSE",
   }),
   Object.freeze({
     id: "openssl",
-    label: "OpenSSL 3.6.5 (Apache-2.0)",
-    file: "openssl-3.6.5-LICENSE.txt",
+    label: "OpenSSL 4.1.1 (Apache-2.0)",
+    file: "openssl-4.1.1-LICENSE.txt",
   }),
   Object.freeze({
     id: "sqlite",
-    label: "SQLite 3.54.1 (blessing)",
-    file: "sqlite-3.54.1-LICENSE.md",
+    label: "SQLite 3.55.0 (blessing)",
+    file: "sqlite-3.55.0-LICENSE.md",
   }),
   Object.freeze({
     id: "zlib",
-    label: "zlib 1.3.2 (Zlib)",
-    file: "zlib-1.3.2-LICENSE",
+    label: "zlib 1.4 (Zlib)",
+    file: "zlib-1.4-LICENSE",
   }),
 ]);
 

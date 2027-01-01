@@ -157,7 +157,7 @@ function loadLegalAssetsFrom(assetRoot) {
 
 const incompleteAssetRoot = mkdtempSync(join(tmpdir(), "levix-legal-incomplete-"));
 const incompleteDataDir = useTempDataDir("levix-legal-incomplete-panel");
-const missingNativeFile = "openssl-3.6.5-LICENSE.txt";
+const missingNativeFile = "openssl-4.1.1-LICENSE.txt";
 mkdirSync(join(incompleteAssetRoot, "native-licenses"), { recursive: true });
 for (const file of NATIVE_LICENSE_FILES) {
   if (file === missingNativeFile) continue;
