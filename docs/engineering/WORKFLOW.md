@@ -56,11 +56,12 @@ The active development proposal is [docs/plans/v6/README.md](../../docs/plans/v6
 - **Terms consent (Phase 04, approved 2026-11-02).** The gate belongs inside
   `WhatsAppSession` at the top of `#open()`, because the retry timer calls
   `#open()` directly (ADR-006). A gate on a route or on `start()` alone is
-  incomplete. Consent belongs to the installation (ADR-020): ask again on first
-  install, on a Terms or Privacy change, and on every new app version (the
-  release identity in `src/config/release.cjs`; an Android `versionCode` bump
-  counts); never because of unlink, relink, another account, a reconnect, a
-  restart or a password reset. A connected socket stays up when the Terms
+  incomplete. Consent belongs to the installation (ADR-020, amended
+  2027-01-01): ask again only on first install or on a Terms or Privacy change,
+  never because of an app update alone (including an Android `versionCode`
+  bump), unlink, relink, another account, a reconnect, a restart or a password
+  reset (`appVersion` remains recorded for audit). A connected socket stays up
+  when the Terms
   change; the next `#open()` asks (Q-05). The record (`legal:acceptance`) stays local: never
   uploaded, never in settings export or a backup. Headless accepts with
   `levix terms` or the provisioning command; no start flag or environment

@@ -16,7 +16,7 @@
     },
     {
       "file": "PRIVACY.md",
-      "sha256": "5cc34aa7fcb6e7e38521c518eb697088e8944cfc3ad85156a76e15b222611c47"
+      "sha256": "c2021adc7561a8da9ed51298e7998e4c21655a7d66263b8bef9aca5db272117f"
     },
     {
       "file": "i18n/en/commands.json",
@@ -650,7 +650,7 @@
       "source": "PRIVACY.md",
       "title": "8. Changes to this policy",
       "locale": "en",
-      "text": "Material changes will be published in this repository with a new effective\ndate. Levix asks for explicit acceptance of the updated Terms and Privacy\nNotice for each installation before its next WhatsApp connection. A connection\nalready open remains open until it disconnects. Levix also asks again after an\napp update; unlinking or changing the WhatsApp account, reconnecting, restarting\nor resetting the panel password does not by itself require acceptance again.\nThe acceptance record stays on the device and is excluded from settings exports\nand backups; the local pre-upgrade database copy retains it."
+      "text": "Material changes will be published in this repository with a new effective\ndate. Levix asks for explicit acceptance of the updated Terms and Privacy\nNotice for each installation before its next WhatsApp connection. A connection\nalready open remains open until it disconnects. Updating Levix alone,\nunlinking or changing the WhatsApp account, reconnecting, restarting or\nresetting the panel password does not by itself require acceptance again.\nThe acceptance record stays on the device and is excluded from settings exports\nand backups; the local pre-upgrade database copy retains it."
     },
     {
       "id": "PRIVACY.md#9-contact",

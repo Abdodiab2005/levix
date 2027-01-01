@@ -1614,7 +1614,6 @@
   "legalConsentTitle": "Terms of Use and Privacy Notice",
   "legalReasonNotAccepted": "Accept the Terms of Use and Privacy Notice before connecting WhatsApp.",
   "legalReasonChanged": "The Terms of Use or Privacy Notice changed. Please review and accept them again.",
-  "legalReasonUpdated": "Levix was updated. Please review and accept the Terms again.",
   "legalReasonUnreadable": "The previous acceptance could not be read. Please review and accept the Terms again.",
   "legalChangedReview": "The Terms changed while you were reviewing them. Please read the current version and check the box again.",
   "legalEnglishFallback": "This document is shown in English.",

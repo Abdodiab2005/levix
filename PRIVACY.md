@@ -604,9 +604,9 @@ device-following identifier anywhere in them.
 Material changes will be published in this repository with a new effective
 date. Levix asks for explicit acceptance of the updated Terms and Privacy
 Notice for each installation before its next WhatsApp connection. A connection
-already open remains open until it disconnects. Levix also asks again after an
-app update; unlinking or changing the WhatsApp account, reconnecting, restarting
-or resetting the panel password does not by itself require acceptance again.
+already open remains open until it disconnects. Updating Levix alone,
+unlinking or changing the WhatsApp account, reconnecting, restarting or
+resetting the panel password does not by itself require acceptance again.
 The acceptance record stays on the device and is excluded from settings exports
 and backups; the local pre-upgrade database copy retains it.
 

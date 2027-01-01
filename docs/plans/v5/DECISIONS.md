@@ -426,6 +426,11 @@ Every ADR lists the evidence it rests on. Line numbers refer to commit `050d8b9`
   update that keeps `package.json` but changes `versionCode` therefore asks again. A restart or a
   reinstall of the same APK keeps the acceptance. Two non-Android builds with the same
   `package.json` version share one identity; `release.yml` makes every official release bump it.
+- Amendment (owner, 2027-01-01): Levix asks to accept the Terms again only when the Terms of Use
+  or Privacy Notice change (version, removed locale, or content hash). An app update alone
+  (including a `package.json` bump or Android `versionCode` bump) does not ask again. The stored
+  record format stays unchanged and keeps writing `appVersion` as an audit field; existing
+  acceptances from older app versions stay valid while the Terms document matches.
 
 ## ADR-021: Include existing Phase 11A in v5.0.0
 

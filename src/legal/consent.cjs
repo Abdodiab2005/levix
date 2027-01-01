@@ -31,14 +31,12 @@ const VIA = Object.freeze(["panel", "cli", "provision"]);
 const REASONS = Object.freeze({
   NOT_ACCEPTED: "terms_not_accepted",
   CHANGED: "terms_changed",
-  APP_UPDATED: "app_updated",
   UNREADABLE: "consent_unreadable",
 });
 
 const DESCRIPTIONS = Object.freeze({
   [REASONS.NOT_ACCEPTED]: "The Terms of Use and the Privacy Notice have not been accepted on this installation.",
   [REASONS.CHANGED]: "The Terms of Use or the Privacy Notice changed since they were accepted.",
-  [REASONS.APP_UPDATED]: "Levix was updated since the Terms of Use were accepted.",
   [REASONS.UNREADABLE]: "The Terms acceptance record could not be read.",
 });
 
@@ -54,7 +52,7 @@ let cachedAppVersion = null;
 // Tests only. A string stands in for releaseIdentity(); undefined uses it.
 let appVersionOverride;
 
-/** The release identity an acceptance is bound to. The export name stays appVersion. */
+/** The release identity recorded on acceptance as an audit field. The export name stays appVersion. */
 function appVersion() {
   if (appVersionOverride !== undefined) return appVersionOverride;
   if (cachedAppVersion === null) cachedAppVersion = releaseIdentity();
@@ -128,7 +126,6 @@ function consentStatus() {
   if (!document || accepted.termsVersion !== document.version || accepted.sha256 !== document.sha256) {
     return result(false, REASONS.CHANGED);
   }
-  if (accepted.appVersion !== identity) return result(false, REASONS.APP_UPDATED);
   return result(true, null);
 }
 
