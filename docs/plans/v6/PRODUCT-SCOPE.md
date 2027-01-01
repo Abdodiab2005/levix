@@ -17,7 +17,7 @@ One personal Levix instance; WhatsApp remains fully supported, Telegram joins as
 | Workflows | Compact mobile node list; trigger/condition/action selection, basic schedule, execution history, portable import/export/share/backup |
 | Extensions | Free Marketplace, reviewed install/update/uninstall, publisher trust categories, paid local upload, restricted SDK |
 | MCP | Client only; owner-configured remote servers, selective tools, authorization and confirmation |
-| AI | Existing BYOK everywhere except official in-app assistant; Leviro.si for that assistant only through private Plus-side adapter |
+| AI | BYOK by default. The official in-app assistant and optional prepaid voice service have separate usage policies. |
 | History/knowledge | Opt-in text-first index and scoped retrieval; honest coverage; BYOK summaries |
 | App UX | Compact, accessible, animated but cheap UI; Android + in-app notifications, activity and approval centers, improved review/Plus prompts |
 
@@ -27,11 +27,15 @@ MVP for each item is the smallest end-to-end secure slice. Rich PPTX, OCR, docum
 
 | Capability | Free | Plus |
 |---|---|---|
-| WhatsApp, Telegram personal bot, local tools | yes | yes |
+| WhatsApp, Telegram personal bot, local tools outside calls | yes | yes |
 | Marketplace and vetted public plugins | yes | yes |
 | Custom local plugin upload | no | yes (compatible safe format only) |
 | BYOK AI commands, document generation and summaries | yes | yes |
 | AI automatic replies | no | yes; BYOK inference |
+| [WhatsApp AI voice calls](AI-VOICE-CALLS.md), supported provider selection and in-call web search | yes | yes |
+| Other tools invoked by voice, including MCP and extensions | no | yes, subject to grants |
+| Call triggers, call actions and workflows invoked by voice | no | yes, subject to grants |
+| Voice inference | BYOK or optional prepaid Leviro minutes | BYOK or optional prepaid Leviro minutes |
 | Basic schedule | existing Free allowance; do not invent a number | expanded/unlimited according to actual existing product contract |
 | Basic sequential workflow, basic triggers/conditions | yes | yes |
 | Advanced branching, bounded loops, advanced scheduling, advanced history | no | yes |
@@ -47,11 +51,11 @@ MVP for each item is the smallest end-to-end secure slice. Rich PPTX, OCR, docum
 
 Do not gate core reliability, permission enforcement, backup recovery, security or accessibility. Entitlements attach to capability IDs and resource limits, never to entry-point names. A free plugin or workflow cannot bypass a paid capability by changing its name or caller. A self-hosted MIT fork can alter its own code; do not promise DRM against forks. Paid proprietary implementation remains private. Server-side managed inference enforces its own entitlement/allowance independently.
 
-Pricing, token quantities, purchase mechanics and future credit packs are a separate owner discussion. No new AI proxy for WhatsApp, Telegram, workflows or other features now. No assumptions about subscriptions already sold; audit existing Free/Plus schedule limits and entitlement behavior before changing them.
+The voice pilot offers one-time prepaid credits without a recurring voice charge. Keep voice balances independent of Plus and the managed assistant. Pricing and pack sizes remain open. No assumptions about subscriptions already sold; audit existing Free/Plus schedule limits and entitlement behavior before changing them.
 
 ## Explicitly excluded now
 
-Multi-account and official WhatsApp API (possible future paid scope); Levix Cloud provisioning/hosting; Toolbay Pro remote processing; general managed inference/credit purchases beyond in-app assistant; MCP server exposing Levix; public WhatsApp API; campaigns; public webhooks; Telegram personal MTProto account; central public Telegram bot; arbitrary AI-generated executable code; automatic external code installation in Play builds. Telegram integration is now explicitly in scope, superseding the historic exclusion for v5.
+Multi-account and official WhatsApp API (possible future paid scope); Levix Cloud provisioning/hosting; Toolbay Pro remote processing; general managed inference/credit purchases beyond the in-app assistant and prepaid voice pilot; MCP server exposing Levix; public WhatsApp API; campaigns; public webhooks; Telegram personal MTProto account; central public Telegram bot; arbitrary AI-generated executable code; automatic external code installation in Play builds. Telegram integration is now explicitly in scope, superseding the historic exclusion for v5.
 
 ## Acceptance
 

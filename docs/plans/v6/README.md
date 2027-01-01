@@ -21,7 +21,8 @@ Move from WhatsApp-specific command dispatch to a local-first, cross-channel aut
 | [TOOLS-ARTIFACTS.md](TOOLS-ARTIFACTS.md) | Shared Toolkit, document/media capabilities, file lifecycle, deep links |
 | [EXTENSIONS-MCP.md](EXTENSIONS-MCP.md) | Extension SDK, GitHub marketplace, distribution, MCP client |
 | [CHANNELS-WORKFLOWS.md](CHANNELS-WORKFLOWS.md) | Telegram, interactive messages, relay, workflow graph/import/backup |
-| [AI-SECURITY-PRIVACY.md](AI-SECURITY-PRIVACY.md) | BYOK vs managed chatbot, approval policy, secrets, privacy |
+| [AI-VOICE-CALLS.md](AI-VOICE-CALLS.md) | Free voice and web search, Plus tools and workflows, optional prepaid minutes |
+| [AI-SECURITY-PRIVACY.md](AI-SECURITY-PRIVACY.md) | BYOK, managed chatbot and voice, approval policy, secrets, privacy |
 | [UX-QUALITY-MIGRATION.md](UX-QUALITY-MIGRATION.md) | Product UI, notifications, migration, testing, release gates |
 | [ROADMAP.md](ROADMAP.md) | Month target, dependency order, alpha/beta/RC scope |
 | [ORCHESTRATION.md](ORCHESTRATION.md) | Agent work packages, review, evidence, stop conditions |
