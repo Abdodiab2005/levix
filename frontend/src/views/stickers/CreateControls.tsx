@@ -1,12 +1,12 @@
 import type React from "react";
 import {
   Button,
-  Card,
   Checkbox,
   ColorInput,
   Field,
   Input,
   RangeInput,
+  Section,
   SegmentedControl,
   Select,
 } from "../../components/ui";
@@ -210,7 +210,7 @@ export const TrimControls: React.FC<{
     onChange({ trim: { start: safeStart, duration: safeDuration } });
   };
   return (
-    <Card className="flex flex-col gap-2">
+    <Section divided className="gap-2 pt-3">
       {kind === "video" && (
         <div className="flex flex-col gap-1">
           <Checkbox
@@ -263,6 +263,6 @@ export const TrimControls: React.FC<{
           />
         </div>
       )}
-    </Card>
+    </Section>
   );
 };

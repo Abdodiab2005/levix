@@ -6,8 +6,6 @@ import { useToast } from "../components/Toasts";
 import {
   Button,
   Callout,
-  Card,
-  CardHeader,
   CodeText,
   ConfirmDialog,
   EmptyState,
@@ -17,6 +15,7 @@ import {
   Input,
   ListRow,
   PageHeader,
+  Section,
   UserText,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -272,12 +271,9 @@ export function PdfMergeView({ isConnected }: { isConnected: boolean }) {
         onFiles={(picked) => append(picked)}
       />
       {!files.length ? (
-        <Card>
-          <EmptyState kind="empty" title={t("pdfChoose")} description={hint} action={add} />
-        </Card>
+        <EmptyState kind="empty" title={t("pdfChoose")} description={hint} action={add} />
       ) : (
-        <Card className="flex flex-col gap-3">
-          <CardHeader title={t("pdfOrder")} description={hint} />
+        <Section title={t("pdfOrder")} description={hint} className="gap-3">
           <ol className="flex flex-col gap-2">
             {files.map((file, index) => (
               <ListRow
@@ -330,11 +326,10 @@ export function PdfMergeView({ isConnected }: { isConnected: boolean }) {
               </Button>
             )}
           </div>
-        </Card>
+        </Section>
       )}
       {result && (
-        <Card className="flex flex-col gap-4">
-          <CardHeader title={t("pdfReady")} description={t("pdfLifetime")} />
+        <Section divided title={t("pdfReady")} description={t("pdfLifetime")}>
           <ListRow
             title={<UserText>{result.name}</UserText>}
             meta={formatByteSize(result.size, t)}
@@ -384,7 +379,7 @@ export function PdfMergeView({ isConnected }: { isConnected: boolean }) {
               </div>
             </form>
           )}
-        </Card>
+        </Section>
       )}
       {error && <Callout tone={error === "pdfUncertain" ? "warn" : "danger"}>{t(error)}</Callout>}
       <RecipientPicker

@@ -125,6 +125,7 @@ export function PresetsTab({ onInactive }: { onInactive: () => void }) {
               </UserText>
               {preset.preview.length > 0 && (
                 <Disclosure
+                  variant="flat"
                   summary={
                     <span className="text-xs font-semibold text-muted">
                       {t("plusPresetExamples")}

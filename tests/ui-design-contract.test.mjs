@@ -183,9 +183,9 @@ function parseJsxTagEnd(source, start) {
   return null;
 }
 
-/** Rejects <Card> or <Panel> nested inside another <Card> or <Panel>. */
+/** Rejects <Card>, <Panel>, or card-variant <Disclosure> nested inside another. */
 function findNestedCards(relPath, cleanContent, recordViolation) {
-  const tagPattern = /<(\/?)(Card|Panel)(?![\w])/g;
+  const tagPattern = /<(\/?)(Card|Panel|Disclosure)(?![\w])/g;
   const stack = [];
   for (const match of cleanContent.matchAll(tagPattern)) {
     const isClose = match[1] === "/";
@@ -196,6 +196,10 @@ function findNestedCards(relPath, cleanContent, recordViolation) {
       const lastIdx = stack.lastIndexOf(tagName);
       if (lastIdx >= 0) stack.splice(lastIdx);
       continue;
+    }
+    if (tagName === "Disclosure") {
+      const tagText = cleanContent.slice(match.index, parsed.end + 1);
+      if (/\bvariant=(?:\{\s*)?["']flat["']/.test(tagText)) continue;
     }
     if (stack.length > 0) {
       const lineNum = cleanContent.slice(0, match.index).split("\n").length;
@@ -448,6 +452,14 @@ section("each guard catches a planted violation");
     ['deep-import from "../components/ui/button"', 'import { Button } from "../components/ui/button";'],
     ["nested-card <Card> inside <Card>", "<Card><Card /></Card>"],
     ["nested-card <Panel> inside <Card>", "<Card><div><Panel>x</Panel></div></Card>"],
+    [
+      "nested-card <Disclosure> inside <Card>",
+      '<Card><Disclosure summary="a">b</Disclosure></Card>',
+    ],
+    [
+      "nested-card <Card> inside <Disclosure>",
+      '<Disclosure summary="a"><Card /></Disclosure>',
+    ],
   ];
   for (const [expected, source] of planted) {
     const hits = rulesFor(source);
@@ -456,7 +468,7 @@ section("each guard catches a planted violation");
   equal(
     "shared primitives, logical classes and an icon size pass",
     rulesFor(
-      'import { Button, Card } from "../components/ui";\n<Button className="w-full ms-2" icon={<X className="size-4" />}>ok</Button>\n<Card onClick={() => go()}>a</Card><Card>b</Card>\n<div className="rounded-lg border-s text-brand-cyan" />',
+      'import { Button, Card, Disclosure } from "../components/ui";\n<Button className="w-full ms-2" icon={<X className="size-4" />}>ok</Button>\n<Card onClick={() => go()}><Disclosure variant="flat" summary="x">y</Disclosure></Card><Card>b</Card>\n<div className="rounded-lg border-s text-brand-cyan" />',
     ).join(", "),
     "",
   );

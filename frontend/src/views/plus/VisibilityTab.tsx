@@ -3,13 +3,13 @@ import { EyeOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import {
-  Card,
   Checkbox,
   CodeText,
   Field,
   FormActions,
   Input,
   LoadingState,
+  Section,
   Select,
   StatusText,
   Toggle,
@@ -176,7 +176,7 @@ function VisibilityForm({
   }
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Section>
       <div className="flex flex-col gap-1.5">
         <Toggle
           checked={visibility.hideWatermark}
@@ -267,6 +267,6 @@ function VisibilityForm({
           savedLabel={t("saved")}
         />
       </form>
-    </Card>
+    </Section>
   );
 }

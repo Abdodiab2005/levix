@@ -6,7 +6,6 @@ import {
   CodeText,
   Field,
   IconButton,
-  Panel,
   SaveField,
   Select,
   useSavedValue,
@@ -35,17 +34,15 @@ export function CommandPermissionControl({
 
   if (command.permissionLocked) {
     return (
-      <Panel
-        padded={false}
-        role="group"
+      <fieldset
         aria-label={`${t("thRequiredRole")}: ${command.name}`}
-        className="flex min-h-11 items-center gap-2.5 px-3 py-3"
+        className="flex min-h-11 items-center gap-2.5 rounded-xl border border-line bg-panel-raised px-3 py-2.5"
       >
         <Lock size={16} className="shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 whitespace-normal break-words text-sm text-text-main">
           {permissionLabel(command.permission)}
         </span>
-      </Panel>
+      </fieldset>
     );
   }
 
@@ -183,7 +180,7 @@ export function CommandDetails({
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {usages.map((line) => (
               <li key={line}>
-                <Panel padded={false} className="flex min-h-11 items-center gap-2 px-3 py-2">
+                <div className="flex min-h-11 items-center gap-2 rounded-xl bg-panel-raised px-3 py-2">
                   <CodeText className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">
                     {line}
                   </CodeText>
@@ -193,7 +190,7 @@ export function CommandDetails({
                     icon={<Copy size={16} />}
                     onClick={() => actions.onCopy(line)}
                   />
-                </Panel>
+                </div>
               </li>
             ))}
           </ul>

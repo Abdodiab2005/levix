@@ -22,6 +22,7 @@ import {
   RadioGroup,
   RelativeTime,
   SaveField,
+  Section,
   Select,
   SortMenu,
   StatusPill,
@@ -503,7 +504,7 @@ export const ReactionRulesView: React.FC = () => {
       />
 
       {!loading && (
-        <Card className="flex flex-col gap-3">
+        <Section className="gap-3">
           <Toggle
             checked={automation}
             aria-busy={automationBusy}
@@ -575,7 +576,7 @@ export const ReactionRulesView: React.FC = () => {
               </InfoTip>
             </div>
           )}
-        </Card>
+        </Section>
       )}
 
       {!loading && shouldShowAutomationOffCallout(automation, rules) && (

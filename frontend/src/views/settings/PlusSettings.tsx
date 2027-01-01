@@ -5,14 +5,13 @@ import {
   Badge,
   Button,
   Callout,
-  Card,
-  CardHeader,
   ConfirmDialog,
   CrownIcon,
   IconButton,
   LoadingState,
   MenuItem,
   OverflowMenu,
+  Section,
   Spinner,
   StatusPill,
   StatusText,
@@ -361,49 +360,49 @@ export function PlusSettings({
   const disabled = !!busy || productLoading;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-3">
-        <CardHeader
-          icon={<CrownIcon className="size-5 text-brand-cyan" />}
-          title={t("plusStatus")}
-          description={t(EXTENSION_LABELS[status.extension.state])}
-          actions={
-            android ? (
-              <>
-                <IconButton
-                  label={t("plusManage")}
-                  icon={<ExternalLink size={18} />}
+    <div className="flex flex-col gap-6">
+      <Section
+        icon={<CrownIcon className="size-5 text-brand-cyan" />}
+        title={t("plusStatus")}
+        description={t(EXTENSION_LABELS[status.extension.state])}
+        actions={
+          android ? (
+            <>
+              <IconButton
+                label={t("plusManage")}
+                icon={<ExternalLink size={18} />}
+                disabled={disabled}
+                onClick={() =>
+                  void run("manage", async () => {
+                    const result = plusManage();
+                    if (!result.ok) failure(result.code);
+                  })
+                }
+              />
+              <IconButton
+                label={t("refresh")}
+                icon={<RefreshCw size={18} />}
+                disabled={disabled}
+                loading={busy === "refresh"}
+                onClick={refresh}
+              />
+              <OverflowMenu label={t("more")}>
+                <MenuItem
+                  icon={<RotateCcw size={16} />}
                   disabled={disabled}
-                  onClick={() =>
-                    void run("manage", async () => {
-                      const result = plusManage();
-                      if (!result.ok) failure(result.code);
-                    })
-                  }
-                />
-                <IconButton
-                  label={t("refresh")}
-                  icon={<RefreshCw size={18} />}
-                  disabled={disabled}
-                  loading={busy === "refresh"}
-                  onClick={refresh}
-                />
-                <OverflowMenu label={t("more")}>
-                  <MenuItem
-                    icon={<RotateCcw size={16} />}
-                    disabled={disabled}
-                    onSelect={() => setConfirmRestore(true)}
-                  >
-                    {t("plusRestore")}
-                  </MenuItem>
-                  <MenuItem icon={<FileText size={16} />} onSelect={() => setTermsOpen(true)}>
-                    {t("plusViewTerms")}
-                  </MenuItem>
-                </OverflowMenu>
-              </>
-            ) : undefined
-          }
-        />
+                  onSelect={() => setConfirmRestore(true)}
+                >
+                  {t("plusRestore")}
+                </MenuItem>
+                <MenuItem icon={<FileText size={16} />} onSelect={() => setTermsOpen(true)}>
+                  {t("plusViewTerms")}
+                </MenuItem>
+              </OverflowMenu>
+            </>
+          ) : undefined
+        }
+        className="gap-3"
+      >
 
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           <StatusPill tone={subscribed ? "ok" : "neutral"}>
@@ -467,7 +466,7 @@ export function PlusSettings({
 
         {notice && <StatusText tone="info">{t(notice)}</StatusText>}
         {message && <StatusText>{message}</StatusText>}
-      </Card>
+      </Section>
 
       <ConfirmDialog
         isOpen={confirmRestore}

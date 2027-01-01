@@ -6,7 +6,6 @@ import { BidiText, RecipientPicker } from "../../components/RecipientPicker";
 import {
   Badge,
   Button,
-  Card,
   CodeText,
   ConfirmDialog,
   Disclosure,
@@ -18,6 +17,7 @@ import {
   LoadingState,
   MenuItem,
   OverflowMenu,
+  Section,
   SegmentedControl,
   Select,
   StatusText,
@@ -393,7 +393,7 @@ function AutoReplyForm({
     form.draft.policy.groupTrigger === "keywords";
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Section>
       <form className="flex flex-col gap-4" onSubmit={submit}>
         <div className="flex flex-col gap-3">
           <Toggle
@@ -882,6 +882,6 @@ function AutoReplyForm({
         cancelLabel={t("cancel")}
         variant="primary"
       />
-    </Card>
+    </Section>
   );
 }

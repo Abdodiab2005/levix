@@ -10,7 +10,7 @@ Read the [design system contract](src/components/ui/README.md) before changing a
 - MUST use logical CSS (`ms`, `pe`, `start`, `end`).
 - MUST keep the shared focus ring and 48px touch targets below `md`.
 - MUST keep surfaces flat: no shadows, gradients, arbitrary radii or pixel text sizes.
-- Page sections sit directly on the page with `Section` (spaced or `divided`), not wrapped in `Card`. `Card` is only for a self-contained object (account, grid item, media frame, flush table or list). No card around one control; no `Card`/`Panel` inside a `Card`/`Panel`.
+- Page sections sit directly on the page with `Section` (spaced or `divided`), not wrapped in `Card`. `Card` is only for a self-contained object (account, grid item, media frame, flush table or list). No card around one control; no `Card`, `Panel`, or card-variant `Disclosure` inside another (use `Disclosure variant="flat"` inside a `Card`).
 - The allowlist may only shrink. MUST NOT add entries for new code.
 
 ## Also required
