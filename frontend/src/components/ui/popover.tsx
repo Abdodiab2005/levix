@@ -20,7 +20,7 @@ import { cn } from "../../utils/cn";
 import { IconButton } from "./button";
 import { useFocusTrap } from "./focus";
 
-const SHEET_QUERY = "(max-width: 639px)";
+const SHEET_QUERY = "(max-width: 767px)";
 
 function useIsSheet() {
   const [sheet, setSheet] = useState(() =>
@@ -190,10 +190,10 @@ export function Popover({
       tabIndex={-1}
       data-overlay="popover"
       className={cn(
-        "z-[70] border border-line bg-panel-solid text-text-main shadow-2xl outline-none",
+        "z-[70] border border-line bg-panel-solid text-text-main shadow-lg outline-none",
         className,
         sheet
-          ? "relative max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          ? "relative max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-dialog p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
           : "fixed max-h-[min(24rem,calc(100dvh-1rem))] overflow-y-auto rounded-2xl",
       )}
       style={
@@ -211,7 +211,7 @@ export function Popover({
       }
     >
       {sheet && (
-        <div className="relative mb-3 flex h-10 items-center justify-center">
+        <div className="relative mb-3 flex h-12 items-center justify-center">
           <span className="h-1 w-10 rounded-full bg-line" />
           <IconButton
             label={t("close")}
@@ -238,7 +238,7 @@ export function Popover({
             <div className="fixed inset-0 z-[70] flex items-end">
               <button
                 type="button"
-                className="absolute inset-0 cursor-default border-0 bg-black/60 p-0"
+                className="absolute inset-0 cursor-default border-0 bg-scrim p-0"
                 aria-label={t("close")}
                 onClick={() => setOpen(false)}
               />

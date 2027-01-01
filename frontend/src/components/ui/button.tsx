@@ -7,21 +7,23 @@ export type ButtonSize = "sm" | "md" | "lg";
 
 /** Shared look. Specialised controls compose these classes; they do not restyle a raw <button>. */
 export const buttonVariants = {
-  base: "inline-flex shrink-0 items-center justify-center gap-2 font-bold transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50 disabled:cursor-not-allowed disabled:opacity-50",
+  // aria-current="page" is navigation: a tint and weight, whatever the variant.
+  base: "inline-flex shrink-0 items-center justify-center gap-2 font-bold transition-colors select-none active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 aria-[current=page]:bg-selected aria-[current=page]:font-extrabold aria-[current=page]:text-brand-cyan aria-[current=page]:hover:bg-selected aria-[current=page]:hover:text-brand-cyan",
   variant: {
-    primary: "bg-brand-blue text-white shadow-md shadow-brand-blue/20 hover:bg-brand-blue-deep",
-    secondary: "border border-line bg-panel-raised text-text-main hover:bg-panel-hover",
+    primary: "bg-brand-blue text-white hover:bg-brand-blue-deep",
+    secondary: "border border-line bg-panel text-text-main hover:bg-panel-hover",
     ghost: "text-muted hover:bg-panel-hover hover:text-text-main",
-    danger: "bg-danger-fill text-white shadow-md shadow-danger/20 hover:bg-danger-fill/90",
+    danger: "bg-danger-fill text-white hover:brightness-95",
   },
+  // 48px targets below md. Heights are minimums, so large text can grow.
   size: {
-    sm: "h-10 min-h-10 rounded-lg px-3 text-xs",
-    md: "h-11 min-h-11 rounded-xl px-4 text-sm",
-    lg: "h-12 min-h-12 rounded-xl px-5 text-sm",
+    sm: "min-h-12 rounded-xl px-3 py-2 text-xs md:min-h-10",
+    md: "min-h-12 rounded-xl px-4 py-2 text-sm md:min-h-11",
+    lg: "min-h-12 rounded-xl px-5 py-2 text-sm",
   },
   icon: {
-    sm: "size-10 min-h-10 min-w-10 rounded-lg p-0",
-    md: "size-11 min-h-11 min-w-11 rounded-xl p-0",
+    sm: "size-12 min-h-12 min-w-12 rounded-xl p-0 md:size-10 md:min-h-10 md:min-w-10",
+    md: "size-12 min-h-12 min-w-12 rounded-xl p-0 md:size-11 md:min-h-11 md:min-w-11",
     lg: "size-12 min-h-12 min-w-12 rounded-xl p-0",
   },
 } as const;
@@ -146,7 +148,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         buttonVariants.base,
         buttonVariants.variant[variant],
         buttonVariants.icon[size],
-        pressed && "border-brand-blue/40 bg-brand-blue/15 text-brand-blue",
+        pressed && "border-brand-cyan bg-selected text-brand-cyan hover:bg-selected",
         className,
       )}
       {...props}

@@ -75,7 +75,7 @@ export function Callout({
       <div className="min-w-0 flex-1">
         {title && <p className="text-sm font-bold text-text-main">{title}</p>}
         {children && (
-          <div className={cn("text-xs leading-relaxed text-muted", title && "mt-1")}>
+          <div className={cn("text-sm leading-relaxed text-muted", title && "mt-1")}>
             {children}
           </div>
         )}

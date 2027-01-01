@@ -4,7 +4,7 @@ import { cn } from "../../utils/cn";
 
 const statTileVariants = {
   default: "border-line bg-panel",
-  raised: "border-line-soft bg-panel-raised",
+  raised: "border-transparent bg-panel-raised",
 } as const;
 
 export type StatTileVariant = keyof typeof statTileVariants;
@@ -53,10 +53,10 @@ export function StatTile({
   );
 
   const sharedClassName = cn(
-    "flex min-w-0 flex-col gap-1 rounded-xl border p-3 text-start transition-colors sm:p-4",
+    "flex min-w-0 flex-col gap-1 rounded-2xl border p-3 text-start transition-colors sm:p-4",
     statTileVariants[variant],
     (onClick || href) &&
-      "cursor-pointer hover:border-line hover:bg-panel-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue",
+      "cursor-pointer hover:border-stroke hover:bg-panel-hover",
     className,
   );
 

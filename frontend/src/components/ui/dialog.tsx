@@ -8,17 +8,20 @@ import { Button, IconButton } from "./button";
 import { useFocusTrap } from "./focus";
 
 const dialogVariants = {
+  // Bottom sheet below md, centered from md.
   default: {
-    overlay: "items-center overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]",
-    panel: "my-auto max-h-[var(--dialog-max-height)] max-w-[var(--dialog-max-width)] rounded-2xl",
+    overlay:
+      "items-end p-0 md:items-center md:overflow-y-auto md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))]",
+    panel:
+      "max-h-[var(--dialog-max-height)] max-w-none rounded-t-dialog md:my-auto md:max-w-[var(--dialog-max-width)] md:rounded-dialog",
     header: "",
   },
   mobileFullscreen: {
     overlay:
       "items-stretch p-0 sm:items-center sm:overflow-y-auto sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
     panel:
-      "h-dvh max-h-dvh max-w-none rounded-none sm:my-auto sm:h-auto sm:max-h-[var(--dialog-max-height)] sm:max-w-[var(--dialog-max-width)] sm:rounded-2xl",
-    header: "pt-[max(1rem,env(safe-area-inset-top))] sm:pt-4 md:pt-5",
+      "h-dvh max-h-dvh max-w-none rounded-none sm:my-auto sm:h-auto sm:max-h-[var(--dialog-max-height)] sm:max-w-[var(--dialog-max-width)] sm:rounded-dialog",
+    header: "pt-[max(1rem,env(safe-area-inset-top))] sm:pt-2 md:pt-3.5",
   },
 } as const;
 
@@ -30,11 +33,11 @@ export interface DialogProps {
   title: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  /** CSS length, for example "32rem". Defaults to 32.5rem. */
+  /** CSS length, for example "32rem". Defaults to 510px. */
   maxWidth?: string;
   description?: ReactNode;
   className?: string;
-  /** Full screen below 640px; the default remains centered at every size. */
+  /** mobileFullscreen fills the screen below 640px. The default is a bottom sheet below md. */
   variant?: DialogVariant;
 }
 
@@ -65,7 +68,7 @@ export function Dialog({
     <div className={cn("fixed inset-0 z-50 flex justify-center", styles.overlay)}>
       <button
         type="button"
-        className="fixed inset-0 cursor-default border-0 bg-black/65 p-0 backdrop-blur-sm"
+        className="fixed inset-0 cursor-default border-0 bg-scrim p-0"
         onClick={onClose}
         aria-label={t("close")}
       />
@@ -84,7 +87,7 @@ export function Dialog({
         )}
         style={
           {
-            "--dialog-max-width": maxWidth || "32.5rem",
+            "--dialog-max-width": maxWidth || "510px",
             "--dialog-max-height": "calc(100dvh - 1rem - max(1rem, env(safe-area-inset-bottom)))",
             animation: "modal-enter 150ms ease-out",
           } as CSSProperties
@@ -92,18 +95,18 @@ export function Dialog({
       >
         <div
           className={cn(
-            "flex shrink-0 items-center justify-between gap-3 border-b border-line p-4 md:p-5",
+            "flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-2 md:px-6 md:py-3.5",
             styles.header,
           )}
         >
-          <h2 id={titleId} className="min-w-0 text-base font-bold text-text-main md:text-lg">
+          <h2 id={titleId} className="min-w-0 text-xl font-bold tracking-tight text-text-main">
             {title}
           </h2>
           <IconButton label={t("close")} icon={<X size={18} />} onClick={onClose} />
         </div>
         <div
           className={cn(
-            "min-h-0 flex-1 overflow-y-auto p-4 md:p-5",
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:px-6 md:py-5",
             !footer && "pb-[max(1rem,env(safe-area-inset-bottom))]",
           )}
           style={footer ? undefined : safeBottom}
@@ -117,7 +120,7 @@ export function Dialog({
         </div>
         {footer && (
           <div
-            className="sticky bottom-0 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-panel-raised/50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+            className="sticky bottom-0 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-panel px-4 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6"
             style={safeBottom}
           >
             {footer}

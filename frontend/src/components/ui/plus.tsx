@@ -5,6 +5,7 @@ import { useI18n } from "../../context/I18nContext";
 import { usePlusStatus } from "../../hooks/usePlusStatus";
 import { cn } from "../../utils/cn";
 import { accessFromStatus, type PlusFeatureTab, plusHash } from "../../utils/plusAccess";
+import { badgeClass } from "./badge";
 import { Button, LinkButton } from "./button";
 import { Card } from "./card";
 
@@ -32,7 +33,7 @@ export function CrownIcon({
 }
 
 const PLUS_BADGE = {
-  base: "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold",
+  base: badgeClass,
   tone: {
     // Solid surface, so it stays readable on a selected (filled) nav item too.
     active: "border-brand-purple/40 bg-panel-raised text-text-main",

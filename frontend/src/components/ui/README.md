@@ -6,7 +6,7 @@ Every screen in `frontend/src` is built from this folder. Import from the barrel
 import { Button, IconButton, Card, PageHeader } from "../components/ui";
 ```
 
-Colours come only from the tokens in `frontend/src/index.css` (`bg`, `panel`, `line`, `text-main`, `muted`, `faint`, `brand-*`, `ok`, `warn`, `danger`, `info`). Layout uses logical properties (`ms` / `me` / `ps` / `pe` / `start` / `end`) so Arabic RTL works. Touch targets are at least 40px. New visible strings, including tooltips, go in `i18n/en/dashboard.json` and the same key in every required locale (`ar`, `pt-BR`, `es-419`), then `npm run i18n:build`. `frontend/src/i18n/translations.ts` is generated.
+Colours come only from the tokens in `frontend/src/index.css` (`bg`, `panel`, `line`, `text-main`, `muted`, `faint`, `brand-*`, `ok`, `warn`, `danger`, `info`). Layout uses logical properties (`ms` / `me` / `ps` / `pe` / `start` / `end`) so Arabic RTL works. Touch targets are at least 48px below `md` (768px) and at least 40px from `md`. New visible strings, including tooltips, go in `i18n/en/dashboard.json` and the same key in every required locale (`ar`, `pt-BR`, `es-419`), then `npm run i18n:build`. `frontend/src/i18n/translations.ts` is generated.
 
 The four status tokens (`ok`, `warn`, `danger`, `info`) are theme-aware and meet WCAG AA contrast (at least 4.5:1) as text against both `panel` and `panel-raised` surfaces in light and dark themes.
 
@@ -18,38 +18,57 @@ The control panel adheres to a unified, tokenized design contract. Screens do no
 
 ### Typography scale and heading hierarchy
 
-- **Page title**: [PageHeader](#card--panel--cardheader--pageheader--section) uses `text-base font-bold text-text-main md:text-lg`. Page-level description uses `text-xs text-muted`.
-- **Section title**: [Section](#card--panel--cardheader--pageheader--section) or [CardHeader](#card--panel--cardheader--pageheader--section) uses `text-base font-bold text-text-main md:text-lg`.
-- **Card / Row title**: [Card](#card--panel--cardheader--pageheader--section), [StatTile](#stattile), and [ListRow](#listrow) use `text-sm font-semibold text-text-main` or `text-sm font-bold text-text-main`.
-- **Body copy**: Standard content uses `text-sm text-text-main` (dense) or `text-xs leading-relaxed text-muted` (descriptions, hints, and explanations).
-- **Meta / Captions**: Secondary hints use `text-xs text-muted`. Eyebrows and section tags use `text-[11px] font-bold uppercase tracking-wider text-faint`.
-- **Monospace tokens**: Technical commands, prefixes, JIDs, phone numbers, and cron strings use `font-mono text-xs` or `text-sm` via [CodeText](#codetext) (`<bdi dir="ltr">`).
-- **Text density**: Content remains compact and information-dense without excessive vertical line spacing. User text is clamped to 1-3 lines using [UserText](#usertext) with the full text provided in the `title` attribute.
+- **Page title**: [PageHeader](#card--panel--cardheader--pageheader--section) is flat (no card) and uses `text-[1.75rem] font-extrabold md:text-3xl`.
+- **Section title**: [Section](#card--panel--cardheader--pageheader--section) and [CardHeader](#card--panel--cardheader--pageheader--section) use `text-lg font-bold md:text-xl`. Titles wrap.
+- **Dialog title**: `text-xl font-bold`.
+- **Row title**: [ListRow](#listrow) uses `text-sm font-bold`.
+- **Body and secondary text**: `text-sm`. Explanations, hints and row meta add `text-muted`. Body weight is 500.
+- **Captions**: `text-xs text-muted` for tile labels and counters. Eyebrows use `text-[11px] font-bold uppercase tracking-wider text-faint` inside `components/ui`.
+- **Arabic**: `index.css` sets Tajawal, a 108% root, 1.65 line height and no letter spacing on headings and buttons. Screens do not override it.
+- **Monospace tokens**: commands, prefixes, JIDs, phone numbers and cron strings use [CodeText](#codetext) (`<bdi dir="ltr">`).
+- **User text**: clamp with [UserText](#usertext), which puts the full text in `title`.
 
 ### Colour tokens and semantic colours
 
-All colours derive strictly from the CSS variables declared in `frontend/src/index.css`:
-- **Surfaces**: `bg` (`--color-bg`), `bg-soft` (`--color-bg-soft`), `panel` (`--color-panel`), `panel-raised` (`--color-panel-raised`), `panel-hover` (`--color-panel-hover`), `panel-solid` (`--color-panel-solid`).
-- **Borders and lines**: `line` (`--color-line`), `line-soft` (`--color-line-soft`).
-- **Text levels**: `text-main` (`--color-text-main`), `muted` (`--color-muted`), `faint` (`--color-faint`).
-- **Brand accents**: `brand-blue` (`#176bfa`), `brand-blue-deep` (`#0b50d0`), `brand-cyan` (`var(--brand-cyan)`), `brand-purple` (`#a855f7`).
-- **Semantic status**: `ok` (`--color-ok`), `warn` (`--color-warn`), `danger` (`--color-danger`), `danger-fill` (`--color-danger-fill`), `info` (`--color-info`).
-- **Contrast rule**: `tests/ui-contrast.test.mjs` enforces WCAG AA contrast (at least 4.5:1 relative luminance) for text against both `panel` and `panel-raised` surfaces across both dark and light modes. White text (`text-white`) is permitted only on saturated fills (`primary` and `danger-fill`), and the switch thumb is `bg-white`. Never use raw hex literals (`#...`) or Tailwind palette classes (`text-red-400`, `bg-slate-*`).
+All colours come from `frontend/src/index.css`. Light and dark values live there.
+
+| Role | Token | Use |
+|---|---|---|
+| Base | `bg`, `panel`, `panel-solid` | Page, card, dialog, menu |
+| Rail | `rail` | Navigation region |
+| Soft | `bg-soft`, `panel-raised` | Preview, supporting group, empty state |
+| Hover | `panel-hover` | Hover on rows and buttons |
+| Selected | `selected` | Active navigation and tabs, with weight and ARIA state |
+| Separator | `line`, `line-soft` | Row and card borders |
+| Control stroke | `stroke` | Input boundary (3:1 or more) |
+| Scrim | `scrim` | Backdrop of a dialog or sheet |
+| Ink | `text-main`, `muted`, `faint` | Heading, explanation, eyebrow |
+| Link and focus | `brand-cyan` | Link, accent icon, focus ring. The name is older than the value, which is blue. |
+| Action fill | `brand-blue`, `brand-blue-deep` | Primary button fill and hover, with white text. Use `text-brand-cyan` for blue text. |
+| Assistant accent | `brand-purple` | Assistant and Plus icons |
+| Status | `ok`, `warn`, `danger`, `info` | Text with a symbol |
+| Destructive fill | `danger-fill` | White-on-red, same dark red in both themes |
+
+`tests/ui-contrast.test.mjs` checks text tokens on every surface (4.5:1), `stroke` on `panel` (3:1) and white on the fills. `text-white` and `bg-white` are for `components/ui` only.
 
 ### Radii, elevation, and card surfaces
 
-- **Page cards**: `rounded-2xl border border-line bg-panel shadow-sm` ([Card](#card--panel--cardheader--pageheader--section), with `p-4 md:p-5` default padding).
-- **Raised rows and compact tiles**: `rounded-xl border border-line bg-panel-raised/40` or `bg-panel` ([StatTile](#stattile), [ListRow](#listrow), with `p-3 sm:p-4`).
-- **Dialog panels**: `rounded-2xl border border-line bg-panel shadow-xl` ([Dialog](#dialog--confirmdialog)), switching to `rounded-none sm:rounded-2xl` under `mobileFullscreen`.
-- **Badges, pills, and chips**: `rounded-full` ([Badge](#badge--statuspill), [Chip](#chip--chipinput)).
-- **Inputs and buttons**: `rounded-xl` ([Button](#button), [Input](#field-input-textarea-select-checkbox-radiogroup-toggle)).
+- **Flat surfaces**: no gradient, glow or shadow on normal content. [Card](#card--panel--cardheader--pageheader--section) is `rounded-2xl border border-line bg-panel` with `p-4 md:p-6`.
+- **Rows**: [ListRow](#listrow) `default` is a flat row with a separator, at least 68px high. `raised` is a `rounded-xl bg-panel-raised` group.
+- **Tiles**: [StatTile](#stattile) is `rounded-2xl` with a border.
+- **Inputs and buttons**: `rounded-xl` (12px).
+- **Menus and popovers**: `rounded-2xl shadow-lg`.
+- **Dialogs and sheets**: `rounded-dialog` (22px).
+- **Badges, pills, chips, avatars**: `rounded-full`.
+- `rounded-3xl` and `rounded-[...]` are not used.
 
 ### Spacing, page padding, grid, and breakpoints
 
-- **Mobile first**: Minimum supported viewport is 360 px width. Layouts must never cause horizontal scrolling, clipped badges, or overflowing tables.
-- **Page padding**: Outer view padding follows `p-4 md:p-6 lg:p-8`.
-- **Grid layouts**: 1 column on mobile (`grid-cols-1`), expanding to 2 columns on tablet/desktop (`sm:grid-cols-2` or `xl:grid-cols-2`). Stat grids use a compact 2-column mobile grid (`grid grid-cols-2 gap-3 sm:grid-cols-4`).
-- **Breakpoints**: Standard Tailwind breakpoints: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px).
+- **Rhythm**: 4px. Items sit 8, 12 or 16px apart (`gap-2`, `gap-3`, `gap-4`). Sections sit 24, 32 or 48px apart.
+- **Width**: Layouts work at 320 px width without horizontal scrolling, clipped badges or overflowing tables, including large text.
+- **Page padding**: the shell owns it. A view does not add its own.
+- **Grid layouts**: 1 column on mobile (`grid-cols-1`), 2 from `sm:` or `xl:`. Stat grids use `grid grid-cols-2 gap-3 sm:grid-cols-4`.
+- **Breakpoints**: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px).
 
 ### Button hierarchy
 
@@ -59,6 +78,7 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 - **IconButton (R1)**: Simple, self-explanatory actions (share, download, copy, edit, delete, refresh, close, open-externally, export) MUST use `<IconButton>` with a required localized `label` for tooltips and accessibility. Never use full icon-and-text buttons for routine utility actions.
 - **Danger**: `<Button variant="danger">` is reserved strictly for destructive confirmation actions inside confirmation dialogs. Never place a full-width danger button in normal page flow.
 - **OverflowMenu (R2, R5)**: Non-essential, secondary, rarely used, and rare destructive actions belong in an [OverflowMenu](#menu--menuitem--overflowmenu). An overflow menu must contain at least two items (a single secondary action remains an `IconButton`). It sits beside the primary action at the end of the row, never alone on its own row.
+- **Current destination**: a `Button` with `aria-current="page"` renders tinted (`selected`) and heavier, whatever its variant.
 
 ### Inputs, selects, toggles, checkboxes, labels, SaveField vs useDirtyForm (R6)
 
@@ -70,8 +90,8 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 
 ### Dialogs, bottom sheets, overflow menus, confirmation for destructive actions
 
-- **Modals**: Use [Dialog](#dialog--confirmdialog). Long editor forms on mobile use `variant="mobileFullscreen"`, ensuring full viewport height below 640px with sticky footers clearing `env(safe-area-inset-bottom)`.
-- **Bottom sheets**: [Popover](#popover) and [FilterButton](#filterbutton) automatically convert to bottom sheets on screens smaller than 640px.
+- **Modals**: Use [Dialog](#dialog--confirmdialog). It is a bottom sheet below `md` and centered, up to 510px, from `md`. Long editor forms use `variant="mobileFullscreen"`, full height below 640px with sticky footers clearing `env(safe-area-inset-bottom)`.
+- **Bottom sheets**: [Popover](#popover) and [FilterButton](#filterbutton) become bottom sheets below `md`.
 - **Destructive confirmation**: Any destructive or irreversible operation (deleting records, unlinking accounts, purging logs) requires a [ConfirmDialog](#dialog--confirmdialog) with `variant="danger"`.
 
 ### Loading, empty, error, success, disabled states
@@ -80,7 +100,7 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 - **Empty**: Use [EmptyState](#emptystate--spinner--skeleton--loadingstate) with `kind="empty"` for zero records, or `kind="no-results"` for filtered search results. Render empty states outside horizontally scrollable table containers.
 - **Error**: Use [EmptyState](#emptystate--spinner--skeleton--loadingstate) (`kind="error"`), [Callout](#callout) (`tone="danger"` or `"warn"`), or `toast(userErrorMessage(t, err, fallbackKey), "error")`. Never show raw error objects or `.message` strings.
 - **Success**: Use `toast(t("savedSuccessfully"), "success")`, [SaveField](#savefield--usesavedvalue--formactions--usedirtyform) `justSaved` checkmarks, or [Callout](#callout) (`tone="ok"`).
-- **Disabled**: Apply the native `disabled` attribute, which dims opacity to 50% and removes pointer events.
+- **Disabled**: Apply the native `disabled` attribute, which dims opacity to 50% and shows the not-allowed cursor. Explain an unavailable action next to it.
 
 ### RTL/LTR and bidi
 
@@ -97,8 +117,9 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 ### Accessibility
 
 - **Accessible names**: Every interactive button, input, toggle, and dialog must have an accessible name via localized `label`, `aria-label`, or associated `<FieldLabel>`.
-- **Focus visible**: Focus rings use `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue`.
-- **Touch targets**: All interactive targets must provide at least a 40px touch bounding box (e.g., [Toggle](#field-input-textarea-select-checkbox-radiogroup-toggle) has a 44px hit target, [IconButton](#iconbutton) minimum 40px).
+- **Focus visible**: `index.css` draws one 3px `brand-cyan` outline with a 2px offset. Screens do not use `outline-none` or `focus:ring-*`.
+- **Touch targets**: at least 48px below `md`, at least 40px from `md`. Primitives set this. Screens do not shrink them with `h-*`, `size-*` or `min-h-*`.
+- **Motion**: color and position transitions of 150ms. `prefers-reduced-motion` stops overlay and pulse animations.
 - **Keyboard navigation**: Escape closes dialogs, menus, and popovers; arrow keys navigate roving menus and tab segments; focus is automatically trapped within active dialogs.
 
 ### Content density rules
@@ -117,11 +138,34 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 ### PR checklist
 
 Every UI PR must fulfill this checklist before merge:
-- [ ] Before/after screenshots captured at 360 px mobile viewport and 1280 px desktop viewport.
+- [ ] Before/after screenshots at 360 px and 1280 px viewports, and no horizontal scroll at 320 px.
 - [ ] Visual verification in both light and dark themes.
 - [ ] Visual verification in both English (LTR) and Arabic (RTL) locales.
 - [ ] Automated static guards pass: `tests/ui-design-contract.test.mjs`, `tests/ui-contrast.test.mjs`, `tests/ui-no-raw-keys.test.mjs`.
 - [ ] No untranslated strings, English fallbacks (`|| "..."`), or raw identifiers. All new visible strings defined in `i18n/*/dashboard.json`.
+
+## DRY and enforcement
+
+A pattern used twice MUST move into `components/ui` (a component) or `frontend/src/utils` (a pure helper). Screens compose, they do not restyle.
+
+`tests/ui-design-contract.test.mjs` scans `frontend/src` and fails on:
+
+| Rule | What it rejects |
+|---|---|
+| `raw-color` | Hex, `rgb()`/`hsl()`/`oklch()`, palette classes, `black`/`white` utilities |
+| `physical-layout` | Left/right classes and inline left/right styles |
+| `native-element` | `button`, `input`, `select`, `textarea`, `dialog`, `details`, `summary` outside `components/ui` |
+| `hand-rolled-role` | Widget `role=` on a raw element outside `components/ui` |
+| `focus-override` | `outline-none`, `focus:ring-*`, `focus-visible:outline-*` outside `components/ui` |
+| `control-size` | `h-*`, `size-*`, `min-h-*` under 48px on a shared control |
+| `off-scale` | `text-[..px]`, `rounded-[..]`, `rounded-3xl` outside `components/ui` |
+| `decoration` | Shadows and gradients outside `components/ui` |
+| `fill-as-text` | `text-brand-blue` |
+| `deep-import` | Imports of one `components/ui` file in place of the barrel |
+| `repeated-classes` | The same class string of 8 or more classes written twice |
+| `english-fallback`, `raw-identifier`, `error-message`, `icon-button-label` | Untranslated fallbacks, JIDs, raw errors, unnamed icon buttons |
+
+`tests/fixtures/ui-design-allowlist.json` records older violations with exact counts. It may only shrink: fix the code, then lower the count or delete the entry. Do not add an entry for new code.
 
 ## Composition
 
@@ -137,13 +181,13 @@ export function RefreshButton(props: Omit<IconButtonProps, "label"> & { label?: 
 
 To add a component: create it here, export it from `index.ts`, add a section to this file, then use it. Do not fork a one-off in a view.
 
-Props extend the native element (`ComponentPropsWithoutRef`) and forward `ref` and `className`. `className` is for layout (width, `self-center`), not a new look.
+Screens never copy a class string. Props extend the native element (`ComponentPropsWithoutRef`) and forward `ref` and `className`. `className` is for layout (width, `self-center`), not a new look.
 
 ## Action rules
 
 - **R1.** Simple actions are `IconButton` (the `label` prop is the tooltip and the accessible name): share, download, copy, edit, delete, refresh, close, open-externally, export. Text, with an optional icon, is for the screen's primary action and for actions whose icon alone is ambiguous ("Start session", "Save", "Create pack").
 - **R2.** Non-essential, secondary, rarely used, and rare destructive actions go in `OverflowMenu`. Only essential actions stay visible.
-- **R3.** Filters are one `FilterButton`. It opens a popover on desktop and a bottom sheet under 640px. No rows of filter chips or selects.
+- **R3.** Filters are one `FilterButton`. It opens a popover on desktop and a bottom sheet below `md`. No rows of filter chips or selects.
 - **R4.** Sorting is one `SortMenu`. No row of sort options and no visible sort `<select>`.
 
 ## Catalogue
@@ -172,7 +216,7 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 ### Card / Panel / CardHeader / PageHeader / Section
 
-`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table). `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header on a card. `Section` is the header plus children, without a card.
+`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table). `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header at page size, without a card. `Section` is the header plus children, without a card.
 
 ```tsx
 <PageHeader icon={<Terminal size={20} />} title={t("logs")} description={t("logsSubtitle")} actions={<IconButton label={t("refresh")} icon={<RefreshCw />} />} />
@@ -190,7 +234,7 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 `Field` wraps a control with `label`, `description`, and `error`. `Input`, `Textarea`, and `Select` are the native controls with the shared field style. `Checkbox` and `RadioGroup` are labelled choices. `Toggle` is the switch (`checked`, `onChange(checked)`, optional `label` and `description`). When `htmlFor` is set, the error or description `<p>` uses id `${htmlFor}-message`; the control should set `aria-describedby` to that id (join with a space if it already has one). With no `htmlFor`, the `<p>` has no id.
 
-`Toggle` keeps a 44px-high hit target around its 44×26px visible track (20px thumb, equal 3px insets). Its button ref, `id`, `disabled`, `role="switch"`, and `aria-checked` work as native controls do.
+`Toggle` keeps a 48px hit target below `md` (44px from `md`) around its 44×26px visible track (20px thumb, equal 3px insets). Its button ref, `id`, `disabled`, `role="switch"`, and `aria-checked` work as native controls do.
 
 For technical tokens (keys, URLs, emails, model IDs, JIDs, command names), pass `technical` to `Input`. It sets `dir="ltr"` and start alignment inside an RTL form. An explicit `dir` overrides it.
 
@@ -264,7 +308,7 @@ Dialogs that already end in a submit button stay as they are.
 
 `Dialog` keeps the old modal contract: `isOpen`, `onClose`, `title`, `children`, `footer`, `maxWidth`. Escape and the backdrop close it. Focus is trapped and returned to the trigger. The body scrolls and the footer stays on screen. The footer's bottom padding (the body's, when there is no footer) is `max(1rem, env(safe-area-inset-bottom))`. `ConfirmDialog` composes `Dialog` with cancel and confirm buttons (`variant` `danger` or `primary`, `loading`).
 
-`Dialog` has a `variant` map: `default` stays centered; `mobileFullscreen` fills the viewport below 640px and keeps the centered desktop layout and `maxWidth`. Both share the same focus trap, scrolling body and sticky footer. The full-screen header clears `env(safe-area-inset-top)`; the footer clears `env(safe-area-inset-bottom)`. Import `Dialog` and `DialogVariant` from the barrel. Long editor forms use `<Dialog variant="mobileFullscreen" footer={actions}>…</Dialog>`.
+`Dialog` has a `variant` map: `default` is a bottom sheet below `md` and centered from `md`; `mobileFullscreen` fills the viewport below 640px and keeps the centered desktop layout and `maxWidth`. Both share the same focus trap, scrolling body and sticky footer. The full-screen header clears `env(safe-area-inset-top)`; the footer clears `env(safe-area-inset-bottom)`. Import `Dialog` and `DialogVariant` from the barrel. Long editor forms use `<Dialog variant="mobileFullscreen" footer={actions}>…</Dialog>`.
 
 ```tsx
 <ConfirmDialog
@@ -279,7 +323,7 @@ Dialogs that already end in a submit button stay as they are.
 
 ### Popover
 
-Anchored to `trigger`. Click-outside and Escape close it. It flips to stay on screen and treats `align` `start` / `end` as logical (RTL-aware). Under 640px it renders as a bottom sheet, with bottom padding `max(1rem, env(safe-area-inset-bottom))` so the last control clears the home indicator. `haspopup` is `"menu"` or `"dialog"`.
+Anchored to `trigger`. Click-outside and Escape close it. It flips to stay on screen and treats `align` `start` / `end` as logical (RTL-aware). Below `md` it renders as a bottom sheet, with bottom padding `max(1rem, env(safe-area-inset-bottom))` so the last control clears the home indicator. `haspopup` is `"menu"` or `"dialog"`.
 
 Build menus and filters on this. Do not position a dropdown by hand.
 
