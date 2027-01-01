@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { Badge, CodeText, Toggle, UserText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { CommandItem } from "../../types";
+import { isRowClick } from "../../utils/rowClick";
 import { AliasToken } from "./AliasToken";
 import {
   CommandDetails,
@@ -68,7 +69,7 @@ export function CommandTable({
               {t("thRequiredRole")}
             </th>
             <th className="px-3 py-3 text-center">{t("thStatus")}</th>
-            <th className="w-14 px-3 py-3 text-end">
+            <th className="w-16 px-2 py-3 text-end">
               <span className="sr-only">{t("details")}</span>
             </th>
           </tr>
@@ -81,7 +82,13 @@ export function CommandTable({
             const commandText = `${prefix}${command.name}`;
             return (
               <Fragment key={id}>
-                <tr className="hover:bg-panel-hover/40">
+                {/* The details button is the keyboard path. */}
+                <tr
+                  className="cursor-pointer hover:bg-panel-hover/40"
+                  onClick={(event) => {
+                    if (isRowClick(event)) onToggleDetails(id);
+                  }}
+                >
                   <td className="min-w-0 px-3 py-2.5">
                     <CodeText
                       copy
@@ -103,7 +110,7 @@ export function CommandTable({
                     <CommandPermissionControl command={command} levels={levels} actions={actions} />
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="flex flex-col items-center gap-1">
+                    <div className="flex flex-col items-center gap-2">
                       <CommandStatusBadge enabled={command.enabled} />
                       <Toggle
                         checked={command.enabled}
@@ -112,7 +119,7 @@ export function CommandTable({
                       />
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-end">
+                  <td className="px-2 py-2.5 text-end">
                     <DetailsToggle
                       open={open}
                       controls={panelId}

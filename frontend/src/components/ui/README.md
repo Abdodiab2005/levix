@@ -146,6 +146,12 @@ Every UI PR must fulfill this checklist before merge:
 - [ ] Automated static guards pass: `tests/ui-design-contract.test.mjs`, `tests/ui-contrast.test.mjs`, `tests/ui-no-raw-keys.test.mjs`.
 - [ ] No untranslated strings, English fallbacks (`|| "..."`), or raw identifiers. All new visible strings defined in `i18n/*/dashboard.json`.
 
+### Clicking and hover
+
+Clickable things show the pointer (set once in `index.css`). Hover tints the whole
+surface that reacts, never a box inside a card. A row with details opens on click
+(`utils/rowClick.ts`) and keeps its details button for the keyboard.
+
 ## DRY and enforcement
 
 A pattern used twice MUST move into `components/ui` (a component) or `frontend/src/utils` (a pure helper). Screens compose, they do not restyle.

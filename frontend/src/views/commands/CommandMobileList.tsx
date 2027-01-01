@@ -3,6 +3,7 @@
 import { Badge, CodeText, Toggle, UserText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { CommandItem } from "../../types";
+import { isRowClick } from "../../utils/rowClick";
 import { CommandDetails, CommandStatusBadge, DetailsToggle } from "./CommandDetails";
 import { type CommandActions, commandDomId, commandId, useCommandLabels } from "./shared";
 
@@ -37,7 +38,15 @@ export function CommandMobileList({
         const commandText = `${prefix}${command.name}`;
         return (
           <li key={id}>
-            <div className="flex items-start gap-2 px-3 py-2">
+            {/* The details button is the keyboard path. */}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: same action as that button */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: same action as that button */}
+            <div
+              className="flex cursor-pointer items-start gap-2 px-3 py-2"
+              onClick={(event) => {
+                if (isRowClick(event)) onToggleDetails(id);
+              }}
+            >
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
                   <CodeText

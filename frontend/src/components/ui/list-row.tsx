@@ -80,13 +80,23 @@ export function ListRow({
   );
 
   const areaClass = "flex min-h-12 min-w-0 flex-1 items-center gap-3 text-start";
-  const interactiveClass = "-m-1 rounded-lg p-1 transition-colors hover:bg-panel-hover";
+  // A row with its own surface tints as a whole: the click area grows over the
+  // row's padding and the row answers its hover. A flat row tints the area only.
+  const surface = variant === "raised" && Boolean(onClick || href);
+  const interactiveClass = surface
+    ? cn(
+        "-ms-3 -mt-2.5 rounded-xl ps-3 pt-2.5",
+        !trailing && "-me-3 pe-3",
+        !children && "-mb-2.5 pb-2.5",
+      )
+    : "-m-1 rounded-lg p-1 transition-colors hover:bg-panel-hover";
 
   let area: ReactNode;
   if (onClick) {
     area = (
       <button
         type="button"
+        data-row-area=""
         onClick={onClick}
         aria-pressed={selected}
         disabled={disabled}
@@ -102,7 +112,7 @@ export function ListRow({
     );
   } else if (href) {
     area = (
-      <a href={href} className={cn(areaClass, interactiveClass)}>
+      <a href={href} data-row-area="" className={cn(areaClass, interactiveClass)}>
         {body}
       </a>
     );
@@ -115,6 +125,9 @@ export function ListRow({
       className={cn(
         "flex flex-col gap-2 py-2.5",
         listRowVariants[variant],
+        surface &&
+          !disabled &&
+          "transition-colors has-[[data-row-area]:hover]:bg-panel-hover",
         selected && "bg-selected",
         className,
       )}

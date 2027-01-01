@@ -128,6 +128,30 @@ html[lang="ar"] {
   letter-spacing: 0;
 }
 
+/* Everything clickable shows the pointer. Tailwind's reset leaves buttons on
+   the default cursor. :where() has no specificity, so a utility can override. */
+@layer base {
+  :where(
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    [role="tab"]:not(:disabled),
+    [role="menuitem"]:not([aria-disabled="true"]),
+    [role="option"]:not([aria-disabled="true"]),
+    [role="switch"]:not(:disabled),
+    a[href],
+    summary,
+    select:not(:disabled),
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    input[type="range"]:not(:disabled),
+    input[type="file"]:not(:disabled),
+    input[type="color"]:not(:disabled),
+    label:has(input:not(:disabled):is([type="checkbox"], [type="radio"], [type="file"]))
+  ) {
+    cursor: pointer;
+  }
+}
+
 /* One focus ring for the panel. :where() has no specificity, so a composite
    control can move or hide it with a utility. */
 :where(:focus-visible) {
