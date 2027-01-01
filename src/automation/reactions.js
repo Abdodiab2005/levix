@@ -120,7 +120,7 @@ function dmChatAlt(key, linked) {
   const chat = user(key?.remoteJid);
   const alt = user(key?.remoteJidAlt);
   if (!chat || !alt || chat.endsWith("@lid") === alt.endsWith("@lid")) return null;
-  // Baileys can use either the linked sender's alt or the peer recipient's alt.
+  // Since Baileys 7.4 outbound DMs use the recipient alt or none. Ignore legacy sender alts.
   return isLinkedActor(linked, alt) ? null : alt;
 }
 // Baileys 7.2 stores normal message mappings in its Signal key store without
@@ -413,11 +413,15 @@ export function createReactionIntake(
     const ambiguous = arrivalOverflowAt !== null && at - arrivalOverflowAt < arrivalRetention;
     const stamp = { at, ambiguous };
     arrivals.set(id, stamp);
-    // For linked phone echoes Baileys puts the sender's alternate address on
-    // the decoded key. Keep only the matching recipient pair until decryption.
+    // Baileys 7.4 puts the recipient alternate on outbound DM keys. Bind
+    // it to the linked sender and the matching recipient before decryption.
     if (!active || ambiguous || attrs?.participant || !attrs?.recipient) return;
     const recipient = user(attrs.recipient);
-    const alt = user(recipient?.endsWith("@lid") ? attrs.recipient_pn : attrs.recipient_lid);
+    const lid = recipient?.endsWith("@lid");
+    const direct = lid ? attrs.recipient_pn : attrs.recipient_lid;
+    const peer = lid ? attrs.peer_recipient_pn : attrs.peer_recipient_lid;
+    if (direct && peer && user(direct) !== user(peer)) return;
+    const alt = user(peer || direct);
     if (!dmPair(recipient, alt) || store.getBotSetting("reaction:enabled", false) !== true) return;
     const linked = linkedIdsFor(sock);
     if (
@@ -601,6 +605,9 @@ export function createReactionIntake(
     const peer = arrival?.peer;
     if (peer) delete arrival.peer;
     const recipientAlt = peer && msg?.key?.fromMe && peer.recipient === chat ? peer.alt : null;
+    // A decoded alternate alone must never establish a linked DM pair.
+    // Old Baileys versions only provided it on the raw envelope.
+    if (msg?.key?.fromMe && statedAlt && !recipientAlt) return false;
     const fallback = chat && !statedAlt && (msg.key.remoteJidAlt == null || linkedAlt);
     const mapped = fallback || recipientAlt ? storedPeerAlt(chat, linked) : null;
     if (

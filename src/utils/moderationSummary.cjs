@@ -132,6 +132,13 @@ function renderModerationSummary(settings = {}) {
     );
   }
 
+  if (settings.antiduplicate?.enabled === true) {
+    const { hours, minLength, action } = require("../services/antiDuplicate.cjs").options(settings.antiduplicate);
+    lines.push(t("bot.moderation.moderationSummary.duplicate", {
+      hours, minLength, action: deleteWarnKickLabel(action),
+    }));
+  }
+
   if (settings.antiforward?.enabled === true) {
     const action = deleteWarnKickLabel(featureActionOf(settings, "antiforward"));
     lines.push(t("bot.moderation.moderationSummary.antiForwardAction", { action }));

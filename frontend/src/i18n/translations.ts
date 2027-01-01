@@ -3,6 +3,13 @@
 export type Language = "en" | "ar" | "pt-BR" | "es-419";
 
 const en = {
+  antiDuplicate: "Duplicate messages",
+  duplicateHelp: "Delete identical text and captions from any member. Admins and owners are exempt. The bot needs group admin rights.",
+  duplicateHours: "Window (hours)",
+  duplicateMinLength: "Minimum characters",
+  duplicateAction: "When text repeats",
+  duplicateWarn: "Delete and warn",
+  duplicateKick: "Delete and remove member",
   tabBackup: "Backup & restore",
   backupContents: "Backup contents",
   backupEncryptionNotice: "Backups are encrypted with the password chosen here. Without it, the file cannot be restored; Levix cannot recover it.",
@@ -2049,6 +2056,13 @@ export const translations: {
   "es-419": Partial<Record<MessageKey, string>>;
 } = {
   ar: {
+    antiDuplicate: "منع تكرار الرسائل",
+    duplicateHelp: "يحذف النصوص وأوصاف الوسائط المتطابقة حتى لو أرسلها أعضاء مختلفون. يُستثنى المشرفون والمالك. يحتاج البوت إلى صلاحية الإشراف للحذف.",
+    duplicateHours: "المدة بالساعات",
+    duplicateMinLength: "الحد الأدنى للأحرف",
+    duplicateAction: "عند تكرار الرسالة",
+    duplicateWarn: "حذف وإنذار",
+    duplicateKick: "حذف وطرد",
     tabBackup: "النسخ الاحتياطي",
     backupContents: "محتويات النسخة الاحتياطية",
     backupEncryptionNotice: "تُشفّر النسخ بكلمة المرور التي تختارها هنا. لا يمكن استعادتها بدونها، ولا يستطيع Levix استرجاعها.",
@@ -4087,6 +4101,13 @@ export const translations: {
   },
   en,
   "pt-BR": {
+    antiDuplicate: "Mensagens duplicadas",
+    duplicateHelp: "Exclui textos e legendas idênticos de qualquer membro, exceto administradores e o proprietário. O bot precisa ser administrador.",
+    duplicateHours: "Intervalo (horas)",
+    duplicateMinLength: "Mínimo de caracteres",
+    duplicateAction: "Quando o texto se repete",
+    duplicateWarn: "Excluir e advertir",
+    duplicateKick: "Excluir e remover o membro",
     tabBackup: "Backup e restauração",
     backupContents: "Conteúdo do backup",
     backupEncryptionNotice: "Os backups são criptografados com a senha escolhida aqui. Sem ela, o arquivo não pode ser restaurado; o Levix não pode recuperá-la.",
@@ -6124,6 +6145,13 @@ export const translations: {
     aiAdvanced: "Avançado",
   },
   "es-419": {
+    antiDuplicate: "Mensajes duplicados",
+    duplicateHelp: "Elimina textos y descripciones idénticos de cualquier miembro, excepto administradores y el propietario. El bot debe ser administrador.",
+    duplicateHours: "Intervalo (horas)",
+    duplicateMinLength: "Mínimo de caracteres",
+    duplicateAction: "Cuando se repite el texto",
+    duplicateWarn: "Eliminar y advertir",
+    duplicateKick: "Eliminar y expulsar al miembro",
     tabBackup: "Copia de seguridad y restauración",
     backupContents: "Contenido de la copia de seguridad",
     backupEncryptionNotice: "Las copias de seguridad se cifran con la contraseña elegida aquí. Sin ella, el archivo no se puede restaurar; Levix no puede recuperarla.",

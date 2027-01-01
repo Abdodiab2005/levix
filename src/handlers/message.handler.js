@@ -11,6 +11,8 @@ const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
 const { isForwarded, visibleText } = require("../utils/messageContent.cjs");
 const { detectLang, withLang } = require("../utils/i18n.cjs");
+const { detectDuplicate } = require("../services/antiDuplicate.cjs");
+const { findGroupParticipantSync } = require("../utils/permissions.cjs");
 const autoDelete = require("../services/autoDelete.cjs");
 
 // A session marks the socket it hands to the handlers: `false` from the moment
@@ -168,11 +170,12 @@ export async function processMessage(sock, msg, body, epoch) {
     return;
   }
 
-  // A forwarded command or caption must not bypass moderation by returning
+  // A forwarded or repeated command or caption must not bypass moderation by returning
   // from dispatch early. Only protected senders or no-hit outcomes dispatch.
+  const rules = isGroup && body ? getGroupSettings(msg.key.remoteJid) : null;
   const moderateFirst =
-    isGroup && body && isForwarded(msg.message) &&
-    getGroupSettings(msg.key.remoteJid)?.antiforward?.enabled === true;
+    (rules?.antiforward?.enabled === true && isForwarded(msg.message)) ||
+    (rules?.antiduplicate?.enabled === true && !isRecovered(msg));
   if (moderateFirst) {
     const result = await handleGroupModeration(sock, msg, epoch);
     if (!result?.allowCommand || accountEpoch() !== epoch) return;
@@ -289,6 +292,16 @@ export async function handleGroupModeration(sock, msg, accountEpoch) {
     collect("link", () => detectAntiLink(msg, settings));
     collect("media", () => detectMedia(msg, settings));
     collect("forward", () => detectForward(msg, settings));
+    // Claim before the next await. Ignore content already rejected by other filters.
+    if (!isRecovered(msg) && settings.antiduplicate?.enabled === true && !hits.length && !detectorFailed) {
+      const store = require("../db/store.cjs");
+      if (Number.isInteger(accountEpoch) && accountEpoch !== store.accountEpoch()) {
+        return { acted: false, allowCommand: false, reason: "stale" };
+      }
+      if (findGroupParticipantSync(groupMetadata, candidates)) {
+        collect("duplicate", () => detectDuplicate(msg, getGroupSettings(groupId)));
+      }
+    }
     // Anti-spam counts arrival times. A recovered burst is not a flood.
     if (!isRecovered(msg)) {
       try {

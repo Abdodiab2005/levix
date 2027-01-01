@@ -111,6 +111,8 @@ async function exercise({
   // Since Baileys 7.4 the decoded key names the recipient's number from this
   // attribute. Leave it out to exercise the raw envelope alone.
   decodedAlt = alt,
+  rawAlt = alt,
+  rawPeerAlt,
   reason,
   code,
   transitions = ["add", "change", "remove"],
@@ -175,7 +177,7 @@ async function exercise({
         attrs: {
           id: original.key.id,
           ...(own && chat !== group
-            ? { from: rawSender, recipient: rawRecipient, recipient_pn: alt }
+            ? { from: rawSender, recipient: rawRecipient, recipient_pn: rawAlt, peer_recipient_pn: rawPeerAlt }
             : {}),
         },
       });
@@ -307,8 +309,13 @@ for (const own of [false, true]) {
 }
 section("Only a matching linked phone envelope can establish a recipient pair");
 for (const envelope of [
-  { expect: true },
+  // Baileys 7.4 may leave the decoded key without an alternate.
+  { decodedAlt: null, expect: true },
   { rawSender: peer },
+  { rawAlt: null },
+  { rawAlt: "201333333333@s.whatsapp.net" },
+  { rawPeerAlt: "201333333333@s.whatsapp.net" },
+  { ingress: false },
   { rawRecipient: "55555555@lid" },
   { alt: undefined },
   { alt: me.id },
@@ -322,7 +329,6 @@ for (const envelope of [
     member: true,
     role: "any",
     allowOthers: true,
-    decodedAlt: null,
     expect: false,
     ...envelope,
   });

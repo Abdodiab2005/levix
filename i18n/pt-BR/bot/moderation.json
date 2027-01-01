@@ -1,4 +1,7 @@
 {
+  "duplicate.label": "Mensagem duplicada",
+  "moderationAction.duplicate": "Esta mensagem já foi publicada no grupo.",
+  "moderationSummary.duplicate": "• Mensagens duplicadas: {hours} h, mínimo de {minLength} caracteres. Ação: {action}.",
   "moderationSummary.photos": "fotos",
   "moderationSummary.videos": "vídeos",
   "moderationSummary.voiceNotes": "mensagens de voz",

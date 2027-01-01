@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.10
+
+- **Duplicate messages:** In Groups, turn on exact matching across senders for text and media captions. Keep the first post and delete copies, optionally warning or removing the sender. Choose 1–24 hours and a minimum length. Owners and admins are exempt. The filter is off by default.
+- **WhatsApp connection:** Updated Baileys from 7.3.1 to 7.4.0.
+- **Upgrade:** Database schema 15 adds expiring fingerprints. Keep the verified pre-migration copy for rollback to 5.2.9.
+
 ## 5.2.9
 
 - **WhatsApp library update:** Baileys 7.3.1 fixes six security issues in message resends, logs, history sync, video thumbnails and shared group history. Sending to a large group no longer blocks the bot. Logs kept from older versions can contain media keys, so treat them as private.
