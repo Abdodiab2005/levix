@@ -2,7 +2,7 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useToast } from "../../components/Toasts";
-import { Button, Dialog, FieldLabel, Input, UserText } from "../../components/ui";
+import { Button, Dialog, Field, Input, UserText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { Pack } from "../../types";
 import { explainError } from "./errors";
@@ -83,26 +83,28 @@ export const PackPicker: React.FC<PackPickerProps> = ({
             ))}
           </div>
         )}
-        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-          <FieldLabel htmlFor="new-pack-name">{t("newPack")}</FieldLabel>
-          <div className="flex gap-2">
-            <Input
-              id="new-pack-name"
-              value={name}
-              onChange={(event) => {
-                const next = event.target.value;
-                setName(next);
-                if (error) setError(packNameLengthError(next) ? t("packNameLength") : null);
-              }}
-              placeholder={t("newPackPlaceholder")}
-              maxLength={80}
-              dir="auto"
-            />
-            <Button variant="primary" onClick={create} disabled={busy}>
-              {t("createPack")}
-            </Button>
-          </div>
-          {error && <p className="text-xs text-danger">{error}</p>}
+        <div className="border-t border-line pt-3">
+          <Field label={t("newPack")} htmlFor="new-pack-name" error={error}>
+            <div className="flex gap-2">
+              <Input
+                id="new-pack-name"
+                value={name}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setName(next);
+                  if (error) setError(packNameLengthError(next) ? t("packNameLength") : null);
+                }}
+                placeholder={t("newPackPlaceholder")}
+                maxLength={80}
+                dir="auto"
+                aria-describedby={error ? "new-pack-name-message" : undefined}
+                className="min-w-0 flex-1"
+              />
+              <Button variant="primary" onClick={create} disabled={busy} className="shrink-0">
+                {t("createPack")}
+              </Button>
+            </div>
+          </Field>
         </div>
       </div>
     </Dialog>

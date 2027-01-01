@@ -6,8 +6,11 @@ import { useToast } from "../../components/Toasts";
 import {
   Button,
   Card,
+  ConfirmDialog,
   Dialog,
+  DialogActions,
   EmptyState,
+  Field,
   Input,
   LoadingState,
   MenuItem,
@@ -177,26 +180,34 @@ export const PacksView: React.FC<PacksViewProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <Input
-          value={name}
-          onChange={(event) => {
-            const next = event.target.value;
-            setName(next);
-            if (nameError) setNameError(packNameLengthError(next) ? t("packNameLength") : null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void create();
-            }
-          }}
-          placeholder={t("newPackPlaceholder")}
-          aria-label={t("packName")}
-          dir="auto"
-          maxLength={PACK_NAME_MAX + 20}
+      <div className="flex items-end gap-2">
+        <Field
+          label={t("packName")}
+          htmlFor="new-pack-name"
+          error={nameError}
           className="min-w-0 flex-1"
-        />
+        >
+          <Input
+            id="new-pack-name"
+            value={name}
+            onChange={(event) => {
+              const next = event.target.value;
+              setName(next);
+              if (nameError) setNameError(packNameLengthError(next) ? t("packNameLength") : null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void create();
+              }
+            }}
+            placeholder={t("newPackPlaceholder")}
+            aria-describedby={nameError ? "new-pack-name-message" : undefined}
+            dir="auto"
+            maxLength={PACK_NAME_MAX + 20}
+            className="min-w-0"
+          />
+        </Field>
         <Button
           variant="primary"
           onClick={() => void create()}
@@ -208,7 +219,6 @@ export const PacksView: React.FC<PacksViewProps> = ({
           <span className="hidden sm:inline">{t("createPack")}</span>
         </Button>
       </div>
-      {nameError && <p className="text-xs text-danger">{nameError}</p>}
 
       {loading && <LoadingState text={t("loading")} />}
       {error && !loading && (
@@ -232,7 +242,7 @@ export const PacksView: React.FC<PacksViewProps> = ({
             <Button
               variant="ghost"
               onClick={() => setOpenId(pack.id)}
-              className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-3 px-1"
+              className="h-auto min-w-0 flex-1 justify-start gap-3 px-1"
               aria-label={t("openPack")}
             >
               {pack.previewUrls && pack.previewUrls.length > 0 ? (
@@ -291,34 +301,34 @@ export const PacksView: React.FC<PacksViewProps> = ({
         onClose={() => setRenameTarget(null)}
         title={t("renamePack")}
         footer={
-          <div className="flex w-full justify-end gap-2">
-            <Button onClick={() => setRenameTarget(null)}>{t("cancel")}</Button>
-            <Button variant="primary" onClick={() => void rename()} disabled={busy}>
-              {t("save")}
-            </Button>
-          </div>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={() => setRenameTarget(null)}
+            confirmLabel={t("save")}
+            onConfirm={() => void rename()}
+            loading={busy}
+          />
         }
       >
-        <Input
-          value={renameValue}
-          onChange={(event) => setRenameValue(event.target.value)}
-          aria-label={t("packName")}
-          dir="auto"
-        />
+        <Field label={t("packName")} htmlFor="rename-pack-name">
+          <Input
+            id="rename-pack-name"
+            value={renameValue}
+            onChange={(event) => setRenameValue(event.target.value)}
+            dir="auto"
+          />
+        </Field>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         isOpen={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void remove()}
         title={t("deletePackTitle")}
-        footer={
-          <div className="flex w-full justify-end gap-2">
-            <Button onClick={() => setDeleteTarget(null)}>{t("cancel")}</Button>
-            <Button variant="danger" onClick={() => void remove()} disabled={busy}>
-              {t("delete")}
-            </Button>
-          </div>
-        }
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        variant="danger"
+        loading={busy}
       >
         <RadioGroup
           name="delete-pack-mode"
@@ -329,40 +339,41 @@ export const PacksView: React.FC<PacksViewProps> = ({
             { value: "stickers", label: t("deletePackAndStickers") },
           ]}
         />
-      </Dialog>
+      </ConfirmDialog>
 
       <Dialog
         isOpen={mergeTarget !== null}
         onClose={() => setMergeTarget(null)}
         title={t("mergeTitle")}
         footer={
-          <div className="flex w-full justify-end gap-2">
-            <Button onClick={() => setMergeTarget(null)}>{t("cancel")}</Button>
-            <Button variant="primary" onClick={() => void merge()} disabled={busy || !intoPackId}>
-              {t("confirmMerge")}
-            </Button>
-          </div>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={() => setMergeTarget(null)}
+            confirmLabel={t("confirmMerge")}
+            onConfirm={() => void merge()}
+            loading={busy}
+            disabled={!intoPackId}
+          />
         }
       >
         <div className="flex flex-col gap-3">
           <p className="text-sm text-text-main">{t("mergeConfirmBody")}</p>
-          <label className="text-xs font-bold" htmlFor="merge-into">
-            {t("mergeInto")}
-          </label>
-          <Select
-            id="merge-into"
-            value={intoPackId}
-            onChange={(event) => setIntoPackId(event.target.value)}
-          >
-            <option value="">{t("selectPack")}</option>
-            {packs
-              .filter((pack) => pack.id !== mergeTarget?.id)
-              .map((pack) => (
-                <option key={pack.id} value={pack.id}>
-                  {pack.name}
-                </option>
-              ))}
-          </Select>
+          <Field label={t("mergeInto")} htmlFor="merge-into">
+            <Select
+              id="merge-into"
+              value={intoPackId}
+              onChange={(event) => setIntoPackId(event.target.value)}
+            >
+              <option value="">{t("selectPack")}</option>
+              {packs
+                .filter((pack) => pack.id !== mergeTarget?.id)
+                .map((pack) => (
+                  <option key={pack.id} value={pack.id}>
+                    {pack.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
         </div>
       </Dialog>
     </div>

@@ -1,6 +1,6 @@
 import type React from "react";
 import { Fragment } from "react";
-import { Button, Dialog, UserText } from "../../components/ui";
+import { ConfirmDialog, UserText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import { fill } from "../../utils/fill";
 import type { NamedPack } from "./useDeleteStickers";
@@ -29,26 +29,15 @@ export const DeleteStickersDialog: React.FC<DeleteStickersDialogProps> = ({
   const { t } = useI18n();
 
   return (
-    <Dialog
+    <ConfirmDialog
       isOpen={open}
       onClose={onClose}
+      onConfirm={inUse ? onConfirmEverywhere : onConfirm}
       title={t("deleteStickersTitle")}
-      footer={
-        <div className="flex w-full flex-wrap justify-end gap-2">
-          <Button onClick={onClose} disabled={busy}>
-            {t("cancel")}
-          </Button>
-          {inUse ? (
-            <Button variant="danger" onClick={onConfirmEverywhere} disabled={busy}>
-              {t("deleteEverywhere")}
-            </Button>
-          ) : (
-            <Button variant="danger" onClick={onConfirm} disabled={busy}>
-              {t("delete")}
-            </Button>
-          )}
-        </div>
-      }
+      confirmLabel={inUse ? t("deleteEverywhere") : t("delete")}
+      cancelLabel={t("cancel")}
+      variant="danger"
+      loading={busy}
     >
       <div className="flex flex-col gap-2 text-sm text-text-main">
         <p>{fill(t("nSelected"), { n: count })}</p>
@@ -72,6 +61,6 @@ export const DeleteStickersDialog: React.FC<DeleteStickersDialogProps> = ({
           <p>{t("deleteConfirm")}</p>
         )}
       </div>
-    </Dialog>
+    </ConfirmDialog>
   );
 };

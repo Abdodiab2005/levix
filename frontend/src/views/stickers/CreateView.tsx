@@ -3,31 +3,41 @@ import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { useToast } from "../../components/Toasts";
-import { Button, IconButton, LoadingState, MenuItem, OverflowMenu } from "../../components/ui";
+import {
+  Button,
+  Callout,
+  checkerboard,
+  EmptyState,
+  FileInput,
+  IconButton,
+  LoadingState,
+  MenuItem,
+  OverflowMenu,
+} from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type {
   Capabilities,
   EditOptions,
   Pack,
-  Sticker,
   StickerJobSource,
   StickerUpload,
 } from "../../types";
 import { fill } from "../../utils/fill";
 import { canPickHostSource, pickHostSource, uploadHostSource } from "../../utils/hostBridge";
-import { markUsed, saveOne, shareOne } from "../../utils/stickerDelivery";
-import { explainError } from "./errors";
+import { saveOne, shareOne } from "../../utils/stickerDelivery";
 import { jobStageMessage, stickerErrorMessage } from "../../utils/stickerErrors";
-import type { Delivered } from "../../utils/stickerFiles";
 import { STICKER_NAME_MAX } from "../../utils/stickerLimits";
 import { uploadBlockReason } from "../../utils/uploadCheck";
+import { LAYER_COLOR_WHITE } from "./colors";
 import { CreateControls, TrimControls } from "./CreateControls";
 import { CreateStage } from "./CreateStage";
+import { explainError } from "./errors";
 import type { CreateSeed } from "./hostHandoff";
 import { LayerEditor } from "./LayerEditor";
 import { type OverlayLayer, overlayDataUrl } from "./overlay";
 import { PackPicker } from "./PackPicker";
 import { RecipientPicker } from "./RecipientPicker";
+import { useStickerDelivery } from "./useStickerDelivery";
 import { useStickerJob } from "./useStickerJob";
 
 const DEFAULT_OPTIONS: EditOptions = {
@@ -77,6 +87,7 @@ export const CreateView: React.FC<CreateViewProps> = ({
 }) => {
   const { t } = useI18n();
   const { toast } = useToast();
+  const { deliverToUser, sendToChat } = useStickerDelivery();
   const job = useStickerJob();
   const [upload, setUpload] = useState<StickerUpload | null>(null);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
@@ -204,33 +215,27 @@ export const CreateView: React.FC<CreateViewProps> = ({
     void job.start(body);
   };
 
-  const announce = async (result: Delivered, sticker: Sticker) => {
-    if (!result.ok) return;
-    if (result.via === "host") toast(fill(t("stickerShareSaved"), { dir: result.dir }), "success");
-    else if (result.via === "share") toast(t("shareDone"), "success");
-    else toast(t("downloaded"), "success");
-    await markUsed([sticker.id]);
-    onCreated();
-  };
-
   if (capsError) {
     return (
-      <div className="flex flex-col items-center gap-3 py-16">
-        <p className="text-sm text-danger">{capsError}</p>
-        <Button onClick={onRetryCaps}>{t("retryLoad")}</Button>
-      </div>
+      <EmptyState
+        kind="error"
+        description={capsError}
+        action={<Button onClick={onRetryCaps}>{t("retryLoad")}</Button>}
+      />
     );
   }
   if (!capabilities) return <LoadingState text={t("loading")} />;
   if (!capabilities.webp) {
-    return <p className="p-6 text-sm text-warn text-center">{t("stickerErr_ENCODER_MISSING")}</p>;
+    return <Callout tone="warn">{t("stickerErr_ENCODER_MISSING")}</Callout>;
   }
 
   const done = job.job?.state === "done" ? job.job.sticker : null;
   if (done) {
     return (
       <div className="mx-auto flex max-w-lg flex-col gap-4">
-        <div className="aspect-square overflow-hidden rounded-2xl border border-line bg-[repeating-conic-gradient(var(--panel-raised)_0%_25%,var(--bg)_0%_50%)] bg-[length:6.25%_6.25%]">
+        <div
+          className={`aspect-square overflow-hidden rounded-2xl border border-line ${checkerboard.canvas}`}
+        >
           <img
             src={done.url}
             alt={done.name || t("stickerPreview")}
@@ -264,18 +269,14 @@ export const CreateView: React.FC<CreateViewProps> = ({
             label={t("downloadWebp")}
             icon={<Download size={18} />}
             onClick={() => {
-              void saveOne(done, "webp")
-                .then((result) => announce(result, done))
-                .catch((err) => toast(explainError(t, err), "error"));
+              void deliverToUser(saveOne(done, "webp"), [done.id], onCreated);
             }}
           />
           <IconButton
             label={t("shareSticker")}
             icon={<Share2 size={18} />}
             onClick={() => {
-              void shareOne(done, "webp")
-                .then((result) => announce(result, done))
-                .catch((err) => toast(explainError(t, err), "error"));
+              void deliverToUser(shareOne(done, "webp"), [done.id], onCreated);
             }}
           />
         </div>
@@ -294,9 +295,7 @@ export const CreateView: React.FC<CreateViewProps> = ({
             <MenuItem
               onSelect={() => {
                 if (done.animated) toast(t("firstFrameHint"), "info");
-                void saveOne(done, "png")
-                  .then((result) => announce(result, done))
-                  .catch((err) => toast(explainError(t, err), "error"));
+                void deliverToUser(saveOne(done, "png"), [done.id], onCreated);
               }}
             >
               {t("downloadPng")}
@@ -306,9 +305,7 @@ export const CreateView: React.FC<CreateViewProps> = ({
                 disabled={!capabilities.gif}
                 title={t("gifOnlyAnimated")}
                 onSelect={() => {
-                  void saveOne(done, "gif")
-                    .then((result) => announce(result, done))
-                    .catch((err) => toast(explainError(t, err), "error"));
+                  void deliverToUser(saveOne(done, "gif"), [done.id], onCreated);
                 }}
               >
                 {t("downloadGif")}
@@ -321,16 +318,12 @@ export const CreateView: React.FC<CreateViewProps> = ({
           busy={false}
           onClose={() => setSendOpen(false)}
           onPick={(jid) => {
-            void api
-              .sendStickers({ ids: [done.id], jid })
-              .then((res) => {
-                if (res.sent > 0) {
-                  toast(t("stickerSent"), "success");
-                  setSendOpen(false);
-                  onCreated();
-                } else toast(t("stickerErr_NOT_CONNECTED"), "error");
-              })
-              .catch((err) => toast(explainError(t, err), "error"));
+            void sendToChat([done.id], jid, {
+              onSent: () => {
+                setSendOpen(false);
+                onCreated();
+              },
+            });
           }}
         />
         <PackPicker
@@ -395,14 +388,11 @@ export const CreateView: React.FC<CreateViewProps> = ({
             <Upload size={28} className="text-muted" />
             <span className="text-sm font-bold text-text-main">{t("stickerDrag")}</span>
             <span className="text-xs text-muted">{t("uploadHint")}</span>
-            <input
-              type="file"
+            <FileInput
               accept="image/*,video/*,.webp,.gif"
-              className="sr-only"
               disabled={canPickHostSource()}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
+              onFiles={(files) => {
+                const file = files[0];
                 if (file) void beginUpload(file, file.name, "PANEL_UPLOAD");
               }}
             />
@@ -458,19 +448,21 @@ export const CreateView: React.FC<CreateViewProps> = ({
           </div>
         )}
         {failed && (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-danger">
-              {job.submitError
-                ? explainError(t, job.submitError)
-                : stickerErrorMessage(t, job.job?.error?.code)}
-            </p>
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={create}>
-                {t("tryAgain")}
-              </Button>
-              <Button onClick={reset}>{t("clearLbl")}</Button>
-            </div>
-          </div>
+          <Callout
+            tone="danger"
+            action={
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={create}>{t("tryAgain")}</Button>
+                <Button variant="ghost" onClick={reset}>
+                  {t("clearLbl")}
+                </Button>
+              </div>
+            }
+          >
+            {job.submitError
+              ? explainError(t, job.submitError)
+              : stickerErrorMessage(t, job.job?.error?.code)}
+          </Callout>
         )}
       </div>
 
@@ -511,7 +503,7 @@ export const CreateView: React.FC<CreateViewProps> = ({
                   x: 256,
                   y: 256,
                   fontSize: 64,
-                  color: "#ffffff",
+                  color: LAYER_COLOR_WHITE,
                   align: "center",
                   rotate: 0,
                   outline: true,
@@ -530,7 +522,7 @@ export const CreateView: React.FC<CreateViewProps> = ({
                   x: 256,
                   y: 240,
                   fontSize: 96,
-                  color: "#ffffff",
+                  color: LAYER_COLOR_WHITE,
                   align: "center",
                   rotate: 0,
                   outline: false,
