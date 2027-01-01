@@ -12,6 +12,41 @@ Settings inherit common WhatsApp/general settings by default (prefix, language, 
 
 Typed functions, not raw protocol/model-generated JS: message.confirm, message.select, message.buttons (proposed IDs). Model only supplies validated parameters; Core binds action id, approved target, permitted choices, actor, chat, expiry and one-time callback token to server-side local state. Render platform-specific WhatsApp/Baileys and Telegram keyboards through adapters; parser normalizes reply/button callback into canonical event and revalidates original action. Test real WhatsApp clients: protocol support alone is not proof of rendering; text-numbered fallback always usable if buttons unavailable. Escape text and mentions; enforce platform limits; no arbitrary URL/action injection, no replay, stale button, forwarding attack or unauthorized member confirmation. Group closed/read-only rules apply to both interactive prompt and final action. Direct explicit commands may satisfy low-risk user intent; destructive moderation actions use policy-driven confirmation.
 
+### One function
+
+One builder owns every interactive message (`buildInteractive`, proposed name). It takes a typed `confirm`, `select` or `buttons` request and returns the WhatsApp content and its numbered text fallback. `deliver` sends it. A test fails when another module writes `interactive` content.
+
+One reader takes the reply, whether a tap or a typed number. It finds the pending action in local state, checks actor, chat and expiry, and runs it through `invoke`. Link, call and copy buttons need no reader.
+
+### Callers
+
+Proposed owner direction, added 2027-01-01. It authorizes no implementation, push, merge or release.
+
+| Caller | What it sends | A choice runs |
+|---|---|---|
+| Confirmations: send a PDF, delete data, destructive moderation | Confirm and Cancel | the confirmed action; the panel keeps its dialog |
+| `!todo` | a list of open tasks | removes the task (see [DATA-PAGES.md](DATA-PAGES.md#open)) |
+| `!debt` | a "settled" button on a debt | marks the debt as settled |
+| `!help` | a list of the commands this person may run | the command's help |
+| Scheduled messages | optional buttons or a list | nothing |
+| Send now from the panel (new: the panel only schedules today) | optional buttons or a list | nothing |
+| A command in chat, like `!poll` | buttons or a list the person writes | nothing |
+| AI tool, like `create_poll` | buttons or a list; the model gives text and choices only | nothing |
+
+"Nothing" means the choice arrives as an ordinary reply. A tap on a message written by a person, a schedule or the model never runs a command or an approval. Button ids are made by Core.
+
+Scheduled messages need the buttons stored with the row, which takes a migration.
+
+### Order
+
+1. The builder and the reader, after step 6 of [A1-PLAN.md](A1-PLAN.md) (`deliver`). They do not wait for Telegram.
+2. Confirmations.
+3. `!todo`, `!debt` and `!help`.
+4. Scheduled messages and send now.
+5. The AI tool and the chat command.
+
+Each button type is tried on a real phone, in a private chat and in a group, before a caller depends on it. The copy button on Android is the only one tried so far.
+
 ## Relay and manual transfer
 
 Manual !towhatsapp / !totelegram (respect channel prefix) transfers selected/quoted message and supported attachments/caption to an explicitly authorized default destination. Default is own private chat if verified/configured; allow selecting another authorized chat from UI, preview before cross-chat delivery. No destination guess or silent fallback. Include text, images, audio, video, files where platform supports them; define behavior for albums, stickers, quotes, polls and unsupported types. Respect source privacy and permissions, attachment limits, protected content, target group restrictions and final delivery guard. Reuse Relay concepts (inspect actual Relay repo in A0 before reuse, review licence). Relay links source -> destination with explicit direction, filters, transformations, optional bidirectional rules, enable/disable and bounded history. Avoid loops via provenance/correlation/dedupe, hop limits and suppression of system-generated echoes; no history replay or flood. Basic manual transfer Free; advanced automatic relay policies Plus per product scope.
