@@ -1,4 +1,5 @@
 // file: frontend/src/components/ui/field.tsx
+import { ChevronDown } from "lucide-react";
 import { type ComponentPropsWithoutRef, forwardRef, type ReactNode, useId } from "react";
 import { cn } from "../../utils/cn";
 
@@ -83,8 +84,31 @@ export const Textarea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef
 );
 
 export const Select = forwardRef<HTMLSelectElement, ComponentPropsWithoutRef<"select">>(
-  function Select({ className, ...props }, ref) {
-    return <select ref={ref} className={cn(inputClass, "pe-8", className)} {...props} />;
+  function Select({ className, dir, disabled, ...props }, ref) {
+    return (
+      // Grid overlay matches PasswordInput so logical end spacing holds in RTL and legacy WebViews.
+      <span dir={dir} className="grid w-full min-w-0 items-center">
+        <select
+          ref={ref}
+          dir={dir}
+          disabled={disabled}
+          className={cn(
+            inputClass,
+            "col-start-1 row-start-1 min-w-0 appearance-none truncate pe-10",
+            className,
+          )}
+          {...props}
+        />
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none col-start-1 row-start-1 me-3.5 shrink-0 justify-self-end text-muted",
+            disabled && "opacity-50",
+          )}
+        />
+      </span>
+    );
   },
 );
 

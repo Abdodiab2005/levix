@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 import { cn } from "../../utils/cn";
 
 const listRowVariants = {
-  // Flat row with a separator. raised is a tinted group, ghost has neither.
+  // Flat row with a separator. raised is a tinted group, card is a bordered surface, ghost has neither.
   default: "border-b border-line px-1 last:border-b-0",
   raised: "rounded-xl bg-panel-raised px-3",
+  card: "rounded-2xl border border-line bg-panel px-3",
   ghost: "px-1",
 } as const;
 
@@ -80,14 +81,14 @@ export function ListRow({
   );
 
   const areaClass = "flex min-h-12 min-w-0 flex-1 items-center gap-3 text-start";
-  // A row with its own surface tints as a whole: the click area grows over the
-  // row's padding and the row answers its hover. A flat row tints the area only.
-  const surface = variant === "raised" && Boolean(onClick || href);
+  // A row with its own surface tints and clicks as a whole: the button's overlay
+  // covers the row, also when a grid stretches it past its content. The focus
+  // ring follows the overlay. Trailing actions and children sit above it.
+  const surface = (variant === "raised" || variant === "card") && Boolean(onClick || href);
   const interactiveClass = surface
     ? cn(
-        "-ms-3 -mt-2.5 rounded-xl ps-3 pt-2.5",
-        !trailing && "-me-3 pe-3",
-        !children && "-mb-2.5 pb-2.5",
+        "after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-brand-cyan focus-visible:after:-outline-offset-3",
+        variant === "card" ? "after:rounded-2xl" : "after:rounded-xl",
       )
     : "-m-1 rounded-lg p-1 transition-colors hover:bg-panel-hover";
 
@@ -125,6 +126,7 @@ export function ListRow({
       className={cn(
         "flex flex-col gap-2 py-2.5",
         listRowVariants[variant],
+        surface && "relative [&>*:not(:first-child)]:relative [&>*:not(:first-child)]:z-10",
         surface &&
           !disabled &&
           "transition-colors has-[[data-row-area]:hover]:bg-panel-hover",
@@ -134,7 +136,11 @@ export function ListRow({
     >
       <div className="flex items-center justify-between gap-3">
         {area}
-        {trailing && <div className="flex shrink-0 items-center gap-1">{trailing}</div>}
+        {trailing && (
+          <div className={cn("flex shrink-0 items-center gap-1", surface && "relative z-10")}>
+            {trailing}
+          </div>
+        )}
       </div>
       {children}
     </Component>

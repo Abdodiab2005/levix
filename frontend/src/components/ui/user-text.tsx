@@ -29,7 +29,7 @@ const CLAMP: Record<1 | 2 | 3, string> = {
   3: "line-clamp-3",
 };
 
-/** A name or a message: `dir="auto"`, wrapping, and an optional line clamp with a `title`. */
+/** A name or a message: `dir="auto"` bidi order aligned with the panel direction, wrapping, and optional line clamp with `title`. */
 export const UserText = forwardRef<HTMLElement, UserTextProps>(function UserText(
   { as = "span", lines, title, className, children, dir, ...props },
   ref,
@@ -39,7 +39,7 @@ export const UserText = forwardRef<HTMLElement, UserTextProps>(function UserText
     dir: dir ?? "auto",
     title: title ?? (lines !== undefined && typeof children === "string" ? children : undefined),
     className: cn(
-      "min-w-0 whitespace-normal break-words",
+      "min-w-0 whitespace-normal break-words text-match-parent",
       lines !== undefined && CLAMP[lines],
       className,
     ),
