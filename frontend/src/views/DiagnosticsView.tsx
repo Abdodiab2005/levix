@@ -1,6 +1,6 @@
 import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/views/DiagnosticsView.tsx
-import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, FileText, Send, Trash2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
@@ -139,7 +139,7 @@ export const DiagnosticsView: React.FC = () => {
           ) : reports.length === 0 ? (
             <EmptyState
               kind="empty"
-              icon={<CheckCircle2 size={32} className="text-ok" />}
+              visual="allclear"
               title={t("noPendingReports")}
             />
           ) : (

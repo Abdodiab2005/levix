@@ -105,3 +105,5 @@ export { UserText, type UserTextProps } from "./user-text";
 export { Callout, type CalloutProps, type CalloutTone } from "./callout";
 export { ListRow, type ListRowProps, type ListRowVariant } from "./list-row";
 export { StatTile, type StatTileProps, type StatTileVariant } from "./stat-tile";
+export { LevixMark, type LevixMarkState } from "../levix/LevixMark";
+export { LevixHomeScene, LevixVisual, type LevixVisualName } from "../levix/LevixVisual";

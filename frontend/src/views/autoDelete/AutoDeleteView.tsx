@@ -337,7 +337,6 @@ export const AutoDeleteView: React.FC = () => {
           {!loading && error && rules.length === 0 && (
             <EmptyState
               kind="error"
-              icon={<MessageSquareX size={28} />}
               description={error}
               action={
                 <Button
@@ -354,7 +353,7 @@ export const AutoDeleteView: React.FC = () => {
           {!loading && !error && rules.length === 0 && (
             <EmptyState
               kind="empty"
-              icon={<MessageSquareX size={28} />}
+              visual="autodelete"
               title={t("noRulesTitle")}
               description={t("noRulesBody")}
               action={

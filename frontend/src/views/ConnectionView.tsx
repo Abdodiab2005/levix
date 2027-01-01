@@ -25,16 +25,17 @@ import {
   CardHeader,
   CodeText,
   ConfirmDialog,
+  EmptyState,
   Field,
   IconButton,
   Input,
+  LevixMark,
   ListRow,
   LoadingState,
   MenuItem,
   MenuSeparator,
   OverflowMenu,
   SegmentedControl,
-  Spinner,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import type { MessageKey } from "../i18n/translations";
@@ -553,7 +554,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         <Card padded={false} className="px-4">
           <ListRow
             variant="ghost"
-            leading={<Spinner className="size-5" />}
+            leading={<LevixMark state="loading" size={28} />}
             title={
               isInitializing
                 ? t("accountCardInitializing")
@@ -566,6 +567,14 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
             }
           />
         </Card>
+      )}
+
+      {controls.pairing && !showPairingCard && !showProgressCard && (
+        <EmptyState
+          visual="connect"
+          text={t("accountProfileDisconnected")}
+          className="py-6 sm:py-8"
+        />
       )}
 
       {/* QR Code / Pairing Container */}

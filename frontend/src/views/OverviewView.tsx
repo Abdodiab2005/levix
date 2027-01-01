@@ -30,10 +30,11 @@ import {
   CodeText,
   EmptyState,
   IconButton,
+  LevixHomeScene,
   LinkButton,
   ListRow,
+  LoadingState,
   Section,
-  Spinner,
   StatTile,
   UserText,
 } from "../components/ui";
@@ -83,14 +84,14 @@ function HomeGreeting() {
 
   useEffect(() => {
     const next = new Date(now);
-    next.setHours(hour < 12 ? 12 : hour < 18 ? 18 : 24, 0, 0, 0);
+    next.setHours(hour < 5 ? 5 : hour < 12 ? 12 : hour < 17 ? 17 : hour < 18 ? 18 : 24, 0, 0, 0);
     const timer = window.setTimeout(() => setNow(new Date()), next.getTime() - Date.now());
     return () => window.clearTimeout(timer);
   }, [now, hour]);
 
   return (
     <Card className="relative min-h-36 overflow-hidden p-5 sm:flex sm:min-h-44 sm:items-center md:p-8 lg:min-h-52">
-      <div aria-hidden="true" className="home-landscape absolute inset-0 rtl:-scale-x-100" />
+      <LevixHomeScene hour={hour} />
       <div className="relative">
         <time className="text-xs font-semibold text-text-main sm:text-sm" dateTime={now.toISOString()}>
           {now.toLocaleDateString(language, { weekday: "long", month: "long", day: "numeric" })}
@@ -406,11 +407,11 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
             )}
           </div>
         ) : loading ? (
-          <Spinner label={t("loading")} />
+          <LoadingState text={t("loading")} className="py-6" />
         ) : totalActiveSchedules === null || totalOpenTodos === null ? (
-          <EmptyState kind="error" className="py-3 sm:py-3" />
+          <EmptyState kind="error" className="py-6 sm:py-8" />
         ) : (
-          <EmptyState text={t("overviewUpcomingEmpty")} className="py-3 sm:py-3" />
+          <EmptyState visual="allclear" text={t("overviewUpcomingEmpty")} className="py-6 sm:py-8" />
         )}
       </Section>
 

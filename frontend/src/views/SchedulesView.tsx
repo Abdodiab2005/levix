@@ -949,7 +949,6 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       {!loading && error && (
         <EmptyState
           kind="error"
-          icon={<AlertCircle size={28} />}
           description={error}
           action={
             <Button
@@ -966,7 +965,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       {!loading && !error && schedules.length === 0 && (
         <EmptyState
           kind="empty"
-          icon={<Calendar size={28} />}
+          visual="schedule"
           text={t("noSchedules")}
           action={
             <Button

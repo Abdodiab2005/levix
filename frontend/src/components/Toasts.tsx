@@ -1,10 +1,10 @@
 // file: frontend/src/components/Toasts.tsx
 
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
 import type React from "react";
 import { createContext, useCallback, useContext, useState } from "react";
 import { useI18n } from "../context/I18nContext";
-import { IconButton } from "./ui";
+import { IconButton, LevixMark } from "./ui";
 
 export interface Toast {
   id: string;
@@ -56,10 +56,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     : "border-line"
             }`}
           >
-            {item.type === "success" && <CheckCircle2 size={18} className="shrink-0 text-ok" />}
-            {item.type === "error" && <XCircle size={18} className="shrink-0 text-danger" />}
+            {item.type === "success" && <LevixMark state="success" size={24} className="shrink-0" />}
+            {item.type === "error" && <LevixMark state="error" size={24} className="shrink-0" />}
             {item.type === "warning" && <AlertTriangle size={18} className="shrink-0 text-warn" />}
-            {item.type === "info" && <Info size={18} className="shrink-0 text-info" />}
+            {item.type === "info" && <LevixMark state="notify" size={24} className="shrink-0" />}
             <span className="flex-1 font-medium">{item.message}</span>
             <IconButton
               variant="ghost"
