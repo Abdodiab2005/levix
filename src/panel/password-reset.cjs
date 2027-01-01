@@ -124,8 +124,9 @@ function noteRecoveryAddress(address) {
 }
 
 // The code stays in the body: a client that drops the button still shows it.
-function codeMessage(code) {
-  return withLang(detectLang(""), () => ({
+// `pageLang` is the language of the page that asked for the code.
+function codeMessage(code, pageLang) {
+  return withLang(pageLang || detectLang(""), () => ({
     interactive: {
       body: t("bot.core.passwordReset.codeMessage", { brandName: brand.name, code }),
       nativeFlow: {
@@ -145,9 +146,9 @@ function resolveChannel(channel) {
  * Generate a reset code and deliver it.
  *
  * `options.channel` is `"whatsapp"` (the default, including a missing value)
- * or `"email"`. `options.lang` is `"en"`, `"ar"`, `"pt-BR"` or `"es-419"` and
- * is sent to the relay; anything else is English. The WhatsApp text keeps
- * the bot's reply language.
+ * or `"email"`. `options.lang` is `"en"`, `"ar"`, `"pt-BR"` or `"es-419"`,
+ * the language of the message on both channels; anything else is English.
+ * Without it the WhatsApp text uses the bot's reply language.
  *
  * @param {string} peer the client key, from clientKey()
  * @param {{ channel?: string, lang?: string, now?: number }} [options]
@@ -218,7 +219,7 @@ async function requestResetCode(peer, options = {}) {
       await sendBotMessage(
         sock,
         self,
-        codeMessage(generated.code),
+        codeMessage(generated.code, opts.lang ? lang : null),
         { typing: false, delayMs: 0 },
       );
     } catch (error) {

@@ -302,7 +302,10 @@ section("legacy command_parser row and export import");
       importedLegacy.skipped.find((s) => s.key === "command_parser")?.reason,
       "Unknown setting",
     );
-    ok("other settings in that export still apply", importedLegacy.applied.includes("bot_language"));
+    ok(
+      "other settings in that export still apply",
+      importedLegacy.applied.includes("bot_language"),
+    );
     equal("bot_language updated from older export", settings.get("bot_language"), "en");
   } finally {
     store.deleteBotSetting("setting:command_parser");
@@ -333,6 +336,15 @@ try {
 
   res = await http.call("/dashboard/api/settings");
   equal("GET /settings succeeds with legacy command_parser row", res.status, 200);
+  const opened = new DatabaseSync(join(webDir, "levix.db"), { readOnly: true });
+  equal(
+    "the retired row is deleted when the database opens",
+    opened
+      .prepare("SELECT count(*) AS n FROM bot_settings WHERE key = ?")
+      .get("setting:command_parser").n,
+    0,
+  );
+  opened.close();
   const initialView = await res.json();
   ok(
     "GET /settings omits command_parser",
