@@ -104,8 +104,8 @@ function HomeGreeting() {
   );
 }
 
-/** One column of Up next: eyebrow heading, total and rows. */
-function UpcomingCard({
+/** One column of Up next: eyebrow heading, total and rows directly on the page. */
+function UpcomingGroup({
   title,
   total,
   children,
@@ -115,13 +115,13 @@ function UpcomingCard({
   children: ReactNode;
 }) {
   return (
-    <Card className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-bold uppercase tracking-wider text-faint">{title}</h3>
         {Boolean(total) && <Badge tone="neutral">{total}</Badge>}
       </div>
       {children}
-    </Card>
+    </div>
   );
 }
 
@@ -357,7 +357,10 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
         {hasUpcoming ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:[&>:only-child]:col-span-2">
             {upcomingSchedules.length > 0 && (
-              <UpcomingCard title={t("overviewUpcomingSchedulesHeading")} total={totalActiveSchedules}>
+              <UpcomingGroup
+                title={t("overviewUpcomingSchedulesHeading")}
+                total={totalActiveSchedules}
+              >
                 {upcomingSchedules.map((item) => {
                   const whenText = item.whenByLocale?.[language] || item.when;
                   const targetText = resolveScheduleTarget(item);
@@ -390,11 +393,11 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
                     />
                   );
                 })}
-              </UpcomingCard>
+              </UpcomingGroup>
             )}
 
             {openTodos.length > 0 && (
-              <UpcomingCard title={t("overviewOpenTodosHeading")} total={totalOpenTodos}>
+              <UpcomingGroup title={t("overviewOpenTodosHeading")} total={totalOpenTodos}>
                 {openTodos.map((todo) => (
                   <ListRow
                     key={todo.id}
@@ -403,7 +406,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
                     title={<UserText lines={2}>{todo.text}</UserText>}
                   />
                 ))}
-              </UpcomingCard>
+              </UpcomingGroup>
             )}
           </div>
         ) : loading ? (

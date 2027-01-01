@@ -13,7 +13,15 @@ export {
   type LinkButtonProps,
   type IconButtonProps,
 } from "./button";
-export { Card, CardHeader, type CardProps, PageHeader, Panel, Section } from "./card";
+export {
+  Card,
+  CardHeader,
+  type CardProps,
+  PageHeader,
+  Panel,
+  Section,
+  type SectionProps,
+} from "./card";
 export {
   Chip,
   ChipInput,

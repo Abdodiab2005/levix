@@ -55,6 +55,7 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 ### Radii, elevation, and card surfaces
 
 - **Flat surfaces**: no gradient, glow or shadow on normal content. [Card](#card--panel--cardheader--pageheader--section) is `rounded-2xl border border-line bg-panel` with `p-4 md:p-6`.
+- **Sections vs cards**: a page section is a heading and its content directly on the page, separated by space or one divider (`Section` with `divided`). Use `Card` only for a self-contained object: an account, an item in a grid, a media frame, a flush table or a list. No card around one control; no card inside a card.
 - **Rows**: [ListRow](#listrow) `default` is a flat row with a separator, at least 68px high. `raised` is a `rounded-xl bg-panel-raised` group.
 - **Tiles**: [StatTile](#stattile) is `rounded-2xl` with a border.
 - **Inputs and buttons**: `rounded-xl` (12px).
@@ -170,6 +171,7 @@ A pattern used twice MUST move into `components/ui` (a component) or `frontend/s
 | `decoration` | Shadows and gradients outside `components/ui` |
 | `fill-as-text` | `text-brand-blue` |
 | `deep-import` | Imports of one `components/ui` file in place of the barrel |
+| `nested-card` | `Card` or `Panel` nested inside another `Card` or `Panel` |
 | `repeated-classes` | The same class string of 8 or more classes written twice |
 | `english-fallback`, `raw-identifier`, `error-message`, `icon-button-label` | Untranslated fallbacks, JIDs, raw errors, unnamed icon buttons |
 
@@ -224,7 +226,7 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 ### Card / Panel / CardHeader / PageHeader / Section
 
-`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table). `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header at page size, without a card. `Section` is the header plus children, without a card.
+`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table or list). Use `Card` only for a self-contained object (account, grid item, media frame, flush table or list) — never around a single control or inside another `Card`. `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header at page size, without a card. `Section` is a page section directly on the page (`title`, `description`, `actions`, `icon`, `divided` for a top divider, plus `<section>` attributes such as `data-tour`).
 
 ```tsx
 <PageHeader icon={<Terminal size={20} />} title={t("logs")} description={t("logsSubtitle")} actions={<IconButton label={t("refresh")} icon={<RefreshCw />} />} />

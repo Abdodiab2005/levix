@@ -16,12 +16,11 @@ import { RetryError } from "../views/settings/RetryError";
 import { CodeBlock } from "./DebugLogPreview";
 import {
   Button,
-  Card,
-  CardHeader,
   Dialog,
   Field,
   IconButton,
   ListRow,
+  Section,
   Select,
   Spinner,
   StatusText,
@@ -169,8 +168,8 @@ export function AboutPanel() {
   }[status];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <Section>
         <p className="text-sm text-muted">{t("aboutLevixDesc")}</p>
         <p className="text-sm text-muted">{t("aboutCredit")}</p>
         <ul className="flex flex-col">
@@ -194,19 +193,19 @@ export function AboutPanel() {
           />
         </ul>
         {linkError && <StatusText>{t("officialLinkUnavailable")}</StatusText>}
-      </Card>
-      <Card className="flex flex-col gap-4">
-        <CardHeader
-          title={t("updatesTitle")}
-          actions={
-            <IconButton
-              label={t("checkUpdates")}
-              disabled={busy}
-              icon={<RefreshCw size={18} />}
-              onClick={() => void check()}
-            />
-          }
-        />
+      </Section>
+      <Section
+        divided
+        title={t("updatesTitle")}
+        actions={
+          <IconButton
+            label={t("checkUpdates")}
+            disabled={busy}
+            icon={<RefreshCw size={18} />}
+            onClick={() => void check()}
+          />
+        }
+      >
         <p className="text-sm text-muted">
           {t("currentVersion")}:{" "}
           <bdi dir="ltr">{currentVersion || update?.currentVersion || "—"}</bdi>
@@ -238,9 +237,8 @@ export function AboutPanel() {
             </UserText>
           </div>
         )}
-      </Card>
-      <Card className="flex flex-col gap-4">
-        <CardHeader title={t("supportLevix")} description={t("supportLevixDesc")} />
+      </Section>
+      <Section divided title={t("supportLevix")} description={t("supportLevixDesc")}>
         <ul className="flex flex-col">
           <LinkRow
             label={channel === "play" ? t("rateLevix") : t("starGithub")}
@@ -258,7 +256,7 @@ export function AboutPanel() {
             }}
           />
         )}
-      </Card>
+      </Section>
       <NoticesViewerDialog isOpen={noticesOpen} onClose={() => setNoticesOpen(false)} />
       <NativeLicensesViewerDialog
         isOpen={nativeLicensesOpen}

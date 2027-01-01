@@ -3,8 +3,6 @@ import { type FormEvent, type RefObject, useEffect, useRef, useState } from "rea
 import { ApiError, api } from "../api/client";
 import {
   Button,
-  Card,
-  CardHeader,
   Checkbox,
   ConfirmDialog,
   Disclosure,
@@ -12,6 +10,7 @@ import {
   FileInput,
   IconButton,
   PasswordInput,
+  Section,
   Spinner,
   StatusText,
   UserText,
@@ -659,21 +658,20 @@ export function BackupView() {
     </div>
   );
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {error && <StatusText>{error}</StatusText>}
-      <Card className="flex flex-col gap-4">
-        <CardHeader
-          icon={<HardDrive size={22} />}
-          title={t("backupContents")}
-          description={t("backupEncryptionNotice")}
-          actions={
-            <IconButton
-              label={t("refresh")}
-              icon={<RefreshCw size={18} />}
-              onClick={() => void load()}
-            />
-          }
-        />
+      <Section
+        icon={<HardDrive size={22} />}
+        title={t("backupContents")}
+        description={t("backupEncryptionNotice")}
+        actions={
+          <IconButton
+            label={t("refresh")}
+            icon={<RefreshCw size={18} />}
+            onClick={() => void load()}
+          />
+        }
+      >
         {contents ? (
           <>
             {countList(contents.counts)}
@@ -693,9 +691,8 @@ export function BackupView() {
         ) : (
           <Spinner label={t("loading")} />
         )}
-      </Card>
-      <Card className="flex flex-col gap-4">
-        <CardHeader title={t("backupCreateTitle")} description={t("backupPasswordRule")} />
+      </Section>
+      <Section divided title={t("backupCreateTitle")} description={t("backupPasswordRule")}>
         <form onSubmit={create} className="flex flex-col gap-3">
           <Field label={t("backupPassword")} htmlFor="backup-export-password">
             <PasswordInput
@@ -744,13 +741,13 @@ export function BackupView() {
             />
           </div>
         )}
-      </Card>
-      <Card className="flex flex-col gap-4">
-        <CardHeader
-          icon={<Upload size={22} />}
-          title={t("backupRestoreTitle")}
-          description={t("backupRestoreIntro")}
-        />
+      </Section>
+      <Section
+        divided
+        icon={<Upload size={22} />}
+        title={t("backupRestoreTitle")}
+        description={t("backupRestoreIntro")}
+      >
         <FileInput
           ref={fileInput}
           accept=".levixbak"
@@ -866,23 +863,24 @@ export function BackupView() {
             )}
           </div>
         )}
-      </Card>
+      </Section>
       {pending?.waiting && (
-        <Card className="flex flex-col gap-3">
-          <CardHeader
-            title={t("backupPendingTitle")}
-            description={fill(t("backupPendingDescription"), {
-              account: pending.account || "",
-              date: date(pending.backupCreated || "", stampLocale),
-            })}
-            actions={
-              <IconButton
-                label={t("backupDiscard")}
-                icon={<Trash2 size={18} />}
-                onClick={() => setDiscardOpen(true)}
-              />
-            }
-          />
+        <Section
+          divided
+          title={t("backupPendingTitle")}
+          description={fill(t("backupPendingDescription"), {
+            account: pending.account || "",
+            date: date(pending.backupCreated || "", stampLocale),
+          })}
+          actions={
+            <IconButton
+              label={t("backupDiscard")}
+              icon={<Trash2 size={18} />}
+              onClick={() => setDiscardOpen(true)}
+            />
+          }
+          className="gap-3"
+        >
           {pending.counts && countList(pending.counts)}
           {pending.lastActivation && (
             <p className="text-sm">
@@ -896,7 +894,7 @@ export function BackupView() {
               · {date(pending.lastActivation.at, stampLocale)}
             </p>
           )}
-        </Card>
+        </Section>
       )}
       {pending?.lastOutcome?.outcome && pending.lastOutcome.outcome !== "restored" && (
         <StatusText tone="warn">

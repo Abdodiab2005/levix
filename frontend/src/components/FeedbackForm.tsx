@@ -25,8 +25,6 @@ import { DiagnosticsData } from "./DebugLogPreview";
 import { useToast } from "./Toasts";
 import {
   Button,
-  Card,
-  CardHeader,
   Checkbox,
   Chip,
   Disclosure,
@@ -35,6 +33,7 @@ import {
   FileInput,
   IconButton,
   Input,
+  Section,
   Spinner,
   Tabs,
   Textarea,
@@ -245,14 +244,13 @@ export const FeedbackForm: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <Card>
-        <form onSubmit={handleSend} className="flex flex-col gap-5">
-          <CardHeader
-            icon={<Send size={20} />}
-            title={t("feedbackTitle")}
-            description={t("feedbackDesc")}
-          />
+    <Section
+      icon={<Send size={20} />}
+      title={t("feedbackTitle")}
+      description={t("feedbackDesc")}
+      className="gap-5"
+    >
+      <form onSubmit={handleSend} className="flex flex-col gap-5">
 
           <Field label={t("feedbackTopicLabel")}>
             <Tabs
@@ -471,8 +469,7 @@ export const FeedbackForm: React.FC = () => {
               </a>
             </p>
           </div>
-        </form>
-      </Card>
-    </div>
+      </form>
+    </Section>
   );
 };

@@ -30,8 +30,6 @@ import { useToast } from "../components/Toasts";
 import {
   Badge,
   Button,
-  Card,
-  CardHeader,
   CodeText,
   ConfirmDialog,
   Field,
@@ -42,6 +40,7 @@ import {
   LoadingState,
   PasswordInput,
   SaveField,
+  Section,
   Select,
   Spinner,
   StatusText,
@@ -298,12 +297,13 @@ function RecoveryEmailCard() {
   const showForm = !loadError && loaded && (!verified || editing || phase === "code");
 
   return (
-    <Card className="flex max-w-xl flex-col gap-4">
-      <CardHeader
-        icon={<Mail size={20} />}
-        title={t("recoveryEmailTitle")}
-        description={t("recoveryEmailDesc")}
-      />
+    <Section
+      divided
+      icon={<Mail size={20} />}
+      title={t("recoveryEmailTitle")}
+      description={t("recoveryEmailDesc")}
+      className="max-w-xl"
+    >
 
       <p className="text-xs text-muted">{t("recoveryEmailTokenPolicy")}</p>
       {needsVerification && <StatusText tone="warn">{t("recoveryEmailReverify")}</StatusText>}
@@ -459,7 +459,7 @@ function RecoveryEmailCard() {
           />
         </Field>
       </ConfirmDialog>
-    </Card>
+    </Section>
   );
 }
 
@@ -727,21 +727,21 @@ export const SettingsView: React.FC = () => {
       {activeTab === "about" && <AboutPanel />}
 
       {activeTab === "general" && (
-        <div className="flex flex-col gap-5">
-          <Card className="flex flex-col gap-4 sm:gap-5" data-tour="settings-general">
-            <CardHeader
-              icon={<Terminal size={22} />}
-              title={t("prefixTitle")}
-              description={t("prefixDesc")}
-              actions={
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-muted">{t("activePrefix")}:</span>
-                  <Badge tone="info">
-                    <CodeText>{prefix}</CodeText>
-                  </Badge>
-                </div>
-              }
-            />
+        <div className="flex flex-col gap-6">
+          <Section
+            icon={<Terminal size={22} />}
+            title={t("prefixTitle")}
+            description={t("prefixDesc")}
+            actions={
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-muted">{t("activePrefix")}:</span>
+                <Badge tone="info">
+                  <CodeText>{prefix}</CodeText>
+                </Badge>
+              </div>
+            }
+            data-tour="settings-general"
+          >
 
             <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
               <div className="flex min-w-0 flex-col gap-1.5 sm:max-w-72">
@@ -809,10 +809,9 @@ export const SettingsView: React.FC = () => {
                 <CodeText>{`${livePrefix}sticker`}</CodeText>
               </Badge>
             </div>
-          </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-4">
-            <CardHeader title={t("settingsBehaviorTitle")} />
+          <Section divided title={t("settingsBehaviorTitle")}>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SaveField
@@ -927,14 +926,14 @@ export const SettingsView: React.FC = () => {
                 {...labels.form}
               />
             </form>
-          </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-4">
-            <CardHeader
-              icon={<MessageSquareHeart size={20} />}
-              title={t("replyRoute")}
-              description={t("replyRouteDesc")}
-            />
+          <Section
+            divided
+            icon={<MessageSquareHeart size={20} />}
+            title={t("replyRoute")}
+            description={t("replyRouteDesc")}
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <SaveField
                 label={t("replyRoute")}
@@ -1060,14 +1059,14 @@ export const SettingsView: React.FC = () => {
               checked={Boolean(settings["message_watermark"])}
               onChange={(val) => persistToggle("message_watermark", val)}
             />
-          </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-4">
-            <CardHeader
-              icon={<Share2 size={20} />}
-              title={t("shareSettingsTitle")}
-              description={t("shareSettingsDesc")}
-            />
+          <Section
+            divided
+            icon={<Share2 size={20} />}
+            title={t("shareSettingsTitle")}
+            description={t("shareSettingsDesc")}
+          >
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
@@ -1092,14 +1091,14 @@ export const SettingsView: React.FC = () => {
               tabIndex={-1}
               onFiles={([file]) => void handleImportFile(file)}
             />
-          </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-4">
-            <CardHeader
-              icon={<Compass size={20} />}
-              title={t("tourReplayTitle")}
-              description={t("tourReplayDesc")}
-            />
+          <Section
+            divided
+            icon={<Compass size={20} />}
+            title={t("tourReplayTitle")}
+            description={t("tourReplayDesc")}
+          >
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
@@ -1109,12 +1108,12 @@ export const SettingsView: React.FC = () => {
                 {t("tourReplayAction")}
               </Button>
             </div>
-          </Card>
+          </Section>
         </div>
       )}
 
       {activeTab === "integrations" && (
-        <Card className="flex flex-col gap-5">
+        <Section className="gap-5">
           <p className="text-sm text-muted">{t("integrationsDesc")}</p>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -1146,25 +1145,24 @@ export const SettingsView: React.FC = () => {
               />
             </SaveField>
           </div>
-        </Card>
+        </Section>
       )}
 
       {activeTab === "proxy" && (
-        <Card className="flex flex-col gap-5">
-          <div className="flex items-center justify-between gap-3">
-            <CardHeader
-              className="min-w-0 flex-1"
-              icon={<Globe size={22} />}
-              title={t("proxyTitle")}
-              description={t("proxyDesc")}
-            />
+        <Section
+          icon={<Globe size={22} />}
+          title={t("proxyTitle")}
+          description={t("proxyDesc")}
+          actions={
             <Toggle
               className="shrink-0"
               aria-label={t("proxyTitle")}
               checked={Boolean(settings["whatsapp_proxy_enabled"])}
               onChange={(val) => persistToggle("whatsapp_proxy_enabled", val)}
             />
-          </div>
+          }
+          className="gap-5"
+        >
 
           <form
             className="flex flex-col gap-4"
@@ -1249,14 +1247,17 @@ export const SettingsView: React.FC = () => {
               {...labels.form}
             />
           </form>
-        </Card>
+        </Section>
       )}
 
       {activeTab === "security" && (
-        <div className="flex flex-col gap-5">
-          <Card className="flex max-w-xl flex-col gap-4" data-tour="settings-password">
-            <CardHeader icon={<Lock size={20} />} title={t("changePassword")} />
-
+        <div className="flex flex-col gap-6">
+          <Section
+            icon={<Lock size={20} />}
+            title={t("changePassword")}
+            className="max-w-xl"
+            data-tour="settings-password"
+          >
             <form onSubmit={handlePasswordChange} className="flex flex-col gap-3.5">
               <Field label={t("currentPassword")} htmlFor="current-password">
                 <PasswordInput
@@ -1302,19 +1303,19 @@ export const SettingsView: React.FC = () => {
                 {changingPass ? t("saving") : t("save")}
               </Button>
             </form>
-          </Card>
+          </Section>
 
           <RecoveryEmailCard />
         </div>
       )}
 
       {activeTab === "storage" && (
-        <Card className="flex flex-col gap-5">
-          <CardHeader
-            icon={<HardDrive size={22} />}
-            title={t("storageTitle")}
-            description={t("storageDesc")}
-          />
+        <Section
+          icon={<HardDrive size={22} />}
+          title={t("storageTitle")}
+          description={t("storageDesc")}
+          className="gap-5"
+        >
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SaveField
@@ -1407,7 +1408,7 @@ export const SettingsView: React.FC = () => {
               />
             </SaveField>
           </div>
-        </Card>
+        </Section>
       )}
 
       {activeTab === "feedback" && (
@@ -1419,8 +1420,8 @@ export const SettingsView: React.FC = () => {
       {activeTab === "backup" && <BackupView />}
 
       {activeTab === "diagnostics" && (
-        <div data-tour="settings-diagnostics" className="flex flex-col gap-5">
-          <Card>
+        <div data-tour="settings-diagnostics" className="flex flex-col gap-6">
+          <Section className="max-w-xl">
             <SaveField
               label={t("connectionLogLevel")}
               description={t("connectionLogLevelDesc")}
@@ -1448,7 +1449,7 @@ export const SettingsView: React.FC = () => {
                 <option value="trace">{t("connectionLogTrace")}</option>
               </Select>
             </SaveField>
-          </Card>
+          </Section>
           <DiagnosticsView />
         </div>
       )}

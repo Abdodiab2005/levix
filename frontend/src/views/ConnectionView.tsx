@@ -35,6 +35,7 @@ import {
   MenuItem,
   MenuSeparator,
   OverflowMenu,
+  Section,
   SegmentedControl,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -375,7 +376,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     ) : undefined;
 
   const activeBody = showProgressCard ? (
-    <div className="border-t border-line pt-4">
+    <Section>
       <ListRow
         variant="ghost"
         leading={<LevixMark state="loading" size={28} />}
@@ -390,9 +391,9 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
           isInitializing ? t("connectionInitializingAccount") : t("connectionCreatingSocket")
         }
       />
-    </div>
+    </Section>
   ) : showPairingCard ? (
-    <div className="flex w-full flex-col items-center border-t border-line pt-4 text-center">
+    <Section className="items-center text-center">
       {status?.pairingCode ? (
         /* 1. Pairing Code Display with Copy Button & Steps */
         <div className="flex w-full max-w-md flex-col items-center animate-in fade-in zoom-in-95 duration-300">
@@ -478,9 +479,9 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
           }
         />
       )}
-    </div>
+    </Section>
   ) : controls.resume ? (
-    <div className="flex w-full flex-col gap-3 border-t border-line pt-4 sm:max-w-xl">
+    <Section className="sm:max-w-xl">
       {isPaused && (
         <p className="text-sm text-muted">
           {isOnline ? t("connectionPausedResume") : t("connectionPausedOffline")}
@@ -497,10 +498,10 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
           {resumeLabel}
         </Button>
       </div>
-    </div>
+    </Section>
   ) : controls.pairing ? (
-    <div
-      className="grid grid-cols-1 gap-6 border-t border-line pt-4 lg:grid-cols-2 lg:items-center"
+    <Section
+      className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-center"
       data-tour="connection-pairing"
     >
       <div className="flex min-w-0 flex-col gap-4">
@@ -575,79 +576,79 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       <div className="hidden items-center justify-center lg:flex">
         <LevixVisual name="connect" className="h-56 w-auto max-w-full" />
       </div>
-    </div>
+    </Section>
   ) : null;
 
   return (
-    <>
-      <Card className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <Card>
         <ConnectedAccountCard
           status={status}
           variant="embedded"
           subtitle={subtitle}
           actions={headerActions}
         />
-
-        {isConnected && status?.proxyChanged ? (
-          <Callout
-            tone="info"
-            title={t("connectionProxyChangedTitle")}
-            action={
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<RefreshCw size={16} />}
-                onClick={() =>
-                  handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
-                }
-                disabled={acting}
-              >
-                {t("connectionProxyReconnect")}
-              </Button>
-            }
-          >
-            {t("connectionProxyChangedBody")}
-          </Callout>
-        ) : null}
-
-        {status?.retryInSeconds ? (
-          <Callout tone="warn" title={t("connectionReconnectingSoon")}>
-            {fill(t("connectionNextAttempt"), { seconds: status.retryInSeconds })}
-          </Callout>
-        ) : null}
-
-        {unlinkIncomplete && (
-          <Callout
-            tone="warn"
-            action={
-              <Button
-                variant="primary"
-                onClick={(e) => openUnlinkModal(e.currentTarget)}
-                disabled={acting}
-              >
-                {t("connectionUnlinkRetry")}
-              </Button>
-            }
-          >
-            {t("connectionUnlinkIncompleteHint")}
-          </Callout>
-        )}
-
-        {isConsentRequired && (
-          <Callout
-            tone="warn"
-            action={
-              <Button variant="primary" onClick={onReviewTerms}>
-                {t("legalReviewTerms")}
-              </Button>
-            }
-          >
-            {consentReasonText(status?.reason, t)}
-          </Callout>
-        )}
-
-        {activeBody}
       </Card>
+
+      {isConnected && status?.proxyChanged ? (
+        <Callout
+          tone="info"
+          title={t("connectionProxyChangedTitle")}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={16} />}
+              onClick={() =>
+                handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+              }
+              disabled={acting}
+            >
+              {t("connectionProxyReconnect")}
+            </Button>
+          }
+        >
+          {t("connectionProxyChangedBody")}
+        </Callout>
+      ) : null}
+
+      {status?.retryInSeconds ? (
+        <Callout tone="warn" title={t("connectionReconnectingSoon")}>
+          {fill(t("connectionNextAttempt"), { seconds: status.retryInSeconds })}
+        </Callout>
+      ) : null}
+
+      {unlinkIncomplete && (
+        <Callout
+          tone="warn"
+          action={
+            <Button
+              variant="primary"
+              onClick={(e) => openUnlinkModal(e.currentTarget)}
+              disabled={acting}
+            >
+              {t("connectionUnlinkRetry")}
+            </Button>
+          }
+        >
+          {t("connectionUnlinkIncompleteHint")}
+        </Callout>
+      )}
+
+      {isConsentRequired && (
+        <Callout
+          tone="warn"
+          action={
+            <Button variant="primary" onClick={onReviewTerms}>
+              {t("legalReviewTerms")}
+            </Button>
+          }
+        >
+          {consentReasonText(status?.reason, t)}
+        </Callout>
+      )}
+
+      {activeBody}
 
       {/* Confirm Unlink Modal */}
       <ConfirmDialog
@@ -662,6 +663,6 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       >
         <p className="text-sm text-muted">{t("unlinkStickersWarning")}</p>
       </ConfirmDialog>
-    </>
+    </div>
   );
 };

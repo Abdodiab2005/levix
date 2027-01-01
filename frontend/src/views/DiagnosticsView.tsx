@@ -9,8 +9,6 @@ import {
   Badge,
   Button,
   Callout,
-  Card,
-  CardHeader,
   CodeText,
   ConfirmDialog,
   Disclosure,
@@ -21,6 +19,7 @@ import {
   MenuItem,
   OverflowMenu,
   RelativeTime,
+  Section,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import type { CrashReportItem, SentCrashReportItem } from "../types";
@@ -99,25 +98,26 @@ export const DiagnosticsView: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="flex flex-col gap-5">
-        <CardHeader
-          icon={<FileText size={22} />}
-          title={t("diagnosticsTitle")}
-          description={t("diagnosticsDesc")}
-          actions={
-            reports.length > 0 ? (
-              <OverflowMenu label={t("more")}>
-                <MenuItem
-                  danger
-                  icon={<Trash2 size={16} />}
-                  onSelect={() => setConfirmDeleteAll(true)}
-                >
-                  {t("deleteAllReports")}
-                </MenuItem>
-              </OverflowMenu>
-            ) : undefined
-          }
-        />
+      <Section
+        divided
+        icon={<FileText size={22} />}
+        title={t("diagnosticsTitle")}
+        description={t("diagnosticsDesc")}
+        actions={
+          reports.length > 0 ? (
+            <OverflowMenu label={t("more")}>
+              <MenuItem
+                danger
+                icon={<Trash2 size={16} />}
+                onSelect={() => setConfirmDeleteAll(true)}
+              >
+                {t("deleteAllReports")}
+              </MenuItem>
+            </OverflowMenu>
+          ) : undefined
+        }
+        className="gap-5"
+      >
 
         <div className="flex flex-col gap-3">
           <h3 className="text-sm font-bold text-text-main flex items-center gap-2">
@@ -237,7 +237,7 @@ export const DiagnosticsView: React.FC = () => {
             </ul>
           )}
         </div>
-      </Card>
+      </Section>
 
       <ConfirmDialog
         isOpen={reportToDelete !== null}

@@ -21,8 +21,6 @@ import {
   Badge,
   Button,
   Callout,
-  Card,
-  CardHeader,
   CodeText,
   Dialog,
   DialogActions,
@@ -39,6 +37,7 @@ import {
   PasswordInput,
   PlusFeatureRow,
   SaveField,
+  Section,
   SegmentedControl,
   Select,
   Spinner,
@@ -593,9 +592,7 @@ export const AIAssistantView: React.FC = () => {
       />
 
       {activeTab === "model" && (
-        <Card className="flex flex-col gap-4" data-tour="ai-provider">
-          <CardHeader icon={<Sparkles size={18} />} title={t("aiProvider")} />
-
+        <Section icon={<Sparkles size={18} />} title={t("aiProvider")} data-tour="ai-provider">
           <SegmentedControl
             aria-label={t("aiProvider")}
             value={providerForm.draft.presetId}
@@ -794,13 +791,12 @@ export const AIAssistantView: React.FC = () => {
             capabilities={currentModelObj.capabilities}
             capabilitySource={currentModelObj.capabilitySource}
           />
-        </Card>
+        </Section>
       )}
 
       {activeTab === "behaviour" && (
-        <>
-          <Card className="flex flex-col gap-2" data-tour="ai-memory">
-            <CardHeader title={t("toolsLbl")} />
+        <div className="flex flex-col gap-6">
+          <Section title={t("toolsLbl")} data-tour="ai-memory">
             <div className="flex flex-col">
               <ListRow
                 leading={<FileText size={18} className="text-brand-cyan" />}
@@ -821,14 +817,14 @@ export const AIAssistantView: React.FC = () => {
                 onClick={openInspector}
               />
             </div>
-          </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-4">
-            <CardHeader
-              icon={<Database size={18} />}
-              title={t("aiGlobalMemoryAccess")}
-              description={t("aiGlobalMemoryAccessDesc")}
-            />
+          <Section
+            divided
+            icon={<Database size={18} />}
+            title={t("aiGlobalMemoryAccess")}
+            description={t("aiGlobalMemoryAccessDesc")}
+          >
             <form
               className="flex flex-col gap-3"
               onSubmit={(event) => {
@@ -904,16 +900,15 @@ export const AIAssistantView: React.FC = () => {
                 {...labels.form}
               />
             </form>
-          </Card>
-        </>
+          </Section>
+        </div>
       )}
 
       {activeTab === "voice" && (
-        <>
-          <Card className="flex flex-col gap-3">
-            <CardHeader title={t("capabilities")} />
+        <div className="flex flex-col gap-6">
+          <Section title={t("capabilities")}>
             <div className="flex flex-col divide-y divide-line">
-              <div className="py-2">
+              <div className="py-2 first:pt-0">
                 <Toggle
                   checked={visionLocked ? false : Boolean(settings["ai_vision_enabled"])}
                   disabled={visionLocked}
@@ -965,7 +960,7 @@ export const AIAssistantView: React.FC = () => {
                 )}
               </div>
 
-              <div className="py-2">
+              <div className="py-2 last:pb-0">
                 <SaveField
                   label={t("aiStt")}
                   description={t("sttDesc")}
@@ -992,11 +987,9 @@ export const AIAssistantView: React.FC = () => {
                 </SaveField>
               </div>
             </div>
-          </Card>
+          </Section>
 
-          <Card className="flex flex-col gap-4">
-            <CardHeader title={t("plusAreaLang")} />
-
+          <Section divided title={t("plusAreaLang")}>
             <AiReplyLanguageField
               id="ai-reply-language"
               field={aiReplyLang}
@@ -1076,8 +1069,8 @@ export const AIAssistantView: React.FC = () => {
                 {...labels.form}
               />
             </form>
-          </Card>
-        </>
+          </Section>
+        </div>
       )}
 
       <Dialog

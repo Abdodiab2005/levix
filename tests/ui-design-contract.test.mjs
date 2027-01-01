@@ -156,6 +156,60 @@ function ownClassName(source, start) {
   return null;
 }
 
+/** End index (inclusive of `>`) and self-closing flag for a JSX tag starting at `start`. */
+function parseJsxTagEnd(source, start) {
+  let depth = 0;
+  let quote = "";
+  for (let i = start + 1; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth = Math.max(0, depth - 1);
+    } else if (depth === 0 && ch === ">") {
+      let prev = i - 1;
+      while (prev > start && /\s/.test(source[prev])) prev -= 1;
+      return { end: i, selfClosing: source[prev] === "/" };
+    }
+  }
+  return null;
+}
+
+/** Rejects <Card> or <Panel> nested inside another <Card> or <Panel>. */
+function findNestedCards(relPath, cleanContent, recordViolation) {
+  const tagPattern = /<(\/?)(Card|Panel)(?![\w])/g;
+  const stack = [];
+  for (const match of cleanContent.matchAll(tagPattern)) {
+    const isClose = match[1] === "/";
+    const tagName = match[2];
+    const parsed = parseJsxTagEnd(cleanContent, match.index);
+    if (!parsed) continue;
+    if (isClose) {
+      const lastIdx = stack.lastIndexOf(tagName);
+      if (lastIdx >= 0) stack.splice(lastIdx);
+      continue;
+    }
+    if (stack.length > 0) {
+      const lineNum = cleanContent.slice(0, match.index).split("\n").length;
+      recordViolation(
+        relPath,
+        "nested-card",
+        `<${tagName}> inside <${stack[stack.length - 1]}>`,
+        lineNum,
+      );
+    }
+    if (!parsed.selfClosing) stack.push(tagName);
+  }
+}
+
 const REPEAT_MIN_CLASSES = 8;
 const classToken = /^-?[a-z0-9!*&[\]():_.,/%=>'#-]+$/i;
 
@@ -284,6 +338,9 @@ function scanSource(relPath, rawContent, recordViolation) {
       recordViolation(relPath, "icon-button-label", tag.replace(/\s+/g, " "), lineNum);
     }
   }
+
+  // Rule h: nested Card / Panel
+  findNestedCards(relPath, cleanContent, recordViolation);
 }
 
 const sources = files.map((file) => [
@@ -389,6 +446,8 @@ section("each guard catches a planted violation");
     ["decoration bg-gradient-to-r", '<div className="bg-gradient-to-r" />'],
     ["fill-as-text text-brand-blue", '<div className="text-brand-blue" />'],
     ['deep-import from "../components/ui/button"', 'import { Button } from "../components/ui/button";'],
+    ["nested-card <Card> inside <Card>", "<Card><Card /></Card>"],
+    ["nested-card <Panel> inside <Card>", "<Card><div><Panel>x</Panel></div></Card>"],
   ];
   for (const [expected, source] of planted) {
     const hits = rulesFor(source);
@@ -397,7 +456,7 @@ section("each guard catches a planted violation");
   equal(
     "shared primitives, logical classes and an icon size pass",
     rulesFor(
-      'import { Button } from "../components/ui";\n<Button className="w-full ms-2" icon={<X className="size-4" />}>ok</Button>\n<div className="rounded-lg border-s text-brand-cyan" />',
+      'import { Button, Card } from "../components/ui";\n<Button className="w-full ms-2" icon={<X className="size-4" />}>ok</Button>\n<Card onClick={() => go()}>a</Card><Card>b</Card>\n<div className="rounded-lg border-s text-brand-cyan" />',
     ).join(", "),
     "",
   );

@@ -85,22 +85,38 @@ export function PageHeader({
   return <CardHeader level="page" className={cn("py-2", className)} {...props} />;
 }
 
+export interface SectionProps extends Omit<ComponentPropsWithoutRef<"section">, "title"> {
+  title?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  icon?: ReactNode;
+  /** Adds a top hairline divider and spacing above the section. */
+  divided?: boolean;
+  children?: ReactNode;
+}
+
 export function Section({
   title,
   description,
   actions,
+  icon,
+  divided = false,
   children,
   className,
-}: {
-  title?: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children?: ReactNode;
-  className?: string;
-}) {
+  ...props
+}: SectionProps) {
   return (
-    <section className={cn("flex flex-col gap-4", className)}>
-      {title && <CardHeader title={title} description={description} actions={actions} />}
+    <section
+      className={cn(
+        "flex flex-col gap-4",
+        divided && "border-t border-line pt-6",
+        className,
+      )}
+      {...props}
+    >
+      {title && (
+        <CardHeader icon={icon} title={title} description={description} actions={actions} />
+      )}
       {children}
     </section>
   );
