@@ -1,13 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- C · Today spacing rhythm (4dp base) -->
+    <dimen name="space_1">4dp</dimen>
+    <dimen name="space_2">8dp</dimen>
+    <dimen name="space_3">12dp</dimen>
+    <dimen name="space_4">16dp</dimen>
+    <dimen name="space_5">20dp</dimen>
+    <dimen name="space_6">24dp</dimen>
+    <dimen name="space_8">32dp</dimen>
+    <dimen name="screen_gutter">16dp</dimen>
+    <dimen name="touch_min">48dp</dimen>
+    <dimen name="icon_tile_size">40dp</dimen>
+    <dimen name="icon_inline_size">20dp</dimen>
+    <dimen name="chevron_size">16dp</dimen>
+
+    <!-- C · Today corner radii & strokes -->
+    <dimen name="radius_check">6dp</dimen>
+    <dimen name="radius_control">12dp</dimen>
+    <dimen name="radius_card">16dp</dimen>
+    <dimen name="radius_dialog">22dp</dimen>
+    <dimen name="radius_hero">24dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+    <dimen name="stroke_hairline">1dp</dimen>
+    <dimen name="stroke_focus">2dp</dimen>
+
+    <!-- C · Today typography scale (Latin) -->
     <dimen name="home_badge">11sp</dimen>
     <dimen name="home_eyebrow">11sp</dimen>
     <dimen name="home_caption">12sp</dimen>
     <dimen name="home_body">14sp</dimen>
     <dimen name="home_action">14sp</dimen>
     <dimen name="home_card_title">15sp</dimen>
-    <dimen name="home_section_title">16sp</dimen>
-    <dimen name="home_title">20sp</dimen>
-    <dimen name="sheet_body_size">13sp</dimen>
+    <dimen name="home_section_title">18sp</dimen>
+    <dimen name="home_title">22sp</dimen>
+    <dimen name="sheet_body_size">14sp</dimen>
     <dimen name="sheet_title_size">20sp</dimen>
 </resources>

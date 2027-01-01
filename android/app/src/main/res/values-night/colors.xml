@@ -1,70 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- C · Today dark palette. Mirrored 1:1 from frontend/src/index.css :root. -->
+
+    <!-- Brand & Action Fills -->
+    <color name="levix_blue">#275FCF</color>
+    <color name="levix_blue_deep">#1F4EAE</color>
+    <color name="levix_blue_mid">#275FCF</color>
+    <color name="levix_blue_bright">#91BAFF</color>
+    <color name="levix_primary">#275FCF</color>
+    <color name="levix_primary_deep">#1F4EAE</color>
+    <color name="levix_primary_bright">#91BAFF</color>
+    <!-- Link, accent icon, focus ring (mirrors brand-cyan). -->
+    <color name="levix_cyan">#91BAFF</color>
+    <color name="levix_cyan_soft">#213C69</color>
+    <color name="levix_purple">#CEB7FF</color>
+    <color name="levix_mark_start">#0045FF</color>
+    <color name="levix_mark_mid">#0066F5</color>
+    <color name="levix_mark_end">#00D4FF</color>
+    <color name="ic_launcher_background">#0B1424</color>
+    <color name="whatsapp_brand">#25D366</color>
+
+    <!-- Surfaces & Backgrounds -->
+    <color name="levix_bg">#101B2E</color>
+    <color name="levix_bg_soft">#1A2941</color>
+    <color name="levix_rail">#0B1424</color>
+    <color name="levix_panel">#101B2E</color>
+    <color name="levix_panel_raised">#1A2941</color>
+    <color name="levix_panel_hover">#22334F</color>
+    <color name="levix_selected">#213C69</color>
+    <color name="levix_console_bg">#0B1424</color>
+
+    <!-- Borders & Control Stroke -->
+    <color name="levix_border">#2B3D57</color>
+    <color name="levix_border_soft">#223149</color>
+    <color name="levix_border_bright">#869AB6</color>
+    <color name="levix_stroke">#869AB6</color>
+
+    <!-- Scrims, Foregrounds & Ripples -->
+    <color name="levix_scrim">#9906152D</color>
+    <color name="coach_scrim">#BF06152D</color>
+    <color name="levix_on_solid">#FFFFFF</color>
     <color name="levix_on_gradient">#FFFFFF</color>
-    <color name="levix_ripple">#30FFFFFF</color>
-    <color name="levix_ripple_blue">#255A94FF</color>
-    <color name="levix_ripple_danger">#35FF6B78</color>
-    <!-- Ripple for the filled danger / warning buttons, whose surface is dark
-         enough in one theme and bright enough in the other to need the same
-         translucent white in both. -->
+    <color name="levix_on_warn">#101B2E</color>
+    <color name="levix_ripple">#24EFF5FF</color>
+    <color name="levix_ripple_blue">#2991BAFF</color>
+    <color name="levix_ripple_danger">#29FF9AAC</color>
     <color name="levix_ripple_on_solid">#33FFFFFF</color>
-    <color name="viewer_bg">#07101F</color>
-    <color name="viewer_text">#F2F6FF</color>
-    <color name="viewer_cyan">#8BE8FB</color>
-    <!-- Brand Primary & Launcher -->
-    <color name="levix_primary">#176BFA</color>
-    <color name="levix_primary_deep">#0B50D0</color>
-    <color name="levix_primary_bright">#5A94FF</color>
-    <color name="ic_launcher_background">#070C17</color>
-
-    <!-- Surfaces & Backgrounds (Matched from dashboard.css) -->
-    <color name="levix_bg">#07101F</color>
-    <color name="levix_bg_soft">#0A1629</color>
-    <!-- Dim behind a coach mark. -->
-    <color name="coach_scrim">#B8000000</color>
-    <color name="levix_panel">#0D1A30</color>
-    <color name="levix_panel_raised">#11213B</color>
-    <color name="levix_panel_hover">#142845</color>
-    <color name="levix_console_bg">#050B15</color>
-
-    <!-- Borders & Dividers -->
-    <color name="levix_border">#223657</color>
-    <color name="levix_border_soft">#192B48</color>
-    <color name="levix_border_bright">#2C4670</color>
 
     <!-- Typography -->
-    <color name="levix_text">#F2F6FF</color>
-    <color name="levix_text_muted">#A4B5CF</color>
-    <color name="levix_text_faint">#7086A8</color>
+    <color name="levix_text">#EFF5FF</color>
+    <color name="levix_text_muted">#ADBED7</color>
+    <color name="levix_text_faint">#97A9C4</color>
 
-    <!-- Accents & Gradients -->
-    <color name="levix_blue">#176BFA</color>
-    <color name="levix_blue_deep">#0B50D0</color>
-    <color name="levix_blue_mid">#087FF2</color>
-    <color name="levix_blue_bright">#5A94FF</color>
-    <color name="levix_cyan">#21CEF3</color>
-    <color name="levix_cyan_soft">#8BE8FB</color>
+    <!-- Semantic Status -->
+    <color name="levix_ok">#63E0B6</color>
+    <color name="levix_ok_soft">#132E29</color>
+    <color name="levix_warn">#FFBB7B</color>
+    <color name="levix_warn_soft">#312316</color>
+    <color name="levix_danger">#FF9AAC</color>
+    <color name="levix_danger_fill">#B02339</color>
+    <color name="levix_danger_soft">#351924</color>
+    <color name="levix_info">#91BAFF</color>
+    <color name="levix_info_soft">#213C69</color>
 
-    <!-- Status Colors -->
-    <color name="levix_ok">#3BD68B</color>
-    <color name="levix_ok_soft">#153828</color>
-    <color name="levix_warn">#F2B84B</color>
-    <color name="levix_warn_soft">#3D2E12</color>
-    <color name="levix_danger">#FF6B78</color>
-    <color name="levix_danger_soft">#3D1418</color>
-    <color name="levix_info">#5A94FF</color>
-    <color name="levix_info_soft">#12223D</color>
+    <!-- Fullscreen Media Viewer -->
+    <color name="viewer_bg">#0B1424</color>
+    <color name="viewer_surface">#101B2E</color>
+    <color name="viewer_divider">#2B3D57</color>
+    <color name="viewer_text">#EFF5FF</color>
+    <color name="viewer_cyan">#91BAFF</color>
 
     <!-- Button Active / Disabled States -->
-    <color name="btn_disabled_bg">#091322</color>
-    <color name="btn_disabled_border">#162338</color>
-    <color name="btn_disabled_text">#4E617E</color>
+    <color name="btn_disabled_bg">#1A2941</color>
+    <color name="btn_disabled_border">#2B3D57</color>
+    <color name="btn_disabled_text">#97A9C4</color>
 
-    <color name="btn_start_active_bg">#13284A</color>
-    <color name="btn_start_active_border">#176BFA</color>
-    <color name="btn_start_active_text">#5A94FF</color>
+    <color name="btn_start_active_bg">#213C69</color>
+    <color name="btn_start_active_border">#275FCF</color>
+    <color name="btn_start_active_text">#91BAFF</color>
 
-    <color name="btn_stop_active_bg">#3D1418</color>
-    <color name="btn_stop_active_border">#FF5364</color>
-    <color name="btn_stop_active_text">#FF6B78</color>
+    <color name="btn_stop_active_bg">#351924</color>
+    <color name="btn_stop_active_border">#FF9AAC</color>
+    <color name="btn_stop_active_text">#FF9AAC</color>
 </resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Required input boundary uses levix_stroke (>= 3:1) and focuses with levix_cyan. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/levix_panel" />
+            <stroke
+                android:width="@dimen/stroke_focus"
+                android:color="@color/levix_cyan" />
+            <corners android:radius="@dimen/radius_control" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/levix_panel" />
+            <stroke
+                android:width="@dimen/stroke_hairline"
+                android:color="@color/levix_stroke" />
+            <corners android:radius="@dimen/radius_control" />
+        </shape>
+    </item>
+</selector>

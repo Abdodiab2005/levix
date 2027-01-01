@@ -2,12 +2,25 @@
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="@color/levix_ripple">
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/levix_bg_soft" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/levix_border" />
-            <corners android:radius="14dp" />
-        </shape>
+        <selector>
+            <item android:state_pressed="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/levix_panel_hover" />
+                    <stroke
+                        android:width="@dimen/stroke_hairline"
+                        android:color="@color/levix_border" />
+                    <corners android:radius="@dimen/radius_control" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/levix_panel_raised" />
+                    <stroke
+                        android:width="@dimen/stroke_hairline"
+                        android:color="@color/levix_border" />
+                    <corners android:radius="@dimen/radius_control" />
+                </shape>
+            </item>
+        </selector>
     </item>
 </ripple>

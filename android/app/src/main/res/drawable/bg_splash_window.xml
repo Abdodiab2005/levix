@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cold-start launch window for API 29-30. API 31+ uses the platform splash. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/levix_bg" />
+    <item
+        android:width="88dp"
+        android:height="88dp"
+        android:drawable="@drawable/ic_levix_mark"
+        android:gravity="center" />
+</layer-list>
