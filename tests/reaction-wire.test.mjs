@@ -108,6 +108,8 @@ async function exercise({
   ingress = true,
   rawSender = me.lid,
   rawRecipient = wireChat,
+  rawAlt = alt,
+  rawPeerAlt,
   reason,
   code,
   transitions = ["add", "change", "remove"],
@@ -167,7 +169,7 @@ async function exercise({
         attrs: {
           id: original.key.id,
           ...(own && chat !== group
-            ? { from: rawSender, recipient: rawRecipient, recipient_pn: alt }
+            ? { from: rawSender, recipient: rawRecipient, recipient_pn: rawAlt, peer_recipient_pn: rawPeerAlt }
             : {}),
         },
       });
@@ -300,6 +302,10 @@ for (const own of [false, true]) {
 section("Only a matching linked phone envelope can establish a recipient pair");
 for (const invalid of [
   { rawSender: peer },
+  { rawAlt: null },
+  { rawAlt: "201333333333@s.whatsapp.net" },
+  { rawPeerAlt: "201333333333@s.whatsapp.net" },
+  { ingress: false },
   { rawRecipient: "55555555@lid" },
   { alt: undefined },
   { alt: me.id },
