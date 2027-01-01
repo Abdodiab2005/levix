@@ -334,7 +334,10 @@ g++ -std=c++17 -O2 \
   -L"$HOST_PREFIX/lib" -Wl,-rpath,"$HOST_PREFIX/lib" \
   -licui18n -licuuc -licudata \
   -o "$WORK/verify-icu-data"
-"$WORK/verify-icu-data"
+# The linker drops -licudata, and the rpath does not reach libicuuc's own
+# dependencies. Without this path the loader can take another ICU 78 data.
+LD_LIBRARY_PATH="$HOST_PREFIX/lib" ldd "$WORK/verify-icu-data" | grep libicu
+LD_LIBRARY_PATH="$HOST_PREFIX/lib" "$WORK/verify-icu-data"
 
 # 3. Run Node 24 JS feature check with NODE_ICU_DATA pointing at our filtered .dat.
 echo "==> running Node 24 JS feature check with NODE_ICU_DATA=$OUT_DIR..."

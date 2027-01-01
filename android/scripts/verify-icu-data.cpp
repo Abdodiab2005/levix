@@ -1,6 +1,6 @@
 // Zero-fallback C++ proof for the filtered ICU 78.3 data library.
-// Compiled and linked strictly against the host ICU 78.3 build carrying ONLY
-// the filtered libicudata.so.78.3 (via -Wl,-rpath), proving:
+// Compiled against the host ICU 78.3 build and run with LD_LIBRARY_PATH on its
+// libraries, which carry ONLY the filtered libicudata.so.78.3, proving:
 //   1. Every locale and feature Levix depends on works without fallback.
 //   2. Excluded locales/converters/features are genuinely absent (proving no
 //      hidden fallback to system ICU).
