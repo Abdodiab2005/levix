@@ -27,23 +27,31 @@ import { useToast } from "../components/Toasts";
 import {
   Badge,
   Button,
+  Callout,
   Card,
+  CardGridSkeleton,
+  Chip,
+  CodeText,
   Dialog,
+  DialogActions,
   EmptyState,
   Field,
+  FieldLabel,
+  FileInput,
   FilterButton,
   IconButton,
   Input,
+  ListRow,
   MenuItem,
   OverflowMenu,
   PageHeader,
   Pagination,
   RadioGroup,
   Select,
-  Skeleton,
   SortMenu,
   Spinner,
   StatusPill,
+  StatusText,
   Textarea,
   Toolbar,
   UserText,
@@ -151,9 +159,35 @@ function mediaKindLabel(
 const DetailRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3">
     <span className="sm:w-32 shrink-0 font-bold text-muted">{label}</span>
-    <span className="min-w-0">{children}</span>
+    <div className="min-w-0">{children}</div>
   </div>
 );
+
+function scheduleMessagePreview(item: ScheduleItem): string {
+  return item.media
+    ? `${item.media.fileName || ""} ${item.message}`.trim()
+    : item.message || "—";
+}
+
+function RecipientKindIcon({
+  kind,
+  size = "sm",
+}: {
+  kind: RecipientParts["kind"];
+  size?: "sm" | "md";
+}) {
+  const Icon = kind === "group" ? Users : User;
+  const tone = kind === "group" ? "bg-brand-blue/10 text-brand-cyan" : "bg-ok/10 text-ok";
+  const box = size === "md" ? "size-10" : "size-9";
+  return (
+    <span
+      className={`flex ${box} shrink-0 items-center justify-center rounded-xl ${tone}`}
+      aria-hidden
+    >
+      <Icon size={size === "md" ? 18 : 16} />
+    </span>
+  );
+}
 
 function previewRecurrence(
   kind: RepeatKind,
@@ -293,16 +327,10 @@ function TargetBlock({
   showKind?: boolean;
   titleClass?: string;
 }) {
-  const Icon = parts.kind === "group" ? Users : User;
-  const tone = parts.kind === "group" ? "bg-brand-blue/10 text-brand-cyan" : "bg-ok/10 text-ok";
   const numericTitle = parts.title.startsWith("+");
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      {showIcon ? (
-        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-          <Icon size={16} aria-hidden />
-        </span>
-      ) : null}
+      {showIcon ? <RecipientKindIcon kind={parts.kind} /> : null}
       <span className="min-w-0">
         <UserText
           lines={1}
@@ -312,10 +340,10 @@ function TargetBlock({
           {parts.title}
         </UserText>
         {parts.subtitle ? (
-          <BidiText text={parts.subtitle} className="block truncate text-[11px] text-muted" />
+          <BidiText text={parts.subtitle} className="block truncate text-xs text-muted" />
         ) : null}
         {showKind && kindLabel ? (
-          <span className="block text-[11px] font-medium text-muted">{kindLabel}</span>
+          <span className="block text-xs font-medium text-muted">{kindLabel}</span>
         ) : null}
       </span>
     </span>
@@ -748,28 +776,67 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const kindWord = (kind: RecipientParts["kind"]) =>
     kind === "group" ? t("recipientGroup") : t("recipientContact");
 
+  const renderRowActions = (s: ScheduleItem, includeDetails: boolean) => (
+    <>
+      {s.status === "paused_restored" && (
+        <IconButton
+          label={t("schedulesResume")}
+          icon={<Play size={16} />}
+          onClick={() => {
+            void handleResume(s.id);
+          }}
+        />
+      )}
+      {canRetry(s) && (
+        <IconButton
+          label={t("retryDelivery")}
+          icon={<RefreshCw size={16} />}
+          onClick={() => {
+            void handleRetry(s.id);
+          }}
+        />
+      )}
+      {includeDetails && (
+        <IconButton
+          label={t("scheduleDetails")}
+          variant="ghost"
+          icon={<Eye size={16} />}
+          onClick={() => setDetailSchedule(s)}
+        />
+      )}
+      <OverflowMenu label={t("moreActions")}>
+        <MenuItem
+          danger
+          icon={<Trash2 size={16} />}
+          onSelect={() => {
+            void handleDelete(s.id);
+          }}
+        >
+          {t("delete")}
+        </MenuItem>
+      </OverflowMenu>
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
       {/* Offline Alert Banner */}
       {!isConnected && (
-        <div className="rounded-2xl border border-warn/30 bg-warn/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-warn/20 text-warn flex items-center justify-center shrink-0">
-              <AlertCircle size={22} />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-warn">
-                {t("schedulesDisconnectedTitle")}
-              </h3>
-              <p className="text-xs sm:text-sm text-text-main/80 mt-0.5">
-                {t("schedulesDisconnectedBody")}
-              </p>
-            </div>
-          </div>
-          <Button variant="primary" className="shrink-0" onClick={() => onNavigate?.("connection")}>
-            {t("schedulesGoToConnection")}
-          </Button>
-        </div>
+        <Callout
+          tone="warn"
+          title={t("schedulesDisconnectedTitle")}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onNavigate?.("connection")}
+            >
+              {t("schedulesGoToConnection")}
+            </Button>
+          }
+        >
+          {t("schedulesDisconnectedBody")}
+        </Callout>
       )}
 
       <PageHeader
@@ -785,9 +852,9 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         description={
           <>
             {t("timezoneLabel")}:{" "}
-            <code className="rounded border border-line bg-bg-soft px-1.5 py-0.5 font-mono font-semibold text-brand-cyan">
+            <CodeText className="rounded border border-line bg-bg-soft px-1.5 py-0.5 font-semibold text-brand-cyan">
               {timezone}
-            </code>{" "}
+            </CodeText>{" "}
             · {t("headerSubtitle")}
           </>
         }
@@ -877,23 +944,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         </Toolbar>
       )}
 
-      {loading && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy="true">
-          {["s1", "s2", "s3", "s4"].map((id) => (
-            <Card key={id} className="flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <Skeleton className="size-10 rounded-xl" />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-              </div>
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-6 w-28" />
-            </Card>
-          ))}
-        </div>
-      )}
+      {loading && <CardGridSkeleton leading />}
 
       {!loading && error && (
         <EmptyState
@@ -948,15 +999,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
               <Card key={s.id} className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
-                        parts.kind === "group"
-                          ? "bg-brand-blue/10 text-brand-cyan"
-                          : "bg-ok/10 text-ok"
-                      }`}
-                    >
-                      {parts.kind === "group" ? <Users size={18} /> : <User size={18} />}
-                    </div>
+                    <RecipientKindIcon kind={parts.kind} size="md" />
                     <div className="min-w-0">
                       <TargetBlock parts={parts} showIcon={false} titleClass="text-sm font-bold" />
                       <p className="mt-0.5 truncate text-xs text-muted" dir="auto">
@@ -965,46 +1008,12 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    {s.status === "paused_restored" && (
-                      <IconButton
-                        label={t("schedulesResume")}
-                        icon={<Play size={16} />}
-                        onClick={() => {
-                          void handleResume(s.id);
-                        }}
-                      />
-                    )}
-                    {canRetry(s) && (
-                      <IconButton
-                        label={t("retryDelivery")}
-                        icon={<RefreshCw size={16} />}
-                        onClick={() => {
-                          void handleRetry(s.id);
-                        }}
-                      />
-                    )}
-                    <IconButton
-                      label={t("scheduleDetails")}
-                      variant="ghost"
-                      icon={<Eye size={16} />}
-                      onClick={() => setDetailSchedule(s)}
-                    />
-                    <OverflowMenu label={t("moreActions")}>
-                      <MenuItem
-                        danger
-                        icon={<Trash2 size={16} />}
-                        onSelect={() => {
-                          void handleDelete(s.id);
-                        }}
-                      >
-                        {t("delete")}
-                      </MenuItem>
-                    </OverflowMenu>
+                    {renderRowActions(s, true)}
                   </div>
                 </div>
 
                 <UserText lines={2} className="text-sm text-text-main">
-                  {s.media ? `${s.media.fileName || ""} ${s.message}`.trim() : s.message || "—"}
+                  {scheduleMessagePreview(s)}
                 </UserText>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1047,11 +1056,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                         <TargetBlock parts={parts} titleClass="text-xs font-semibold sm:text-sm" />
                       </td>
                       <td className="px-4 py-4 text-xs text-text-main sm:text-sm">
-                        <UserText lines={2}>
-                          {s.media
-                            ? `${s.media.fileName || ""} ${s.message}`.trim()
-                            : s.message || "—"}
-                        </UserText>
+                        <UserText lines={2}>{scheduleMessagePreview(s)}</UserText>
                       </td>
                       <td className="px-4 py-4 text-xs text-muted">
                         <span dir="auto">
@@ -1071,35 +1076,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                           className="flex items-center justify-center gap-1"
                           onClick={(event) => event.stopPropagation()}
                         >
-                          {s.status === "paused_restored" && (
-                            <IconButton
-                              label={t("schedulesResume")}
-                              icon={<Play size={16} />}
-                              onClick={() => {
-                                void handleResume(s.id);
-                              }}
-                            />
-                          )}
-                          {canRetry(s) && (
-                            <IconButton
-                              label={t("retryDelivery")}
-                              icon={<RefreshCw size={16} />}
-                              onClick={() => {
-                                void handleRetry(s.id);
-                              }}
-                            />
-                          )}
-                          <OverflowMenu label={t("moreActions")}>
-                            <MenuItem
-                              danger
-                              icon={<Trash2 size={16} />}
-                              onSelect={() => {
-                                void handleDelete(s.id);
-                              }}
-                            >
-                              {t("delete")}
-                            </MenuItem>
-                          </OverflowMenu>
+                          {renderRowActions(s, false)}
                         </div>
                       </td>
                     </tr>
@@ -1117,46 +1094,59 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
         title={t("scheduleNewMsg")}
+        variant="mobileFullscreen"
         maxWidth="560px"
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setShowAddModal(false)}>
-              {t("cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              loading={creating}
-              onClick={handleCreateSchedule}
-              disabled={creating || formMissing.length > 0}
-              aria-describedby={formMissing.length ? "schedule-missing" : undefined}
-            >
-              {creating ? t("saving") : t("scheduleAction")}
-            </Button>
-          </>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={() => setShowAddModal(false)}
+            confirmLabel={creating ? t("saving") : t("scheduleAction")}
+            onConfirm={handleCreateSchedule}
+            loading={creating}
+            disabled={creating || formMissing.length > 0}
+          />
         }
       >
         <div className="flex flex-col gap-4 py-1">
           {/* Target Recipient Selector (No raw JIDs!) */}
           <div className="space-y-1.5">
-            <div className="block text-xs font-bold text-text-main">
+            <FieldLabel>
               {t("selectRecipient")} <span className="text-danger">*</span>
-            </div>
+            </FieldLabel>
 
             {selectedParts ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-blue/40 bg-brand-blue/10 p-3">
-                <TargetBlock
-                  parts={selectedParts}
-                  showKind
-                  kindLabel={kindWord(selectedParts.kind)}
-                  titleClass="text-sm font-bold"
-                />
-                <IconButton
-                  label={t("changeChat")}
-                  variant="ghost"
-                  icon={<X size={16} />}
-                  onClick={() => setSelectedRecipient(null)}
-                />
-              </div>
+              <ListRow
+                variant="raised"
+                className="border border-brand-cyan/30 bg-selected"
+                leading={<RecipientKindIcon kind={selectedParts.kind} />}
+                title={
+                  <UserText
+                    lines={1}
+                    dir={selectedParts.title.startsWith("+") ? "ltr" : "auto"}
+                  >
+                    {selectedParts.title}
+                  </UserText>
+                }
+                titleLines={1}
+                meta={
+                  selectedParts.subtitle ? (
+                    <span className="flex flex-wrap items-center gap-x-1.5">
+                      <BidiText text={selectedParts.subtitle} />
+                      <span>· {kindWord(selectedParts.kind)}</span>
+                    </span>
+                  ) : (
+                    kindWord(selectedParts.kind)
+                  )
+                }
+                trailing={
+                  <IconButton
+                    label={t("changeChat")}
+                    variant="ghost"
+                    icon={<X size={16} />}
+                    onClick={() => setSelectedRecipient(null)}
+                  />
+                }
+              />
             ) : (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
@@ -1183,7 +1173,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                       onClick={handlePickPhoneContact}
                       title={t("pickPhoneContactHint")}
                     >
-                      <span className="hidden sm:inline">{t("pickPhoneContact")}</span>
+                      <span className="sr-only sm:not-sr-only">{t("pickPhoneContact")}</span>
                     </Button>
                   )}
                 </div>
@@ -1193,7 +1183,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                     {fill(t("recipientResultCount"), { count: filteredRecipients.length })}
                   </p>
                 )}
-                <div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-panel-raised">
+                <div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-panel-raised px-2">
                   {loadingRecipients ? (
                     <div className="flex justify-center p-4">
                       <Spinner label={t("loading")} />
@@ -1204,15 +1194,23 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                     filteredRecipients.map((rec, index) => {
                       const row = filteredParts[index];
                       return (
-                        <Button
+                        <ListRow
                           key={rec.id}
-                          variant="ghost"
-                          aria-pressed={false}
+                          variant="default"
+                          selected={false}
                           onClick={() => setSelectedRecipient(rec)}
-                          className="h-auto min-h-14 w-full justify-start gap-2 rounded-none px-2.5 py-1.5 text-start"
-                        >
-                          <TargetBlock parts={row} titleClass="text-sm font-semibold" />
-                        </Button>
+                          leading={<RecipientKindIcon kind={row.kind} />}
+                          title={
+                            <UserText
+                              lines={1}
+                              dir={row.title.startsWith("+") ? "ltr" : "auto"}
+                            >
+                              {row.title}
+                            </UserText>
+                          }
+                          titleLines={1}
+                          meta={row.subtitle ? <BidiText text={row.subtitle} /> : undefined}
+                        />
                       );
                     })
                   )}
@@ -1322,7 +1320,9 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                   label={
                     <>
                       {t("sendTime")}
-                      <span className="ms-1.5 font-semibold text-muted">({timezone})</span>
+                      <span className="ms-1.5 font-semibold text-muted">
+                        (<CodeText>{timezone}</CodeText>)
+                      </span>
                     </>
                   }
                   htmlFor="send-time"
@@ -1388,11 +1388,11 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           ) : null}
 
           {formMissing.length > 0 && (
-            <p id="schedule-missing" className="text-xs text-muted" role="status">
+            <StatusText id="schedule-missing" tone="muted" className="text-xs">
               {fill(t("schedulesMissingHint"), {
                 items: formMissing.join(t("schedulesMissingSep")),
               })}
-            </p>
+            </StatusText>
           )}
 
           <Field
@@ -1415,23 +1415,20 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
           {/* Optional media — image, video, audio or document */}
           <div className="space-y-1.5">
-            <span className="block text-xs font-bold text-text-main">
-              {t("scheduleAttachMedia")}
-            </span>
+            <FieldLabel>{t("scheduleAttachMedia")}</FieldLabel>
             <div className="flex flex-wrap items-center gap-2">
               {scheduleMediaHost || scheduleMedia ? (
-                <span className="inline-flex max-w-full items-center gap-2 rounded-xl border border-brand-blue/40 bg-brand-blue/10 ps-3 pe-1 text-xs text-text-main sm:text-sm">
-                  <Paperclip size={14} className="shrink-0 text-brand-cyan" />
-                  <span className="max-w-[220px] truncate">
-                    {scheduleMediaHost?.name ?? scheduleMedia?.name}
+                <Chip
+                  removeLabel={t("scheduleRemoveMedia")}
+                  onRemove={clearScheduleMedia}
+                >
+                  <span className="inline-flex max-w-full items-center gap-1.5">
+                    <Paperclip size={14} className="shrink-0 text-brand-cyan" aria-hidden />
+                    <span className="truncate">
+                      {scheduleMediaHost?.name ?? scheduleMedia?.name}
+                    </span>
                   </span>
-                  <IconButton
-                    label={t("scheduleRemoveMedia")}
-                    variant="ghost"
-                    icon={<X size={14} />}
-                    onClick={clearScheduleMedia}
-                  />
-                </span>
+                </Chip>
               ) : (
                 <Button
                   variant="secondary"
@@ -1444,18 +1441,15 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                   {t("scheduleAttachMedia")}
                 </Button>
               )}
-              <span className="text-[11px] text-muted">
+              <span className="text-xs text-muted">
                 {t("scheduleMediaHint").replace("{max}", String(MEDIA_MAX_MB))}
               </span>
             </div>
             {!canHostUploadForm() && (
-              <input
+              <FileInput
                 ref={mediaInputRef}
-                type="file"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  event.target.value = "";
+                aria-label={t("scheduleAttachMedia")}
+                onFiles={([file]) => {
                   if (!file) return;
                   if (file.size > MEDIA_MAX_BYTES) {
                     toast(
@@ -1538,7 +1532,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             </DetailRow>
             <DetailRow label={t("thMessage")}>
               {detailSchedule.message ? (
-                <span className="whitespace-pre-wrap break-words">{detailSchedule.message}</span>
+                <UserText className="whitespace-pre-wrap">{detailSchedule.message}</UserText>
               ) : (
                 <span className="text-muted">—</span>
               )}
@@ -1547,10 +1541,10 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
               <DetailRow label={t("detailMedia")}>
                 <span className="inline-flex items-center gap-1.5 min-w-0">
                   <Paperclip size={13} className="text-brand-cyan shrink-0" />
-                  <span className="truncate">
+                  <UserText lines={1}>
                     {mediaKindLabel(t, detailSchedule.media.kind)}
                     {detailSchedule.media.fileName ? ` · ${detailSchedule.media.fileName}` : ""}
-                  </span>
+                  </UserText>
                 </span>
               </DetailRow>
             )}

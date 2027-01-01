@@ -56,13 +56,6 @@
     "count": 1
   },
   {
-    "file": "frontend/src/views/SchedulesView.tsx",
-    "rule": "native-element",
-    "matched": "<input",
-    "reason": "legitimate: hidden file input for media attachment upload",
-    "count": 1
-  },
-  {
     "file": "frontend/src/views/SettingsView.tsx",
     "rule": "native-element",
     "matched": "<input",
@@ -101,13 +94,6 @@
     "file": "frontend/src/views/SettingsView.tsx",
     "rule": "control-size",
     "matched": "<Input h-11",
-    "reason": "pre-redesign: drop the override and keep the 48px target",
-    "count": 1
-  },
-  {
-    "file": "frontend/src/views/reactions/ReactionRuleEditor.tsx",
-    "rule": "control-size",
-    "matched": "<Button min-h-11",
     "reason": "pre-redesign: drop the override and keep the 48px target",
     "count": 1
   },
@@ -238,13 +224,6 @@
     "count": 2
   },
   {
-    "file": "frontend/src/views/reactions/ReactionRuleEditor.tsx",
-    "rule": "fill-as-text",
-    "matched": "text-brand-blue",
-    "reason": "pre-redesign: use text-brand-cyan",
-    "count": 1
-  },
-  {
     "file": "frontend/src/views/stickers/StickerTile.tsx",
     "rule": "focus-override",
     "matched": "focus-visible:ring-inset",
@@ -357,13 +336,6 @@
     "count": 1
   },
   {
-    "file": "frontend/src/views/SchedulesView.tsx",
-    "rule": "off-scale",
-    "matched": "text-[11px]",
-    "reason": "pre-redesign: use the type and radius scale",
-    "count": 3
-  },
-  {
     "file": "frontend/src/views/ai/ModelCapabilityIndicators.tsx",
     "rule": "off-scale",
     "matched": "text-[11px]",
@@ -376,13 +348,6 @@
     "matched": "text-[9px]",
     "reason": "pre-redesign: use the type and radius scale",
     "count": 1
-  },
-  {
-    "file": "frontend/src/views/autoDelete/CopiesPanel.tsx",
-    "rule": "off-scale",
-    "matched": "text-[11px]",
-    "reason": "pre-redesign: use the type and radius scale",
-    "count": 2
   },
   {
     "file": "frontend/src/views/commands/AliasToken.tsx",

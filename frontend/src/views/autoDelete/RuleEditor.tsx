@@ -9,9 +9,11 @@ import {
   ChipInput,
   type ChipRejectReason,
   Dialog,
+  DialogActions,
   Field,
   Input,
   SegmentedControl,
+  StatusText,
   Toggle,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
@@ -177,16 +179,16 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
         isOpen={open}
         onClose={onClose}
         title={rule ? t("editRule") : t("newRule")}
+        variant="mobileFullscreen"
         maxWidth="40rem"
         footer={
-          <>
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
-              {t("cancel")}
-            </Button>
-            <Button variant="primary" type="submit" form="auto-delete-rule-form" loading={busy}>
-              {t("saveRule")}
-            </Button>
-          </>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={onClose}
+            confirmLabel={t("saveRule")}
+            form="auto-delete-rule-form"
+            loading={busy}
+          />
         }
       >
         <form
@@ -194,11 +196,7 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
           className="flex flex-col gap-4"
           onSubmit={(event) => void submit(event)}
         >
-          {formError && (
-            <p role="alert" className="text-sm text-danger">
-              {formError}
-            </p>
-          )}
+          {formError && <StatusText>{formError}</StatusText>}
           <Field label={t("ruleName")} htmlFor="ad-rule-name" error={nameError}>
             <Input
               id="ad-rule-name"
@@ -206,6 +204,7 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
               dir="auto"
               value={name}
               aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? "ad-rule-name-message" : undefined}
               placeholder={t("ruleNamePlaceholder")}
               onChange={(event) => {
                 setName(event.target.value);
@@ -219,7 +218,7 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
               }}
             />
           </Field>
-          <Field label={t("keywordsLabel")} error={keywordError}>
+          <Field label={t("keywordsLabel")} htmlFor="ad-keywords" error={keywordError}>
             <ChipInput
               id="ad-keywords"
               value={keywords}
@@ -235,6 +234,7 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
               placeholder={t("keywordsPlaceholder")}
               aria-label={t("keywordsLabel")}
               aria-invalid={keywordError ? true : undefined}
+              aria-describedby={keywordError ? "ad-keywords-message" : undefined}
               disabled={busy}
             />
           </Field>
@@ -274,7 +274,7 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
               }))}
             />
           </Field>
-          <Field label={t("filterSender")} error={sendersMode === "selected" ? senderError : null}>
+          <Field label={t("filterSender")}>
             <SegmentedControl
               aria-label={t("filterSender")}
               className="flex w-full flex-wrap"
@@ -302,28 +302,33 @@ export const RuleEditor: React.FC<RuleEditorProps> = ({ open, rule, names, onClo
                     ))}
                   </div>
                 )}
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    type="tel"
-                    inputMode="tel"
-                    name="phone"
-                    autoComplete="tel"
-                    dir="ltr"
-                    value={phone}
-                    placeholder={t("phonePlaceholder")}
-                    aria-label={t("phonePlaceholder")}
-                    className="min-w-0 flex-1"
-                    onChange={(event) => setPhone(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter") return;
-                      event.preventDefault();
-                      addSender(phone);
-                    }}
-                  />
-                  <Button type="button" variant="secondary" onClick={() => addSender(phone)}>
-                    {t("addPhone")}
-                  </Button>
-                </div>
+                <Field htmlFor="ad-sender-phone" error={senderError}>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      id="ad-sender-phone"
+                      type="tel"
+                      inputMode="tel"
+                      name="phone"
+                      autoComplete="tel"
+                      technical
+                      value={phone}
+                      placeholder={t("phonePlaceholder")}
+                      aria-label={t("phonePlaceholder")}
+                      aria-invalid={senderError ? true : undefined}
+                      aria-describedby={senderError ? "ad-sender-phone-message" : undefined}
+                      className="min-w-0 flex-1"
+                      onChange={(event) => setPhone(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") return;
+                        event.preventDefault();
+                        addSender(phone);
+                      }}
+                    />
+                    <Button type="button" variant="secondary" onClick={() => addSender(phone)}>
+                      {t("addPhone")}
+                    </Button>
+                  </div>
+                </Field>
                 <Button type="button" variant="secondary" onClick={() => setPickerOpen(true)}>
                   {t("selectContacts")}
                 </Button>
