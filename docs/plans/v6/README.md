@@ -23,6 +23,7 @@ Move from WhatsApp-specific command dispatch to a local-first, cross-channel aut
 | [CHANNELS-WORKFLOWS.md](CHANNELS-WORKFLOWS.md) | Telegram, interactive messages, relay, workflow graph/import/backup |
 | [AI-VOICE-CALLS.md](AI-VOICE-CALLS.md) | Free voice and web search, Plus tools and workflows, optional prepaid minutes |
 | [AI-SECURITY-PRIVACY.md](AI-SECURITY-PRIVACY.md) | BYOK, managed chatbot and voice, approval policy, secrets, privacy |
+| [DATA-PAGES.md](DATA-PAGES.md) | Managing todos, debts, notes and files in the panel, and their home page summary |
 | [UX-QUALITY-MIGRATION.md](UX-QUALITY-MIGRATION.md) | Product UI, notifications, migration, testing, release gates |
 | [ROADMAP.md](ROADMAP.md) | Month target, dependency order, alpha/beta/RC scope |
 | [ORCHESTRATION.md](ORCHESTRATION.md) | Agent work packages, review, evidence, stop conditions |

@@ -30,7 +30,7 @@ Wave 2 tasks run in parallel. Each one owns its own files, and shared changes go
 
 ## Not in this redesign
 
-Activity, Ask Levix and a file library need backend data that does not exist. They arrive with the A2 and later work in [ROADMAP.md](ROADMAP.md).
+Activity, Ask Levix and a file library need backend data that does not exist. They arrive with the A2 and later work in [ROADMAP.md](ROADMAP.md). Pages that edit stored data are planned in [DATA-PAGES.md](DATA-PAGES.md).
 
 The Android native screens follow the same tokens. No Gradle build had run on them when the panel work finished.
 
