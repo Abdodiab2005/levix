@@ -62,26 +62,20 @@ try {
   console.log("ca error " + (error && error.message ? error.message : error));
 }
 
+import { createHostNetworkBridge, initialOnlineFromArgv } from "./src/bootstrap/host-network.js";
+
 let session = null;
+const networkBridge = createHostNetworkBridge({
+  initialOnline: initialOnlineFromArgv(process.argv),
+});
 
 const rl = readline.createInterface({
   input: process.stdin,
   terminal: false,
 });
 
-rl.on("line", async (line) => {
-  const trimmed = line.trim();
-  if (trimmed === "network offline") {
-    const s = session || (await import("./src/index.js")).getLiveSession();
-    if (s?.setInternetOnline) {
-      await s.setInternetOnline(false).catch(() => {});
-    }
-  } else if (trimmed === "network online") {
-    const s = session || (await import("./src/index.js")).getLiveSession();
-    if (s?.setInternetOnline) {
-      await s.setInternetOnline(true).catch(() => {});
-    }
-  }
+rl.on("line", (line) => {
+  networkBridge.handleLine(line);
 });
 
 const { attach } = await import("./src/bootstrap/events.cjs");
@@ -111,11 +105,22 @@ attach((event, payload) => {
 const { exitCodeFor } = (await import("./src/config/exit-codes.cjs")).default;
 try {
   const { start, getLiveSession } = await import("./src/index.js");
-  const app = await start({ headless: false, open: false });
+  const app = await start({
+    headless: false,
+    open: false,
+    initialOnline: () => networkBridge.online,
+    onSessionCreated: (created) => {
+      session = created;
+      networkBridge.attachSession(created);
+    },
+  });
   session = app?.session || getLiveSession();
   // An unpaired session begins idle and emits no transition. Send the actual
   // initial snapshot too, so Android can guide pairing without guessing.
-  if (session) reportSession(session.getState());
+  if (session) {
+    networkBridge.attachSession(session);
+    reportSession(session.getState());
+  }
 } catch (error) {
   const code = exitCodeFor(error);
   if (code === null) throw error;

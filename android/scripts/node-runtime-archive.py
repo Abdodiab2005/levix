@@ -446,17 +446,24 @@ def doc_records(root, package, arch, upstream):
     return records
 
 
-def license_readme():
-    """One line per component, then the two provenance sentences."""
+def license_readme(filtered_icu=False):
+    """One line per component, then the provenance sentences."""
     lines = [
         f"{item['package']} {item['version']}, {item['spdx']}, {item['path']}, {item['url']}"
         for item in LICENSES
     ]
     lines.append("")
-    lines.append(
-        "The binaries are unmodified Termux builds whose provenance "
-        "(deb url and sha256) is in MANIFEST.json."
-    )
+    if filtered_icu:
+        lines.append(
+            "libicudata was rebuilt from upstream ICU 78.3 source with Levix's data filter; "
+            "all other binaries are unmodified Termux builds whose provenance "
+            "(deb url and sha256) is in MANIFEST.json."
+        )
+    else:
+        lines.append(
+            "The binaries are unmodified Termux builds whose provenance "
+            "(deb url and sha256) is in MANIFEST.json."
+        )
     lines.append(
         "The ICU and libc++ texts Termux shipped were replaced because they were wrong "
         "(ICU was a 404 placeholder and libc++ was labelled NCSA), and the OpenSSL and "
@@ -1122,19 +1129,45 @@ def index_lock(rows):
     return by_arch, node, problems
 
 
-def stage_arch(deb_dir, arch_rows, arch, licence_data):
-    """Extract one arch's debs and return (manifest file entries, blobs, doc records)."""
+def replace_icudata(root, arch, icudata_dir):
+    """Replace the extracted Termux libicudata regular file with a filtered build."""
+    usr = termux_usr(root)
+    matches = [
+        item
+        for item in glob_paths(usr, "lib/libicudata.so*")
+        if not item.is_symlink() and item.is_file()
+    ]
+    if len(matches) != 1:
+        die(f"{arch}: expected exactly 1 regular libicudata.so* file, found {len(matches)}")
+    target = matches[0]
+    replacement = Path(icudata_dir) / arch / target.name
+    if replacement.is_symlink() or not replacement.is_file():
+        die(f"{arch}: missing filtered ICU data library at {replacement}")
+    data = replacement.read_bytes()
+    if not data.startswith(b"\x7fELF"):
+        die(f"{arch}: {replacement} is not an ELF file")
+    original_size = target.stat().st_size
+    target.write_bytes(data)
+    os.chmod(target, 0o644)
+    return original_size, len(data)
+
+
+def stage_arch(deb_dir, arch_rows, arch, licence_data, icudata_dir=None):
+    """Extract one arch's debs and return (manifest file entries, blobs, doc records, icu_sizes)."""
     root = Path(tempfile.mkdtemp(prefix=f"levix-node-{arch}-"))
     try:
         for row in arch_rows:
             extract_deb(deb_dir / url_basename(row["url"]), root)
+        icu_sizes = None
+        if icudata_dir is not None:
+            icu_sizes = replace_icudata(root, arch, icudata_dir)
         entries, blobs = select_runtime(root, arch, arch_rows)
         docs = {}
         for row in arch_rows:
             docs[row["package"]] = doc_records(
                 root, row["package"], arch, licence_data[row["package"]]
             )
-        return entries, blobs, docs
+        return entries, blobs, docs, icu_sizes
     finally:
         shutil.rmtree(root)
 
@@ -1147,6 +1180,8 @@ def cmd_build(args):
     finish(problems)
     if not node_version:
         die("lock has no nodejs-lts version")
+    icudata_dir = getattr(args, "icudata_dir", None)
+    icu_filter = getattr(args, "icu_filter", None)
     licence_data = {}
     for item in LICENSES:
         name = posixpath.basename(item["path"])
@@ -1173,17 +1208,23 @@ def cmd_build(args):
     entries = []
     blobs = {}
     docs = {item["package"]: [] for item in LICENSES}
+    icu_original = {}
+    icu_filtered = {}
     for arch in ARCHES:
         arch_rows = [row for row in rows if row["arch"] == arch]
-        arch_entries, arch_blobs, arch_docs = stage_arch(deb_dir, arch_rows, arch, licence_data)
+        arch_entries, arch_blobs, arch_docs, icu_sizes = stage_arch(
+            deb_dir, arch_rows, arch, licence_data, icudata_dir=icudata_dir
+        )
         entries.extend(arch_entries)
         blobs.update(arch_blobs)
+        if icu_sizes is not None:
+            icu_original[arch], icu_filtered[arch] = icu_sizes
         for package, records in arch_docs.items():
             docs[package].extend(records)
     entries.sort(key=lambda entry: (entry["path"].split("/", 1)[1], entry["arch"]))
     for records in docs.values():
         records.sort(key=lambda record: (record["arch"], record["path"]))
-    readme = license_readme().encode("utf-8")
+    readme = license_readme(filtered_icu=icudata_dir is not None).encode("utf-8")
     blobs["licenses/README.md"] = readme
     for item in LICENSES:
         blobs[item["path"]] = licence_data[item["package"]]
@@ -1211,6 +1252,18 @@ def cmd_build(args):
         "packages": package_rows,
         "schema": SCHEMA,
     }
+    if icudata_dir is not None:
+        icu_meta = {
+            "filtered_sizes": icu_filtered,
+            "original_sizes": icu_original,
+            "source": "upstream-icu-78.3-filtered",
+        }
+        if icu_filter is not None:
+            filter_path = Path(icu_filter)
+            if not filter_path.is_file():
+                die(f"missing --icu-filter file {filter_path}")
+            icu_meta["filter_sha256"] = sha256_hex(filter_path.read_bytes())
+        manifest["icu_data"] = icu_meta
     write_tar_xz(out, archive_members(manifest, blobs))
     written = out.read_bytes()
     print(f"{out} {len(written)} {sha256_hex(written)}")
@@ -1281,6 +1334,16 @@ def main(argv=None):
             "or that full file path. A path whose name ends in .tar.xz is the file; "
             "any other path is the directory."
         ),
+    )
+    build.add_argument(
+        "--icudata-dir",
+        default=None,
+        help="Optional directory with <arch>/libicudata.so.<ver> replacements built from filtered ICU data.",
+    )
+    build.add_argument(
+        "--icu-filter",
+        default=None,
+        help="Optional path to icu-filter.json recorded by sha256 in MANIFEST.json when --icudata-dir is set.",
     )
     extract = sub.add_parser("extract", help="Verify the archive and extract one arch.")
     extract.add_argument("--lock", required=True)

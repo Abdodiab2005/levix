@@ -67,13 +67,20 @@ export function getLiveSession() {
  * @param {boolean} [options.headless] - run the bot with no web panel at all
  * @param {boolean} [options.open] - open a browser when the environment suits it
  */
-export async function start({ headless = false, open = true } = {}) {
+export async function start({
+  headless = false,
+  open = true,
+  initialOnline = true,
+  onSessionCreated = null,
+} = {}) {
   logger.info(`Starting ${brand.name} — ${brand.tagline}`);
   logger.info(`[Data] ${DATA_DIR}`);
 
   installShutdownHandlers();
 
-  return headless ? startHeadless() : startWithPanel({ open });
+  return headless
+    ? startHeadless({ initialOnline, onSessionCreated })
+    : startWithPanel({ open, initialOnline, onSessionCreated });
 }
 
 /**
@@ -127,7 +134,7 @@ function surrender(state) {
   setTimeout(() => process.exit(1), HEADLESS_GRACE_MS);
 }
 
-async function startHeadless() {
+async function startHeadless({ initialOnline = true, onSessionCreated = null } = {}) {
   line();
   line(`  ${brand.name} — headless`);
 
@@ -194,7 +201,9 @@ async function startHeadless() {
   attachTerminalQr();
 
   // Headless has no Start button, so it starts itself.
-  const core = adoptCore(await bootstrapCore({ autoStart: true }));
+  const core = adoptCore(
+    await bootstrapCore({ autoStart: true, initialOnline, onSessionCreated }),
+  );
 
   if (announcedPairing) line("  Waiting for connection...");
 
@@ -214,12 +223,14 @@ async function startHeadless() {
 // with the panel
 // ---------------------------------------------------------------------------
 
-async function startWithPanel({ open }) {
+async function startWithPanel({ open, initialOnline = true, onSessionCreated = null }) {
   attachTerminalQr();
 
   // Nothing dials WhatsApp here. The panel comes up against an idle session and
   // the Connection screen offers a Start button.
-  const core = adoptCore(await bootstrapCore({ autoStart: false }));
+  const core = adoptCore(
+    await bootstrapCore({ autoStart: false, initialOnline, onSessionCreated }),
+  );
   const { bootstrapPanel, panelUrl } = await import("./bootstrap/panel.js");
   if (process.env.LEVIX_ANDROID === "1") {
     console.log("Database ready");
