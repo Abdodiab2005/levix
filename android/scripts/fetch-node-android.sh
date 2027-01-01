@@ -46,12 +46,12 @@ PACKAGES_NEED=(nodejs-lts libc++ openssl c-ares libicu libsqlite zlib)
 NATIVE_LICENSE_FILES=(
   README.md
   c-ares-1.34.9-LICENSE.md
-  icu-78.3-LICENSE
+  icu-79.1-LICENSE
   libcxx-llvm-9f872551-LICENSE.TXT
-  nodejs-24.22.1-LICENSE
-  openssl-3.6.5-LICENSE.txt
-  sqlite-3.54.1-LICENSE.md
-  zlib-1.3.2-LICENSE
+  nodejs-24.24.0-LICENSE
+  openssl-4.1.1-LICENSE.txt
+  sqlite-3.55.0-LICENSE.md
+  zlib-1.4-LICENSE
 )
 PIN_FILE="$SCRIPTS/termux-packages.lock"
 SUPPORTED_NODE_MAJOR=24
@@ -770,9 +770,9 @@ if version.split(".", 1)[0] != major or needle not in data:
 PY
 
   # Stage every dependency library, renaming versioned SONAMEs
-  # (libcrypto.so.3 -> libcrypto_3.so) as we go. Renames are keyed by the
+  # (libcrypto.so.3 -> libcrypto_4.so) as we go. Renames are keyed by the
   # library's SONAME — the string dependents carry in DT_NEEDED — which can
-  # differ from the real filename (Termux ships libicui18n.so.78.3 with
+  # differ from the real filename (Termux ships libicui18n.so.79.1 with
   # SONAME libicui18n.so.78).
   RENAMES="$WORKDIR/renames.txt"
   : > "$RENAMES"

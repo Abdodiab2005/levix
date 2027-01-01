@@ -55,27 +55,27 @@ GLOB_PATTERNS = {
 # The googlesource body is base64; its sha256 is of the decoded text.
 LICENSES = (
     {
-        "path": "licenses/nodejs-24.22.1-LICENSE",
+        "path": "licenses/nodejs-24.24.0-LICENSE",
         "package": "nodejs-lts",
-        "version": "24.22.1",
-        "url": "https://raw.githubusercontent.com/nodejs/node/v24.22.1/LICENSE",
-        "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
+        "version": "24.24.0",
+        "url": "https://raw.githubusercontent.com/nodejs/node/v24.24.0/LICENSE",
+        "sha256": "0d3371e921ea91519c5fb046f169eb2fb3ac3a9cee53d06a7e87604425dc491b",
         "spdx": "MIT (with the notices of Node's bundled components)",
     },
     {
-        "path": "licenses/openssl-3.6.5-LICENSE.txt",
+        "path": "licenses/openssl-4.1.1-LICENSE.txt",
         "package": "openssl",
-        "version": "3.6.5",
-        "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-3.6.5/LICENSE.txt",
+        "version": "4.1.1",
+        "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.1.1/LICENSE.txt",
         "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
         "spdx": "Apache-2.0",
     },
     {
-        "path": "licenses/icu-78.3-LICENSE",
+        "path": "licenses/icu-79.1-LICENSE",
         "package": "libicu",
-        "version": "78.3",
-        "url": "https://raw.githubusercontent.com/unicode-org/icu/release-78.3/LICENSE",
-        "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af",
+        "version": "79.1",
+        "url": "https://raw.githubusercontent.com/unicode-org/icu/release-79.1/LICENSE",
+        "sha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
         "spdx": "Unicode-3.0",
     },
     {
@@ -91,11 +91,11 @@ LICENSES = (
         "base64": True,
     },
     {
-        "path": "licenses/sqlite-3.54.1-LICENSE.md",
+        "path": "licenses/sqlite-3.55.0-LICENSE.md",
         "package": "libsqlite",
-        "version": "3.54.1",
-        "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.54.1/LICENSE.md",
-        "sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7",
+        "version": "3.55.0",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/LICENSE.md",
+        "sha256": "c9053892d578840a196d588ff68baa9bc0f5240eb215fb9cf91cd6b0b3209305",
         "spdx": "blessing (public domain)",
     },
     {
@@ -107,10 +107,10 @@ LICENSES = (
         "spdx": "MIT",
     },
     {
-        "path": "licenses/zlib-1.3.2-LICENSE",
+        "path": "licenses/zlib-1.4-LICENSE",
         "package": "zlib",
-        "version": "1.3.2",
-        "url": "https://raw.githubusercontent.com/madler/zlib/v1.3.2/LICENSE",
+        "version": "1.4",
+        "url": "https://raw.githubusercontent.com/madler/zlib/v1.4/LICENSE",
         "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
         "spdx": "Zlib",
     },
@@ -446,17 +446,24 @@ def doc_records(root, package, arch, upstream):
     return records
 
 
-def license_readme():
-    """One line per component, then the two provenance sentences."""
+def license_readme(filtered_icu=False):
+    """One line per component, then the provenance sentences."""
     lines = [
         f"{item['package']} {item['version']}, {item['spdx']}, {item['path']}, {item['url']}"
         for item in LICENSES
     ]
     lines.append("")
-    lines.append(
-        "The binaries are unmodified Termux builds whose provenance "
-        "(deb url and sha256) is in MANIFEST.json."
-    )
+    if filtered_icu:
+        lines.append(
+            "libicudata was rebuilt from upstream ICU 79.1 source with Levix's data filter; "
+            "all other binaries are unmodified Termux builds whose provenance "
+            "(deb url and sha256) is in MANIFEST.json."
+        )
+    else:
+        lines.append(
+            "The binaries are unmodified Termux builds whose provenance "
+            "(deb url and sha256) is in MANIFEST.json."
+        )
     lines.append(
         "The ICU and libc++ texts Termux shipped were replaced because they were wrong "
         "(ICU was a 404 placeholder and libc++ was labelled NCSA), and the OpenSSL and "
@@ -1122,19 +1129,45 @@ def index_lock(rows):
     return by_arch, node, problems
 
 
-def stage_arch(deb_dir, arch_rows, arch, licence_data):
-    """Extract one arch's debs and return (manifest file entries, blobs, doc records)."""
+def replace_icudata(root, arch, icudata_dir):
+    """Replace the extracted Termux libicudata regular file with a filtered build."""
+    usr = termux_usr(root)
+    matches = [
+        item
+        for item in glob_paths(usr, "lib/libicudata.so*")
+        if not item.is_symlink() and item.is_file()
+    ]
+    if len(matches) != 1:
+        die(f"{arch}: expected exactly 1 regular libicudata.so* file, found {len(matches)}")
+    target = matches[0]
+    replacement = Path(icudata_dir) / arch / target.name
+    if replacement.is_symlink() or not replacement.is_file():
+        die(f"{arch}: missing filtered ICU data library at {replacement}")
+    data = replacement.read_bytes()
+    if not data.startswith(b"\x7fELF"):
+        die(f"{arch}: {replacement} is not an ELF file")
+    original_size = target.stat().st_size
+    target.write_bytes(data)
+    os.chmod(target, 0o644)
+    return original_size, len(data)
+
+
+def stage_arch(deb_dir, arch_rows, arch, licence_data, icudata_dir=None):
+    """Extract one arch's debs and return (manifest file entries, blobs, doc records, icu_sizes)."""
     root = Path(tempfile.mkdtemp(prefix=f"levix-node-{arch}-"))
     try:
         for row in arch_rows:
             extract_deb(deb_dir / url_basename(row["url"]), root)
+        icu_sizes = None
+        if icudata_dir is not None:
+            icu_sizes = replace_icudata(root, arch, icudata_dir)
         entries, blobs = select_runtime(root, arch, arch_rows)
         docs = {}
         for row in arch_rows:
             docs[row["package"]] = doc_records(
                 root, row["package"], arch, licence_data[row["package"]]
             )
-        return entries, blobs, docs
+        return entries, blobs, docs, icu_sizes
     finally:
         shutil.rmtree(root)
 
@@ -1147,6 +1180,8 @@ def cmd_build(args):
     finish(problems)
     if not node_version:
         die("lock has no nodejs-lts version")
+    icudata_dir = getattr(args, "icudata_dir", None)
+    icu_filter = getattr(args, "icu_filter", None)
     licence_data = {}
     for item in LICENSES:
         name = posixpath.basename(item["path"])
@@ -1173,17 +1208,23 @@ def cmd_build(args):
     entries = []
     blobs = {}
     docs = {item["package"]: [] for item in LICENSES}
+    icu_original = {}
+    icu_filtered = {}
     for arch in ARCHES:
         arch_rows = [row for row in rows if row["arch"] == arch]
-        arch_entries, arch_blobs, arch_docs = stage_arch(deb_dir, arch_rows, arch, licence_data)
+        arch_entries, arch_blobs, arch_docs, icu_sizes = stage_arch(
+            deb_dir, arch_rows, arch, licence_data, icudata_dir=icudata_dir
+        )
         entries.extend(arch_entries)
         blobs.update(arch_blobs)
+        if icu_sizes is not None:
+            icu_original[arch], icu_filtered[arch] = icu_sizes
         for package, records in arch_docs.items():
             docs[package].extend(records)
     entries.sort(key=lambda entry: (entry["path"].split("/", 1)[1], entry["arch"]))
     for records in docs.values():
         records.sort(key=lambda record: (record["arch"], record["path"]))
-    readme = license_readme().encode("utf-8")
+    readme = license_readme(filtered_icu=icudata_dir is not None).encode("utf-8")
     blobs["licenses/README.md"] = readme
     for item in LICENSES:
         blobs[item["path"]] = licence_data[item["package"]]
@@ -1211,6 +1252,18 @@ def cmd_build(args):
         "packages": package_rows,
         "schema": SCHEMA,
     }
+    if icudata_dir is not None:
+        icu_meta = {
+            "filtered_sizes": icu_filtered,
+            "original_sizes": icu_original,
+            "source": "upstream-icu-79.1-filtered",
+        }
+        if icu_filter is not None:
+            filter_path = Path(icu_filter)
+            if not filter_path.is_file():
+                die(f"missing --icu-filter file {filter_path}")
+            icu_meta["filter_sha256"] = sha256_hex(filter_path.read_bytes())
+        manifest["icu_data"] = icu_meta
     write_tar_xz(out, archive_members(manifest, blobs))
     written = out.read_bytes()
     print(f"{out} {len(written)} {sha256_hex(written)}")
@@ -1281,6 +1334,16 @@ def main(argv=None):
             "or that full file path. A path whose name ends in .tar.xz is the file; "
             "any other path is the directory."
         ),
+    )
+    build.add_argument(
+        "--icudata-dir",
+        default=None,
+        help="Optional directory with <arch>/libicudata.so.<ver> replacements built from filtered ICU data.",
+    )
+    build.add_argument(
+        "--icu-filter",
+        default=None,
+        help="Optional path to icu-filter.json recorded by sha256 in MANIFEST.json when --icudata-dir is set.",
     )
     extract = sub.add_parser("extract", help="Verify the archive and extract one arch.")
     extract.add_argument("--lock", required=True)

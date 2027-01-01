@@ -309,7 +309,7 @@ if (!haveShellAndZip) {
     equal("guard passes when all 8 native licences are staged", full.status, 0);
 
     // 1. Missing from top-level assets/native-licenses/
-    const missingAsset = "openssl-3.6.5-LICENSE.txt";
+    const missingAsset = "openssl-4.1.1-LICENSE.txt";
     unlinkSync(join(assetsDir, "native-licenses", missingAsset));
     const missAssetRun = check();
     equal("guard fails when a native licence is missing from assets", missAssetRun.status, 1);
@@ -321,14 +321,14 @@ if (!haveShellAndZip) {
     writeFileSync(join(assetsDir, "native-licenses", missingAsset), `text for ${missingAsset}\n`);
 
     // 2. Empty file in assets/native-licenses/
-    const emptyAsset = "icu-78.3-LICENSE";
+    const emptyAsset = "icu-79.1-LICENSE";
     writeFileSync(join(assetsDir, "native-licenses", emptyAsset), "");
     const emptyRun = check();
     equal("guard fails when a staged native licence is empty", emptyRun.status, 1);
     writeFileSync(join(assetsDir, "native-licenses", emptyAsset), `text for ${emptyAsset}\n`);
 
     // 3. Symlink in assets/native-licenses/
-    const linkAsset = "zlib-1.3.2-LICENSE";
+    const linkAsset = "zlib-1.4-LICENSE";
     unlinkSync(join(assetsDir, "native-licenses", linkAsset));
     symlinkSync(
       join(assetsDir, "native-licenses", "README.md"),
