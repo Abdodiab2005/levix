@@ -217,34 +217,3 @@ jobs:
             ${{ steps.archive.outputs.path }}
             ${{ runner.temp }}/runtime-archive/SHA256SUMS.txt
             ${{ runner.temp }}/runtime-archive/icu-size-report.txt
-
-  # Temporary: publishes this run's archive as a prerelease, then this job is removed.
-  publish-runtime:
-    name: publish runtime release
-    needs: build-runtime
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - name: Publish the archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" --name android-node-runtime-filtered-icu --dir dist
-          archive="$(find dist -name 'levix-node-runtime-*-android.tar.xz' -print -quit)"
-          name="$(basename "$archive")"
-          version="${name#levix-node-runtime-}"
-          version="${version%-android.tar.xz}"
-          gh release create "android-runtime-node-$version" "$archive" \
-            --target "$TARGET_SHA" \
-            --prerelease \
-            --title "Android Node.js runtime $version (build input)" \
-            --notes "Build input for the Levix Android app. This is not an app release."
-          sha256sum "$archive"
-          stat -c '%s bytes' "$archive"
