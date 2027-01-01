@@ -1,5 +1,5 @@
 // file: frontend/src/views/plus/PresetsTab.tsx
-import { RotateCcw, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Badge,
@@ -8,13 +8,14 @@ import {
   Checkbox,
   ConfirmDialog,
   Disclosure,
-  EmptyState,
   LoadingState,
+  StatusText,
   UserText,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import { fill } from "../../utils/fill";
 import { areaLabelKey } from "../../utils/templateLabels";
+import { RetryError } from "../settings/RetryError";
 import { plusErrorCode, plusErrorMessage, plusGet, plusPost } from "./plusApi";
 import { presetDisplayCopy, substitutePlaceholders } from "./plusUiLogic";
 import type { PlusPreset, PlusPresetsResponse } from "./types";
@@ -79,19 +80,10 @@ export function PresetsTab({ onInactive }: { onInactive: () => void }) {
   if (loading && !data) return <LoadingState text={t("loading")} />;
   if (error && !data) {
     return (
-      <EmptyState
-        kind="error"
+      <RetryError
         icon={<Sparkles size={28} />}
-        description={error}
-        action={
-          <Button
-            variant="secondary"
-            icon={<RotateCcw size={16} />}
-            onClick={() => setReloadToken((value) => value + 1)}
-          >
-            {t("retry")}
-          </Button>
-        }
+        error={error}
+        onRetry={() => setReloadToken((value) => value + 1)}
       />
     );
   }
@@ -101,15 +93,9 @@ export function PresetsTab({ onInactive }: { onInactive: () => void }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-muted">{t("plusPresetsIntro")}</p>
-      {error && (
-        <p role="alert" className="text-xs text-danger">
-          {error}
-        </p>
-      )}
+      {error && <StatusText>{error}</StatusText>}
       {applied !== null && (
-        <p role="status" className="text-xs text-ok">
-          {fill(t("plusPresetApplied"), { n: applied })}
-        </p>
+        <StatusText tone="ok">{fill(t("plusPresetApplied"), { n: applied })}</StatusText>
       )}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {(data?.presets ?? []).map((preset) => {
@@ -151,7 +137,7 @@ export function PresetsTab({ onInactive }: { onInactive: () => void }) {
                         <UserText as="p" lines={2} className="text-xs text-text-main">
                           {substitutePlaceholders(line.text)}
                         </UserText>
-                        <p className="mt-0.5 text-[11px] text-faint">{t(areaLabelKey(line.key))}</p>
+                        <p className="mt-0.5 text-xs text-faint">{t(areaLabelKey(line.key))}</p>
                       </li>
                     ))}
                   </ul>

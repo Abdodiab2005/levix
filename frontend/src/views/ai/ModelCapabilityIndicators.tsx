@@ -130,7 +130,7 @@ export function ModelCapabilityIndicators({
                 {state === "unknown" && <span className="font-mono text-faint shrink-0">?</span>}
                 <span>{accessibleLabel}</span>
               </span>
-              <span className="text-[11px] text-muted">
+              <span className="text-xs text-muted">
                 {state === "supported"
                   ? t(def.supportedDescKey)
                   : state === "unsupported"
@@ -141,12 +141,7 @@ export function ModelCapabilityIndicators({
           );
 
           return (
-            <InfoTip
-              key={def.key}
-              label={accessibleLabel}
-              content={tooltipContent}
-              className="size-10 min-h-10 min-w-10 rounded-lg p-0"
-            >
+            <InfoTip key={def.key} label={accessibleLabel} content={tooltipContent}>
               <span className="relative inline-flex size-5 items-center justify-center">
                 <Icon
                   size={18}
@@ -177,7 +172,7 @@ export function ModelCapabilityIndicators({
                 {state === "unknown" && (
                   <span
                     aria-hidden
-                    className="absolute -bottom-1 -end-1 flex size-3.5 items-center justify-center rounded-full bg-panel-raised text-faint ring-1 ring-line font-mono text-[9px] font-bold leading-none"
+                    className="absolute -bottom-1 -end-1 flex size-3.5 items-center justify-center rounded-full bg-panel-raised text-faint ring-1 ring-line font-mono text-xs font-bold leading-none"
                   >
                     ?
                   </span>

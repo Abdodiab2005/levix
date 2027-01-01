@@ -23,8 +23,8 @@ import {
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
-import { FeedbackForm } from "../components/FeedbackForm";
 import { AboutPanel } from "../components/AboutPanel";
+import { FeedbackForm } from "../components/FeedbackForm";
 import { useGuidedTour } from "../components/GuidedTour";
 import { useToast } from "../components/Toasts";
 import {
@@ -34,15 +34,17 @@ import {
   CardHeader,
   CodeText,
   ConfirmDialog,
-  Dialog,
   Field,
+  FileInput,
   FormActions,
   IconButton,
   Input,
+  LoadingState,
   PasswordInput,
   SaveField,
   Select,
   Spinner,
+  StatusText,
   Tabs,
   Textarea,
   Toggle,
@@ -56,6 +58,9 @@ import { fill } from "../utils/fill";
 import { timezoneLabel } from "../utils/timezoneLabel";
 import { BackupView } from "./BackupView";
 import { DiagnosticsView } from "./DiagnosticsView";
+import { AiReplyLanguageField, BotLanguageField } from "./settings/LanguageFields";
+import { splitSettings } from "./settings/settingsRows";
+import { useSaveLabels } from "./settings/useSaveLabels";
 
 type SettingsTab =
   | "about"
@@ -301,14 +306,10 @@ function RecoveryEmailCard() {
       />
 
       <p className="text-xs text-muted">{t("recoveryEmailTokenPolicy")}</p>
-      {needsVerification && (
-        <p role="status" className="text-sm text-warn">
-          {t("recoveryEmailReverify")}
-        </p>
-      )}
+      {needsVerification && <StatusText tone="warn">{t("recoveryEmailReverify")}</StatusText>}
 
       {loadError ? (
-        <p className="text-sm text-danger">{t("recoveryErrFailed")}</p>
+        <StatusText>{t("recoveryErrFailed")}</StatusText>
       ) : !loaded ? (
         <Spinner className="size-5" label={t("loading")} />
       ) : masked && !editing && phase === "email" ? (
@@ -466,6 +467,7 @@ export const SettingsView: React.FC = () => {
   const { t, language, setLanguage } = useI18n();
   const { toast } = useToast();
   const guided = useGuidedTour();
+  const labels = useSaveLabels();
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => tabFromHash());
 
   useEffect(() => {
@@ -587,10 +589,7 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  const handleImportFile = async (file: File) => {
     let payload: any;
     try {
       payload = JSON.parse(await file.text());
@@ -637,18 +636,9 @@ export const SettingsView: React.FC = () => {
     try {
       const res = await api.getSettings();
       if (res?.settings) {
-        const map: Record<string, any> = {};
-        const conf: Record<string, boolean> = {};
-        res.settings.forEach((s: any) => {
-          if (s.type === "secret") {
-            conf[s.key] = Boolean(s.configured);
-            map[s.key] = "";
-          } else {
-            map[s.key] = s.value;
-          }
-        });
-        setSettings(map);
-        setConfiguredKeys(conf);
+        const { values, configured } = splitSettings(res.settings);
+        setSettings(values);
+        setConfiguredKeys(configured);
       }
       if (res?.prefix) {
         setPrefix(res.prefix);
@@ -710,23 +700,8 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const saveLabels = {
-    saveLabel: t("save"),
-    savedLabel: t("saved"),
-  };
-  const formLabels = {
-    saveLabel: t("save"),
-    discardLabel: t("discard"),
-    unsavedLabel: t("unsavedChanges"),
-    savedLabel: t("saved"),
-  };
-
   if (loading) {
-    return (
-      <div className="flex items-center justify-center p-12">
-        <Spinner className="size-6" label={t("loading")} />
-      </div>
-    );
+    return <LoadingState text={t("loading")} />;
   }
 
   return (
@@ -779,7 +754,7 @@ export const SettingsView: React.FC = () => {
                         key={p}
                         label={p}
                         size="md"
-                        variant={isCurrent ? "primary" : "secondary"}
+                        pressed={isCurrent}
                         className="shrink-0"
                         onClick={() => {
                           setPrefixInput(p);
@@ -793,11 +768,12 @@ export const SettingsView: React.FC = () => {
                 </div>
               </div>
 
-              <Field label={t("changePrefix")} className="min-w-[200px] flex-1">
-                <div className="flex items-center gap-2">
+              <Field label={t("changePrefix")} htmlFor="command-prefix" className="flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <Input
+                    id="command-prefix"
                     type="text"
-                    className="h-11 w-20 text-center font-mono sm:w-24"
+                    className="w-20 text-center font-mono sm:w-24"
                     maxLength={3}
                     placeholder={t("prefixPlaceholder")}
                     value={prefixInput}
@@ -849,7 +825,7 @@ export const SettingsView: React.FC = () => {
                 error={panelLang.error}
                 onSave={() => panelLang.save(async (next) => setLanguage(next))}
                 onRevert={panelLang.revert}
-                {...saveLabels}
+                {...labels.field}
               >
                 <Select
                   id="panel-language"
@@ -868,56 +844,12 @@ export const SettingsView: React.FC = () => {
                 </Select>
               </SaveField>
 
-              <SaveField
-                label={t("botLanguage")}
-                description={t("botLanguageDesc")}
-                htmlFor="bot-language"
-                dirty={botLang.dirty}
-                saving={botLang.status === "saving"}
-                justSaved={botLang.status === "saved"}
-                error={botLang.error}
-                onSave={() => botLang.save((next) => persistSetting("bot_language", next))}
-                onRevert={botLang.revert}
-                {...saveLabels}
-              >
-                <Select
-                  id="bot-language"
-                  value={botLang.value}
-                  onChange={(e) => botLang.setValue(e.target.value)}
-                >
-                  <option value="auto">{t("langAuto")}</option>
-                  <option value="ar">{t("langAr")}</option>
-                  <option value="en">{t("langEn")}</option>
-                  <option value="pt-BR">{t("langPtBr")}</option>
-                  <option value="es-419">{t("langEs419")}</option>
-                </Select>
-              </SaveField>
-
-              <SaveField
-                label={t("aiReplyLanguage")}
-                description={t("aiReplyLanguageDesc")}
-                htmlFor="ai-reply-language"
-                dirty={aiReplyLang.dirty}
-                saving={aiReplyLang.status === "saving"}
-                justSaved={aiReplyLang.status === "saved"}
-                error={aiReplyLang.error}
-                onSave={() => aiReplyLang.save((next) => persistSetting("ai_reply_language", next))}
-                onRevert={aiReplyLang.revert}
-                {...saveLabels}
-              >
-                <Select
-                  id="ai-reply-language"
-                  value={aiReplyLang.value}
-                  onChange={(e) => aiReplyLang.setValue(e.target.value)}
-                >
-                  <option value="follow_bot">{t("aiLangFollowBot")}</option>
-                  <option value="auto">{t("langAuto")}</option>
-                  <option value="ar">{t("langAr")}</option>
-                  <option value="en">{t("langEn")}</option>
-                  <option value="pt-BR">{t("langPtBr")}</option>
-                  <option value="es-419">{t("langEs419")}</option>
-                </Select>
-              </SaveField>
+              <BotLanguageField id="bot-language" field={botLang} persist={persistSetting} />
+              <AiReplyLanguageField
+                id="ai-reply-language"
+                field={aiReplyLang}
+                persist={persistSetting}
+              />
 
               <div className="flex min-w-0 flex-col gap-1.5">
                 <SaveField
@@ -930,7 +862,7 @@ export const SettingsView: React.FC = () => {
                   error={timezone.error}
                   onSave={() => timezone.save((next) => persistSetting("bot_timezone", next))}
                   onRevert={timezone.revert}
-                  {...saveLabels}
+                  {...labels.field}
                 >
                   <Input
                     id="bot-timezone"
@@ -992,7 +924,7 @@ export const SettingsView: React.FC = () => {
                 justSaved={delayForm.status === "saved"}
                 error={delayForm.error}
                 onDiscard={delayForm.revert}
-                {...formLabels}
+                {...labels.form}
               />
             </form>
           </Card>
@@ -1013,7 +945,7 @@ export const SettingsView: React.FC = () => {
                 error={replyRoute.error}
                 onSave={() => replyRoute.save((next) => persistSetting("reply_route", next))}
                 onRevert={replyRoute.revert}
-                {...saveLabels}
+                {...labels.field}
               >
                 <Select
                   id="reply-route"
@@ -1037,7 +969,7 @@ export const SettingsView: React.FC = () => {
                   replyChat.save((next) => persistSetting("reply_route_chat", next.trim()))
                 }
                 onRevert={replyChat.revert}
-                {...saveLabels}
+                {...labels.field}
               >
                 <Input
                   id="reply-route-chat"
@@ -1059,7 +991,7 @@ export const SettingsView: React.FC = () => {
                 error={commandParser.error}
                 onSave={() => commandParser.save((next) => persistSetting("command_parser", next))}
                 onRevert={commandParser.revert}
-                {...saveLabels}
+                {...labels.field}
               >
                 <Select
                   id="command-parser"
@@ -1083,7 +1015,7 @@ export const SettingsView: React.FC = () => {
                 replyOverrides.save((next) => persistSetting("reply_route_overrides", next.trim()))
               }
               onRevert={replyOverrides.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Textarea
                 id="reply-route-overrides"
@@ -1104,7 +1036,7 @@ export const SettingsView: React.FC = () => {
               error={progressStyle.error}
               onSave={() => progressStyle.save((next) => persistSetting("progress_style", next))}
               onRevert={progressStyle.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="progress-style"
@@ -1116,30 +1048,18 @@ export const SettingsView: React.FC = () => {
                 <option value="private">{t("progressStylePrivate")}</option>
               </Select>
             </SaveField>
-            <div className="flex items-center justify-between gap-3">
-              <CardHeader
-                className="min-w-0 flex-1"
-                title={t("replyHideProgress")}
-                description={t("replyHideProgressDesc")}
-              />
-              <Toggle
-                className="shrink-0"
-                checked={Boolean(settings["reply_hide_progress"])}
-                onChange={(val) => persistToggle("reply_hide_progress", val)}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <CardHeader
-                className="min-w-0 flex-1"
-                title={t("messageWatermark")}
-                description={t("messageWatermarkDesc")}
-              />
-              <Toggle
-                className="shrink-0"
-                checked={Boolean(settings["message_watermark"])}
-                onChange={(val) => persistToggle("message_watermark", val)}
-              />
-            </div>
+            <Toggle
+              label={t("replyHideProgress")}
+              description={t("replyHideProgressDesc")}
+              checked={Boolean(settings["reply_hide_progress"])}
+              onChange={(val) => persistToggle("reply_hide_progress", val)}
+            />
+            <Toggle
+              label={t("messageWatermark")}
+              description={t("messageWatermarkDesc")}
+              checked={Boolean(settings["message_watermark"])}
+              onChange={(val) => persistToggle("message_watermark", val)}
+            />
           </Card>
 
           <Card className="flex flex-col gap-4">
@@ -1165,12 +1085,12 @@ export const SettingsView: React.FC = () => {
                 {t("importSettings")}
               </Button>
             </div>
-            <input
+            <FileInput
               ref={importFileRef}
-              type="file"
               accept="application/json,.json"
-              className="hidden"
-              onChange={handleImportFile}
+              aria-label={t("importSettings")}
+              tabIndex={-1}
+              onFiles={([file]) => void handleImportFile(file)}
             />
           </Card>
 
@@ -1195,11 +1115,7 @@ export const SettingsView: React.FC = () => {
 
       {activeTab === "integrations" && (
         <Card className="flex flex-col gap-5">
-          <CardHeader
-            icon={<Key size={22} />}
-            title={t("tabIntegrations")}
-            description={t("integrationsDesc")}
-          />
+          <p className="text-sm text-muted">{t("integrationsDesc")}</p>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <SaveField
@@ -1217,7 +1133,7 @@ export const SettingsView: React.FC = () => {
                 })
               }
               onRevert={weatherKey.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <PasswordInput
                 id="weather-api-key"
@@ -1244,6 +1160,7 @@ export const SettingsView: React.FC = () => {
             />
             <Toggle
               className="shrink-0"
+              aria-label={t("proxyTitle")}
               checked={Boolean(settings["whatsapp_proxy_enabled"])}
               onChange={(val) => persistToggle("whatsapp_proxy_enabled", val)}
             />
@@ -1329,7 +1246,7 @@ export const SettingsView: React.FC = () => {
               justSaved={proxyForm.status === "saved"}
               error={proxyForm.error}
               onDiscard={proxyForm.revert}
-              {...formLabels}
+              {...labels.form}
             />
           </form>
         </Card>
@@ -1412,7 +1329,7 @@ export const SettingsView: React.FC = () => {
                 forwardTtl.save((next) => persistSetting("forward_score_ttl_days", next))
               }
               onRevert={forwardTtl.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Input
                 id="forward-ttl"
@@ -1432,7 +1349,7 @@ export const SettingsView: React.FC = () => {
               error={maxFetch.error}
               onSave={() => maxFetch.save((next) => persistSetting("max_fetch_bytes", next))}
               onRevert={maxFetch.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Input
                 id="max-fetch-bytes"
@@ -1454,7 +1371,7 @@ export const SettingsView: React.FC = () => {
                 stickerLimit.save((next) => persistSetting("sticker_library_limit", next))
               }
               onRevert={stickerLimit.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Input
                 id="sticker-library-limit"
@@ -1478,7 +1395,7 @@ export const SettingsView: React.FC = () => {
                 autoDeleteKeep.save((next) => persistSetting("auto_delete_keep_days", next))
               }
               onRevert={autoDeleteKeep.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Input
                 id="auto-delete-keep-days"
@@ -1516,7 +1433,7 @@ export const SettingsView: React.FC = () => {
                 connectionLogLevel.save((next) => persistSetting("connection_log_level", next))
               }
               onRevert={connectionLogLevel.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="connection-log-level"
@@ -1538,25 +1455,15 @@ export const SettingsView: React.FC = () => {
 
       {/* Import confirmation: the file is about to overwrite this install's
           settings, so the operator sees what is in it before it lands. */}
-      <Dialog
+      <ConfirmDialog
         isOpen={!!importPreview}
         onClose={() => setImportPreview(null)}
+        onConfirm={handleImportApply}
         title={t("importTitle")}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setImportPreview(null)}>
-              {t("cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleImportApply}
-              disabled={applyingImport}
-              loading={applyingImport}
-            >
-              {t("importApply")}
-            </Button>
-          </>
-        }
+        confirmLabel={t("importApply")}
+        cancelLabel={t("cancel")}
+        variant="danger"
+        loading={applyingImport}
       >
         {importPreview && (
           <div className="flex flex-col gap-3 text-xs text-text-main sm:text-sm">
@@ -1564,7 +1471,9 @@ export const SettingsView: React.FC = () => {
             <ul className="flex flex-col gap-1.5 rounded-xl border border-line bg-panel-raised p-4">
               <li>
                 {t("importPrefix")}:{" "}
-                <span className="font-mono font-bold">{importPreview.commands?.prefix}</span>
+                <CodeText className="font-bold">
+                  {String(importPreview.commands?.prefix ?? "")}
+                </CodeText>
               </li>
               <li>
                 {Object.keys(importPreview.settings || {}).length} {t("importSettingsCount")}
@@ -1583,7 +1492,7 @@ export const SettingsView: React.FC = () => {
             </ul>
           </div>
         )}
-      </Dialog>
+      </ConfirmDialog>
     </div>
   );
 };

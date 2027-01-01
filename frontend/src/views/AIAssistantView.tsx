@@ -1,7 +1,4 @@
-import { userErrorMessage } from "../utils/userError";
 import {
-  AlertCircle,
-  AlertTriangle,
   Bot,
   CheckCircle2,
   ChevronLeft,
@@ -13,7 +10,6 @@ import {
   MessageSquare,
   Mic,
   RefreshCw,
-  Save,
   Sparkles,
 } from "lucide-react";
 import type React from "react";
@@ -23,14 +19,19 @@ import { useToast } from "../components/Toasts";
 import {
   Badge,
   Button,
+  Callout,
   Card,
   CardHeader,
+  CodeText,
   Dialog,
+  DialogActions,
   EmptyState,
   Field,
+  FieldLabel,
   FormActions,
   IconButton,
   Input,
+  ListRow,
   LoadingState,
   PageHeader,
   PasswordInput,
@@ -39,6 +40,7 @@ import {
   SegmentedControl,
   Select,
   Spinner,
+  StatusText,
   Textarea,
   Toggle,
   UserText,
@@ -48,7 +50,11 @@ import {
 import { useI18n } from "../context/I18nContext";
 import { intlLocale } from "../i18n/locale";
 import type { translations } from "../i18n/translations";
+import { userErrorMessage } from "../utils/userError";
 import { ModelCapabilityIndicators } from "./ai/ModelCapabilityIndicators";
+import { AiReplyLanguageField, BotLanguageField } from "./settings/LanguageFields";
+import { splitSettings } from "./settings/settingsRows";
+import { useSaveLabels } from "./settings/useSaveLabels";
 
 interface ProviderPreset {
   id: string;
@@ -142,6 +148,7 @@ function presetFromSettings(settings: Record<string, any>): ProviderPreset {
 export const AIAssistantView: React.FC = () => {
   const { t, language } = useI18n();
   const { toast } = useToast();
+  const labels = useSaveLabels();
 
   const [settings, setSettings] = useState<Record<string, any>>({});
   const [configuredKeys, setConfiguredKeys] = useState<Record<string, boolean>>({});
@@ -218,17 +225,9 @@ export const AIAssistantView: React.FC = () => {
     try {
       const res = await api.getSettings();
       if (res?.settings) {
-        const map: Record<string, any> = {};
-        const conf: Record<string, boolean> = {};
-        res.settings.forEach((s: any) => {
-          map[s.key] = s.value;
-          if (s.type === "secret") {
-            conf[s.key] = Boolean(s.configured);
-            map[s.key] = "";
-          }
-        });
-        setSettings(map);
-        setConfiguredKeys(conf);
+        const { values, configured } = splitSettings(res.settings);
+        setSettings(values);
+        setConfiguredKeys(configured);
       }
     } catch (err: any) {
       toast(userErrorMessage(t, err, "settingsLoadError"), "error");
@@ -511,17 +510,6 @@ export const AIAssistantView: React.FC = () => {
         })
       : "—";
 
-  const saveLabels = {
-    saveLabel: t("save"),
-    savedLabel: t("saved"),
-  };
-  const formLabels = {
-    saveLabel: t("save"),
-    discardLabel: t("discard"),
-    unsavedLabel: t("unsavedChanges"),
-    savedLabel: t("saved"),
-  };
-
   const pageHeader = (
     <PageHeader icon={<Bot size={20} />} title={t("aiTitle")} description={t("aiSubtitle")} />
   );
@@ -548,19 +536,12 @@ export const AIAssistantView: React.FC = () => {
       />
 
       <Card data-tour="ai-agent">
-        <div className="flex min-h-10 items-center justify-between gap-4">
-          <span className="text-sm font-semibold text-text-main">{t("aiAgentEnabled")}</span>
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-muted">
-              {agentOn ? t("toggleOn") : t("toggleOff")}
-            </span>
-            <Toggle
-              checked={agentOn}
-              onChange={(val) => updateSetting("ai_agent", val)}
-              aria-label={t("aiAgentEnabled")}
-            />
-          </div>
-        </div>
+        <Toggle
+          label={t("aiAgentEnabled")}
+          description={agentOn ? t("toggleOn") : t("toggleOff")}
+          checked={agentOn}
+          onChange={(val) => updateSetting("ai_agent", val)}
+        />
       </Card>
 
       <Card className="flex flex-col gap-3" data-tour="ai-provider">
@@ -578,7 +559,7 @@ export const AIAssistantView: React.FC = () => {
         />
         <p className="text-xs text-muted">{t(selectedPreset.descKey)}</p>
 
-        {requiresApiKey && <p className="text-xs text-warn">{t("connectKeyFirstPrompt")}</p>}
+        {requiresApiKey && <StatusText tone="warn">{t("connectKeyFirstPrompt")}</StatusText>}
 
         <form
           className="flex flex-col gap-3"
@@ -644,9 +625,7 @@ export const AIAssistantView: React.FC = () => {
             <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5">
-                  <label htmlFor="input-model-name" className="text-xs font-bold text-text-main">
-                    {t("modelName")}
-                  </label>
+                  <FieldLabel htmlFor="input-model-name">{t("modelName")}</FieldLabel>
                   <Badge tone={isLiveVerified ? "ok" : "info"}>
                     {isLiveVerified ? t("sourceLive") : t("sourceSeed")}
                   </Badge>
@@ -672,15 +651,9 @@ export const AIAssistantView: React.FC = () => {
               </div>
 
               {discoveryState[selectedPreset.id]?.error && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 p-2 text-xs text-danger">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <AlertCircle size={15} className="shrink-0" />
-                    <span className="min-w-0 break-words">
-                      {discoveryState[selectedPreset.id]?.error}
-                    </span>
-                  </div>
+                <Callout tone="danger">
+                  <p className="break-words">{discoveryState[selectedPreset.id]?.error}</p>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="sm"
                     icon={<RefreshCw size={14} />}
@@ -689,7 +662,7 @@ export const AIAssistantView: React.FC = () => {
                   >
                     {t("retry")}
                   </Button>
-                </div>
+                </Callout>
               )}
 
               {fetchingModels ? (
@@ -706,10 +679,9 @@ export const AIAssistantView: React.FC = () => {
                   placeholder={selectedPreset.defaultModel}
                 />
               ) : currentModelList.length === 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel-raised p-2 text-xs text-muted">
-                  <span>{requiresApiKey ? t("connectKeyFirstPrompt") : t("noModelsFound")}</span>
+                <Callout tone="info">
+                  <p>{requiresApiKey ? t("connectKeyFirstPrompt") : t("noModelsFound")}</p>
                   <Button
-                    type="button"
                     variant="ghost"
                     size="sm"
                     icon={<RefreshCw size={14} />}
@@ -718,7 +690,7 @@ export const AIAssistantView: React.FC = () => {
                   >
                     {t("retry")}
                   </Button>
-                </div>
+                </Callout>
               ) : (
                 <Select
                   id="input-model-name"
@@ -747,13 +719,8 @@ export const AIAssistantView: React.FC = () => {
                 </Select>
               )}
 
-              <div
-                className="flex min-w-0 items-center gap-1 text-xs text-muted"
-                dir="ltr"
-                title={currentModelVal}
-              >
-                <span className="shrink-0 text-faint">ID:</span>
-                <span className="truncate font-mono">{currentModelVal}</span>
+              <div className="min-w-0" title={currentModelVal}>
+                <CodeText className="break-all text-xs text-muted">{currentModelVal}</CodeText>
               </div>
             </div>
           </div>
@@ -763,7 +730,7 @@ export const AIAssistantView: React.FC = () => {
             justSaved={providerForm.status === "saved"}
             error={providerForm.error}
             onDiscard={providerForm.revert}
-            {...formLabels}
+            {...labels.form}
           />
         </form>
 
@@ -795,10 +762,9 @@ export const AIAssistantView: React.FC = () => {
               description={t("aiVisionDesc")}
             />
             {visionLocked && (
-              <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-warn">
-                <AlertTriangle size={13} className="shrink-0" />
-                <span>{t("visionUnsupportedNotice")}</span>
-              </p>
+              <Callout tone="warn" className="mt-2">
+                {t("visionUnsupportedNotice")}
+              </Callout>
             )}
           </div>
 
@@ -821,10 +787,9 @@ export const AIAssistantView: React.FC = () => {
               description={t("aiSttEnabledDesc")}
             />
             {sttLocked && (
-              <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-warn">
-                <AlertTriangle size={13} className="shrink-0" />
-                <span>{t("sttUnsupportedNotice")}</span>
-              </p>
+              <Callout tone="warn" className="mt-2">
+                {t("sttUnsupportedNotice")}
+              </Callout>
             )}
           </div>
 
@@ -839,7 +804,7 @@ export const AIAssistantView: React.FC = () => {
               error={sttProvider.error}
               onSave={() => sttProvider.save((next) => persistSetting("ai_stt_provider", next))}
               onRevert={sttProvider.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="ai-stt-provider"
@@ -856,60 +821,15 @@ export const AIAssistantView: React.FC = () => {
           </div>
 
           <div className="py-2">
-            <SaveField
-              label={t("botLanguage")}
-              description={t("botLanguageDesc")}
-              htmlFor="ai-bot-language"
-              dirty={botLang.dirty}
-              saving={botLang.status === "saving"}
-              justSaved={botLang.status === "saved"}
-              error={botLang.error}
-              onSave={() => botLang.save((next) => persistSetting("bot_language", next))}
-              onRevert={botLang.revert}
-              {...saveLabels}
-            >
-              <Select
-                id="ai-bot-language"
-                aria-label={t("botLanguage")}
-                value={botLang.value}
-                onChange={(e) => botLang.setValue(e.target.value)}
-              >
-                <option value="auto">{t("langAuto")}</option>
-                <option value="ar">{t("langAr")}</option>
-                <option value="en">{t("langEn")}</option>
-                <option value="pt-BR">{t("langPtBr")}</option>
-                <option value="es-419">{t("langEs419")}</option>
-              </Select>
-            </SaveField>
+            <BotLanguageField id="ai-bot-language" field={botLang} persist={persistSetting} />
           </div>
 
           <div className="py-2">
-            <SaveField
-              label={t("aiReplyLanguage")}
-              description={t("aiReplyLanguageDesc")}
-              htmlFor="ai-reply-language"
-              dirty={aiReplyLang.dirty}
-              saving={aiReplyLang.status === "saving"}
-              justSaved={aiReplyLang.status === "saved"}
-              error={aiReplyLang.error}
-              onSave={() => aiReplyLang.save((next) => persistSetting("ai_reply_language", next))}
-              onRevert={aiReplyLang.revert}
-              {...saveLabels}
-            >
-              <Select
-                id="ai-reply-language"
-                aria-label={t("aiReplyLanguage")}
-                value={aiReplyLang.value}
-                onChange={(e) => aiReplyLang.setValue(e.target.value)}
-              >
-                <option value="follow_bot">{t("aiLangFollowBot")}</option>
-                <option value="auto">{t("langAuto")}</option>
-                <option value="ar">{t("langAr")}</option>
-                <option value="en">{t("langEn")}</option>
-                <option value="pt-BR">{t("langPtBr")}</option>
-                <option value="es-419">{t("langEs419")}</option>
-              </Select>
-            </SaveField>
+            <AiReplyLanguageField
+              id="ai-reply-language"
+              field={aiReplyLang}
+              persist={persistSetting}
+            />
           </div>
 
           <div className="py-2">
@@ -925,7 +845,7 @@ export const AIAssistantView: React.FC = () => {
                 translateEngine.save((next) => persistSetting("translate_engine", next))
               }
               onRevert={translateEngine.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="ai-translate-engine"
@@ -955,7 +875,7 @@ export const AIAssistantView: React.FC = () => {
                 })
               }
               onRevert={googleTranslateKey.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <PasswordInput
                 id="ai-google-translate-key"
@@ -1018,7 +938,7 @@ export const AIAssistantView: React.FC = () => {
                 globalMemoryRead.save((next) => persistSetting("ai_global_memory_read", next))
               }
               onRevert={globalMemoryRead.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="ai-global-memory-read"
@@ -1047,7 +967,7 @@ export const AIAssistantView: React.FC = () => {
                 globalMemoryWrite.save((next) => persistSetting("ai_global_memory_write", next))
               }
               onRevert={globalMemoryWrite.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="ai-global-memory-write"
@@ -1075,7 +995,7 @@ export const AIAssistantView: React.FC = () => {
                 globalMemoryWhere.save((next) => persistSetting("ai_global_memory_where", next))
               }
               onRevert={globalMemoryWhere.revert}
-              {...saveLabels}
+              {...labels.field}
             >
               <Select
                 id="ai-global-memory-where"
@@ -1097,29 +1017,23 @@ export const AIAssistantView: React.FC = () => {
         onClose={() => setPersonaModalOpen(false)}
         title={t("personaPrompt")}
         maxWidth="750px"
+        variant="mobileFullscreen"
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setPersonaModalOpen(false)}>
-              {t("cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              icon={<Save size={16} />}
-              onClick={savePersona}
-              disabled={personaLoading}
-            >
-              {t("save")}
-            </Button>
-          </>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={() => setPersonaModalOpen(false)}
+            confirmLabel={t("save")}
+            onConfirm={savePersona}
+            disabled={personaLoading}
+          />
         }
       >
         {personaLoading ? (
-          <div className="flex min-h-[280px] items-center justify-center">
-            <Spinner className="size-6" label={t("starting")} />
-          </div>
+          <LoadingState text={t("starting")} />
         ) : (
           <Textarea
             className="font-mono"
+            aria-label={t("personaPrompt")}
             rows={12}
             value={personaText}
             onChange={(e) => setPersonaText(e.target.value)}
@@ -1132,20 +1046,15 @@ export const AIAssistantView: React.FC = () => {
         onClose={() => setSelectedMemoryFile(null)}
         title={t("memoryFiles")}
         maxWidth="900px"
+        variant="mobileFullscreen"
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setSelectedMemoryFile(null)}>
-              {t("cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              icon={<Save size={16} />}
-              onClick={saveMemoryFile}
-              disabled={memoryLoading}
-            >
-              {t("save")}
-            </Button>
-          </>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={() => setSelectedMemoryFile(null)}
+            confirmLabel={t("save")}
+            onConfirm={saveMemoryFile}
+            disabled={memoryLoading}
+          />
         }
       >
         <div className="flex flex-col gap-4 md:flex-row">
@@ -1153,48 +1062,44 @@ export const AIAssistantView: React.FC = () => {
             {memoryScopes.length === 0 ? (
               <EmptyState kind="empty" text={t("noMemoryFiles")} className="py-6" />
             ) : (
-              memoryScopes.map((s) => {
-                const isGlobal = s.scope === "global";
-                const active = selectedMemoryFile === s.scope;
-                return (
-                  <Button
-                    key={s.scope}
-                    variant={active ? "primary" : "secondary"}
-                    aria-pressed={active}
-                    onClick={() => openMemoryScope(s.scope)}
-                    className="h-auto w-full flex-col items-stretch gap-1 px-2.5 py-2.5"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-xs font-bold">
-                      {isGlobal ? (
-                        <Globe size={14} className="shrink-0" />
-                      ) : (
-                        <MessageSquare size={14} className="shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {isGlobal
-                          ? t("memoryGlobalScope")
-                          : s.label ||
-                            t(s.scope.endsWith("@g.us") ? "unnamedGroup" : "unknownContact")}
-                      </span>
-                    </span>
-                    <span className="block text-start text-[10px] opacity-80">
-                      {isGlobal ? t("memoryGlobalScopeHint") : t("memoryChatScopeHint")}
-                      {" · "}
-                      {t("memoryEntriesCount").replace("{n}", String(s.entries))}
-                    </span>
-                  </Button>
-                );
-              })
+              <ul className="flex flex-col gap-1.5">
+                {memoryScopes.map((s) => {
+                  const isGlobal = s.scope === "global";
+                  const ScopeIcon = isGlobal ? Globe : MessageSquare;
+                  return (
+                    <ListRow
+                      key={s.scope}
+                      as="li"
+                      variant="raised"
+                      leading={<ScopeIcon size={16} />}
+                      title={
+                        isGlobal ? (
+                          t("memoryGlobalScope")
+                        ) : (
+                          <UserText>
+                            {s.label ||
+                              t(s.scope.endsWith("@g.us") ? "unnamedGroup" : "unknownContact")}
+                          </UserText>
+                        )
+                      }
+                      meta={`${isGlobal ? t("memoryGlobalScopeHint") : t("memoryChatScopeHint")} · ${t(
+                        "memoryEntriesCount",
+                      ).replace("{n}", String(s.entries))}`}
+                      selected={selectedMemoryFile === s.scope}
+                      onClick={() => openMemoryScope(s.scope)}
+                    />
+                  );
+                })}
+              </ul>
             )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <p className="text-[11px] leading-relaxed text-muted">{t("memoryProseHint")}</p>
+            <p className="text-xs leading-relaxed text-muted">{t("memoryProseHint")}</p>
             {memoryLoading ? (
-              <div className="flex min-h-[340px] items-center justify-center">
-                <Spinner className="size-6" label={t("starting")} />
-              </div>
+              <LoadingState text={t("starting")} />
             ) : (
               <Textarea
+                aria-label={t("memoryFiles")}
                 className="min-h-[340px] flex-1 font-mono"
                 rows={12}
                 value={memoryContent}
@@ -1218,9 +1123,7 @@ export const AIAssistantView: React.FC = () => {
         }
       >
         {inspectorLoading ? (
-          <div className="flex min-h-[280px] items-center justify-center">
-            <Spinner className="size-6" label={t("starting")} />
-          </div>
+          <LoadingState text={t("starting")} />
         ) : !selectedConversation ? (
           conversations.length === 0 ? (
             <EmptyState
@@ -1230,27 +1133,25 @@ export const AIAssistantView: React.FC = () => {
               className="py-8"
             />
           ) : (
-            <div className="flex flex-col gap-1.5">
+            <ul className="flex flex-col gap-1.5">
               {conversations.map((row) => (
-                <Button
+                <ListRow
                   key={row.chatId}
-                  variant="secondary"
-                  onClick={() => openConversation(row.chatId)}
-                  className="h-auto w-full flex-col items-stretch gap-1 px-3 py-3"
-                >
-                  <span className="flex items-center gap-2 text-xs font-bold">
-                    <MessageSquare size={14} className="shrink-0 text-brand-blue" />
+                  as="li"
+                  variant="raised"
+                  leading={<MessageSquare size={16} className="text-brand-cyan" />}
+                  title={
                     <UserText lines={2}>
                       {row.name || t(row.kind === "group" ? "unnamedGroup" : "unknownContact")}
                     </UserText>
-                  </span>
-                  <span className="block text-start text-[10px] text-muted">
-                    {t("convTurns").replace("{n}", String(row.turns))} ·{" "}
-                    {formatStamp(row.updatedAt)}
-                  </span>
-                </Button>
+                  }
+                  meta={`${t("convTurns").replace("{n}", String(row.turns))} · ${formatStamp(
+                    row.updatedAt,
+                  )}`}
+                  onClick={() => openConversation(row.chatId)}
+                />
               ))}
-            </div>
+            </ul>
           )
         ) : (
           <div className="flex flex-col gap-2.5">
@@ -1269,9 +1170,7 @@ export const AIAssistantView: React.FC = () => {
                   t(conversation?.kind === "group" ? "unnamedGroup" : "unknownContact")}
               </UserText>
             </div>
-            {conversation?.truncated && (
-              <p className="text-[11px] font-semibold text-warn">{t("convTruncated")}</p>
-            )}
+            {conversation?.truncated && <StatusText tone="warn">{t("convTruncated")}</StatusText>}
             <div className="flex max-h-[420px] flex-col gap-1.5 overflow-y-auto">
               {conversation?.messages.length === 0 && (
                 <EmptyState kind="empty" text={t("noConversations")} className="py-6" />

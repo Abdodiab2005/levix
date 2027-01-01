@@ -3,14 +3,11 @@ import { User, Users } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { BidiText } from "../../components/RecipientPicker";
 import {
-  Button,
-  ChipInput,
-  type ChipRejectReason,
   CodeText,
   ConfirmDialog,
   Dialog,
+  DialogActions,
   Field,
-  Input,
   ListRow,
   Select,
   Textarea,
@@ -20,10 +17,9 @@ import {
 import { useI18n } from "../../context/I18nContext";
 import { fill } from "../../utils/fill";
 import type { RecipientParts } from "../../utils/recipientLabel";
+import { KeywordsField, LimitField, TRIGGERS, useTriggerLabel } from "./AutoReplyFields";
 import { isPhoneTitle } from "./plusUiLogic";
 import { type AutoReplyChat, type AutoReplyTrigger, PLUS_LIMITS } from "./types";
-
-const TRIGGERS: AutoReplyTrigger[] = ["all", "mention", "keywords"];
 
 function readInteger(raw: string): number {
   return Number.parseInt(raw, 10);
@@ -41,6 +37,7 @@ export function AutoReplyChatEditor({
   peer: RecipientParts;
 }) {
   const { t } = useI18n();
+  const triggerLabel = useTriggerLabel();
   const [enabled, setEnabled] = useState(chat.enabled);
   const [trigger, setTrigger] = useState<AutoReplyTrigger>(chat.trigger);
   const [keywords, setKeywords] = useState<string[]>(chat.keywords);
@@ -50,26 +47,11 @@ export function AutoReplyChatEditor({
   const [perChat, setPerChat] = useState(String(chat.perChatPerHour));
   const [globalMemoryRead, setGlobalMemoryRead] = useState(chat.globalMemory?.read ?? false);
   const [confirmMemory, setConfirmMemory] = useState(false);
-  const [keywordError, setKeywordError] = useState<string | null>(null);
   const [cooldownError, setCooldownError] = useState<string | null>(null);
   const [perSenderError, setPerSenderError] = useState<string | null>(null);
   const [perChatError, setPerChatError] = useState<string | null>(null);
 
   const range = (min: number, max: number) => fill(t("plusAutoReplyRange"), { min, max });
-  const triggerLabel = (value: AutoReplyTrigger) =>
-    value === "mention"
-      ? t("plusTriggerMention")
-      : value === "keywords"
-        ? t("plusTriggerKeywords")
-        : t("plusTriggerAll");
-
-  function rejectKeyword(reason: ChipRejectReason | null) {
-    if (reason === "long") setKeywordError(t("plusAutoReplyKeywordTooLong"));
-    else if (reason === "max") setKeywordError(t("plusAutoReplyKeywordMax"));
-    else if (reason === "duplicate") setKeywordError(t("plusAutoReplyKeywordDuplicate"));
-    else setKeywordError(null);
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault();
     const cooldownValue = readInteger(cooldown);
@@ -121,14 +103,12 @@ export function AutoReplyChatEditor({
         variant="mobileFullscreen"
         maxWidth="36rem"
         footer={
-          <>
-            <Button variant="secondary" onClick={onClose}>
-              {t("cancel")}
-            </Button>
-            <Button variant="primary" type="submit" form="plus-auto-reply-chat">
-              {t("plusAutoReplyApply")}
-            </Button>
-          </>
+          <DialogActions
+            cancelLabel={t("cancel")}
+            onCancel={onClose}
+            confirmLabel={t("plusAutoReplyApply")}
+            form="plus-auto-reply-chat"
+          />
         }
       >
         <form
@@ -173,27 +153,7 @@ export function AutoReplyChatEditor({
             </Select>
           </Field>
           {trigger === "keywords" && (
-            <Field
-              label={t("plusAutoReplyKeywords")}
-              description={t("plusAutoReplyKeywordsHint")}
-              error={keywordError}
-            >
-              <ChipInput
-                value={keywords}
-                onChange={setKeywords}
-                max={PLUS_LIMITS.keywords}
-                maxLength={PLUS_LIMITS.keywordChars}
-                onReject={rejectKeyword}
-                removeLabel={(word) => fill(t("removeKeyword"), { word })}
-                countLabel={fill(t("plusAutoReplyKeywordCount"), {
-                  n: keywords.length,
-                  max: PLUS_LIMITS.keywords,
-                })}
-                placeholder={t("keywordsPlaceholder")}
-                aria-label={t("plusAutoReplyKeywords")}
-                aria-invalid={keywordError ? true : undefined}
-              />
-            </Field>
+            <KeywordsField id="plus-chat-keywords" value={keywords} onChange={setKeywords} />
           )}
           <Field
             label={t("plusAutoReplyInstructions")}
@@ -224,63 +184,39 @@ export function AutoReplyChatEditor({
             }}
           />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field
+            <LimitField
+              id="plus-chat-cooldown"
               label={t("plusAutoReplyCooldown")}
-              htmlFor="plus-chat-cooldown"
               error={cooldownError}
-            >
-              <Input
-                id="plus-chat-cooldown"
-                type="number"
-                inputMode="numeric"
-                min={PLUS_LIMITS.cooldownSeconds.min}
-                max={PLUS_LIMITS.cooldownSeconds.max}
-                value={cooldown}
-                aria-invalid={cooldownError ? true : undefined}
-                onChange={(event) => {
-                  setCooldown(event.target.value);
-                  setCooldownError(null);
-                }}
-              />
-            </Field>
-            <Field
+              limits={PLUS_LIMITS.cooldownSeconds}
+              value={cooldown}
+              onChange={(raw) => {
+                setCooldown(raw);
+                setCooldownError(null);
+              }}
+            />
+            <LimitField
+              id="plus-chat-sender"
               label={t("plusAutoReplyPerSender")}
-              htmlFor="plus-chat-sender"
               error={perSenderError}
-            >
-              <Input
-                id="plus-chat-sender"
-                type="number"
-                inputMode="numeric"
-                min={PLUS_LIMITS.perSenderPerHour.min}
-                max={PLUS_LIMITS.perSenderPerHour.max}
-                value={perSender}
-                aria-invalid={perSenderError ? true : undefined}
-                onChange={(event) => {
-                  setPerSender(event.target.value);
-                  setPerSenderError(null);
-                }}
-              />
-            </Field>
-            <Field
+              limits={PLUS_LIMITS.perSenderPerHour}
+              value={perSender}
+              onChange={(raw) => {
+                setPerSender(raw);
+                setPerSenderError(null);
+              }}
+            />
+            <LimitField
+              id="plus-chat-per-chat"
               label={t("plusAutoReplyPerChat")}
-              htmlFor="plus-chat-per-chat"
               error={perChatError}
-            >
-              <Input
-                id="plus-chat-per-chat"
-                type="number"
-                inputMode="numeric"
-                min={PLUS_LIMITS.perChatPerHour.min}
-                max={PLUS_LIMITS.perChatPerHour.max}
-                value={perChat}
-                aria-invalid={perChatError ? true : undefined}
-                onChange={(event) => {
-                  setPerChat(event.target.value);
-                  setPerChatError(null);
-                }}
-              />
-            </Field>
+              limits={PLUS_LIMITS.perChatPerHour}
+              value={perChat}
+              onChange={(raw) => {
+                setPerChat(raw);
+                setPerChatError(null);
+              }}
+            />
           </div>
         </form>
       </Dialog>

@@ -1,9 +1,8 @@
 // file: frontend/src/views/plus/MessagesTab.tsx
-import { ChevronDown, MessageSquareHeart, Pencil, RotateCcw } from "lucide-react";
+import { ChevronDown, MessageSquareHeart, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
-  Button,
   Card,
   CodeText,
   EmptyState,
@@ -17,6 +16,7 @@ import {
   RadioGroup,
   Select,
   SortMenu,
+  StatusText,
   Toolbar,
   UserText,
   usePagination,
@@ -29,14 +29,15 @@ import {
   templateCommand,
   templateIsLong,
 } from "../../utils/templateLabels";
+import { RetryError } from "../settings/RetryError";
 import { plusErrorCode, plusErrorMessage, plusGet } from "./plusApi";
-import { type MessageSort, filterAndSortTemplateKeys, visibleTemplatePreview } from "./plusUiLogic";
+import { filterAndSortTemplateKeys, type MessageSort, visibleTemplatePreview } from "./plusUiLogic";
 import { TemplateEditor } from "./TemplateEditor";
 import {
+  isPlusLocale,
   type PlusLocale,
   type PlusTemplateKey,
   type PlusTemplatesResponse,
-  isPlusLocale,
 } from "./types";
 
 export function MessagesTab({ onInactive }: { onInactive: () => void }) {
@@ -125,31 +126,17 @@ export function MessagesTab({ onInactive }: { onInactive: () => void }) {
 
   if (loading && !data) return <LoadingState text={t("loading")} />;
   if (error && !data) {
-    return (
-      <EmptyState
-        kind="error"
-        icon={<MessageSquareHeart size={28} />}
-        description={error}
-        action={
-          <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={reload}>
-            {t("retry")}
-          </Button>
-        }
-      />
-    );
+    return <RetryError icon={<MessageSquareHeart size={28} />} error={error} onRetry={reload} />;
   }
 
   return (
     <Card padded={false} className="flex flex-col">
       <div className="flex flex-col gap-3 border-b border-line p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold text-text-main">{t("plusTabMessages")}</p>
-          {data && (
-            <p className="text-xs text-muted tabular-nums">
-              {fill(t("plusMessagesUsed"), { used: data.used, limit: data.limit })}
-            </p>
-          )}
-        </div>
+        {data && (
+          <p className="text-xs text-muted tabular-nums">
+            {fill(t("plusMessagesUsed"), { used: data.used, limit: data.limit })}
+          </p>
+        )}
         <Toolbar>
           <Input
             type="search"
@@ -209,11 +196,7 @@ export function MessagesTab({ onInactive }: { onInactive: () => void }) {
         </Toolbar>
       </div>
 
-      {error && (
-        <p role="alert" className="border-b border-line p-4 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <StatusText className="border-b border-line p-4">{error}</StatusText>}
 
       {total === 0 ? (
         <EmptyState kind="no-results" title={t("plusMessagesNoResults")} />

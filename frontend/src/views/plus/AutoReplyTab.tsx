@@ -1,5 +1,5 @@
 // file: frontend/src/views/plus/AutoReplyTab.tsx
-import { Bot, Pencil, Plus, RotateCcw, Trash2, User, Users } from "lucide-react";
+import { Bot, Pencil, Plus, Trash2, User, Users } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { BidiText, RecipientPicker } from "../../components/RecipientPicker";
@@ -7,8 +7,6 @@ import {
   Badge,
   Button,
   Card,
-  ChipInput,
-  type ChipRejectReason,
   CodeText,
   ConfirmDialog,
   Disclosure,
@@ -16,13 +14,13 @@ import {
   Field,
   FormActions,
   IconButton,
-  Input,
   ListRow,
   LoadingState,
   MenuItem,
   OverflowMenu,
   SegmentedControl,
   Select,
+  StatusText,
   Textarea,
   Toggle,
   UserText,
@@ -33,7 +31,9 @@ import type { MessageKey } from "../../i18n/translations";
 import type { DashboardRecipient } from "../../types";
 import { fill } from "../../utils/fill";
 import { recipientParts } from "../../utils/recipientLabel";
+import { RetryError } from "../settings/RetryError";
 import { AutoReplyChatEditor } from "./AutoReplyChatEditor";
+import { KeywordsField, LimitField, TRIGGERS, useTriggerLabel } from "./AutoReplyFields";
 import { plusErrorCode, plusErrorMessage, plusGet, plusPut } from "./plusApi";
 import {
   type AutoReplyFormData,
@@ -61,11 +61,9 @@ import {
   type AutoReplyTrigger,
   DEFAULT_AUTO_REPLY_POLICY,
   isAutoReplyRevision,
-  PLUS_LIMITS,
   normalizeAutoReplyConfig,
+  PLUS_LIMITS,
 } from "./types";
-
-const TRIGGERS: AutoReplyTrigger[] = ["all", "mention", "keywords"];
 
 export function AutoReplyTab({ onInactive }: { onInactive: () => void }) {
   const { t } = useI18n();
@@ -118,19 +116,10 @@ export function AutoReplyTab({ onInactive }: { onInactive: () => void }) {
   if (loading && !config) return <LoadingState text={t("loading")} />;
   if (error && !config) {
     return (
-      <EmptyState
-        kind="error"
+      <RetryError
         icon={<Bot size={28} />}
-        description={error}
-        action={
-          <Button
-            variant="secondary"
-            icon={<RotateCcw size={16} />}
-            onClick={() => setReloadToken((value) => value + 1)}
-          >
-            {t("retry")}
-          </Button>
-        }
+        error={error}
+        onRetry={() => setReloadToken((value) => value + 1)}
       />
     );
   }
@@ -158,6 +147,7 @@ function AutoReplyForm({
   onInactive: () => void;
 }) {
   const { t, language } = useI18n();
+  const triggerLabel = useTriggerLabel();
   const scopeMode: AutoReplyScopeMode = config.scopeMode ?? "only";
   const chatsKey = useMemo(() => JSON.stringify(config.chats), [config.chats]);
   const excludedKey = useMemo(
@@ -228,7 +218,6 @@ function AutoReplyForm({
   const [pickerMode, setPickerMode] = useState<"only" | "except" | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [limitError, setLimitError] = useState<string | null>(null);
-  const [policyKeywordError, setPolicyKeywordError] = useState<string | null>(null);
   const [policyCooldownError, setPolicyCooldownError] = useState<string | null>(null);
   const [policySenderError, setPolicySenderError] = useState<string | null>(null);
   const [policyChatError, setPolicyChatError] = useState<string | null>(null);
@@ -252,13 +241,6 @@ function AutoReplyForm({
   const resolvePeer = (jid: string) =>
     peerMap.get(jid) ??
     recipientParts(fallbackRecipientForJid(jid), (key) => t(key as MessageKey), language);
-
-  const triggerLabel = (value: AutoReplyTrigger) =>
-    value === "mention"
-      ? t("plusTriggerMention")
-      : value === "keywords"
-        ? t("plusTriggerKeywords")
-        : t("plusTriggerAll");
 
   const scopeHint =
     form.draft.scopeMode === "all"
@@ -294,13 +276,6 @@ function AutoReplyForm({
     } finally {
       setBusy(false);
     }
-  }
-
-  function rejectPolicyKeyword(reason: ChipRejectReason | null) {
-    if (reason === "long") setPolicyKeywordError(t("plusAutoReplyKeywordTooLong"));
-    else if (reason === "max") setPolicyKeywordError(t("plusAutoReplyKeywordMax"));
-    else if (reason === "duplicate") setPolicyKeywordError(t("plusAutoReplyKeywordDuplicate"));
-    else setPolicyKeywordError(null);
   }
 
   function submit(event: FormEvent) {
@@ -447,11 +422,7 @@ function AutoReplyForm({
               void applyImmediateToggle(() => ({ groupsEnabled: value }), setTogglingGroups)
             }
           />
-          {toggleError && (
-            <p role="alert" className="text-xs text-danger">
-              {toggleError}
-            </p>
-          )}
+          {toggleError && <StatusText>{toggleError}</StatusText>}
         </div>
 
         <Field label={t("plusAutoReplyScope")} description={scopeHint}>
@@ -709,30 +680,12 @@ function AutoReplyForm({
             </div>
 
             {showPolicyKeywords && (
-              <Field
-                label={t("plusAutoReplyKeywords")}
-                description={t("plusAutoReplyKeywordsHint")}
-                error={policyKeywordError}
-              >
-                <ChipInput
-                  value={form.draft.policy.keywords}
-                  disabled={formSaving}
-                  onChange={(keywords) =>
-                    form.setField("policy", { ...form.draft.policy, keywords })
-                  }
-                  max={PLUS_LIMITS.keywords}
-                  maxLength={PLUS_LIMITS.keywordChars}
-                  onReject={rejectPolicyKeyword}
-                  removeLabel={(word) => fill(t("removeKeyword"), { word })}
-                  countLabel={fill(t("plusAutoReplyKeywordCount"), {
-                    n: form.draft.policy.keywords.length,
-                    max: PLUS_LIMITS.keywords,
-                  })}
-                  placeholder={t("keywordsPlaceholder")}
-                  aria-label={t("plusAutoReplyKeywords")}
-                  aria-invalid={policyKeywordError ? true : undefined}
-                />
-              </Field>
+              <KeywordsField
+                id="plus-policy-keywords"
+                value={form.draft.policy.keywords}
+                disabled={formSaving}
+                onChange={(keywords) => form.setField("policy", { ...form.draft.policy, keywords })}
+              />
             )}
 
             <Field
@@ -760,95 +713,63 @@ function AutoReplyForm({
             </Field>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field
+              <LimitField
+                id="plus-auto-reply-global"
                 label={t("plusAutoReplyGlobalLimit")}
-                htmlFor="plus-auto-reply-global"
                 error={limitError}
-              >
-                <Input
-                  id="plus-auto-reply-global"
-                  type="number"
-                  inputMode="numeric"
-                  disabled={formSaving}
-                  min={PLUS_LIMITS.globalPerHour.min}
-                  max={PLUS_LIMITS.globalPerHour.max}
-                  value={String(form.draft.globalPerHour)}
-                  aria-invalid={limitError ? true : undefined}
-                  onChange={(event) => {
-                    form.setField("globalPerHour", Number(event.target.value));
-                    setLimitError(null);
-                  }}
-                />
-              </Field>
-              <Field
+                limits={PLUS_LIMITS.globalPerHour}
+                value={form.draft.globalPerHour}
+                disabled={formSaving}
+                onChange={(raw) => {
+                  form.setField("globalPerHour", Number(raw));
+                  setLimitError(null);
+                }}
+              />
+              <LimitField
+                id="plus-policy-cooldown"
                 label={t("plusAutoReplyCooldown")}
-                htmlFor="plus-policy-cooldown"
                 error={policyCooldownError}
-              >
-                <Input
-                  id="plus-policy-cooldown"
-                  type="number"
-                  inputMode="numeric"
-                  disabled={formSaving}
-                  min={PLUS_LIMITS.cooldownSeconds.min}
-                  max={PLUS_LIMITS.cooldownSeconds.max}
-                  value={String(form.draft.policy.cooldownSeconds)}
-                  aria-invalid={policyCooldownError ? true : undefined}
-                  onChange={(event) => {
-                    form.setField("policy", {
-                      ...form.draft.policy,
-                      cooldownSeconds: Number(event.target.value),
-                    });
-                    setPolicyCooldownError(null);
-                  }}
-                />
-              </Field>
-              <Field
+                limits={PLUS_LIMITS.cooldownSeconds}
+                value={form.draft.policy.cooldownSeconds}
+                disabled={formSaving}
+                onChange={(raw) => {
+                  form.setField("policy", {
+                    ...form.draft.policy,
+                    cooldownSeconds: Number(raw),
+                  });
+                  setPolicyCooldownError(null);
+                }}
+              />
+              <LimitField
+                id="plus-policy-sender"
                 label={t("plusAutoReplyPerSender")}
-                htmlFor="plus-policy-sender"
                 error={policySenderError}
-              >
-                <Input
-                  id="plus-policy-sender"
-                  type="number"
-                  inputMode="numeric"
-                  disabled={formSaving}
-                  min={PLUS_LIMITS.perSenderPerHour.min}
-                  max={PLUS_LIMITS.perSenderPerHour.max}
-                  value={String(form.draft.policy.perSenderPerHour)}
-                  aria-invalid={policySenderError ? true : undefined}
-                  onChange={(event) => {
-                    form.setField("policy", {
-                      ...form.draft.policy,
-                      perSenderPerHour: Number(event.target.value),
-                    });
-                    setPolicySenderError(null);
-                  }}
-                />
-              </Field>
-              <Field
+                limits={PLUS_LIMITS.perSenderPerHour}
+                value={form.draft.policy.perSenderPerHour}
+                disabled={formSaving}
+                onChange={(raw) => {
+                  form.setField("policy", {
+                    ...form.draft.policy,
+                    perSenderPerHour: Number(raw),
+                  });
+                  setPolicySenderError(null);
+                }}
+              />
+              <LimitField
+                id="plus-policy-chat"
                 label={t("plusAutoReplyPerChat")}
-                htmlFor="plus-policy-chat"
                 error={policyChatError}
-              >
-                <Input
-                  id="plus-policy-chat"
-                  type="number"
-                  inputMode="numeric"
-                  disabled={formSaving}
-                  min={PLUS_LIMITS.perChatPerHour.min}
-                  max={PLUS_LIMITS.perChatPerHour.max}
-                  value={String(form.draft.policy.perChatPerHour)}
-                  aria-invalid={policyChatError ? true : undefined}
-                  onChange={(event) => {
-                    form.setField("policy", {
-                      ...form.draft.policy,
-                      perChatPerHour: Number(event.target.value),
-                    });
-                    setPolicyChatError(null);
-                  }}
-                />
-              </Field>
+                limits={PLUS_LIMITS.perChatPerHour}
+                value={form.draft.policy.perChatPerHour}
+                disabled={formSaving}
+                onChange={(raw) => {
+                  form.setField("policy", {
+                    ...form.draft.policy,
+                    perChatPerHour: Number(raw),
+                  });
+                  setPolicyChatError(null);
+                }}
+              />
             </div>
 
             <Toggle

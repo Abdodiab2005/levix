@@ -18,7 +18,7 @@ ok(
 );
 ok(
   "email subtitle follows the verified flag",
-  login.includes("state.recoveryEmailVerified\n") && login.includes('"resetSubtitleChannels"'),
+  /state\.recoveryEmailVerified\s*\?\s*"resetSubtitleChannels"/.test(login),
 );
 ok(
   "mask is optional; generic localized hint otherwise",
