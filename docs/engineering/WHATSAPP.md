@@ -149,7 +149,6 @@ session records the proxy the live socket was built with and reports
    - Parse prefix (default: `!`) with Command Engine v2 (`src/messaging/parser.cjs`).
      A newline between a command and its sub-command counts. A URL or a fenced
      block that does not start with a real command name is not a command.
-     `command_parser=v1` restores the previous splitter for one release.
    - Match command name or alias. A real command name wins over a duplicate alias.
    - Authorize with `evaluatePermissionLevel` (group sub-commands included)
    - Execute, then render and route. The Reply Router (`src/messaging/router.cjs`)

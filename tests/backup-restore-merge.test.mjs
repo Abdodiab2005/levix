@@ -481,4 +481,76 @@ section("command permission and disabled-list guards");
   ok("current disabled list kept", runtime.disabledCommands().includes("qr"));
 }
 
+section("older backup carrying removed setting:command_parser restores cleanly");
+{
+  const { DatabaseSync } = await import("node:sqlite");
+  settings.set("bot_language", "en");
+  store.authRemove("creds");
+  const baseBackup = await createBackup({ password, kdf });
+  pair(accountA);
+  const opened = await openBackup({ path: baseBackup.path, password });
+  const dest = mkdtempSync(join(data, "legacy-parser-"));
+  const { memory } = await opened.extract({ dest });
+  const dbFile = join(dest, "db", "levix.db");
+  const copy = new DatabaseSync(dbFile);
+  const rawLegacyVal = JSON.stringify("v1");
+  copy
+    .prepare("INSERT OR REPLACE INTO bot_settings (key, value) VALUES (?, ?)")
+    .run("setting:command_parser", rawLegacyVal);
+  copy.close();
+  const dbBytes = readFileSync(dbFile);
+  const entries = opened.manifest.entries.map((entry) =>
+    entry.path === "db/levix.db"
+      ? {
+          ...entry,
+          size: dbBytes.length,
+          sha256: createHash("sha256").update(dbBytes).digest("hex"),
+          source: dbFile,
+        }
+      : { ...entry, source: memory[entry.path] ?? join(dest, entry.path) },
+  );
+  const manifest = {
+    ...opened.manifest,
+    digests: {
+      ...opened.manifest.digests,
+      settings: {
+        ...opened.manifest.digests.settings,
+        "setting:command_parser": createHash("sha256").update(rawLegacyVal).digest("hex"),
+      },
+    },
+  };
+  const legacyFile = join(data, "legacy-command-parser.levixbak");
+  await writeBackup({ outPath: legacyFile, password, manifest, entries, kdf });
+
+  settings.set("bot_language", "ar");
+  store.deleteBotSetting("setting:command_parser");
+  const preview = publicPlan(await planOf(legacyFile));
+  const listed = [
+    ...preview.settings.added,
+    ...preview.settings.replaced,
+    ...preview.settings.removed,
+    ...preview.settings.kept,
+  ];
+  ok("preview ignores removed command_parser key", !listed.includes("command_parser"));
+  ok("preview still lists valid setting changes", preview.settings.replaced.includes("bot_language"));
+
+  const restored = await restore.restoreUpload(upload(legacyFile), password, undefined, CONFIRM);
+  ok("restore succeeds and applies valid settings", restored.applied.includes("bot_language"));
+  equal("bot_language restored from older backup", settings.get("bot_language"), "en");
+  equal("command_parser is not written into live DB", rawRow("setting:command_parser"), null);
+
+  // An existing install with setting:command_parser="v1" can still create a backup without failing.
+  store.saveBotSetting("setting:command_parser", "v1");
+  try {
+    const fresh = await createBackup({ password, kdf });
+    const freshOpened = await openBackup({ path: fresh.path, password });
+    ok(
+      "new backup omits legacy setting:command_parser from manifest digests",
+      !("setting:command_parser" in (freshOpened.manifest.digests?.settings ?? {})),
+    );
+  } finally {
+    store.deleteBotSetting("setting:command_parser");
+  }
+}
+
 finish();

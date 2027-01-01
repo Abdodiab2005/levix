@@ -14,11 +14,8 @@ settings.set("bot_language", "en");
 const { timing } = await import(join(ROOT, "src/utils/sendBotMessage.esm.js"));
 timing.sleep = async () => {};
 
-const {
-  parseCommandText,
-  parseCommandTextV1,
-  isCommandName,
-} = require("./src/messaging/parser.cjs");
+const parser = require("./src/messaging/parser.cjs");
+const { parseCommandText, isCommandName } = parser;
 const { evaluatePermissionLevel } = require("./src/utils/permissionLevel.cjs");
 const group = require("./src/commands/group.cjs");
 
@@ -76,11 +73,6 @@ section("parser v2");
     }),
   );
 }
-
-section("parser v1 switch");
-
-equal("v1 still splits a newline", parseCommandTextV1("!group\nkick @user").args[0], "kick");
-equal("v1 keeps a url-shaped token", parseCommandTextV1("!http://evil.example").kind, "command");
 
 const LEVELS = {
   autodelete: "OWNER_ONLY",
@@ -270,11 +262,62 @@ section("dispatcher");
   }
 
   {
-    settings.set("command_parser", "v1");
-    const fake = sock();
-    const handled = await handleCommand(fake, message("!nope"), "!nope");
-    equal("v1 stays silent on an unknown command", handled, false);
-    settings.set("command_parser", "v2");
+    const store = require("./src/db/store.cjs");
+    equal("parseCommandTextV1 is not exported", parser.parseCommandTextV1, undefined);
+    ok("command_parser is not in SETTING_KEYS", !settings.SETTING_KEYS.includes("command_parser"));
+    let getErr = "";
+    try {
+      settings.get("command_parser");
+    } catch (error) {
+      getErr = error.message;
+    }
+    ok("settings.get refuses command_parser", getErr.includes("Unknown setting"));
+    let setErr = "";
+    try {
+      settings.set("command_parser", "v1");
+    } catch (error) {
+      setErr = error.message;
+    }
+    ok("settings.set refuses command_parser", setErr.includes("Unknown setting"));
+
+    // An existing install may still have setting:command_parser="v1" in SQLite.
+    store.saveBotSetting("setting:command_parser", "v1");
+    try {
+      const described = settings.describe();
+      ok(
+        "settings.describe succeeds and omits command_parser",
+        !described.some((entry) => entry.key === "command_parser"),
+      );
+      {
+        const fake = sock();
+        const handled = await handleCommand(fake, message("!nope"), "!nope");
+        equal("legacy v1 row still answers unknown command with v2", handled, true);
+        ok(
+          "legacy v1 row sends unknown-command help",
+          /Unknown command `nope`/.test(fake.sent[0]?.content?.text || ""),
+        );
+      }
+      {
+        const fake = sock();
+        const handled = await handleCommand(
+          fake,
+          message("!http://evil.example"),
+          "!http://evil.example",
+        );
+        equal("legacy v1 row still ignores url after prefix", handled, false);
+        equal("legacy v1 row sends nothing for url", fake.sent.length, 0);
+      }
+      {
+        const fake = sock();
+        await handleCommand(fake, message("!group\nkick"), "!group\nkick");
+        ok(
+          "legacy v1 row still parses newline sub-command with v2",
+          fake.sent.some((row) => row.content?.text),
+        );
+      }
+    } finally {
+      store.deleteBotSetting("setting:command_parser");
+    }
   }
 
   {

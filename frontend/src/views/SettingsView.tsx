@@ -536,7 +536,6 @@ export const SettingsView: React.FC = () => {
   const replyChat = useSavedValue(String(settings["reply_route_chat"] || ""));
   const replyOverrides = useSavedValue(String(settings["reply_route_overrides"] || ""));
   const progressStyle = useSavedValue(String(settings["progress_style"] || "reaction"));
-  const commandParser = useSavedValue(String(settings["command_parser"] || "v2"));
   const connectionLogLevel = useSavedValue(String(settings["connection_log_level"] || "info"));
   const weatherKey = useSavedValue(String(settings["openweathermap_api_key"] || ""));
   const forwardTtl = useSavedValue(Number(settings["forward_score_ttl_days"] || 30));
@@ -979,27 +978,6 @@ export const SettingsView: React.FC = () => {
                   value={replyChat.value}
                   onChange={(e) => replyChat.setValue(e.target.value)}
                 />
-              </SaveField>
-              <SaveField
-                label={t("commandParser")}
-                description={t("commandParserDesc")}
-                htmlFor="command-parser"
-                dirty={commandParser.dirty}
-                saving={commandParser.status === "saving"}
-                justSaved={commandParser.status === "saved"}
-                error={commandParser.error}
-                onSave={() => commandParser.save((next) => persistSetting("command_parser", next))}
-                onRevert={commandParser.revert}
-                {...labels.field}
-              >
-                <Select
-                  id="command-parser"
-                  value={commandParser.value}
-                  onChange={(e) => commandParser.setValue(e.target.value)}
-                >
-                  <option value="v2">{t("commandParserV2")}</option>
-                  <option value="v1">{t("commandParserV1")}</option>
-                </Select>
               </SaveField>
             </div>
             <SaveField
