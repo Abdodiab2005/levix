@@ -247,8 +247,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // The private Play build sets a versionCode greater than Core's.
-        versionCode = 111
-        versionName = "5.2.10"
+        versionCode = 113
+        versionName = "6.0.0-beta.1"
     }
 
     // App languages ship whole. enableSplit = false keeps the translations in

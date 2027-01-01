@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.0.0-beta.1
+
+Test release for Google Play Closed testing.
+
+- **New design:** A new look for the control panel and the Android app, with a new icon and motion.
+- **PDFs:** Merge PDF files sent in chat, from the panel, or through AI.
+- **Faster Android start:** Levix starts without waiting for the network.
+- **Smaller Android app:** Language data covers the four shipped languages.
+- **Engine:** Android moves to Node.js 24.24.0, which includes security fixes.
+- **WhatsApp reset code:** A button copies the code.
+- **Terms:** Levix asks again only when the Terms or the Privacy Notice change. This release changes that wording, so every installation is asked once.
+- **Commands:** The previous command parser is removed.
+
 ## 5.2.10
 
 - **Duplicate messages:** In Groups, turn on exact matching across senders for text and media captions. Keep the first post and delete copies, optionally warning or removing the sender. Choose 1–24 hours and a minimum length. Owners and admins are exempt. The filter is off by default.
