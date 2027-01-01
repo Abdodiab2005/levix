@@ -1,5 +1,5 @@
 import { userErrorMessage } from "../utils/userError";
-import { Check, Search, User, Users } from "lucide-react";
+import { User, Users } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api/client";
@@ -14,7 +14,16 @@ import {
   type RecipientParts,
 } from "../utils/recipientLabel";
 import { explainError, stickerErrorKey } from "../utils/stickerErrors";
-import { Button, Dialog, Input, LoadingState, UserText } from "./ui";
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  Input,
+  ListRow,
+  LoadingState,
+  StatusText,
+  UserText,
+} from "./ui";
 
 export type Recipient = DashboardRecipient;
 
@@ -133,41 +142,48 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="relative">
-          <Search size={16} className="pointer-events-none absolute start-3 top-3 text-muted" />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchRecipients")}
-            aria-label={t("searchRecipients")}
-            className="ps-9"
-          />
-        </div>
+        <Input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("searchRecipients")}
+          aria-label={t("searchRecipients")}
+        />
         {loading && <LoadingState text={t("loading")} />}
-        {error && (
-          <p className="text-sm text-danger" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <StatusText>{error}</StatusText>}
         {!loading && !error && shown.length === 0 && (
-          <p className="text-sm text-muted">{emptyText ?? t("noRecipients")}</p>
+          <EmptyState text={emptyText ?? t("noRecipients")} />
         )}
         {!loading && !error && shown.length > 0 && (
           <p className="text-xs text-muted" aria-live="polite">
             {fill(t("recipientResultCount"), { count: shown.length })}
           </p>
         )}
-        <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+        <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-1">
           {shown.map((item, index) => {
             const row = parts[index];
             const selected = selectedIds?.includes(item.id) ?? false;
             return (
-              <Button
+              <ListRow
+                as="li"
                 key={item.id}
-                variant="secondary"
+                leading={<KindIcon kind={row.kind} />}
+                titleLines={1}
+                title={
+                  <>
+                    <UserText lines={1} className="block">
+                      {row.title}
+                    </UserText>
+                    {selected && <span className="sr-only">{t("contactAdded")}</span>}
+                  </>
+                }
+                meta={
+                  row.subtitle ? (
+                    <BidiText text={row.subtitle} className="block truncate text-xs" />
+                  ) : undefined
+                }
+                selected={selected}
                 disabled={busy || (selected && !multiSelect)}
-                aria-pressed={selected}
                 onClick={() => {
                   if (selected && multiSelect && onToggle) {
                     onToggle(item.id, item, row.title);
@@ -175,32 +191,10 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                   }
                   onPick(item.id, item, row.title);
                 }}
-                className={`h-auto min-h-14 w-full items-center justify-start gap-3 px-3 py-1.5 text-start ${
-                  selected ? "border-brand-blue/40 bg-brand-blue/10" : ""
-                }`}
-              >
-                <KindIcon kind={row.kind} />
-                <span className="min-w-0 flex-1">
-                  <UserText lines={1} className="block text-sm font-semibold text-text-main">
-                    {row.title}
-                  </UserText>
-                  {row.subtitle ? (
-                    <BidiText
-                      text={row.subtitle}
-                      className="block truncate text-[11px] text-muted"
-                    />
-                  ) : null}
-                </span>
-                {selected && (
-                  <span className="inline-flex shrink-0 items-center text-brand-blue">
-                    <Check size={18} aria-hidden />
-                    <span className="sr-only">{t("contactAdded")}</span>
-                  </span>
-                )}
-              </Button>
+              />
             );
           })}
-        </div>
+        </ul>
         {busy && <p className="text-xs text-muted">{t("sending")}</p>}
       </div>
     </Dialog>

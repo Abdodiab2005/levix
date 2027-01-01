@@ -147,20 +147,6 @@
     "count": 1
   },
   {
-    "file": "frontend/src/views/ConnectionView.tsx",
-    "rule": "decoration",
-    "matched": "shadow-lg",
-    "reason": "pre-redesign: flatten the surface",
-    "count": 1
-  },
-  {
-    "file": "frontend/src/views/ConnectionView.tsx",
-    "rule": "decoration",
-    "matched": "shadow-xl",
-    "reason": "pre-redesign: flatten the surface",
-    "count": 1
-  },
-  {
     "file": "frontend/src/views/LogsView.tsx",
     "rule": "decoration",
     "matched": "shadow-2xl",
@@ -210,21 +196,7 @@
     "count": 1
   },
   {
-    "file": "frontend/src/components/RecipientPicker.tsx",
-    "rule": "fill-as-text",
-    "matched": "text-brand-blue",
-    "reason": "pre-redesign: use text-brand-cyan",
-    "count": 1
-  },
-  {
     "file": "frontend/src/views/AIAssistantView.tsx",
-    "rule": "fill-as-text",
-    "matched": "text-brand-blue",
-    "reason": "pre-redesign: use text-brand-cyan",
-    "count": 1
-  },
-  {
-    "file": "frontend/src/views/ConnectionView.tsx",
     "rule": "fill-as-text",
     "matched": "text-brand-blue",
     "reason": "pre-redesign: use text-brand-cyan",
@@ -315,13 +287,6 @@
     "count": 4
   },
   {
-    "file": "frontend/src/components/RecipientPicker.tsx",
-    "rule": "off-scale",
-    "matched": "text-[11px]",
-    "reason": "pre-redesign: use the type and radius scale",
-    "count": 1
-  },
-  {
     "file": "frontend/src/views/AIAssistantView.tsx",
     "rule": "off-scale",
     "matched": "text-[10px]",
@@ -385,20 +350,6 @@
     "count": 2
   },
   {
-    "file": "frontend/src/views/commands/AliasToken.tsx",
-    "rule": "off-scale",
-    "matched": "text-[11px]",
-    "reason": "pre-redesign: use the type and radius scale",
-    "count": 2
-  },
-  {
-    "file": "frontend/src/views/commands/AliasToken.tsx",
-    "rule": "off-scale",
-    "matched": "text-[9px]",
-    "reason": "pre-redesign: use the type and radius scale",
-    "count": 1
-  },
-  {
     "file": "frontend/src/views/plus/PresetsTab.tsx",
     "rule": "off-scale",
     "matched": "text-[11px]",
@@ -439,13 +390,6 @@
     "matched": "[&::-webkit-details-marker]:hidden cursor-pointer flex font-semibold gap-2 hover:text-text-main items-center list-none min-h-10 px-3 py-2 select-none text-muted text-xs",
     "reason": "pre-redesign: move into components/ui",
     "count": 1
-  },
-  {
-    "file": "frontend/src/views/ConnectionView.tsx",
-    "rule": "repeated-classes",
-    "matched": "bg-brand-cyan/15 border border-brand-cyan/30 flex h-12 items-center justify-center mb-4 rounded-2xl text-brand-cyan w-12",
-    "reason": "pre-redesign: move into components/ui",
-    "count": 2
   },
   {
     "file": "frontend/src/views/DiagnosticsView.tsx",
