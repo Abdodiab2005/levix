@@ -1,14 +1,23 @@
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { cn } from "../../utils/cn";
 import { Button } from "./button";
 import { Card } from "./card";
 
+export interface DisclosureProps {
+  summary: ReactNode;
+  children: ReactNode;
+  /** Opens on first render. Pass a key when changing it should reset state. */
+  defaultOpen?: boolean;
+  className?: string;
+}
+
 /** A compact card whose detail region opens without moving keyboard focus. */
-export function Disclosure({ summary, children }: { summary: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Disclosure({ summary, children, defaultOpen = false, className }: DisclosureProps) {
+  const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
-    <Card padded={false} className="min-w-0 self-start overflow-hidden">
+    <Card padded={false} className={cn("min-w-0 self-start overflow-hidden", className)}>
       <Button
         variant="ghost"
         className="h-auto w-full justify-between gap-3 p-4 text-start focus-visible:-outline-offset-3"

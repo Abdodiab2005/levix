@@ -2033,5 +2033,9 @@
   "pdfExpired": "O arquivo ou a aprovação expirou. Revise o destinatário ou mescle os arquivos de novo.",
   "pdfDenied": "As permissões atuais não permitem esta ação no PDF.",
   "pdfBusy": "Outro PDF está em processamento. Tente novamente em instantes.",
-  "pdfUncertain": "A entrega não foi confirmada. Confira a conversa no WhatsApp antes de enviar de novo."
+  "pdfUncertain": "A entrega não foi confirmada. Confira a conversa no WhatsApp antes de enviar de novo.",
+  "aiTabModel": "Modelo",
+  "aiTabBehaviour": "Comportamento",
+  "aiTabVoiceLanguage": "Voz e idioma",
+  "aiAdvanced": "Avançado"
 }

@@ -31,7 +31,7 @@ export {
   type DialogProps,
   type DialogVariant,
 } from "./dialog";
-export { Disclosure } from "./disclosure";
+export { Disclosure, type DisclosureProps } from "./disclosure";
 export {
   CardGridSkeleton,
   EmptyState,

@@ -2038,6 +2038,10 @@ const en = {
   pdfDenied: "The current permissions don’t allow this PDF action.",
   pdfBusy: "Another PDF is being processed. Try again shortly.",
   pdfUncertain: "Delivery is unconfirmed. Check the WhatsApp chat before sending again.",
+  aiTabModel: "Model",
+  aiTabBehaviour: "Behaviour",
+  aiTabVoiceLanguage: "Voice and language",
+  aiAdvanced: "Advanced",
 };
 
 export type MessageKey = keyof typeof en;
@@ -4084,6 +4088,10 @@ export const translations: {
     pdfDenied: "الصلاحيات الحالية لا تسمح بهذا الإجراء على الملف.",
     pdfBusy: "تجري معالجة ملف آخر. حاول بعد قليل.",
     pdfUncertain: "لم يتأكّد وصول الملف. راجع محادثة واتساب قبل إرساله مرة أخرى.",
+    aiTabModel: "النموذج",
+    aiTabBehaviour: "السلوك",
+    aiTabVoiceLanguage: "الصوت واللغة",
+    aiAdvanced: "خيارات متقدمة",
   },
   en,
   "pt-BR": {
@@ -6122,6 +6130,10 @@ export const translations: {
     pdfDenied: "As permissões atuais não permitem esta ação no PDF.",
     pdfBusy: "Outro PDF está em processamento. Tente novamente em instantes.",
     pdfUncertain: "A entrega não foi confirmada. Confira a conversa no WhatsApp antes de enviar de novo.",
+    aiTabModel: "Modelo",
+    aiTabBehaviour: "Comportamento",
+    aiTabVoiceLanguage: "Voz e idioma",
+    aiAdvanced: "Avançado",
   },
   "es-419": {
     tabBackup: "Copia de seguridad y restauración",
@@ -8159,6 +8171,10 @@ export const translations: {
     pdfDenied: "Los permisos actuales no permiten esta acción en el PDF.",
     pdfBusy: "Se está procesando otro PDF. Inténtalo en un momento.",
     pdfUncertain: "No se confirmó la entrega. Revisa el chat de WhatsApp antes de volver a enviar.",
+    aiTabModel: "Modelo",
+    aiTabBehaviour: "Comportamiento",
+    aiTabVoiceLanguage: "Voz e idioma",
+    aiAdvanced: "Opciones avanzadas",
   },
 };
 

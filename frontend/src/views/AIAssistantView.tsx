@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Mic,
   RefreshCw,
+  Sliders,
   Sparkles,
 } from "lucide-react";
 import type React from "react";
@@ -25,6 +26,7 @@ import {
   CodeText,
   Dialog,
   DialogActions,
+  Disclosure,
   EmptyState,
   Field,
   FieldLabel,
@@ -41,6 +43,7 @@ import {
   Select,
   Spinner,
   StatusText,
+  Tabs,
   Textarea,
   Toggle,
   UserText,
@@ -50,9 +53,10 @@ import {
 import { useI18n } from "../context/I18nContext";
 import { intlLocale } from "../i18n/locale";
 import type { translations } from "../i18n/translations";
+import { type AiTab, aiHash, aiTabFromHash } from "../utils/panelNavigation";
 import { userErrorMessage } from "../utils/userError";
 import { ModelCapabilityIndicators } from "./ai/ModelCapabilityIndicators";
-import { AiReplyLanguageField, BotLanguageField } from "./settings/LanguageFields";
+import { AiReplyLanguageField } from "./settings/LanguageFields";
 import { splitSettings } from "./settings/settingsRows";
 import { useSaveLabels } from "./settings/useSaveLabels";
 
@@ -201,6 +205,22 @@ export const AIAssistantView: React.FC = () => {
   } | null>(null);
   const [inspectorLoading, setInspectorLoading] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<AiTab>(() => aiTabFromHash(window.location.hash));
+
+  useEffect(() => {
+    const handleHash = () => {
+      const next = aiTabFromHash(window.location.hash);
+      setActiveTab((prev) => (prev !== next ? next : prev));
+    };
+    window.addEventListener("hashchange", handleHash);
+    return () => window.removeEventListener("hashchange", handleHash);
+  }, []);
+
+  const handleTabChange = (tab: AiTab) => {
+    setActiveTab(tab);
+    window.location.hash = aiHash(tab);
+  };
+
   const savedPreset = presetFromSettings(settings);
   const providerForm = useDirtyForm({
     presetId: savedPreset.id,
@@ -210,14 +230,18 @@ export const AIAssistantView: React.FC = () => {
       : "",
     model: String(settings[savedPreset.modelSetting] || savedPreset.defaultModel),
   });
+  const globalMemoryForm = useDirtyForm({
+    read: String(settings["ai_global_memory_read"] || "privileged"),
+    write: String(settings["ai_global_memory_write"] || "off"),
+    where: String(settings["ai_global_memory_where"] || "own_chat"),
+  });
   const sttProvider = useSavedValue(String(settings["ai_stt_provider"] || "auto"));
-  const botLang = useSavedValue(String(settings["bot_language"] || "auto"));
   const aiReplyLang = useSavedValue(String(settings["ai_reply_language"] || "follow_bot"));
-  const translateEngine = useSavedValue(String(settings["translate_engine"] || "ai"));
-  const googleTranslateKey = useSavedValue(String(settings["google_translate_api_key"] || ""));
-  const globalMemoryRead = useSavedValue(String(settings["ai_global_memory_read"] || "privileged"));
-  const globalMemoryWrite = useSavedValue(String(settings["ai_global_memory_write"] || "off"));
-  const globalMemoryWhere = useSavedValue(String(settings["ai_global_memory_where"] || "own_chat"));
+  const savedTranslateEngine = String(settings["translate_engine"] || "ai");
+  const translateForm = useDirtyForm({
+    engine: savedTranslateEngine,
+    googleKey: "",
+  });
 
   const selectedPreset = PRESETS.find((p) => p.id === providerForm.draft.presetId) || savedPreset;
 
@@ -510,8 +534,31 @@ export const AIAssistantView: React.FC = () => {
         })
       : "—";
 
+  const agentOn = Boolean(settings["ai_agent"]);
+  const showGoogleTranslateKey =
+    translateForm.draft.engine === "google" || Boolean(configuredKeys.google_translate_api_key);
+  const baseUrlStartsOpen =
+    selectedPreset.id === "ollama" ||
+    (Boolean(providerForm.draft.baseUrl.trim()) &&
+      providerForm.draft.baseUrl.trim() !== selectedPreset.defaultBaseUrl);
+
   const pageHeader = (
-    <PageHeader icon={<Bot size={20} />} title={t("aiTitle")} description={t("aiSubtitle")} />
+    <PageHeader
+      icon={<Bot size={20} />}
+      title={t("aiTitle")}
+      description={t("aiSubtitle")}
+      actions={
+        !loading ? (
+          <div data-tour="ai-agent">
+            <Toggle
+              label={t("aiAgentEnabled")}
+              checked={agentOn}
+              onChange={(val) => updateSetting("ai_agent", val)}
+            />
+          </div>
+        ) : undefined
+      }
+    />
   );
 
   if (loading) {
@@ -523,10 +570,8 @@ export const AIAssistantView: React.FC = () => {
     );
   }
 
-  const agentOn = Boolean(settings["ai_agent"]);
-
   return (
-    <div className="flex flex-col gap-3 sm:gap-4">
+    <div className="flex flex-col gap-4 sm:gap-5">
       {pageHeader}
 
       <PlusFeatureRow
@@ -535,482 +580,505 @@ export const AIAssistantView: React.FC = () => {
         benefit={t("plusRowAutoReplyBenefit")}
       />
 
-      <Card data-tour="ai-agent">
-        <Toggle
-          label={t("aiAgentEnabled")}
-          description={agentOn ? t("toggleOn") : t("toggleOff")}
-          checked={agentOn}
-          onChange={(val) => updateSetting("ai_agent", val)}
-        />
-      </Card>
+      <Tabs<AiTab>
+        aria-label={t("aiTitle")}
+        value={activeTab}
+        onChange={handleTabChange}
+        className="overflow-x-auto no-scrollbar"
+        options={[
+          { value: "model", label: t("aiTabModel"), icon: <Sparkles size={16} /> },
+          { value: "behaviour", label: t("aiTabBehaviour"), icon: <Sliders size={16} /> },
+          { value: "voice", label: t("aiTabVoiceLanguage"), icon: <Mic size={16} /> },
+        ]}
+      />
 
-      <Card className="flex flex-col gap-3" data-tour="ai-provider">
-        <CardHeader icon={<Sparkles size={18} />} title={t("aiProvider")} />
+      {activeTab === "model" && (
+        <Card className="flex flex-col gap-4" data-tour="ai-provider">
+          <CardHeader icon={<Sparkles size={18} />} title={t("aiProvider")} />
 
-        <SegmentedControl
-          aria-label={t("aiProvider")}
-          value={providerForm.draft.presetId}
-          onChange={(val) => applyPreset(val)}
-          options={PRESETS.map((p) => ({
-            value: p.id,
-            label: p.name,
-          }))}
-          className="w-full"
-        />
-        <p className="text-xs text-muted">{t(selectedPreset.descKey)}</p>
+          <SegmentedControl
+            aria-label={t("aiProvider")}
+            value={providerForm.draft.presetId}
+            onChange={(val) => applyPreset(val)}
+            options={PRESETS.map((p) => ({
+              value: p.id,
+              label: p.name,
+            }))}
+            className="w-full"
+          />
+          <p className="text-xs text-muted">{t(selectedPreset.descKey)}</p>
 
-        {requiresApiKey && <StatusText tone="warn">{t("connectKeyFirstPrompt")}</StatusText>}
+          {requiresApiKey && <StatusText tone="warn">{t("connectKeyFirstPrompt")}</StatusText>}
 
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void providerForm.save(async (draft) => {
-              const p = PRESETS.find((item) => item.id === draft.presetId) || selectedPreset;
-              await persistSetting("ai_provider", p.provider);
-              if (p.baseUrlSetting) {
-                await persistSetting(p.baseUrlSetting, draft.baseUrl);
-              }
-              await persistSetting(p.modelSetting, draft.model);
-              if (draft.apiKey.trim()) {
-                await persistSetting(p.keySetting, draft.apiKey.trim());
-              }
-              providerForm.setDraft({ ...draft, apiKey: "" });
-            });
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") providerForm.revert();
-          }}
-        >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <Field
-              className="min-w-0"
-              htmlFor="input-api-key"
-              label={
-                <span className="flex w-full items-center justify-between gap-2">
-                  <span>{t("apiKey")}</span>
-                  {configuredKeys[selectedPreset.keySetting] && (
-                    <Badge tone="ok">
-                      <CheckCircle2 size={11} />
-                      {t("saved")}
-                    </Badge>
-                  )}
-                </span>
-              }
-            >
-              <PasswordInput
-                id="input-api-key"
-                className="font-mono"
-                value={providerForm.draft.apiKey}
-                onChange={(e) => providerForm.setField("apiKey", e.target.value)}
-                placeholder={
-                  configuredKeys[selectedPreset.keySetting] ? "••••••••••••" : t("enterApiKey")
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void providerForm.save(async (draft) => {
+                const p = PRESETS.find((item) => item.id === draft.presetId) || selectedPreset;
+                await persistSetting("ai_provider", p.provider);
+                if (p.baseUrlSetting) {
+                  await persistSetting(p.baseUrlSetting, draft.baseUrl);
                 }
-              />
-            </Field>
-
-            {selectedPreset.baseUrlSetting && (
-              <Field className="min-w-0" label={t("baseUrl")} htmlFor="input-base-url">
-                <Input
-                  id="input-base-url"
-                  technical
+                await persistSetting(p.modelSetting, draft.model);
+                if (draft.apiKey.trim()) {
+                  await persistSetting(p.keySetting, draft.apiKey.trim());
+                }
+                providerForm.setDraft({ ...draft, apiKey: "" });
+              });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") providerForm.revert();
+            }}
+          >
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
+              <Field
+                className="min-w-0"
+                htmlFor="input-api-key"
+                label={
+                  <span className="flex w-full items-center justify-between gap-2">
+                    <span>{t("apiKey")}</span>
+                    {configuredKeys[selectedPreset.keySetting] && (
+                      <Badge tone="ok">
+                        <CheckCircle2 size={11} />
+                        {t("saved")}
+                      </Badge>
+                    )}
+                  </span>
+                }
+              >
+                <PasswordInput
+                  id="input-api-key"
                   className="font-mono"
-                  value={providerForm.draft.baseUrl}
-                  onChange={(e) => providerForm.setField("baseUrl", e.target.value)}
-                  placeholder={selectedPreset.defaultBaseUrl}
+                  value={providerForm.draft.apiKey}
+                  onChange={(e) => providerForm.setField("apiKey", e.target.value)}
+                  placeholder={
+                    configuredKeys[selectedPreset.keySetting] ? "••••••••••••" : t("enterApiKey")
+                  }
                 />
               </Field>
-            )}
 
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
                   <FieldLabel htmlFor="input-model-name">{t("modelName")}</FieldLabel>
                   <Badge tone={isLiveVerified ? "ok" : "info"}>
                     {isLiveVerified ? t("sourceLive") : t("sourceSeed")}
                   </Badge>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsCustomModel(!isCustomModel)}
-                  >
-                    {isCustomModel ? t("modelListToggle") : t("modelCustomToggle")}
-                  </Button>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    {fetchingModels ? (
+                      <div className="flex min-h-12 items-center gap-2 rounded-xl border border-line bg-panel-raised px-3 md:min-h-10">
+                        <Spinner label={t("fetchingModels")} />
+                      </div>
+                    ) : isCustomModel || currentModelList.length === 0 ? (
+                      <Input
+                        id="input-model-name"
+                        technical
+                        className="font-mono"
+                        value={providerForm.draft.model}
+                        onChange={(e) => providerForm.setField("model", e.target.value)}
+                        placeholder={selectedPreset.defaultModel}
+                      />
+                    ) : (
+                      <Select
+                        id="input-model-name"
+                        dir="ltr"
+                        className="font-mono text-start"
+                        value={currentModelVal}
+                        onChange={(e) => providerForm.setField("model", e.target.value)}
+                      >
+                        <optgroup
+                          label={
+                            isLiveVerified ? t("modelsAvailableLive") : t("modelsRecommendedSeed")
+                          }
+                        >
+                          {currentModelList.map((m) => (
+                            <option key={m.id} value={m.id} dir="ltr">
+                              {m.displayName && m.displayName !== m.id ? m.displayName : m.id}
+                              {m.recommended ? " ★" : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                        {!currentModelList.some(
+                          (m) => m.id.toLowerCase() === currentModelVal.toLowerCase(),
+                        ) && (
+                          <option value={currentModelVal} dir="ltr">
+                            {currentModelVal}
+                          </option>
+                        )}
+                      </Select>
+                    )}
+                  </div>
                   <IconButton
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                     label={t("refreshModels")}
                     icon={<RefreshCw size={16} />}
                     onClick={() => handleFetchModels(true)}
                     loading={fetchingModels}
                   />
-                </div>
-              </div>
-
-              {discoveryState[selectedPreset.id]?.error && (
-                <Callout tone="danger">
-                  <p className="break-words">{discoveryState[selectedPreset.id]?.error}</p>
                   <Button
-                    variant="ghost"
+                    type="button"
+                    variant="secondary"
                     size="sm"
-                    icon={<RefreshCw size={14} />}
-                    onClick={() => handleFetchModels(true)}
-                    loading={fetchingModels}
+                    onClick={() => setIsCustomModel(!isCustomModel)}
                   >
-                    {t("retry")}
+                    {isCustomModel ? t("modelListToggle") : t("modelCustomToggle")}
                   </Button>
-                </Callout>
-              )}
-
-              {fetchingModels ? (
-                <div className="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-panel-raised px-3">
-                  <Spinner label={t("fetchingModels")} />
                 </div>
-              ) : isCustomModel ? (
-                <Input
-                  id="input-model-name"
-                  technical
-                  className="font-mono"
-                  value={providerForm.draft.model}
-                  onChange={(e) => providerForm.setField("model", e.target.value)}
-                  placeholder={selectedPreset.defaultModel}
-                />
-              ) : currentModelList.length === 0 ? (
-                <Callout tone="info">
-                  <p>{requiresApiKey ? t("connectKeyFirstPrompt") : t("noModelsFound")}</p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<RefreshCw size={14} />}
-                    onClick={() => handleFetchModels(true)}
-                    loading={fetchingModels}
-                  >
-                    {t("retry")}
-                  </Button>
-                </Callout>
-              ) : (
-                <Select
-                  id="input-model-name"
-                  dir="ltr"
-                  className="font-mono text-start"
-                  value={currentModelVal}
-                  onChange={(e) => providerForm.setField("model", e.target.value)}
-                >
-                  <optgroup
-                    label={isLiveVerified ? t("modelsAvailableLive") : t("modelsRecommendedSeed")}
-                  >
-                    {currentModelList.map((m) => (
-                      <option key={m.id} value={m.id} dir="ltr">
-                        {m.displayName && m.displayName !== m.id ? m.displayName : m.id}
-                        {m.recommended ? " ★" : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {!currentModelList.some(
-                    (m) => m.id.toLowerCase() === currentModelVal.toLowerCase(),
-                  ) && (
-                    <option value={currentModelVal} dir="ltr">
-                      {currentModelVal}
-                    </option>
-                  )}
-                </Select>
-              )}
 
-              <div className="min-w-0" title={currentModelVal}>
-                <CodeText className="break-all text-xs text-muted">{currentModelVal}</CodeText>
+                {discoveryState[selectedPreset.id]?.error && (
+                  <Callout
+                    tone="danger"
+                    action={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<RefreshCw size={14} />}
+                        onClick={() => handleFetchModels(true)}
+                        loading={fetchingModels}
+                      >
+                        {t("retry")}
+                      </Button>
+                    }
+                  >
+                    <p className="break-words">{discoveryState[selectedPreset.id]?.error}</p>
+                  </Callout>
+                )}
+
+                {!fetchingModels && !isCustomModel && currentModelList.length === 0 && !requiresApiKey && (
+                  <StatusText tone="info">{t("noModelsFound")}</StatusText>
+                )}
+
+                <div className="min-w-0" title={currentModelVal}>
+                  <CodeText className="break-all text-xs text-muted">{currentModelVal}</CodeText>
+                </div>
               </div>
             </div>
-          </div>
-          <FormActions
-            dirty={providerForm.dirty}
-            saving={providerForm.status === "saving"}
-            justSaved={providerForm.status === "saved"}
-            error={providerForm.error}
-            onDiscard={providerForm.revert}
-            {...labels.form}
-          />
-        </form>
 
-        <ModelCapabilityIndicators
-          capabilities={currentModelObj.capabilities}
-          capabilitySource={currentModelObj.capabilitySource}
-        />
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <CardHeader title={t("capabilities")} />
-        <div className="flex flex-col divide-y divide-line">
-          <div className="py-2">
-            <Toggle
-              checked={visionLocked ? false : Boolean(settings["ai_vision_enabled"])}
-              disabled={visionLocked}
-              onChange={(val) => {
-                if (!visionLocked) updateSetting("ai_vision_enabled", val);
-              }}
-              label={
-                <span className="inline-flex items-center gap-2">
-                  <Eye
-                    size={17}
-                    className={visionLocked ? "shrink-0 text-muted" : "shrink-0 text-brand-cyan"}
-                  />
-                  {t("aiVision")}
-                </span>
-              }
-              description={t("aiVisionDesc")}
-            />
-            {visionLocked && (
-              <Callout tone="warn" className="mt-2">
-                {t("visionUnsupportedNotice")}
-              </Callout>
-            )}
-          </div>
-
-          <div className="py-2">
-            <Toggle
-              checked={sttLocked ? false : Boolean(settings["ai_stt_enabled"] ?? true)}
-              disabled={sttLocked}
-              onChange={(val) => {
-                if (!sttLocked) updateSetting("ai_stt_enabled", val);
-              }}
-              label={
-                <span className="inline-flex items-center gap-2">
-                  <Mic
-                    size={17}
-                    className={sttLocked ? "shrink-0 text-muted" : "shrink-0 text-brand-purple"}
-                  />
-                  {t("aiSttEnabled")}
-                </span>
-              }
-              description={t("aiSttEnabledDesc")}
-            />
-            {sttLocked && (
-              <Callout tone="warn" className="mt-2">
-                {t("sttUnsupportedNotice")}
-              </Callout>
-            )}
-          </div>
-
-          <div className="py-2">
-            <SaveField
-              label={t("aiStt")}
-              description={t("sttDesc")}
-              htmlFor="ai-stt-provider"
-              dirty={sttProvider.dirty}
-              saving={sttProvider.status === "saving"}
-              justSaved={sttProvider.status === "saved"}
-              error={sttProvider.error}
-              onSave={() => sttProvider.save((next) => persistSetting("ai_stt_provider", next))}
-              onRevert={sttProvider.revert}
-              {...labels.field}
-            >
-              <Select
-                id="ai-stt-provider"
-                aria-label={t("aiStt")}
-                value={sttProvider.value}
-                disabled={sttLocked}
-                onChange={(e) => sttProvider.setValue(e.target.value)}
+            {selectedPreset.baseUrlSetting && (
+              <Disclosure
+                key={selectedPreset.id}
+                defaultOpen={baseUrlStartsOpen}
+                summary={
+                  <span className="text-sm font-semibold text-text-main">{t("aiAdvanced")}</span>
+                }
+                className="w-full"
               >
-                <option value="auto">{t("sttAuto")}</option>
-                <option value="gemini">{t("sttGemini")}</option>
-                <option value="openai">{t("sttOpenAI")}</option>
-              </Select>
-            </SaveField>
-          </div>
+                <Field className="min-w-0" label={t("baseUrl")} htmlFor="input-base-url">
+                  <Input
+                    id="input-base-url"
+                    technical
+                    className="font-mono"
+                    value={providerForm.draft.baseUrl}
+                    onChange={(e) => providerForm.setField("baseUrl", e.target.value)}
+                    placeholder={selectedPreset.defaultBaseUrl}
+                  />
+                </Field>
+              </Disclosure>
+            )}
 
-          <div className="py-2">
-            <BotLanguageField id="ai-bot-language" field={botLang} persist={persistSetting} />
-          </div>
+            <FormActions
+              dirty={providerForm.dirty}
+              saving={providerForm.status === "saving"}
+              justSaved={providerForm.status === "saved"}
+              error={providerForm.error}
+              onDiscard={providerForm.revert}
+              {...labels.form}
+            />
+          </form>
 
-          <div className="py-2">
+          <ModelCapabilityIndicators
+            capabilities={currentModelObj.capabilities}
+            capabilitySource={currentModelObj.capabilitySource}
+          />
+        </Card>
+      )}
+
+      {activeTab === "behaviour" && (
+        <>
+          <Card className="flex flex-col gap-2" data-tour="ai-memory">
+            <CardHeader title={t("toolsLbl")} />
+            <div className="flex flex-col">
+              <ListRow
+                leading={<FileText size={18} className="text-brand-cyan" />}
+                title={t("editPersona")}
+                meta={t("personaDesc")}
+                onClick={openPersonaEditor}
+              />
+              <ListRow
+                leading={<Database size={18} className="text-brand-purple" />}
+                title={t("manageMemory")}
+                meta={t("memoryDesc")}
+                onClick={openMemoryManager}
+              />
+              <ListRow
+                leading={<History size={18} className="text-brand-cyan" />}
+                title={t("openInspector")}
+                meta={t("aiInspectorDesc")}
+                onClick={openInspector}
+              />
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-4">
+            <CardHeader
+              icon={<Database size={18} />}
+              title={t("aiGlobalMemoryAccess")}
+              description={t("aiGlobalMemoryAccessDesc")}
+            />
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void globalMemoryForm.save(async (draft) => {
+                  await persistSetting("ai_global_memory_read", draft.read);
+                  await persistSetting("ai_global_memory_write", draft.write);
+                  await persistSetting("ai_global_memory_where", draft.where);
+                });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") globalMemoryForm.revert();
+              }}
+            >
+              <Field
+                label={t("aiGlobalMemoryRead")}
+                description={t("aiGlobalMemoryReadDesc")}
+                htmlFor="ai-global-memory-read"
+              >
+                <Select
+                  id="ai-global-memory-read"
+                  aria-describedby="ai-global-memory-read-message"
+                  value={globalMemoryForm.draft.read}
+                  onChange={(e) => globalMemoryForm.setField("read", e.target.value)}
+                >
+                  <option value="off">{t("aiGlobalMemoryOff")}</option>
+                  <option value="owner">{t("aiGlobalMemoryOwner")}</option>
+                  <option value="privileged">{t("aiGlobalMemoryPrivileged")}</option>
+                  <option value="everyone">{t("aiGlobalMemoryEveryone")}</option>
+                </Select>
+              </Field>
+
+              <Field
+                label={t("aiGlobalMemoryWrite")}
+                description={t("aiGlobalMemoryWriteDesc")}
+                htmlFor="ai-global-memory-write"
+              >
+                <Select
+                  id="ai-global-memory-write"
+                  aria-describedby="ai-global-memory-write-message"
+                  value={globalMemoryForm.draft.write}
+                  onChange={(e) => globalMemoryForm.setField("write", e.target.value)}
+                >
+                  <option value="off">{t("aiGlobalMemoryOff")}</option>
+                  <option value="owner">{t("aiGlobalMemoryOwner")}</option>
+                  <option value="privileged">{t("aiGlobalMemoryPrivileged")}</option>
+                </Select>
+              </Field>
+
+              <Field
+                label={t("aiGlobalMemoryWhere")}
+                description={t("aiGlobalMemoryWhereDesc")}
+                htmlFor="ai-global-memory-where"
+              >
+                <Select
+                  id="ai-global-memory-where"
+                  aria-describedby="ai-global-memory-where-message"
+                  value={globalMemoryForm.draft.where}
+                  onChange={(e) => globalMemoryForm.setField("where", e.target.value)}
+                >
+                  <option value="own_chat">{t("aiGlobalMemoryWhereOwnChat")}</option>
+                  <option value="private">{t("aiGlobalMemoryWherePrivate")}</option>
+                  <option value="all">{t("aiGlobalMemoryWhereAll")}</option>
+                </Select>
+              </Field>
+
+              <FormActions
+                dirty={globalMemoryForm.dirty}
+                saving={globalMemoryForm.status === "saving"}
+                justSaved={globalMemoryForm.status === "saved"}
+                error={globalMemoryForm.error}
+                onDiscard={globalMemoryForm.revert}
+                {...labels.form}
+              />
+            </form>
+          </Card>
+        </>
+      )}
+
+      {activeTab === "voice" && (
+        <>
+          <Card className="flex flex-col gap-3">
+            <CardHeader title={t("capabilities")} />
+            <div className="flex flex-col divide-y divide-line">
+              <div className="py-2">
+                <Toggle
+                  checked={visionLocked ? false : Boolean(settings["ai_vision_enabled"])}
+                  disabled={visionLocked}
+                  onChange={(val) => {
+                    if (!visionLocked) updateSetting("ai_vision_enabled", val);
+                  }}
+                  label={
+                    <span className="inline-flex items-center gap-2">
+                      <Eye
+                        size={17}
+                        className={
+                          visionLocked ? "shrink-0 text-muted" : "shrink-0 text-brand-cyan"
+                        }
+                      />
+                      {t("aiVision")}
+                    </span>
+                  }
+                  description={t("aiVisionDesc")}
+                />
+                {visionLocked && (
+                  <Callout tone="warn" className="mt-2">
+                    {t("visionUnsupportedNotice")}
+                  </Callout>
+                )}
+              </div>
+
+              <div className="py-2">
+                <Toggle
+                  checked={sttLocked ? false : Boolean(settings["ai_stt_enabled"] ?? true)}
+                  disabled={sttLocked}
+                  onChange={(val) => {
+                    if (!sttLocked) updateSetting("ai_stt_enabled", val);
+                  }}
+                  label={
+                    <span className="inline-flex items-center gap-2">
+                      <Mic
+                        size={17}
+                        className={sttLocked ? "shrink-0 text-muted" : "shrink-0 text-brand-purple"}
+                      />
+                      {t("aiSttEnabled")}
+                    </span>
+                  }
+                  description={t("aiSttEnabledDesc")}
+                />
+                {sttLocked && (
+                  <Callout tone="warn" className="mt-2">
+                    {t("sttUnsupportedNotice")}
+                  </Callout>
+                )}
+              </div>
+
+              <div className="py-2">
+                <SaveField
+                  label={t("aiStt")}
+                  description={t("sttDesc")}
+                  htmlFor="ai-stt-provider"
+                  dirty={sttProvider.dirty}
+                  saving={sttProvider.status === "saving"}
+                  justSaved={sttProvider.status === "saved"}
+                  error={sttProvider.error}
+                  onSave={() => sttProvider.save((next) => persistSetting("ai_stt_provider", next))}
+                  onRevert={sttProvider.revert}
+                  {...labels.field}
+                >
+                  <Select
+                    id="ai-stt-provider"
+                    aria-label={t("aiStt")}
+                    value={sttProvider.value}
+                    disabled={sttLocked}
+                    onChange={(e) => sttProvider.setValue(e.target.value)}
+                  >
+                    <option value="auto">{t("sttAuto")}</option>
+                    <option value="gemini">{t("sttGemini")}</option>
+                    <option value="openai">{t("sttOpenAI")}</option>
+                  </Select>
+                </SaveField>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-4">
+            <CardHeader title={t("plusAreaLang")} />
+
             <AiReplyLanguageField
               id="ai-reply-language"
               field={aiReplyLang}
               persist={persistSetting}
             />
-          </div>
 
-          <div className="py-2">
-            <SaveField
-              label={t("translateEngine")}
-              description={t("translateEngineDesc")}
-              htmlFor="ai-translate-engine"
-              dirty={translateEngine.dirty}
-              saving={translateEngine.status === "saving"}
-              justSaved={translateEngine.status === "saved"}
-              error={translateEngine.error}
-              onSave={() =>
-                translateEngine.save((next) => persistSetting("translate_engine", next))
-              }
-              onRevert={translateEngine.revert}
-              {...labels.field}
+            <form
+              className="flex flex-col gap-3 border-t border-line pt-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void translateForm.save(async (draft) => {
+                  if (draft.engine !== savedTranslateEngine) {
+                    await persistSetting("translate_engine", draft.engine);
+                  }
+                  const trimmedKey = draft.googleKey.trim();
+                  if (trimmedKey) {
+                    await persistSetting("google_translate_api_key", trimmedKey);
+                  }
+                  translateForm.setDraft({ engine: draft.engine, googleKey: "" });
+                });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") translateForm.revert();
+              }}
             >
-              <Select
-                id="ai-translate-engine"
-                aria-label={t("translateEngine")}
-                value={translateEngine.value}
-                onChange={(e) => translateEngine.setValue(e.target.value)}
+              <Field
+                label={t("translateEngine")}
+                description={t("translateEngineDesc")}
+                htmlFor="ai-translate-engine"
               >
-                <option value="ai">{t("translateEngineAi")}</option>
-                <option value="google">{t("translateEngineGoogle")}</option>
-              </Select>
-            </SaveField>
-          </div>
+                <Select
+                  id="ai-translate-engine"
+                  aria-describedby="ai-translate-engine-message"
+                  value={translateForm.draft.engine}
+                  onChange={(e) => translateForm.setField("engine", e.target.value)}
+                >
+                  <option value="ai">{t("translateEngineAi")}</option>
+                  <option value="google">{t("translateEngineGoogle")}</option>
+                </Select>
+              </Field>
 
-          <div className="py-2">
-            <SaveField
-              label={t("googleTranslateApiKey")}
-              description={t("googleTranslateApiKeyDesc")}
-              htmlFor="ai-google-translate-key"
-              dirty={googleTranslateKey.dirty}
-              saving={googleTranslateKey.status === "saving"}
-              justSaved={googleTranslateKey.status === "saved"}
-              error={googleTranslateKey.error}
-              onSave={() =>
-                googleTranslateKey.save(async (next) => {
-                  await persistSetting("google_translate_api_key", next);
-                  googleTranslateKey.setValue("");
-                })
-              }
-              onRevert={googleTranslateKey.revert}
-              {...labels.field}
-            >
-              <PasswordInput
-                id="ai-google-translate-key"
-                className="font-mono"
-                placeholder={
-                  configuredKeys.google_translate_api_key ? "••••••••••••" : t("enterApiKey")
-                }
-                value={googleTranslateKey.value}
-                onChange={(e) => googleTranslateKey.setValue(e.target.value)}
+              {showGoogleTranslateKey && (
+                <Field
+                  label={
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <span>{t("googleTranslateApiKey")}</span>
+                      {configuredKeys.google_translate_api_key && (
+                        <Badge tone="ok">
+                          <CheckCircle2 size={11} />
+                          {t("saved")}
+                        </Badge>
+                      )}
+                    </span>
+                  }
+                  description={t("googleTranslateApiKeyDesc")}
+                  htmlFor="ai-google-translate-key"
+                >
+                  <PasswordInput
+                    id="ai-google-translate-key"
+                    aria-describedby="ai-google-translate-key-message"
+                    className="font-mono"
+                    placeholder={
+                      configuredKeys.google_translate_api_key ? "••••••••••••" : t("enterApiKey")
+                    }
+                    value={translateForm.draft.googleKey}
+                    onChange={(e) => translateForm.setField("googleKey", e.target.value)}
+                  />
+                </Field>
+              )}
+
+              <FormActions
+                dirty={translateForm.dirty}
+                saving={translateForm.status === "saving"}
+                justSaved={translateForm.status === "saved"}
+                error={translateForm.error}
+                onDiscard={translateForm.revert}
+                {...labels.form}
               />
-            </SaveField>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-tour="ai-memory">
-        <Button
-          variant="secondary"
-          icon={<FileText size={16} />}
-          onClick={openPersonaEditor}
-          title={t("personaDesc")}
-        >
-          {t("editPersona")}
-        </Button>
-        <Button
-          variant="secondary"
-          icon={<Database size={16} />}
-          onClick={openMemoryManager}
-          title={t("memoryDesc")}
-        >
-          {t("manageMemory")}
-        </Button>
-        <Button
-          variant="secondary"
-          icon={<History size={16} />}
-          onClick={openInspector}
-          title={t("aiInspectorDesc")}
-        >
-          {t("openInspector")}
-        </Button>
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <CardHeader
-          icon={<Database size={18} />}
-          title={t("aiGlobalMemoryAccess")}
-          description={t("aiGlobalMemoryAccessDesc")}
-        />
-        <div className="flex flex-col divide-y divide-line">
-          <div className="py-2">
-            <SaveField
-              label={t("aiGlobalMemoryRead")}
-              description={t("aiGlobalMemoryReadDesc")}
-              htmlFor="ai-global-memory-read"
-              dirty={globalMemoryRead.dirty}
-              saving={globalMemoryRead.status === "saving"}
-              justSaved={globalMemoryRead.status === "saved"}
-              error={globalMemoryRead.error}
-              onSave={() =>
-                globalMemoryRead.save((next) => persistSetting("ai_global_memory_read", next))
-              }
-              onRevert={globalMemoryRead.revert}
-              {...labels.field}
-            >
-              <Select
-                id="ai-global-memory-read"
-                aria-label={t("aiGlobalMemoryRead")}
-                value={globalMemoryRead.value}
-                onChange={(e) => globalMemoryRead.setValue(e.target.value)}
-              >
-                <option value="off">{t("aiGlobalMemoryOff")}</option>
-                <option value="owner">{t("aiGlobalMemoryOwner")}</option>
-                <option value="privileged">{t("aiGlobalMemoryPrivileged")}</option>
-                <option value="everyone">{t("aiGlobalMemoryEveryone")}</option>
-              </Select>
-            </SaveField>
-          </div>
-
-          <div className="py-2">
-            <SaveField
-              label={t("aiGlobalMemoryWrite")}
-              description={t("aiGlobalMemoryWriteDesc")}
-              htmlFor="ai-global-memory-write"
-              dirty={globalMemoryWrite.dirty}
-              saving={globalMemoryWrite.status === "saving"}
-              justSaved={globalMemoryWrite.status === "saved"}
-              error={globalMemoryWrite.error}
-              onSave={() =>
-                globalMemoryWrite.save((next) => persistSetting("ai_global_memory_write", next))
-              }
-              onRevert={globalMemoryWrite.revert}
-              {...labels.field}
-            >
-              <Select
-                id="ai-global-memory-write"
-                aria-label={t("aiGlobalMemoryWrite")}
-                value={globalMemoryWrite.value}
-                onChange={(e) => globalMemoryWrite.setValue(e.target.value)}
-              >
-                <option value="off">{t("aiGlobalMemoryOff")}</option>
-                <option value="owner">{t("aiGlobalMemoryOwner")}</option>
-                <option value="privileged">{t("aiGlobalMemoryPrivileged")}</option>
-              </Select>
-            </SaveField>
-          </div>
-
-          <div className="py-2">
-            <SaveField
-              label={t("aiGlobalMemoryWhere")}
-              description={t("aiGlobalMemoryWhereDesc")}
-              htmlFor="ai-global-memory-where"
-              dirty={globalMemoryWhere.dirty}
-              saving={globalMemoryWhere.status === "saving"}
-              justSaved={globalMemoryWhere.status === "saved"}
-              error={globalMemoryWhere.error}
-              onSave={() =>
-                globalMemoryWhere.save((next) => persistSetting("ai_global_memory_where", next))
-              }
-              onRevert={globalMemoryWhere.revert}
-              {...labels.field}
-            >
-              <Select
-                id="ai-global-memory-where"
-                aria-label={t("aiGlobalMemoryWhere")}
-                value={globalMemoryWhere.value}
-                onChange={(e) => globalMemoryWhere.setValue(e.target.value)}
-              >
-                <option value="own_chat">{t("aiGlobalMemoryWhereOwnChat")}</option>
-                <option value="private">{t("aiGlobalMemoryWherePrivate")}</option>
-                <option value="all">{t("aiGlobalMemoryWhereAll")}</option>
-              </Select>
-            </SaveField>
-          </div>
-        </div>
-      </Card>
+            </form>
+          </Card>
+        </>
+      )}
 
       <Dialog
         isOpen={personaModalOpen}

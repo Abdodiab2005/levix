@@ -25,3 +25,18 @@ const manage = [
 export function manageViews(plusAvailable: boolean | null) {
   return manage.filter((view) => view !== "plus" || plusAvailable === true);
 }
+
+export const AI_TABS = ["model", "behaviour", "voice"] as const;
+export type AiTab = (typeof AI_TABS)[number];
+
+export function aiTabFromHash(hash: string): AiTab {
+  const parts = hash.replace(/^#\/?/, "").split("/");
+  if (parts[0] === "ai" && parts[1] && (AI_TABS as readonly string[]).includes(parts[1])) {
+    return parts[1] as AiTab;
+  }
+  return "model";
+}
+
+export function aiHash(tab: AiTab = "model"): string {
+  return `ai/${tab}`;
+}

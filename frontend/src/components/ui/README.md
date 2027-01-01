@@ -552,7 +552,7 @@ tooltip and screen reader text. `pulse` animates it for a transitional state.
 `Avatar` takes an optional `src` and a `name`, loads its picture lazily and falls back to the
 name initial on missing/failed images. Give it a new key when its source changes.
 An absent `src` renders only the fallback and makes no image request.
-`Disclosure` takes `summary` and children, composing Card and Button into an
+`Disclosure` takes `summary`, optional `defaultOpen` (defaults to `false`; pass a `key` when a context change should reset open state), optional `className`, and `children`, composing Card and Button into an
 animated expandable region. Closed content is inert and hidden from assistive
 technology; reduced-motion preferences disable the transition. Put only
 noninteractive content in its summary.

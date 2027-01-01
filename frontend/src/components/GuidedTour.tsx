@@ -14,6 +14,7 @@ import {
 import { useI18n } from "../context/I18nContext";
 import type { translations } from "../i18n/translations";
 import { fill } from "../utils/fill";
+import { aiHash } from "../utils/panelNavigation";
 import type { ViewTab } from "./Sidebar";
 import { Tour, type TourStep } from "./ui";
 
@@ -79,7 +80,7 @@ const MAIN_ORDER: GuidedStepDef[] = [
     id: "ai-agent",
     target: "ai-agent",
     screen: "ai",
-    hash: "ai",
+    hash: aiHash("model"),
     inMainTour: false,
     titleKey: "tourAiAgentTitle",
     bodyKey: "tourAiAgentBody",
@@ -88,7 +89,7 @@ const MAIN_ORDER: GuidedStepDef[] = [
     id: "ai-provider",
     target: "ai-provider",
     screen: "ai",
-    hash: "ai",
+    hash: aiHash("model"),
     titleKey: "tourAiProviderTitle",
     bodyKey: "tourAiProviderBody",
   },
@@ -96,7 +97,7 @@ const MAIN_ORDER: GuidedStepDef[] = [
     id: "ai-memory",
     target: "ai-memory",
     screen: "ai",
-    hash: "ai",
+    hash: aiHash("behaviour"),
     titleKey: "tourAiMemoryTitle",
     bodyKey: "tourAiMemoryBody",
   },
