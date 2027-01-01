@@ -134,7 +134,7 @@ static void checkConverter(const char* charset, const unsigned char* bytes, size
 
 int main() {
   std::printf("ICU version: %s (major %d)\n", U_ICU_VERSION, U_ICU_VERSION_MAJOR_NUM);
-  check(U_ICU_VERSION_MAJOR_NUM == 78, "ICU major version is 78");
+  check(U_ICU_VERSION_MAJOR_NUM == 79, "ICU major version is 79");
 
   // 1. DateTimeFormat + Time zones across all shipped locales
   checkDateFormat("en", "UTC", false);
