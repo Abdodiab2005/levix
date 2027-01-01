@@ -51,7 +51,25 @@ The form hides what a recipient cannot take, and the send checks again, because 
 
 "After a phone test" means refused until the test passes.
 
-Posting to status is new: Levix sends no status today. It gets the phone's three audiences: all contacts, all contacts except some, and only the chosen ones. To settle first: where the contact list comes from, and whether the bot can read the phone's own setting.
+### Status posts
+
+Posting to status from the schedule is new: Levix sends no status today. It is free. It gets the phone's three audiences: all contacts, all contacts except some, and only the chosen ones. To settle first: where the contact list comes from, and whether the bot can read the phone's own setting.
+
+| Post | Sent as | Limit |
+|---|---|---|
+| Voice | OGG/Opus voice note with duration and waveform | 90 seconds |
+| Video | MP4, H.264 and AAC, with a thumbnail | 90 seconds |
+| Image | JPEG with a thumbnail | the schedule media size limit |
+
+A longer file is refused when the schedule is saved; nothing is cut silently. A file that cannot be put in its format is refused too, with the reason.
+
+Open before building:
+
+- The Android FFmpeg has no H.264 encoder. It can rewrap an MP4 that is already H.264 and AAC, but cannot convert other video. Either such video is refused on Android, or the build gains the phone's hardware encoder, which needs its size measured.
+- Scheduled media is capped at 20 MB, which a 90-second video can pass.
+- Scheduled audio goes out today in its uploaded format, as a file. Voice status needs conversion.
+
+Done when each kind, sent from desktop and from Android, plays on a real phone with its thumbnail and duration.
 
 ### Plus
 
@@ -62,7 +80,7 @@ Posting to status is new: Levix sends no status today. It gets the phone's three
 | Confirm and Cancel buttons | confirmation by a numbered reply |
 | | the copy button on the password reset code |
 
-Confirmation and account recovery never depend on Plus. The tier of status posting is not decided.
+Confirmation and account recovery never depend on Plus. Status posting and its audiences are free.
 
 ### Order
 
