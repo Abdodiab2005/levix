@@ -12,6 +12,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  FileInput,
   IconButton,
   Input,
   ListRow,
@@ -262,18 +263,13 @@ export function PdfMergeView({ isConnected }: { isConnected: boolean }) {
         icon={<Files size={22} />}
         actions={files.length ? add : undefined}
       />
-      <Input
-        type="file"
+      <FileInput
         ref={picker}
         multiple
         accept=".pdf,application/pdf"
-        className="hidden"
         aria-label={t("pdfAdd")}
         disabled={busy}
-        onChange={(event) => {
-          append(Array.from(event.target.files ?? []));
-          event.target.value = "";
-        }}
+        onFiles={(picked) => append(picked)}
       />
       {!files.length ? (
         <Card>

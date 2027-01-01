@@ -3,13 +3,16 @@ import type React from "react";
 import {
   Button,
   Checkbox,
-  FieldLabel,
+  ColorInput,
+  Field,
   IconButton,
   Input,
+  RangeInput,
   SegmentedControl,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import { cn } from "../../utils/cn";
+import { LAYER_COLOR_WHITE } from "./colors";
 import { EMOJI_PALETTE, type OverlayLayer } from "./overlay";
 
 interface LayerEditorProps {
@@ -40,8 +43,8 @@ export const LayerEditor: React.FC<LayerEditorProps> = ({
         <Button onClick={onAddText}>{t("addText")}</Button>
         <Button onClick={() => onAddEmoji("😀")}>{t("addEmoji")}</Button>
       </div>
-      <div>
-        <FieldLabel>{t("emojiPaletteLabel")}</FieldLabel>
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-bold text-text-main">{t("emojiPaletteLabel")}</p>
         <div className="flex flex-wrap gap-1">
           {EMOJI_PALETTE.map((emoji) => (
             <IconButton
@@ -54,21 +57,21 @@ export const LayerEditor: React.FC<LayerEditorProps> = ({
             </IconButton>
           ))}
         </div>
-        <FieldLabel htmlFor="emoji-free">{t("customEmoji")}</FieldLabel>
-        <Input
-          id="emoji-free"
-          className="mt-1"
-          placeholder={t("emojiInputLabel")}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              const value = event.currentTarget.value.trim();
-              if (value) {
-                onAddEmoji(value);
-                event.currentTarget.value = "";
+        <Field label={t("customEmoji")} htmlFor="emoji-free">
+          <Input
+            id="emoji-free"
+            placeholder={t("emojiInputLabel")}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                const value = event.currentTarget.value.trim();
+                if (value) {
+                  onAddEmoji(value);
+                  event.currentTarget.value = "";
+                }
               }
-            }
-          }}
-        />
+            }}
+          />
+        </Field>
       </div>
       {layers.length === 0 && <p className="text-xs text-muted">{t("noLayers")}</p>}
       {layers.length > 0 && (
@@ -83,45 +86,42 @@ export const LayerEditor: React.FC<LayerEditorProps> = ({
                 onClick={() => onSelect(layer.id)}
                 className={cn(
                   "h-auto w-full justify-start",
-                  active && "border-brand-blue bg-brand-blue/10",
+                  active && "border-brand-cyan bg-selected",
                 )}
               >
-                <span className="truncate">{layer.text || t("textPlaceholder")}</span>
+                <span dir="auto" className="min-w-0 truncate">
+                  {layer.text || t("textPlaceholder")}
+                </span>
               </Button>
             );
           })}
         </div>
       )}
       {selected && (
-        <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
-          <p className="text-xs font-bold">{t("layerSelected")}</p>
-          <FieldLabel htmlFor="layer-text">{t("textContent")}</FieldLabel>
-          <Input
-            id="layer-text"
-            value={selected.text}
-            onChange={(event) => onChange(selected.id, { text: event.target.value })}
-          />
-          <label className="text-xs font-bold" htmlFor="layer-size">
-            {t("textSize")}
-          </label>
-          <input
+        <div className="flex flex-col gap-3 rounded-xl border border-line p-3">
+          <p className="text-sm font-bold text-text-main">{t("layerSelected")}</p>
+          <Field label={t("textContent")} htmlFor="layer-text">
+            <Input
+              id="layer-text"
+              value={selected.text}
+              dir="auto"
+              onChange={(event) => onChange(selected.id, { text: event.target.value })}
+            />
+          </Field>
+          <RangeInput
             id="layer-size"
-            type="range"
+            label={t("textSize")}
             min={16}
             max={200}
             value={selected.fontSize}
-            onChange={(event) => onChange(selected.id, { fontSize: Number(event.target.value) })}
-            className="w-full accent-brand-blue"
+            onValueChange={(fontSize) => onChange(selected.id, { fontSize })}
           />
-          <label className="text-xs font-bold" htmlFor="layer-color">
-            {t("textColor")}
-          </label>
-          <input
+          <ColorInput
             id="layer-color"
-            type="color"
-            value={/^#[0-9a-f]{6}$/i.test(selected.color) ? selected.color : "#ffffff"}
-            onChange={(event) => onChange(selected.id, { color: event.target.value })}
-            className="h-10 w-full rounded-xl border border-line bg-panel-raised"
+            label={t("textColor")}
+            value={selected.color}
+            fallback={LAYER_COLOR_WHITE}
+            onValueChange={(color) => onChange(selected.id, { color })}
           />
           <SegmentedControl
             aria-label={t("textAlignment")}
@@ -133,17 +133,13 @@ export const LayerEditor: React.FC<LayerEditorProps> = ({
               { value: "end", label: t("stickerAlignmentEnd") },
             ]}
           />
-          <label className="text-xs font-bold" htmlFor="layer-rotate">
-            {t("layerRotation")}
-          </label>
-          <input
+          <RangeInput
             id="layer-rotate"
-            type="range"
+            label={t("layerRotation")}
             min={-180}
             max={180}
             value={selected.rotate}
-            onChange={(event) => onChange(selected.id, { rotate: Number(event.target.value) })}
-            className="w-full accent-brand-blue"
+            onValueChange={(rotate) => onChange(selected.id, { rotate })}
           />
           <Checkbox
             checked={selected.outline}
@@ -156,7 +152,8 @@ export const LayerEditor: React.FC<LayerEditorProps> = ({
             label={t("textBackground")}
           />
           <Button
-            variant="danger"
+            variant="secondary"
+            className="self-start"
             onClick={() => onDelete(selected.id)}
             icon={<Trash2 size={16} />}
           >

@@ -1,6 +1,8 @@
 // Text and emoji drawn on the 512 canvas. The preview and the PNG sent as
 // `overlay` both go through paintOverlay, so the font size is the same pixels.
 
+import { LAYER_COLOR_BLACK, LAYER_COLOR_WHITE, LAYER_PILL_FILL } from "./colors";
+
 export interface OverlayLayer {
   id: string;
   text: string;
@@ -34,13 +36,13 @@ export function isArabicText(text: string): boolean {
 
 function outlineColor(hex: string): string {
   const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!match) return "#000000";
+  if (!match) return LAYER_COLOR_BLACK;
   const value = Number.parseInt(match[1], 16);
   const r = (value >> 16) & 255;
   const g = (value >> 8) & 255;
   const b = value & 255;
   const luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return luma > 0.6 ? "#000000" : "#ffffff";
+  return luma > 0.6 ? LAYER_COLOR_BLACK : LAYER_COLOR_WHITE;
 }
 
 function fillRoundRect(
@@ -103,7 +105,7 @@ export function paintOverlay(
     const left = boxLeft(layer.align, dir, width, padX);
     const top = -boxH / 2;
     if (layer.background) {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.fillStyle = LAYER_PILL_FILL;
       fillRoundRect(ctx, left, top, boxW, boxH, boxH / 2);
     }
     if (selectedId === layer.id) {
