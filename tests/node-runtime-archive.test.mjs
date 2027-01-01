@@ -61,8 +61,8 @@ license_text = b"zlib licence\\n"
 license_sha = mod.sha256_hex(license_text)
 rows = []
 for arch in ("aarch64", "arm"):
-    rows.append(row(arch, "nodejs-lts", "24.22.1", "nodejs-lts-" + arch))
-    rows.append(row(arch, "zlib", "1.3.2", "zlib-" + arch))
+    rows.append(row(arch, "nodejs-lts", "24.24.0", "nodejs-lts-" + arch))
+    rows.append(row(arch, "zlib", "1.4", "zlib-" + arch))
 
 lock_lines = []
 for item in rows:
@@ -120,16 +120,16 @@ manifest = {
     "licenses": [
         {
             "package": "zlib",
-            "path": "licenses/zlib-1.3.2-LICENSE",
+            "path": "licenses/zlib-1.4-LICENSE",
             "sha256": license_sha,
             "size": len(license_text),
             "spdx": "Zlib",
             "termux_doc": [],
             "url": "https://example.invalid/zlib-LICENSE",
-            "version": "1.3.2",
+            "version": "1.4",
         }
     ],
-    "node": "24.22.1",
+    "node": "24.24.0",
     "packages": packages,
     "schema": 1,
 }
@@ -137,7 +137,7 @@ manifest = {
 def pack(path, manifest_obj, mutate=None, extra=None, drop=None, blobs_override=None):
     extra = extra or []
     drop = drop or set()
-    blobs = {"licenses/zlib-1.3.2-LICENSE": license_text}
+    blobs = {"licenses/zlib-1.4-LICENSE": license_text}
     for arch in ("aarch64", "arm"):
         blobs[arch + "/usr/bin/node"] = nodes[arch][0]
         blobs[arch + "/usr/lib/libz.so.1"] = libs[arch][0]
@@ -155,9 +155,9 @@ def pack(path, manifest_obj, mutate=None, extra=None, drop=None, blobs_override=
         },
         {"name": "licenses", "type": "directory"},
         {
-            "data": blobs["licenses/zlib-1.3.2-LICENSE"],
+            "data": blobs["licenses/zlib-1.4-LICENSE"],
             "mode": 0o644,
-            "name": "licenses/zlib-1.3.2-LICENSE",
+            "name": "licenses/zlib-1.4-LICENSE",
             "type": "file",
         },
     ]
@@ -284,9 +284,9 @@ if (python.status !== 0) {
       const verified = cli(["verify", "--lock", lock, "--archive", good]);
       ok("verify exits 0", verified.status === 0, verified.stderr);
       ok(
-        "verify names both arches and Node 24.22.1",
+        "verify names both arches and Node 24.24.0",
         verified.stdout.includes(
-          "Runtime archive verified: aarch64 and arm, 4 files, 2 symlinks, Node 24.22.1",
+          "Runtime archive verified: aarch64 and arm, 4 files, 2 symlinks, Node 24.24.0",
         ),
       );
       equal("verify extracts nothing", readdirSync(root).sort().join("\n"), before);
@@ -306,9 +306,9 @@ if (python.status !== 0) {
         ]);
         ok(`${arch} extract exits 0`, run.status === 0, run.stderr);
         ok(
-          `${arch} extract names Node 24.22.1`,
+          `${arch} extract names Node 24.24.0`,
           run.stdout.includes(
-            `Runtime archive verified: ${arch}, 2 files, 1 symlinks, Node 24.22.1`,
+            `Runtime archive verified: ${arch}, 2 files, 1 symlinks, Node 24.24.0`,
           ),
         );
         const nodePath = join(dest, "usr", "bin", "node");
@@ -343,7 +343,7 @@ if (python.status !== 0) {
       equal(
         "extract-licenses writes README.md and the manifest licence",
         readdirSync(licDest).sort().join(" "),
-        "README.md zlib-1.3.2-LICENSE",
+        "README.md zlib-1.4-LICENSE",
       );
       ok(
         "extract-licenses README bytes match",
@@ -351,7 +351,7 @@ if (python.status !== 0) {
       );
       ok(
         "extract-licenses licence bytes match",
-        readFileSync(join(licDest, "zlib-1.3.2-LICENSE")).equals(Buffer.from("zlib licence\n")),
+        readFileSync(join(licDest, "zlib-1.4-LICENSE")).equals(Buffer.from("zlib licence\n")),
       );
       const licOccupied = cli([
         "extract-licenses",
@@ -442,6 +442,64 @@ if (python.status !== 0) {
       );
       const leftovers = readdirSync(root).filter((name) => name.startsWith(".levix-extract-"));
       equal("the extract temp dir is removed", leftovers.join(" "), "");
+    }
+
+    section("filtered libicudata replacement helper and ICU filter config");
+    {
+      const replaceCheck = spawnSync(
+        "python3",
+        [
+          "-B",
+          "-c",
+          `
+import importlib.util, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("node_runtime_archive", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+root = Path(sys.argv[2])
+usr_lib = mod.termux_usr(root / "extract") / "lib"
+usr_lib.mkdir(parents=True)
+orig = usr_lib / "libicudata.so.79.1"
+orig.write_bytes(b"\\x7fELF" + b"A" * 100)
+os.symlink("libicudata.so.79.1", usr_lib / "libicudata.so.79")
+os.symlink("libicudata.so.79.1", usr_lib / "libicudata.so")
+icu_dir = root / "icu"
+(icu_dir / "aarch64").mkdir(parents=True)
+filtered = b"\\x7fELF" + b"B" * 20
+(icu_dir / "aarch64" / "libicudata.so.79.1").write_bytes(filtered)
+orig_sz, filt_sz = mod.replace_icudata(root / "extract", "aarch64", icu_dir)
+assert orig_sz == 104 and filt_sz == 24
+assert orig.read_bytes() == filtered
+assert os.readlink(usr_lib / "libicudata.so.79") == "libicudata.so.79.1"
+assert "rebuilt from upstream ICU 79.1 source" in mod.license_readme(filtered_icu=True)
+assert "unmodified Termux builds" in mod.license_readme(filtered_icu=False)
+`,
+          SCRIPT,
+          join(root, "icu-replace"),
+        ],
+        { encoding: "utf8" },
+      );
+      ok("replace_icudata swaps ELF bytes and preserves symlinks", replaceCheck.status === 0, replaceCheck.stderr);
+
+      const filterCfg = JSON.parse(
+        readFileSync(join(ROOT, "android", "scripts", "icu-filter.json"), "utf8"),
+      );
+      const locales = filterCfg.localeFilter?.includelist ?? [];
+      for (const locale of ["en", "en_001", "en_GB", "en_US", "ar", "ar_EG", "es", "es_419", "pt", "pt_BR"]) {
+        ok(`icu-filter.json includes ${locale}`, locales.includes(locale));
+      }
+      equal("brkitr_dictionaries excluded", filterCfg.featureFilters?.brkitr_dictionaries, "exclude");
+      equal("rbnf_tree excluded", filterCfg.featureFilters?.rbnf_tree, "exclude");
+      equal("translit excluded", filterCfg.featureFilters?.translit, "exclude");
+      equal("unames excluded", filterCfg.featureFilters?.unames, "exclude");
+      ok(
+        "conversion_mappings keeps Arabic and Western legacy converters",
+        Array.isArray(filterCfg.featureFilters?.conversion_mappings?.includelist) &&
+          filterCfg.featureFilters.conversion_mappings.includelist.some((p) => p.includes("9448")) &&
+          filterCfg.featureFilters.conversion_mappings.includelist.some((p) => p.includes("1089")) &&
+          filterCfg.featureFilters.conversion_mappings.includelist.some((p) => p.includes("5348")),
+      );
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

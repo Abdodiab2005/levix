@@ -242,14 +242,16 @@ if (!havePinTools) {
   const lockText = readFileSync(join(SCRIPTS, "termux-packages.lock"), "utf8");
   const dataRows = lockText.split("\n").filter((line) => line && !line.startsWith("#"));
   const firstSha = dataRows[0].split(/\s+/)[3];
+  // Termux adds a revision suffix (24.24.0-1), so read the version from the lock.
+  const nodeVersion = dataRows.find((line) => line.startsWith("aarch64 nodejs-lts ")).split(" ")[2];
   const cases = [
     [
       "nodejs-lts 26.12.1 on both arches",
-      lockText.replaceAll("nodejs-lts 24.22.1 ", "nodejs-lts 26.12.1 "),
+      lockText.replaceAll(`nodejs-lts ${nodeVersion} `, "nodejs-lts 26.12.1 "),
     ],
     [
       "different nodejs-lts versions",
-      lockText.replace("arm nodejs-lts 24.22.1 ", "arm nodejs-lts 24.22.0 "),
+      lockText.replace(`arm nodejs-lts ${nodeVersion} `, "arm nodejs-lts 24.22.0 "),
     ],
     ["a 63-character sha256", lockText.replace(firstSha, firstSha.slice(0, -1))],
     [
@@ -262,7 +264,7 @@ if (!havePinTools) {
     ["a duplicate row", `${lockText}${dataRows[0]}\n`],
     [
       "a url whose file name names the other arch",
-      lockText.replace("nodejs-lts_24.22.1_aarch64.deb", "nodejs-lts_24.22.1_arm.deb"),
+      lockText.replace(`nodejs-lts_${nodeVersion}_aarch64.deb`, `nodejs-lts_${nodeVersion}_arm.deb`),
     ],
   ];
 
@@ -332,7 +334,7 @@ if (!haveUpdateTools) {
         stderr: "26.13.0",
       },
       {
-        label: "aarch64 24.22.1 and arm 24.23.0",
+        label: "aarch64 24.24.0 and arm 24.23.0",
         versionOf: { aarch64: sameVersion, arm: armNext },
       },
       {

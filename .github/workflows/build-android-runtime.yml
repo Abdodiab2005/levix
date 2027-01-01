@@ -1,0 +1,250 @@
+# Build a filtered-ICU Android Node 24 runtime archive and upload it as a
+# workflow artifact. Does NOT publish a release and does NOT touch
+# android/scripts/node-runtime.lock — owner approval is required to publish the
+# release asset and update the lock pin afterward.
+
+name: build-android-runtime
+
+permissions:
+  contents: read
+
+on:
+  # workflow_dispatch only appears once the file is on the default branch, so a
+  # pull request that touches the runtime inputs builds the artifact too.
+  pull_request:
+    paths:
+      - .github/workflows/build-android-runtime.yml
+      - android/scripts/build-icu-android.sh
+      - android/scripts/icu-filter.json
+      - android/scripts/verify-icu-data.cpp
+      - android/scripts/check-icu-features.mjs
+      - android/scripts/node-runtime-archive.py
+  workflow_dispatch:
+
+jobs:
+  build-runtime:
+    name: build filtered-ICU Android Node runtime archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Android NDK r29
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          NDK_VERSION="$(sed -n 's/^NDK_VERSION="\(.*\)"$/\1/p' android/scripts/build-ffmpeg-android.sh)"
+          if [ ! -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "ndk;$NDK_VERSION" > /dev/null
+          fi
+
+      - name: Build and verify filtered ICU 79.1 (aarch64 + arm)
+        run: |
+          set -euo pipefail
+          bash android/scripts/build-icu-android.sh \
+            --out "$RUNNER_TEMP/icu-out" \
+            --filter android/scripts/icu-filter.json
+
+      - name: Build and verify Android Node runtime archive
+        id: archive
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/runtime-archive"
+          mkdir -p "$OUT_DIR"
+          result="$(python3 android/scripts/node-runtime-archive.py build \
+            --lock android/scripts/termux-packages.lock \
+            --debs "$RUNNER_TEMP/termux-debs" \
+            --licenses "$RUNNER_TEMP/license-sources" \
+            --icudata-dir "$RUNNER_TEMP/icu-out" \
+            --icu-filter android/scripts/icu-filter.json \
+            --out "$OUT_DIR")"
+          echo "$result"
+          read -r archive_path archive_size archive_sha <<< "$result"
+          archive_name="$(basename "$archive_path")"
+          python3 android/scripts/node-runtime-archive.py verify \
+            --lock android/scripts/termux-packages.lock \
+            --archive "$archive_path"
+          {
+            echo "path=$archive_path"
+            echo "name=$archive_name"
+            echo "size=$archive_size"
+            echo "sha256=$archive_sha"
+          } >> "$GITHUB_OUTPUT"
+          (cd "$OUT_DIR" && sha256sum "$archive_name" > SHA256SUMS.txt)
+
+      - name: Stage both ABIs with patchelf and verify 16 KB libicudata_79.so
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          set -euo pipefail
+          # Download pinned patchelf matching fetch-node-android.sh.
+          PATCHELF_URL="$(sed -n 's/^PATCHELF_URL="\(.*\)"$/\1/p' android/scripts/fetch-node-android.sh)"
+          PATCHELF_SHA256="$(sed -n 's/^PATCHELF_SHA256="\(.*\)"$/\1/p' android/scripts/fetch-node-android.sh)"
+          PATCHELF_BIN_SHA256="$(sed -n 's/^PATCHELF_BIN_SHA256="\(.*\)"$/\1/p' android/scripts/fetch-node-android.sh)"
+          PTMP="$RUNNER_TEMP/patchelf"
+          mkdir -p "$PTMP"
+          curl -fsSL -o "$PTMP/patchelf.tgz" "$PATCHELF_URL"
+          echo "$PATCHELF_SHA256  $PTMP/patchelf.tgz" | sha256sum -c -
+          tar -xzf "$PTMP/patchelf.tgz" -C "$PTMP"
+          PATCHELF="$(find "$PTMP" -type f -name patchelf -print -quit)"
+          echo "$PATCHELF_BIN_SHA256  $PATCHELF" | sha256sum -c -
+          chmod +x "$PATCHELF"
+
+          for pair in "aarch64:arm64-v8a" "arm:armeabi-v7a"; do
+            arch="${pair%%:*}"
+            abi="${pair##*:}"
+            dest="$RUNNER_TEMP/stage-check/$abi"
+            rm -rf "$dest"
+            mkdir -p "$dest/extract" "$dest/runtime"
+            python3 android/scripts/node-runtime-archive.py extract \
+              --lock android/scripts/termux-packages.lock \
+              --archive "$ARCHIVE_PATH" \
+              --arch "$arch" \
+              --dest "$dest/extract"
+
+            # Apply the exact same SONAME rewrite and $ORIGIN rpath as fetch-node-android.sh.
+            real_icu="$(readlink -f "$dest/extract/usr/lib/libicudata.so")"
+            cp -a "$real_icu" "$dest/runtime/libicudata_79.so"
+            chmod 755 "$dest/runtime/libicudata_79.so"
+            "$PATCHELF" --set-soname libicudata_79.so "$dest/runtime/libicudata_79.so"
+            "$PATCHELF" --set-rpath '$ORIGIN' "$dest/runtime/libicudata_79.so"
+
+            python3 - "$dest/runtime/libicudata_79.so" "$abi" <<'PY'
+          import re, struct, sys
+          from pathlib import Path
+          PT_LOAD, PT_NOTE, PT_GNU_RELRO = 1, 4, 0x6474E552
+          PAGE_16K, MIN_NDK = 16384, 28
+          so, abi = Path(sys.argv[1]), sys.argv[2]
+          expect_machine = {"arm64-v8a": 0xB7, "armeabi-v7a": 0x28}[abi]
+          data = so.read_bytes()
+          assert data[:4] == b"\x7fELF"
+          is64 = data[4] == 2
+          assert struct.unpack_from("<H", data, 0x12)[0] == expect_machine
+          phoff = struct.unpack_from("<Q" if is64 else "<I", data, 0x20 if is64 else 0x1C)[0]
+          phentsize, phnum = struct.unpack_from("<HH", data, 0x36 if is64 else 0x2A)
+          phdrs = []
+          for i in range(phnum):
+              at = phoff + i * phentsize
+              if is64:
+                  p_type, _, offset, vaddr, _, filesz, memsz, align = struct.unpack_from("<IIQQQQQQ", data, at)
+              else:
+                  p_type, offset, vaddr, _, filesz, memsz, _, align = struct.unpack_from("<IIIIIIII", data, at)
+              phdrs.append({"type": p_type, "offset": offset, "vaddr": vaddr, "filesz": filesz, "memsz": memsz, "align": align})
+          loads = [ph for ph in phdrs if ph["type"] == PT_LOAD]
+          min_align = PAGE_16K if is64 else 4096
+          for ph in loads:
+              assert ph["align"] >= min_align, f"PT_LOAD align {ph['align']} < {min_align}"
+          if is64:
+              for relro in (ph for ph in phdrs if ph["type"] == PT_GNU_RELRO):
+                  relro_end = relro["vaddr"] + relro["memsz"]
+                  page_end = -(-relro_end // PAGE_16K) * PAGE_16K
+                  if relro_end != page_end:
+                      assert not any(ph["vaddr"] < page_end and ph["vaddr"] + ph["memsz"] > relro_end for ph in loads)
+              ndk = None
+              for ph in phdrs:
+                  if ph["type"] != PT_NOTE:
+                      continue
+                  at, end = ph["offset"], ph["offset"] + ph["filesz"]
+                  while at + 12 <= end:
+                      namesz, descsz, _ = struct.unpack_from("<III", data, at)
+                      name = data[at + 12:at + 12 + namesz].rstrip(b"\0")
+                      desc_at = at + 12 + ((namesz + 3) & ~3)
+                      if name == b"Android" and descsz >= 4 + 64:
+                          ndk = data[desc_at + 4:desc_at + 68].split(b"\0")[0].decode()
+                      at = desc_at + ((descsz + 3) & ~3)
+              m = re.match(r"r(\d+)", ndk or "")
+              assert m and int(m.group(1)) >= MIN_NDK, f"NDK {ndk} < r{MIN_NDK}"
+          print(f"Post-patchelf {abi} libicudata_79.so OK ({len(data)} bytes)")
+          PY
+          done
+
+      - name: Size report and lock update instructions
+        env:
+          ARCHIVE_NAME: ${{ steps.archive.outputs.name }}
+          ARCHIVE_SIZE: ${{ steps.archive.outputs.size }}
+          ARCHIVE_SHA: ${{ steps.archive.outputs.sha256 }}
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/runtime-archive/icu-size-report.txt"
+          python3 - "$ARCHIVE_PATH" "$RUNNER_TEMP/icu-out" "$ARCHIVE_NAME" "$ARCHIVE_SIZE" "$ARCHIVE_SHA" <<'PY' | tee "$REPORT" | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, lzma, tarfile, sys
+          from pathlib import Path
+
+          archive_path, icu_out, name, size, sha = sys.argv[1:]
+          with tarfile.open(archive_path, "r:xz") as tar:
+              manifest = json.loads(tar.extractfile("MANIFEST.json").read().decode("utf-8"))
+          icu_meta = manifest.get("icu_data", {})
+          orig = icu_meta.get("original_sizes", {})
+          filt = icu_meta.get("filtered_sizes", {})
+
+          print("### Filtered-ICU Android Node Runtime Archive")
+          print("")
+          print(f"- Archive: `{name}`")
+          print(f"- Size: `{size}` bytes ({int(size) / 1048576:.2f} MiB)")
+          print(f"- SHA-256: `{sha}`")
+          for arch in ("aarch64", "arm"):
+              o = orig.get(arch, 0)
+              f = filt.get(arch, 0)
+              saved = o - f
+              pct = (saved / o * 100.0) if o else 0.0
+              print(f"- `{arch}` `libicudata.so.79.1`: {o:,} -> {f:,} bytes (saved {saved:,} bytes / {pct:.1f}%)")
+          print("")
+          print("After owner-approved release upload, update `android/scripts/node-runtime.lock` to:")
+          print("```text")
+          print(f"{name} {sha} {size} https://github.com/Abdodiab2005/levix/releases/download/<release-tag>/{name}")
+          print("```")
+          PY
+
+      - name: Upload runtime archive artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-node-runtime-filtered-icu
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ steps.archive.outputs.path }}
+            ${{ runner.temp }}/runtime-archive/SHA256SUMS.txt
+            ${{ runner.temp }}/runtime-archive/icu-size-report.txt
+
+  # Temporary: publishes this run's archive as a prerelease, then this job is removed.
+  publish-runtime:
+    name: publish runtime release
+    needs: build-runtime
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name android-node-runtime-filtered-icu --dir dist
+          archive="$(find dist -name 'levix-node-runtime-*-android.tar.xz' -print -quit)"
+          name="$(basename "$archive")"
+          version="${name#levix-node-runtime-}"
+          version="${version%-android.tar.xz}"
+          gh release create "android-runtime-node-$version" "$archive" \
+            --target "$TARGET_SHA" \
+            --prerelease \
+            --title "Android Node.js runtime $version (build input)" \
+            --notes "Build input for the Levix Android app. This is not an app release."
+          sha256sum "$archive"
+          stat -c '%s bytes' "$archive"

@@ -17,12 +17,12 @@ NATIVE_LICENSES="$CACHE/node-runtime-licenses"
 NATIVE_LICENSE_FILES=(
   README.md
   c-ares-1.34.9-LICENSE.md
-  icu-78.3-LICENSE
+  icu-79.1-LICENSE
   libcxx-llvm-9f872551-LICENSE.TXT
-  nodejs-24.22.1-LICENSE
-  openssl-3.6.5-LICENSE.txt
-  sqlite-3.54.1-LICENSE.md
-  zlib-1.3.2-LICENSE
+  nodejs-24.24.0-LICENSE
+  openssl-4.1.1-LICENSE.txt
+  sqlite-3.55.0-LICENSE.md
+  zlib-1.4-LICENSE
 )
 
 verify_native_licenses() {

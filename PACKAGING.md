@@ -329,7 +329,7 @@ Every official build uses Node 24 (ADR-001 in `docs/plans/v5/DECISIONS.md`).
 - The Docker image takes the same patch as `ARG NODE_VERSION`.
   `tests/node-version-policy.test.mjs` fails when the two differ.
 - The Android runtime is the release archive
-  `levix-node-runtime-24.22.1-android.tar.xz`, pinned by sha256 in
+  `levix-node-runtime-24.24.0-android.tar.xz`, pinned by sha256 in
   `android/scripts/node-runtime.lock` (see ANDROID.md).
 - To move to a newer Node 24 patch, change `.node-version` and the Dockerfile
   `ARG` in one pull request; CI then runs every job on it.

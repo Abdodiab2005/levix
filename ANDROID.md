@@ -276,7 +276,7 @@ Download and unpack the Node.js 24 binaries for Android and build FFmpeg for eac
 android/scripts/fetch-node-android.sh                 # both ABIs
 android/scripts/fetch-node-android.sh arm64-v8a       # one ABI only
 ```
-The runtime comes from `levix-node-runtime-24.22.1-android.tar.xz`, a release asset pinned by sha256 in `android/scripts/node-runtime.lock`. The script downloads that one file, checks its sha256 and size, then extracts the ABI through `node-runtime-archive.py`, which checks `MANIFEST.json`: schema 1, Node 24, the package rows in `termux-packages.lock` (package, version, sha256, url), every file sha256, and every symlink target. It never contacts Termux and never falls back to another Node.
+The runtime comes from `levix-node-runtime-24.24.0-android.tar.xz`, a release asset pinned by sha256 in `android/scripts/node-runtime.lock`. The script downloads that one file, checks its sha256 and size, then extracts the ABI through `node-runtime-archive.py`, which checks `MANIFEST.json`: schema 1, Node 24, the package rows in `termux-packages.lock` (package, version, sha256, url), every file sha256, and every symlink target. It never contacts Termux and never falls back to another Node.
 
 The script verifies every 64-bit ELF is safe on 16 KB-page devices — 16 KB aligned, RELRO not sharing a page with writable data, built with NDK r28+ — as Google Play requires for apps targeting API 35+, and fails the build otherwise.
 
