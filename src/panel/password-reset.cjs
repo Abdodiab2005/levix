@@ -123,10 +123,16 @@ function noteRecoveryAddress(address) {
   emailGeneration += 1;
 }
 
+// The code stays in the body: a client that drops the button still shows it.
 function codeMessage(code) {
-  return withLang(detectLang(""), () =>
-    t("bot.core.passwordReset.codeMessage", { brandName: brand.name, code }),
-  );
+  return withLang(detectLang(""), () => ({
+    interactive: {
+      body: t("bot.core.passwordReset.codeMessage", { brandName: brand.name, code }),
+      nativeFlow: {
+        buttons: [{ type: "cta_copy", text: t("bot.core.passwordReset.copyButton"), code }],
+      },
+    },
+  }));
 }
 
 function resolveChannel(channel) {
@@ -212,7 +218,7 @@ async function requestResetCode(peer, options = {}) {
       await sendBotMessage(
         sock,
         self,
-        { text: codeMessage(generated.code) },
+        codeMessage(generated.code),
         { typing: false, delayMs: 0 },
       );
     } catch (error) {

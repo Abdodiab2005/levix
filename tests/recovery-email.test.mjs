@@ -632,7 +632,7 @@ reset._resetForTests();
 sent.length = 0;
 result = await reset.requestResetCode("10.4.0.3");
 equal("WhatsApp send works", result.ok, true);
-const waCode = /\b(\d{6})\b/.exec(sent[0].content.text)?.[1];
+const waCode = /\b(\d{6})\b/.exec(sent[0].content.interactive.body)?.[1];
 ok("the WhatsApp text still carries the code", Boolean(waCode));
 const relayCount = received.length;
 result = await reset.requestResetCode("10.4.0.4", { channel: "email", lang: "en" });
@@ -736,7 +736,7 @@ equal(
 reset._resetForTests();
 sent.length = 0;
 await reset.requestResetCode("10.5.0.4");
-const waKept = /\b(\d{6})\b/.exec(sent.at(-1).content.text)?.[1];
+const waKept = /\b(\d{6})\b/.exec(sent.at(-1).content.interactive.body)?.[1];
 recovery.remove();
 equal(
   "a WhatsApp code survives removing the address",
@@ -760,7 +760,7 @@ for (let round = 0; round < 4 && !lockedResult; round += 1) {
     break;
   }
   issued += 1;
-  const live = /\b(\d{6})\b/.exec(sent.at(-1).content.text)?.[1];
+  const live = /\b(\d{6})\b/.exec(sent.at(-1).content.interactive.body)?.[1];
   for (const guess of wrongCodes(live)) {
     const answer = reset.completeReset(guess, "lock-password-1", "lock-password-1", "10.6.0.7");
     if (answer.reason === "locked") {
