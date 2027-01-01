@@ -182,8 +182,10 @@ from pathlib import Path
 
 cfg = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 rules = Path(sys.argv[2]).read_text(encoding="utf-8")
-declared = set(re.findall(r'feature_name\s*=\s*["\']([a-z0-9_]+)["\']', rules))
-declared.update(re.findall(r'["\']([a-z0-9_]+)["\']', rules))
+declared = set(re.findall(r'["\']([a-z0-9_]+)["\']', rules))
+# Tree features are built as "%s_tree" % sub_dir, so most never appear literally.
+trees = re.findall(r'generate_tree\(\s*config,\s*\w+,\s*common_vars,\s*["\']([a-z_]+)["\']', rules)
+declared.update(f"{sub_dir}_tree" for sub_dir in trees)
 missing = [key for key in cfg.get("featureFilters", {}) if key not in declared]
 if missing:
     print(f"ERROR: icu-filter.json names unknown ICU feature(s): {', '.join(missing)}", file=sys.stderr)
