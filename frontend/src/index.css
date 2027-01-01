@@ -30,6 +30,8 @@
 
 :root {
   color-scheme: dark;
+  --panel-nav-height: 0px;
+  scroll-padding-block-end: var(--panel-nav-height);
   --bg: #060d19;
   --bg-soft: #0a1629;
   --panel: #0e1d35;
@@ -133,6 +135,16 @@ html {
   background-image: var(--grad-glow);
   background-repeat: no-repeat;
   background-attachment: fixed;
+}
+
+.home-landscape {
+  background:
+    linear-gradient(145deg, var(--panel) 22%, transparent 78%),
+    url("./assets/landscape.svg") 90% center / cover;
+}
+
+[data-theme="dark"] .home-landscape {
+  opacity: 0.5;
 }
 
 /* Guided-tour spotlight glow — gentle pulse, off under reduced motion */

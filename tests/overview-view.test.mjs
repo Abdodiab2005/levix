@@ -1,4 +1,4 @@
-// Static and pure-logic tests for the PR-5 Overview screen. No React import.
+// Static and pure-logic tests for Home. No React import.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanAccountName } from "../frontend/src/utils/accountCardState.ts";
@@ -18,22 +18,28 @@ const overview = readFileSync(join(ROOT, "frontend/src/views/OverviewView.tsx"),
 
 section("OverviewView section order and design contract");
 {
+  const greetingIdx = overview.indexOf("<HomeGreeting");
+  const shortcutsIdx = overview.indexOf('aria-label={t("shortcuts")}');
+  const attentionIdx = overview.indexOf('t("overviewNeedsAttentionTitle")');
+  const upcomingIdx = overview.indexOf('t("overviewUpcomingTitle")');
   const cardIdx = overview.indexOf("<ConnectedAccountCard");
   const statsIdx = overview.indexOf('data-tour="overview-stats"');
-  const attentionIdx = overview.indexOf('t("overviewNeedsAttentionTitle")');
   const quickIdx = overview.indexOf('t("overviewQuickActionsTitle")');
-  const upcomingIdx = overview.indexOf('t("overviewUpcomingTitle")');
 
-  ok("1. compact account card is first", cardIdx > 0);
-  ok("2. StatTile grid follows account card", statsIdx > cardIdx && overview.includes("<StatTile"));
+  ok("greeting precedes shortcuts", greetingIdx > 0 && shortcutsIdx > greetingIdx);
+  ok("date uses the panel locale", overview.includes("toLocaleDateString(language,"));
+  ok("landscape is decorative", /aria-hidden="true" className="home-landscape/.test(overview));
+  ok("attention follows shortcuts", attentionIdx > shortcutsIdx);
+  ok("Up next follows attention", upcomingIdx > attentionIdx);
+  ok("Up next has an empty state", overview.includes('t("overviewUpcomingEmpty")'));
+  ok("compact account card follows Up next", cardIdx > upcomingIdx);
+  ok("StatTile grid follows account card", statsIdx > cardIdx && overview.includes("<StatTile"));
   const statsSectionIdx = overview.indexOf('title={t("overviewStatsTitle")}');
   ok(
-    "2b. stats grid is wrapped in Section with overviewStatsTitle",
+    "stats grid is wrapped in Section with overviewStatsTitle",
     statsSectionIdx > cardIdx && statsIdx > statsSectionIdx,
   );
-  ok("3. Needs Attention follows StatTile grid", attentionIdx > statsIdx);
-  ok("4. Quick Actions follows Needs Attention", quickIdx > attentionIdx);
-  ok("5. Upcoming items follow Quick Actions", upcomingIdx > quickIdx);
+  ok("remaining quick actions follow stats", quickIdx > statsIdx);
   ok("old duplicate sidebar nav cards are removed", !overview.includes("quickNavCards"));
   ok("uses ListRow from ui barrel", overview.includes("<ListRow"));
 }
@@ -263,12 +269,26 @@ section("OverviewView stats section header and i18n key presence in all catalogs
     ]),
   );
   for (const [locale, catalog] of Object.entries(catalogs)) {
-    ok(
-      `${locale} catalog has non-empty overviewStatsTitle`,
-      typeof catalog.overviewStatsTitle === "string" &&
-        catalog.overviewStatsTitle.trim().length > 0,
-    );
+    for (const key of [
+      "overview",
+      "goodMorning",
+      "goodAfternoon",
+      "goodEvening",
+      "shortcuts",
+      "pdfMerge",
+      "overviewQuickAddSchedule",
+      "navCommands",
+      "overviewUpcomingTitle",
+      "overviewUpcomingEmpty",
+      "overviewStatsTitle",
+    ]) {
+      ok(`${locale} has ${key}`, typeof catalog[key] === "string" && catalog[key].trim().length > 0);
+    }
   }
+  equal("the overview route is named Home", catalogs.en.overview, "Home");
+  equal("schedule shortcut", catalogs.en.overviewQuickAddSchedule, "New schedule");
+  equal("commands shortcut", catalogs.en.navCommands, "Commands");
+  equal("the agenda is named Up next", catalogs.en.overviewUpcomingTitle, "Up next");
   equal(
     "English overviewStatsTitle is 'At a glance'",
     catalogs.en.overviewStatsTitle,
@@ -364,20 +384,25 @@ section("countActiveSchedules and countOpenTodos compute full totals before boun
     { tasks: ["Read book", { title: "Completed task", completed: true }, "Write code"] },
   ];
   equal("countOpenTodos counts 4 open tasks", countOpenTodos(todoRows), 4);
+  const later = [...Array(10).fill({ tasks: [] }), { tasks: ["Next task"] }];
+  equal("open tasks can follow ten empty rows", selectOpenTodos(later, 5)[0]?.text, "Next task");
+  ok("Home selects from all rows before limiting", overview.includes("selectOpenTodos(allTodos, 5)"));
 }
 
-section("Quick Actions adapt to connection state and target operational routes");
+section("Home shortcuts and remaining quick actions target distinct operational routes");
 {
-  const connectedActions = buildQuickActions();
+  const shortcuts = [...overview.matchAll(/<LinkButton\s+href="(#[^"]+)"/g)].map((m) => m[1]);
+  equal("three ordered shortcut hashes", shortcuts.join(","), "#pdf,#schedules,#commands");
+  const actions = buildQuickActions();
   equal(
-    "quick actions cover reaction, schedule, ai and backup and never the session",
-    connectedActions.map((a) => a.id).join(","),
-    "reaction,schedule,ai,backup",
+    "quick actions keep reaction, ai and backup and never repeat scheduling or the session",
+    actions.map((a) => a.id).join(","),
+    "reaction,ai,backup",
   );
   equal(
-    "backup quick action targets #settings/backup",
-    connectedActions[3].hash,
-    "#settings/backup",
+    "operational targets include the backup deep link",
+    actions.map((a) => a.hash).join(","),
+    "#reactions,#ai,#settings/backup",
   );
 }
 

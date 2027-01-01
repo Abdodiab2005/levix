@@ -6,8 +6,11 @@ import {
   AlertTriangle,
   Bot,
   Calendar,
+  CalendarPlus,
   CheckSquare,
   Clock,
+  Command,
+  Files,
   HardDrive,
   Radio,
   RefreshCw,
@@ -25,9 +28,12 @@ import {
   Button,
   Card,
   CodeText,
+  EmptyState,
   IconButton,
+  LinkButton,
   ListRow,
   Section,
+  Spinner,
   StatTile,
   UserText,
 } from "../components/ui";
@@ -47,6 +53,7 @@ import {
   buildQuickActions,
   countActiveSchedules,
   countOpenTodos,
+  type OpenTodoItem,
   type OverviewQuickAction,
   selectOpenTodos,
   selectUpcomingSchedules,
@@ -61,10 +68,40 @@ interface OverviewViewProps {
 const QUICK_ACTION_ICON = {
   connect: <Radio size={18} className="text-brand-cyan" />,
   reaction: <SmilePlus size={18} className="text-brand-blue" />,
-  schedule: <Calendar size={18} className="text-brand-purple" />,
   ai: <Bot size={18} className="text-brand-purple" />,
   backup: <HardDrive size={18} className="text-ok" />,
 } as const;
+
+const shortcutClass =
+  "h-auto min-h-14 min-w-0 flex-col px-1 py-3 text-center text-xs sm:flex-row sm:px-3 sm:text-sm";
+
+function HomeGreeting() {
+  const { t, language } = useI18n();
+  const [now, setNow] = useState(() => new Date());
+  const hour = now.getHours();
+  const greeting = hour < 12 ? t("goodMorning") : hour < 18 ? t("goodAfternoon") : t("goodEvening");
+
+  useEffect(() => {
+    const next = new Date(now);
+    next.setHours(hour < 12 ? 12 : hour < 18 ? 18 : 24, 0, 0, 0);
+    const timer = window.setTimeout(() => setNow(new Date()), next.getTime() - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [now, hour]);
+
+  return (
+    <Card className="relative min-h-36 overflow-hidden p-5 sm:flex sm:min-h-44 sm:items-center md:p-8 lg:min-h-52">
+      <div aria-hidden="true" className="home-landscape absolute inset-0 rtl:-scale-x-100" />
+      <div className="relative">
+        <time className="text-xs font-semibold text-text-main sm:text-sm" dateTime={now.toISOString()}>
+          {now.toLocaleDateString(language, { weekday: "long", month: "long", day: "numeric" })}
+        </time>
+        <h2 className="mt-1 text-2xl font-bold tracking-tight text-text-main lg:text-4xl">
+          {greeting}
+        </h2>
+      </div>
+    </Card>
+  );
+}
 
 export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
   const { t, language } = useI18n();
@@ -75,7 +112,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
   const [settings, setSettings] = useState<SettingItem[] | null>(null);
   const [schedules, setSchedules] = useState<ScheduleItem[] | null>(null);
   const [reactions, setReactions] = useState<ReactionOverview | null>(null);
-  const [todos, setTodos] = useState<TodoRowLike[] | null>(null);
+  const [openTodos, setOpenTodos] = useState<OpenTodoItem[]>([]);
   const [totalActiveSchedules, setTotalActiveSchedules] = useState<number | null>(null);
   const [totalOpenTodos, setTotalOpenTodos] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -161,7 +198,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
         if (todosRes.status === "fulfilled" && Array.isArray(todosRes.value?.todos)) {
           const allTodos = todosRes.value.todos;
           setTotalOpenTodos(countOpenTodos(allTodos));
-          setTodos(allTodos.slice(0, 10));
+          setOpenTodos(selectOpenTodos(allTodos, 5));
         }
       } finally {
         if (summaryGenerationRef.current === generation) {
@@ -226,7 +263,6 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
 
   const quickActions = useMemo(() => buildQuickActions(), []);
   const upcomingSchedules = useMemo(() => selectUpcomingSchedules(schedules, 3), [schedules]);
-  const openTodos = useMemo(() => selectOpenTodos(todos, 5), [todos]);
   const hasUpcoming = upcomingSchedules.length > 0 || openTodos.length > 0;
 
   const resolveScheduleTarget = (item: ScheduleItem) => {
@@ -238,52 +274,27 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
-      {/* 1. The compact account card is the one place Overview states the session. */}
-      <ConnectedAccountCard
-        status={status}
-        variant="compact"
-        onManage={() => onNavigate("connection")}
-        onStart={canQuickStart ? handleStart : undefined}
-        starting={starting}
-      />
+      <HomeGreeting />
 
-      {/* 2. Key stats as StatTile in a 2-column mobile grid */}
-      <Section
-        title={t("overviewStatsTitle")}
-        actions={
-          <IconButton
-            label={t("overviewRefresh")}
-            icon={<RefreshCw size={16} className={refreshing ? "animate-spin" : undefined} />}
-            onClick={() => void loadSummaries(true)}
-            disabled={loading || refreshing}
-          />
-        }
-      >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-tour="overview-stats">
-          <StatTile
-            label={t("totalGroups")}
-            value={loading ? "—" : (stats?.totalGroups ?? 0)}
-            icon={<Users size={16} />}
-          />
-          <StatTile
-            label={t("commandCount")}
-            value={loading ? "—" : (stats?.commandCount ?? 0)}
-            icon={<Terminal size={16} />}
-          />
-          <StatTile
-            label={t("uptime")}
-            value={loading ? "—" : formatUptime(stats?.uptime || 0)}
-            icon={<Clock size={16} />}
-          />
-          <StatTile
-            label={t("activeSchedules")}
-            value={loading ? "—" : activeSchedulesCount}
-            icon={<Calendar size={16} />}
-          />
-        </div>
-      </Section>
+      <nav aria-label={t("shortcuts")} className="grid grid-cols-3 gap-2 sm:gap-4">
+        <LinkButton href="#pdf" className={shortcutClass}>
+          <Files aria-hidden="true" className="size-5 text-info" />
+          {t("pdfMerge")}
+        </LinkButton>
+        <LinkButton
+          href="#schedules"
+          className={shortcutClass}
+          title={t("overviewQuickAddScheduleDesc")}
+        >
+          <CalendarPlus aria-hidden="true" className="size-5 text-ok" />
+          {t("overviewQuickAddSchedule")}
+        </LinkButton>
+        <LinkButton href="#commands" className={shortcutClass}>
+          <Command aria-hidden="true" className="size-5 text-warn" />
+          {t("navCommands")}
+        </LinkButton>
+      </nav>
 
-      {/* 3. Needs Attention (hidden entirely when nothing needs attention) */}
       {attentionItems.length > 0 && (
         <Section title={t("overviewNeedsAttentionTitle")}>
           <div className="flex flex-col gap-2">
@@ -320,25 +331,9 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
         </Section>
       )}
 
-      {/* 4. Quick Actions */}
-      <Section title={t("overviewQuickActionsTitle")}>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {quickActions.map((action) => (
-            <ListRow
-              key={action.id}
-              leading={QUICK_ACTION_ICON[action.id]}
-              title={t(action.labelKey)}
-              meta={t(action.descKey)}
-              onClick={() => handleQuickAction(action)}
-            />
-          ))}
-        </div>
-      </Section>
-
-      {/* 5. Upcoming / recent items (hidden when both are empty) */}
-      {hasUpcoming && (
-        <Section title={t("overviewUpcomingTitle")}>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Section title={t("overviewUpcomingTitle")}>
+        {hasUpcoming ? (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:[&>:only-child]:col-span-2">
             {upcomingSchedules.length > 0 && (
               <Card className="flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
@@ -409,8 +404,71 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
               </Card>
             )}
           </div>
-        </Section>
-      )}
+        ) : loading ? (
+          <Spinner label={t("loading")} />
+        ) : totalActiveSchedules === null || totalOpenTodos === null ? (
+          <EmptyState kind="error" className="py-3 sm:py-3" />
+        ) : (
+          <EmptyState text={t("overviewUpcomingEmpty")} className="py-3 sm:py-3" />
+        )}
+      </Section>
+
+      <ConnectedAccountCard
+        status={status}
+        variant="compact"
+        onManage={() => onNavigate("connection")}
+        onStart={canQuickStart ? handleStart : undefined}
+        starting={starting}
+      />
+
+      <Section
+        title={t("overviewStatsTitle")}
+        actions={
+          <IconButton
+            label={t("overviewRefresh")}
+            icon={<RefreshCw size={16} className={refreshing ? "animate-spin" : undefined} />}
+            onClick={() => void loadSummaries(true)}
+            disabled={loading || refreshing}
+          />
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-tour="overview-stats">
+          <StatTile
+            label={t("totalGroups")}
+            value={loading ? "—" : (stats?.totalGroups ?? 0)}
+            icon={<Users size={16} />}
+          />
+          <StatTile
+            label={t("commandCount")}
+            value={loading ? "—" : (stats?.commandCount ?? 0)}
+            icon={<Terminal size={16} />}
+          />
+          <StatTile
+            label={t("uptime")}
+            value={loading ? "—" : formatUptime(stats?.uptime || 0)}
+            icon={<Clock size={16} />}
+          />
+          <StatTile
+            label={t("activeSchedules")}
+            value={loading ? "—" : activeSchedulesCount}
+            icon={<Calendar size={16} />}
+          />
+        </div>
+      </Section>
+
+      <Section title={t("overviewQuickActionsTitle")}>
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
+          {quickActions.map((action) => (
+            <ListRow
+              key={action.id}
+              leading={QUICK_ACTION_ICON[action.id]}
+              title={t(action.labelKey)}
+              meta={t(action.descKey)}
+              onClick={() => handleQuickAction(action)}
+            />
+          ))}
+        </div>
+      </Section>
     </div>
   );
 };

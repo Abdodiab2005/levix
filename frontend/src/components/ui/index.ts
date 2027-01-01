@@ -47,6 +47,7 @@ export {
   type ToggleProps,
 } from "./field";
 export { FilterButton, type FilterButtonProps } from "./filter";
+export { useFocusTrap } from "./focus";
 export { InfoTip, type InfoTipProps } from "./info-tip";
 export {
   Menu,

@@ -8,12 +8,13 @@ import { GuidedTourProvider } from "./components/GuidedTour";
 import { Header } from "./components/Header";
 import { Sidebar, type ViewTab } from "./components/Sidebar";
 import { ToastProvider, useToast } from "./components/Toasts";
-import { Spinner } from "./components/ui";
+import { Spinner, Tabs } from "./components/ui";
 import { I18nProvider, useI18n } from "./context/I18nContext";
 import { useSocket } from "./hooks/useSocket";
 import type { SessionState, SessionStatus } from "./types";
 import { mapSessionToCard } from "./utils/accountCardState";
 import { initWindowErrorHandlers } from "./utils/errorCapture";
+import { placeFor } from "./utils/panelNavigation";
 import { legacyPlusRedirect } from "./utils/plusAccess";
 import { createVisiblePoller, statusPollDelay, type VisiblePoller } from "./utils/pollSchedule";
 import { AIAssistantView } from "./views/AIAssistantView";
@@ -102,8 +103,9 @@ const MainLayout: React.FC = () => {
   const { toast } = useToast();
 
   const [currentView, setCurrentView] = useState<ViewTab>(viewFromHash);
-
+  const place = placeFor(currentView);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
 
   // Realtime Socket listener
   const {
@@ -238,13 +240,15 @@ const MainLayout: React.FC = () => {
   const handleSelectView = (view: ViewTab) => {
     setCurrentView(view);
     window.location.hash = view;
+    window.scrollTo(0, 0);
   };
 
   useEffect(() => {
     const handleHashChange = () => {
       applyLegacyPlusHash();
       const head = window.location.hash.replace(/^#/, "").split("/")[0] as ViewTab;
-      if (VALID_VIEWS.includes(head)) setCurrentView(head);
+      if (!head) setCurrentView("overview");
+      else if (VALID_VIEWS.includes(head)) setCurrentView(head);
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
@@ -275,21 +279,32 @@ const MainLayout: React.FC = () => {
     <div className="min-h-screen min-h-[100dvh] flex bg-bg text-text-main bg-ambient-glow overflow-x-clip relative">
       <Sidebar
         currentView={currentView}
+        viewTitles={viewTitles}
         onSelectView={handleSelectView}
         isOpenMobile={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        onOpenMobile={() => setMobileMenuOpen(true)}
+        onCloseMobile={closeMobileMenu}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-[var(--panel-nav-height)]">
         <Header
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
-          title={viewTitles[currentView] || "Dashboard"}
+          title={place ? t(place.label) : viewTitles[currentView]}
           view={currentView}
           status={activeStatus}
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
           <CrashBanner />
+          {place && place.views.length > 1 && (
+            <Tabs<ViewTab>
+              aria-label={t(place.label)}
+              className="mb-4 flex-wrap"
+              value={currentView}
+              options={place.views.map((value) => ({ value, label: viewTitles[value] }))}
+              onChange={handleSelectView}
+            />
+          )}
           <ErrorBoundary>
             {currentView === "overview" && (
               <OverviewView status={activeStatus} onNavigate={handleSelectView} />

@@ -40,7 +40,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ toast }}>
       {children}
       <div
-        className="fixed bottom-5 end-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 pointer-events-none"
+        className="fixed bottom-[calc(var(--panel-nav-height)+1.25rem)] end-0 md:end-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 pointer-events-none"
         aria-live="polite"
       >
         {toasts.map((item) => (
