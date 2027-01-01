@@ -152,10 +152,10 @@ int main() {
     int32_t raw = 0, dst = 0;
     UErrorCode status = U_ZERO_ERROR;
     // 2026-01-15T12:00:00Z (winter)
-    cairo->getOffset(1768478400000.0, FALSE, raw, dst, status);
+    cairo->getOffset(1768478400000.0, false, raw, dst, status);
     check(U_SUCCESS(status) && raw == 2 * 3600 * 1000, "Africa/Cairo raw offset is UTC+2");
     // 2026-07-15T12:00:00Z (summer)
-    cairo->getOffset(1784116800000.0, FALSE, raw, dst, status);
+    cairo->getOffset(1784116800000.0, false, raw, dst, status);
     check(U_SUCCESS(status) && (raw + dst) == 3 * 3600 * 1000, "Africa/Cairo summer DST offset is UTC+3");
   }
 
@@ -278,8 +278,15 @@ int main() {
     if (ja) ures_close(ja);
     check(U_FAILURE(status), "Negative: ja locale bundle is excluded", u_errorName(status));
 
+    // A tree is the package name, '-' and the tree. The collation tree ships, so
+    // opening it shows the rbnf failure below is not a misspelled path.
     status = U_ZERO_ERROR;
-    UResourceBundle* rbnf = ures_openDirect(U_ICUDATA_RBNF, "en", &status);
+    UResourceBundle* coll = ures_openDirect(U_ICUDATA_NAME "-coll", "root", &status);
+    if (coll) ures_close(coll);
+    check(U_SUCCESS(status), "Control: the coll tree opens by its path", u_errorName(status));
+
+    status = U_ZERO_ERROR;
+    UResourceBundle* rbnf = ures_openDirect(U_ICUDATA_NAME "-rbnf", "en", &status);
     if (rbnf) ures_close(rbnf);
     check(U_FAILURE(status), "Negative: rbnf tree is excluded", u_errorName(status));
   }
