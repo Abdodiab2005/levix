@@ -172,10 +172,18 @@ function waitingAccount() {
 function buildPlan({ digests, apiKeyNames = [], personaSha = null, account = null }) {
   const current = currentDigests();
   const exact = Boolean(digests);
-  const settingsPlan = exact ? compare(digests.settings, current.settings)
+  const keep = (map = {}, allow) =>
+    Object.fromEntries(Object.entries(map).filter(([key]) => allow.includes(key)));
+  const settingsPlan = exact
+    ? compare(keep(digests.settings, RESTORABLE_BOT_KEYS), current.settings)
     : { added: [], replaced: [], removed: [], unchanged: [], kept: [] };
-  const apiKeySource = exact ? digests.apiKeys
-    : Object.fromEntries(apiKeyNames.map((name) => [name, null]));
+  const apiKeySource = exact
+    ? keep(digests.apiKeys, settings.SECRET_SETTING_KEYS)
+    : Object.fromEntries(
+        apiKeyNames
+          .filter((name) => settings.SECRET_SETTING_KEYS.includes(name))
+          .map((name) => [name, null]),
+      );
   const apiKeys = compare(apiKeySource, current.apiKeys);
   const persona = personaChange(personaSha);
   let accountData = null;

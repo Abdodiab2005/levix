@@ -113,8 +113,7 @@ export function MenuItem({
       type={type}
       role="menuitem"
       className={cn(
-        "flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm font-medium",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50",
+        "flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm font-semibold md:min-h-10",
         "disabled:cursor-not-allowed disabled:opacity-40",
         danger ? "text-danger hover:bg-danger/10" : "text-text-main hover:bg-panel-hover",
         className,

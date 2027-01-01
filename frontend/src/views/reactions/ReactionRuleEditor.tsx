@@ -1,5 +1,4 @@
-import { userErrorMessage } from "../../utils/userError";
-import { Check, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import type React from "react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
@@ -12,12 +11,15 @@ import {
   Chip,
   CodeText,
   Dialog,
+  DialogActions,
   Disclosure,
   Field,
   IconButton,
   Input,
+  ListRow,
   RadioGroup,
   type RadioOption,
+  StatusText,
   Toggle,
   UserText,
   useDirtyForm,
@@ -68,7 +70,14 @@ import {
   type ReactionFieldErrorCode,
 } from "../../utils/reactionRules";
 
-type TFn = (key: string) => string;
+import {
+  fallbackChatLabel,
+  reactionErrorMessage,
+  type ReactionTFn,
+  senderModeLabel,
+} from "./helpers";
+
+type TFn = ReactionTFn;
 
 interface ReactionRuleEditorProps {
   open: boolean;
@@ -81,16 +90,6 @@ interface ReactionRuleEditorProps {
   onClose: () => void;
   onSaved: (rule: ReactionRule, edited: boolean) => void;
   onConflict: () => void;
-}
-
-function errorMessage(t: TFn, err: unknown, fallbackKey: string): string {
-  const code = reactionApiCode(err);
-  if (code === "REACTION_RULE_INVALID") return t("reactionErrorRuleInvalid");
-  if (code === "REACTION_RULE_MISSING") return t("reactionErrorRuleMissing");
-  if (code === "REACTION_RULE_CHANGED") return t("reactionErrorRuleChanged");
-  if (code === "REACTION_SWITCH_INVALID") return t("reactionErrorSwitchInvalid");
-  if (code === "INTERNAL") return t("reactionErrorInternal");
-  return userErrorMessage(t, err, fallbackKey);
 }
 
 function issueMessage(t: TFn, field: string, code: string): string {
@@ -163,23 +162,6 @@ function typeLabel(t: TFn, value: ReactionOriginalType): string {
   return t("reactionTypeSticker");
 }
 
-function senderModeLabel(t: TFn, mode: ReactionSenderMode): string {
-  switch (mode) {
-    case "any":
-      return t("reactionRoleEveryone");
-    case "owner_group_admin":
-      return t("reactionRoleOwnerGroupAdmin");
-    case "owner":
-      return t("reactionRoleOwnerOnly");
-    case "group_admin":
-      return t("reactionRoleGroupAdminOnly");
-    case "selected":
-      return t("reactionRoleSelected");
-    case "custom":
-      return t("reactionRoleCustom");
-  }
-}
-
 function sectionLabel(t: TFn, field: string): string {
   if (field === "chatJid") return t("reactionChat");
   if (field === "emoji") return t("reactionEmoji");
@@ -228,7 +210,7 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
   const form = useDirtyForm<ReactionDraft>(
     initialDraft,
     "reactionSaveFailed",
-    (t, err, fallbackKey) => errorMessage(t as unknown as TFn, err, fallbackKey),
+    (t, err, fallbackKey) => reactionErrorMessage(t as unknown as TFn, err, fallbackKey),
   );
   const { draft } = form;
 
@@ -406,7 +388,7 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
         applyIssues(apiIssues);
         return;
       }
-      setFormError(errorMessage(t, err, "reactionSaveFailed"));
+      setFormError(reactionErrorMessage(t, err, "reactionSaveFailed"));
     } finally {
       submitPending.current = false;
       if (openRef.current) setBusy(false);
@@ -494,7 +476,7 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
   const chatLabel = (jid: string) =>
     peerLabel(jid, mergedNames) ||
     (jid === frozenSourceRef.current?.chatJid && draft.chatName) ||
-    (jid.endsWith("@g.us") ? t("recipientUnnamedGroup") : t("recipientUnknownContact"));
+    fallbackChatLabel(t, jid);
   const removeChat = (jid: string) => setField("chatJids", (ids) => ids.filter((id) => id !== jid));
   const resolvedChatName =
     draft.scope === "all"
@@ -518,30 +500,22 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
               {errorBanner || form.error ? (
-                <p role="alert" className="text-xs text-danger">
-                  {errorBanner || form.error}
-                </p>
+                <StatusText className="text-xs">{errorBanner || form.error}</StatusText>
               ) : form.dirty ? (
-                <p className="text-xs text-warn">{t("unsavedChanges")}</p>
+                <StatusText tone="warn" className="text-xs">
+                  {t("unsavedChanges")}
+                </StatusText>
               ) : null}
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={close}
-                disabled={busy || form.status === "saving"}
-              >
-                {t("reactionCancel")}
-              </Button>
-              <Button
-                type="submit"
+              <DialogActions
+                cancelLabel={t("reactionCancel")}
+                onCancel={close}
+                confirmLabel={t("reactionSave")}
                 form="reaction-rule-form"
-                variant="primary"
                 loading={busy || form.status === "saving"}
                 disabled={busy || form.status === "saving" || (Boolean(rule) && !form.dirty)}
-              >
-                {t("reactionSave")}
-              </Button>
+              />
             </div>
           </div>
         }
@@ -552,11 +526,7 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
           aria-busy={busy}
           onSubmit={(event) => void submit(event)}
         >
-          {errorBanner && (
-            <p role="alert" className="text-sm text-danger">
-              {errorBanner}
-            </p>
-          )}
+          {errorBanner && <StatusText>{errorBanner}</StatusText>}
           <section className="flex flex-col gap-2" aria-labelledby="rx-chat-heading">
             <h3 id="rx-chat-heading" className="text-sm font-bold text-text-main">
               1. {t("reactionChat")}
@@ -673,41 +643,34 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
                 {pickerItems.length === 0 ? (
                   <p className="py-2 text-xs text-muted">{t("reactionCommandNoResults")}</p>
                 ) : (
-                  <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto rounded-xl border border-line bg-panel-raised/40 p-2">
+                  <div className="max-h-64 overflow-y-auto rounded-xl border border-line bg-panel-raised px-2">
                     {pickerItems.map((item) => {
                       const itemId = item.key;
                       const selected = draft.action === itemId;
                       return (
-                        <Button
+                        <ListRow
                           key={itemId}
-                          type="button"
-                          variant="secondary"
+                          variant="default"
+                          selected={selected}
                           disabled={item.disabled}
-                          aria-pressed={selected}
                           onClick={() => handlePickCommand(itemId)}
-                          className={`h-auto min-h-11 w-full items-start justify-between gap-2 px-3 py-2 text-start ${
-                            selected ? "border-brand-blue/50 bg-brand-blue/10" : ""
-                          }`}
-                        >
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          titleLines="none"
+                          title={
                             <span className="flex flex-wrap items-center gap-2">
                               <CodeText className="text-xs font-bold text-brand-cyan">
                                 {item.token}
                               </CodeText>
                               {item.reasonKey && <Badge tone="neutral">{t(item.reasonKey)}</Badge>}
                             </span>
-                            {item.description && (
+                          }
+                          meta={
+                            item.description ? (
                               <UserText lines={2} className="text-xs text-muted">
                                 {item.description}
                               </UserText>
-                            )}
-                          </span>
-                          {selected && (
-                            <span className="inline-flex shrink-0 items-center pt-0.5 text-brand-blue">
-                              <Check size={16} aria-hidden />
-                            </span>
-                          )}
-                        </Button>
+                            ) : undefined
+                          }
+                        />
                       );
                     })}
                   </div>

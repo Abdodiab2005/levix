@@ -3,7 +3,7 @@
     android:shape="rectangle">
     <solid android:color="@color/levix_panel" />
     <stroke
-        android:width="1dp"
+        android:width="@dimen/stroke_hairline"
         android:color="@color/levix_border" />
-    <corners android:radius="18dp" />
+    <corners android:radius="@dimen/radius_card" />
 </shape>

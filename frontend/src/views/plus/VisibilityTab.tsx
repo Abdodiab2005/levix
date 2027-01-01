@@ -1,23 +1,23 @@
 // file: frontend/src/views/plus/VisibilityTab.tsx
-import { EyeOff, RotateCcw } from "lucide-react";
+import { EyeOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import {
-  Button,
-  Card,
   Checkbox,
   CodeText,
-  EmptyState,
   Field,
   FormActions,
   Input,
   LoadingState,
+  Section,
   Select,
+  StatusText,
   Toggle,
   useDirtyForm,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import { fill } from "../../utils/fill";
+import { RetryError } from "../settings/RetryError";
 import { plusErrorCode, plusErrorMessage, plusGet, plusPut, withPlus } from "./plusApi";
 import { createWriteQueue } from "./plusUiLogic";
 import type { PlusVisibility } from "./types";
@@ -60,19 +60,10 @@ export function VisibilityTab({ onInactive }: { onInactive: () => void }) {
   if (loading && !visibility) return <LoadingState text={t("loading")} />;
   if (error && !visibility) {
     return (
-      <EmptyState
-        kind="error"
+      <RetryError
         icon={<EyeOff size={28} />}
-        description={error}
-        action={
-          <Button
-            variant="secondary"
-            icon={<RotateCcw size={16} />}
-            onClick={() => setReloadToken((value) => value + 1)}
-          >
-            {t("retry")}
-          </Button>
-        }
+        error={error}
+        onRetry={() => setReloadToken((value) => value + 1)}
       />
     );
   }
@@ -185,7 +176,7 @@ function VisibilityForm({
   }
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Section>
       <div className="flex flex-col gap-1.5">
         <Toggle
           checked={visibility.hideWatermark}
@@ -194,11 +185,7 @@ function VisibilityForm({
           description={t("plusVisibilityWatermarkHint")}
           onChange={(value) => void setWatermark(value)}
         />
-        {watermarkError && (
-          <p role="alert" className="text-xs text-danger">
-            {watermarkError}
-          </p>
-        )}
+        {watermarkError && <StatusText>{watermarkError}</StatusText>}
       </div>
 
       <form
@@ -240,12 +227,15 @@ function VisibilityForm({
         {form.draft.hideProgress === "selected" && (
           <Field
             label={t("plusVisibilityCommands")}
+            htmlFor="plus-visibility-search"
             description={`${fill(t("plusVisibilitySelectedCount"), {
               n: form.draft.commands.length,
               max: commands.length,
             })} · ${t("plusVisibilityCommandsHint")}`}
           >
             <Input
+              id="plus-visibility-search"
+              aria-describedby="plus-visibility-search-message"
               type="search"
               value={search}
               placeholder={t("plusMessagesSearch")}
@@ -277,6 +267,6 @@ function VisibilityForm({
           savedLabel={t("saved")}
         />
       </form>
-    </Card>
+    </Section>
   );
 }

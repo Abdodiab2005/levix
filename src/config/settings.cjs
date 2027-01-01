@@ -89,19 +89,6 @@ const SETTINGS = [
     label: "Max reply delay (ms)",
   },
   {
-    key: "command_parser",
-    type: "string",
-    default: "v2",
-    choices: ["v1", "v2"],
-    choiceLabels: {
-      v2: "v2 (newline between a command and its sub-command)",
-      v1: "v1 (previous parser)",
-    },
-    group: "general",
-    label: "Command parser",
-    hint: "v2 is the current parser. v1 is the previous one, kept for one release. Both still send through the reply router.",
-  },
-  {
     key: "reply_route",
     type: "string",
     default: "same_chat",

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_levix_mark_animatable">
+    <target
+        android:name="eye_left"
+        android:animation="@animator/anim_levix_blink" />
+    <target
+        android:name="eye_right"
+        android:animation="@animator/anim_levix_blink" />
+</animated-vector>

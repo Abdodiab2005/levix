@@ -197,14 +197,14 @@ distribution is worth a sentence rather than a shrug.
 
 ## Rust and WebAssembly
 
-`baileys-core` 0.6.1 is the Rust/WebAssembly Signal core that Baileys 7.3.1
+`baileys-core` 0.6.2 is the Rust/WebAssembly Signal core that Baileys 7.4.0
 runs on. It is MIT, and it ships its own
 `node_modules/baileys-core/THIRD_PARTY_LICENSES.md` with the full text for
 every crate it links, 4225 lines of it. That file travels with the package in
 the npm tarball and the Docker image; the SEA carries the two `.wasm` modules
 and this notice points at the package for the rest.
 
-`libsignal` 7.0.1 is MIT. Version 6.0.1, which Baileys 7.0.2 depended on, was
+`libsignal` 7.1.0 is MIT. Version 6.0.1, which Baileys 7.0.2 depended on, was
 GPL-3.0; nothing in this project depends on it any more.
 
 ## Asking about any of this

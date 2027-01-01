@@ -64,7 +64,7 @@ Approving the plan with these answers unblocks every step.
 | Risk | Handling |
 |---|---|
 | A 36 MB PDF job adds 216 MB of memory, too much for some phones | Android gets a lower input limit, set by a device test in step 4 |
-| Core's package test stops at 5 MB | Toolkit stays an npm dependency and is not copied into the package |
+| Core's package test stops at 6 MB (raised from 5 MB for the panel redesign) | Toolkit stays an npm dependency and is not copied into the package |
 | Moving 71 commands changes a reply by accident | Step 1 snapshots, and small batches |
 | `main` and `v6` drift apart | Merge `main` into `v6` after every 5.2.x release |
 | A live WhatsApp check needs a real account | Dedicated account and owner authorization before alpha.1. NOT RUN until then. |

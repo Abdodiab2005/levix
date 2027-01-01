@@ -31,7 +31,7 @@ export interface OverviewAttentionItem {
 }
 
 export interface OverviewQuickAction {
-  id: "connect" | "reaction" | "schedule" | "ai" | "backup";
+  id: "connect" | "reaction" | "ai" | "backup";
   labelKey: MessageKey;
   descKey: MessageKey;
   view: ViewTab;
@@ -259,7 +259,7 @@ export function buildAttentionItems(input: {
   return items;
 }
 
-// The account card owns the session action, so these never repeat it.
+// The account card owns the session action. Scheduling has a Home shortcut.
 export function buildQuickActions(): OverviewQuickAction[] {
   return [
     {
@@ -268,13 +268,6 @@ export function buildQuickActions(): OverviewQuickAction[] {
       descKey: "overviewQuickCreateReactionDesc",
       view: "reactions",
       hash: "#reactions",
-    },
-    {
-      id: "schedule",
-      labelKey: "overviewQuickAddSchedule",
-      descKey: "overviewQuickAddScheduleDesc",
-      view: "schedules",
-      hash: "#schedules",
     },
     {
       id: "ai",

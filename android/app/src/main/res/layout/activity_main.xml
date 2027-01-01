@@ -11,60 +11,58 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="20dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="40dp">
+        android:paddingStart="@dimen/screen_gutter"
+        android:paddingTop="@dimen/space_4"
+        android:paddingEnd="@dimen/screen_gutter"
+        android:paddingBottom="@dimen/space_8">
 
         <!-- Fixed brand/preferences positions in both languages; content below remains RTL. -->
         <LinearLayout
             android:id="@+id/mainHeader"
-            android:layoutDirection="ltr"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:layoutDirection="ltr"
+            android:minHeight="@dimen/touch_min"
             android:orientation="horizontal">
 
             <ImageView
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:id="@+id/headerBrandMark"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/ic_levix_mark" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginStart="@dimen/space_3"
+                android:layout_marginEnd="@dimen/space_2"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
                     android:id="@+id/title"
+                    style="@style/Widget.Levix.ScreenTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:fontFamily="sans-serif-medium"
-                    android:singleLine="true"
+                    android:gravity="start"
                     android:includeFontPadding="false"
-                    android:gravity="left"
-                    android:textDirection="locale"
+                    android:maxLines="1"
                     android:text="@string/app_name"
-                    android:textColor="@color/levix_text"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                    android:textDirection="locale" />
 
                 <TextView
+                    style="@style/Widget.Levix.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:singleLine="true"
+                    android:gravity="start"
                     android:includeFontPadding="false"
-                    android:gravity="left"
-                    android:textDirection="locale"
+                    android:maxLines="1"
                     android:text="@string/brand_tagline"
-                    android:textColor="@color/levix_text_muted"
-                    android:textSize="@dimen/home_caption" />
+                    android:textDirection="locale" />
             </LinearLayout>
 
             <androidx.appcompat.widget.AppCompatImageButton
@@ -76,68 +74,58 @@
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/headerThemeControl"
                 style="@style/Widget.Levix.HeaderIconButton"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="@dimen/space_1"
                 android:contentDescription="@string/action_switch_theme"
                 android:src="@drawable/ic_sun" />
         </LinearLayout>
 
-        <!-- Hero Overview Card (Centered Text Layout) -->
+        <!-- Hero Overview Card (C · Today opening composition, 24dp radius) -->
         <LinearLayout
+            style="@style/Widget.Levix.Card.Hero"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_card_raised"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:layout_marginTop="@dimen/space_4">
 
             <TextView
+                style="@style/Widget.Levix.Eyebrow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="?attr/fontFamily"
                 android:gravity="center"
-                android:letterSpacing="0.08"
-                android:text="@string/hero_eyebrow"
-                android:textColor="@color/levix_cyan"
-                android:textSize="@dimen/home_eyebrow"
-                android:textStyle="bold" />
+                android:text="@string/hero_eyebrow" />
 
             <TextView
+                android:id="@+id/homeTitle"
+                style="@style/Widget.Levix.HeroTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:ellipsize="end"
-                android:fontFamily="?attr/fontFamily"
-                android:gravity="center"
-                android:lineSpacingMultiplier="1.2"
-                android:id="@+id/homeTitle"
+                android:layout_marginTop="@dimen/space_2"
+                android:accessibilityHeading="true"
                 android:accessibilityLiveRegion="polite"
-                android:text="@string/hero_title"
-                android:textColor="@color/levix_text"
-                android:textSize="@dimen/home_title"
-                android:textStyle="bold" />
+                android:gravity="center"
+                android:text="@string/hero_title" />
 
             <!-- Only the stopped state owns the large start interaction. -->
             <FrameLayout
                 android:id="@+id/startCircleContainer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp">
+                android:layout_marginTop="@dimen/space_5">
 
                 <LinearLayout
                     android:id="@+id/btnPrimaryAction"
-                    android:layout_width="192dp"
-                    android:layout_height="192dp"
+                    android:layout_width="184dp"
+                    android:layout_height="184dp"
                     android:background="@drawable/bg_btn_start_circle"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:orientation="vertical">
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_4">
 
                     <ImageView
                         android:id="@+id/primaryActionIcon"
-                        android:layout_width="52dp"
-                        android:layout_height="52dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_power" />
@@ -146,103 +134,86 @@
                         android:id="@+id/primaryActionLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_marginTop="8dp"
-                        android:layout_marginEnd="12dp"
+                        android:layout_marginTop="@dimen/space_2"
                         android:fontFamily="?attr/fontFamily"
                         android:gravity="center"
                         android:text="@string/btn_start_host"
-                        android:textColor="@color/levix_on_gradient"
+                        android:textColor="@color/levix_on_solid"
                         android:textSize="@dimen/home_action"
                         android:textStyle="bold" />
                 </LinearLayout>
-
             </FrameLayout>
 
             <ProgressBar
                 android:id="@+id/homeProgress"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_marginTop="12dp"
-                android:indeterminateTint="@color/levix_cyan"
+                android:layout_marginTop="@dimen/space_4"
                 android:importantForAccessibility="no"
+                android:indeterminateTint="@color/levix_cyan"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/activationSteps"
+                style="@style/Widget.Levix.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="@dimen/space_3"
                 android:gravity="center"
                 android:textColor="@color/levix_cyan"
-                android:textSize="@dimen/home_body" />
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/heroSubtitleText"
+                style="@style/Widget.Levix.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="@dimen/space_2"
                 android:gravity="center"
-                android:lineSpacingMultiplier="1.2"
-                android:text="@string/hero_subtitle_stopped"
-                android:textColor="@color/levix_text_muted"
-                android:textSize="@dimen/home_body" />
+                android:text="@string/hero_subtitle_stopped" />
 
-            <!-- Secondary Action: the control panel. -->
+            <!-- Primary Action once engine is running: Connect WhatsApp / Open Control Panel. -->
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/panelButton"
+                style="@style/Widget.Levix.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_home_primary"
-                app:backgroundTint="@null"
+                android:layout_marginTop="@dimen/space_4"
                 android:drawableStart="@drawable/ic_open_panel"
-                android:drawablePadding="8dp"
+                android:drawablePadding="@dimen/space_2"
                 android:enabled="false"
-                android:fontFamily="?attr/fontFamily"
-                android:gravity="center"
-                android:minHeight="48dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
                 android:text="@string/btn_open_panel"
-                android:textAllCaps="false"
-                android:textColor="@color/home_primary_text"
-                android:textSize="@dimen/home_body"
+                app:backgroundTint="@null"
                 app:drawableTint="@color/home_primary_text" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnStopCorner"
+                style="@style/Widget.Levix.Button.Ghost.Danger"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:minHeight="48dp"
-                android:background="?attr/selectableItemBackground"
+                android:layout_marginTop="@dimen/space_2"
                 android:text="@string/btn_stop_host"
-                android:textAllCaps="false"
-                android:textColor="@color/levix_danger"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:backgroundTint="@null" />
 
             <TextView
                 android:id="@+id/statusHint"
+                style="@style/Widget.Levix.Caption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/space_2"
                 android:gravity="center"
                 android:textColor="@color/levix_warn"
-                android:textSize="@dimen/home_caption"
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Battery Guard. Sits directly under the header because a restricted
-             battery is the one thing that silently kills a 24/7 assistant. -->
+        <!-- Battery Guard: sits below hero because battery restriction silently kills 24/7 operation. -->
         <LinearLayout
             android:id="@+id/cardBattery"
+            style="@style/Widget.Levix.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_card_panel"
-            android:orientation="vertical"
-            android:padding="16dp">
+            android:layout_marginTop="@dimen/space_4">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -261,119 +232,90 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="@dimen/space_3"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
+                        style="@style/Widget.Levix.CardTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:breakStrategy="simple"
-                        android:fontFamily="?attr/fontFamily"
                         android:hyphenationFrequency="none"
-                        android:text="@string/card_battery_title"
-                        android:textColor="@color/levix_text"
-                        android:textSize="@dimen/home_card_title"
-                        android:textStyle="bold" />
+                        android:text="@string/card_battery_title" />
 
                     <TextView
                         android:id="@+id/batteryBadge"
+                        style="@style/Widget.Levix.Badge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="start"
-                        android:layout_marginTop="4dp"
-                        android:background="@drawable/bg_badge_subtle"
-                        android:fontFamily="?attr/fontFamily"
-                        android:paddingStart="8dp"
-                        android:paddingTop="3dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="3dp"
-                        android:singleLine="true"
+                        android:layout_marginTop="@dimen/space_1"
                         android:text="@string/status_checking"
-                        android:textColor="@color/levix_warn"
-                        android:textSize="@dimen/home_badge"
-                        android:textStyle="bold" />
+                        android:textColor="@color/levix_warn" />
 
                     <TextView
                         android:id="@+id/batteryHint"
+                        style="@style/Widget.Levix.Caption"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="@dimen/space_2"
                         android:breakStrategy="simple"
-                        android:ellipsize="end"
                         android:hyphenationFrequency="none"
-                        android:text="@string/battery_hint"
-                        android:textColor="@color/levix_text_muted"
-                        android:textSize="@dimen/home_caption" />
+                        android:text="@string/battery_hint" />
                 </LinearLayout>
             </LinearLayout>
 
-            <Button
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/batteryButton"
+                style="@style/Widget.Levix.Button.Warn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_btn_warn_solid"
-                app:backgroundTint="@null"
+                android:layout_marginTop="@dimen/space_3"
                 android:drawableStart="@drawable/ic_card_battery"
-                android:drawablePadding="8dp"
-                android:fontFamily="?attr/fontFamily"
-                android:gravity="center"
-                android:minHeight="48dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
+                android:drawablePadding="@dimen/space_2"
                 android:text="@string/btn_battery"
-                android:textAllCaps="false"
-                android:textColor="@color/levix_bg"
-                android:textSize="@dimen/home_body"
-                android:textStyle="bold"
                 android:visibility="gone"
-                app:drawableTint="@color/levix_bg" />
+                app:backgroundTint="@null"
+                app:drawableTint="@color/levix_on_warn" />
         </LinearLayout>
 
-        <!-- Section: Status Overview Header (Logical Start-aligned) -->
+        <!-- Section: Status Overview -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="@dimen/space_6"
             android:orientation="vertical">
 
             <TextView
+                style="@style/Widget.Levix.SectionTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="?attr/fontFamily"
-                android:text="@string/section_overview"
-                android:textColor="@color/levix_text"
-                android:textSize="@dimen/home_section_title"
-                android:textStyle="bold" />
+                android:accessibilityHeading="true"
+                android:text="@string/section_overview" />
 
             <TextView
+                style="@style/Widget.Levix.Caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/section_overview_sub"
-                android:textColor="@color/levix_text_muted"
-                android:textSize="@dimen/home_caption" />
+                android:layout_marginTop="2dp"
+                android:text="@string/section_overview_sub" />
         </LinearLayout>
 
-        <!-- Compact status cards: each icon shares the title row. -->
+        <!-- Status cards -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="@dimen/space_3"
             android:orientation="vertical">
 
             <!-- Tile 1: WhatsApp -->
             <LinearLayout
                 android:id="@+id/cardWhatsApp"
+                style="@style/Widget.Levix.Card.Interactive"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_card_panel"
-                android:clickable="true"
-                android:focusable="true"
-                android:contentDescription="@string/action_show_whatsapp_status"
-                android:foreground="?attr/selectableItemBackground"
-                android:orientation="vertical"
-                android:padding="14dp">
+                android:contentDescription="@string/action_show_whatsapp_status">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -382,75 +324,52 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="@dimen/icon_inline_size"
+                        android:layout_height="@dimen/icon_inline_size"
                         android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_card_whatsapp" />
 
                     <TextView
+                        style="@style/Widget.Levix.CardTitle"
                         android:layout_width="0dp"
-                        android:layout_weight="1"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
-                        android:fontFamily="?attr/fontFamily"
-                        android:singleLine="false"
-                        android:text="@string/card_whatsapp_title"
-                        android:textColor="@color/levix_text"
-                        android:textSize="@dimen/home_card_title"
-                        android:textStyle="bold" />
+                        android:layout_marginStart="@dimen/space_2"
+                        android:layout_marginEnd="@dimen/space_2"
+                        android:layout_weight="1"
+                        android:text="@string/card_whatsapp_title" />
 
                     <TextView
                         android:id="@+id/whatsAppBadge"
+                        style="@style/Widget.Levix.Badge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_badge_subtle"
-                        android:fontFamily="?attr/fontFamily"
-                        android:paddingStart="6dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="6dp"
-                        android:paddingBottom="2dp"
-                        android:singleLine="true"
-                        android:maxWidth="104dp"
-                        android:ellipsize="end"
-                        android:text="@string/status_offline"
-                        android:textColor="@color/levix_text_muted"
-                        android:textSize="@dimen/home_badge"
-                        android:textStyle="bold" />
+                        android:maxWidth="116dp"
+                        android:text="@string/status_offline" />
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:layout_marginStart="4dp"
-                        android:src="@drawable/ic_chevron_right"
-                        android:importantForAccessibility="no"
-                        app:tint="@color/levix_text_muted" />
+                        style="@style/Widget.Levix.Chevron"
+                        android:layout_marginStart="@dimen/space_1" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/whatsAppDetailText"
+                    style="@style/Widget.Levix.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="@dimen/space_2"
                     android:ellipsize="end"
-                    android:lineSpacingMultiplier="1.15"
                     android:maxLines="4"
-                    android:singleLine="false"
-                    android:text="@string/card_whatsapp_desc_offline"
-                    android:textColor="@color/levix_text_muted"
-                    android:textSize="@dimen/home_caption" />
+                    android:text="@string/card_whatsapp_desc_offline" />
             </LinearLayout>
 
             <!-- Tile 2: Bot Engine -->
             <LinearLayout
                 android:id="@+id/cardEngine"
+                style="@style/Widget.Levix.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_card_panel"
-                android:orientation="vertical"
-                android:padding="14dp">
+                android:layout_marginTop="@dimen/space_3">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -459,127 +378,94 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="@dimen/icon_inline_size"
+                        android:layout_height="@dimen/icon_inline_size"
                         android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_card_engine" />
 
                     <TextView
+                        style="@style/Widget.Levix.CardTitle"
                         android:layout_width="0dp"
-                        android:layout_weight="1"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
-                        android:fontFamily="?attr/fontFamily"
-                        android:singleLine="false"
-                        android:text="@string/card_engine_title"
-                        android:textColor="@color/levix_text"
-                        android:textSize="@dimen/home_card_title"
-                        android:textStyle="bold" />
+                        android:layout_marginStart="@dimen/space_2"
+                        android:layout_marginEnd="@dimen/space_2"
+                        android:layout_weight="1"
+                        android:text="@string/card_engine_title" />
 
                     <TextView
                         android:id="@+id/engineBadge"
+                        style="@style/Widget.Levix.Badge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_badge_subtle"
-                        android:fontFamily="?attr/fontFamily"
-                        android:paddingStart="6dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="6dp"
-                        android:paddingBottom="2dp"
-                        android:singleLine="true"
-                        android:maxWidth="104dp"
-                        android:ellipsize="end"
-                        android:text="@string/status_stopped"
-                        android:textColor="@color/levix_text_muted"
-                        android:textSize="@dimen/home_badge"
-                        android:textStyle="bold" />
+                        android:maxWidth="116dp"
+                        android:text="@string/status_stopped" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/engineDetailText"
+                    style="@style/Widget.Levix.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="@dimen/space_2"
                     android:ellipsize="end"
-                    android:lineSpacingMultiplier="1.15"
-                    android:maxLines="2"
-                    android:text="@string/card_engine_desc_stopped"
-                    android:textColor="@color/levix_text_muted"
-                    android:textSize="@dimen/home_caption" />
+                    android:maxLines="3"
+                    android:text="@string/card_engine_desc_stopped" />
             </LinearLayout>
         </LinearLayout>
 
         <!-- Media Hub -->
         <LinearLayout
             android:id="@+id/cardMediaHub"
+            style="@style/Widget.Levix.Card.Row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card_panel"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:minHeight="72dp"
-            android:orientation="horizontal"
-            android:padding="16dp">
+            android:layout_marginTop="@dimen/space_4">
+
             <ImageView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                style="@style/Widget.Levix.IconTile"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_card_media" />
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginStart="@dimen/space_3"
+                android:layout_marginEnd="@dimen/space_2"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
                 <TextView
+                    style="@style/Widget.Levix.CardTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/media_hub_title"
-                    android:textColor="@color/levix_text"
-                    android:textSize="@dimen/home_section_title"
-                    android:textStyle="bold" />
+                    android:text="@string/media_hub_title" />
+
                 <TextView
+                    style="@style/Widget.Levix.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
-                    android:singleLine="true"
-                    android:text="@string/media_hub_subtitle"
-                    android:textColor="@color/levix_text_muted"
-                    android:textSize="@dimen/home_caption" />
+                    android:maxLines="2"
+                    android:text="@string/media_hub_subtitle" />
             </LinearLayout>
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_chevron_right"
-                app:tint="@color/levix_text_muted" />
+
+            <ImageView style="@style/Widget.Levix.Chevron" />
         </LinearLayout>
 
-        <!-- Diagnostics: the whole card opens the actions sheet. -->
+        <!-- Diagnostics -->
         <LinearLayout
             android:id="@+id/cardDiagnostics"
+            style="@style/Widget.Levix.Card.Row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card_panel"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="16dp">
+            android:layout_marginTop="@dimen/space_3">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                style="@style/Widget.Levix.IconTile"
+                android:background="@drawable/bg_icon_tile_neutral"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_terminal" />
@@ -587,75 +473,67 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginStart="@dimen/space_3"
+                android:layout_marginEnd="@dimen/space_2"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    style="@style/Widget.Levix.CardTitle"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="?attr/fontFamily"
-                    android:text="@string/section_diagnostics_short"
-                    android:textColor="@color/levix_text"
-                    android:textSize="@dimen/home_card_title"
-                    android:textStyle="bold" />
+                    android:text="@string/section_diagnostics_short" />
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    style="@style/Widget.Levix.Caption"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="@string/diagnostics_panel_hint"
-                    android:textColor="@color/levix_text_muted"
-                    android:textSize="@dimen/home_eyebrow" />
+                    android:text="@string/diagnostics_panel_hint" />
             </LinearLayout>
 
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_chevron_right"
-                app:tint="@color/levix_text_muted" />
+            <ImageView style="@style/Widget.Levix.Chevron" />
         </LinearLayout>
+
+        <!-- Replay Guided Tour -->
         <LinearLayout
             android:id="@+id/cardShowGuide"
+            style="@style/Widget.Levix.Card.Row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_card_panel"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="14dp">
+            android:layout_marginTop="@dimen/space_3">
+
             <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                style="@style/Widget.Levix.IconTile"
+                android:background="@drawable/bg_icon_tile_neutral"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
+                android:padding="8dp"
                 android:src="@drawable/ic_levix_mark" />
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="@dimen/space_3"
+                android:layout_marginEnd="@dimen/space_2"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
                 <TextView
+                    style="@style/Widget.Levix.CardTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/guide_again_title"
-                    android:textColor="@color/levix_text"
-                    android:textSize="@dimen/home_action"
-                    android:textStyle="bold" />
+                    android:text="@string/guide_again_title" />
+
                 <TextView
+                    style="@style/Widget.Levix.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="@string/guide_again_sub"
-                    android:textColor="@color/levix_text_muted"
-                    android:textSize="@dimen/home_eyebrow" />
+                    android:text="@string/guide_again_sub" />
             </LinearLayout>
+
+            <ImageView style="@style/Widget.Levix.Chevron" />
         </LinearLayout>
 
     </LinearLayout>

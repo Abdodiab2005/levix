@@ -321,7 +321,7 @@ section("the account card masks the phone by default with CodeText and uses show
   ok("the status is a dot with no visible word", !accountCard.includes("<StatusPill"));
   ok(
     "the dot sits at the end of the name row, not on a line of its own",
-    /justify-between[\s\S]{0,400}\{statusDot\}/.test(accountCard) &&
+    /items-center gap-2[\s\S]{0,400}\{statusDot\}/.test(accountCard) &&
       !accountCard.includes("statusLine") &&
       !accountCard.includes("stateIcon"),
   );

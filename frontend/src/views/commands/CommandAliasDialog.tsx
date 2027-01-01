@@ -1,10 +1,10 @@
 // file: frontend/src/views/commands/CommandAliasDialog.tsx
 
-import { Plus, Tag } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useToast } from "../../components/Toasts";
-import { Button, CodeText, Dialog, Field, Input } from "../../components/ui";
+import { Button, CodeText, Dialog, DialogActions, Field, Input } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { CommandItem } from "../../types";
 import { AliasToken } from "./AliasToken";
@@ -86,63 +86,52 @@ export function CommandAliasDialog({
         )
       }
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t("cancel")}
-          </Button>
-          <Button variant="primary" onClick={saveAliases} loading={saving}>
-            {saving ? t("saving") : t("save")}
-          </Button>
-        </>
+        <DialogActions
+          cancelLabel={t("cancel")}
+          onCancel={onClose}
+          confirmLabel={saving ? t("saving") : t("save")}
+          onConfirm={saveAliases}
+          loading={saving}
+        />
       }
     >
       <div className="flex flex-col gap-4 py-1">
-        <p className="text-xs text-muted sm:text-sm">{t("aliasesHelp")}</p>
+        <p className="text-sm text-muted">{t("aliasesHelp")}</p>
 
-        <div className="space-y-1.5">
-          <span className="block text-xs font-bold text-muted">{t("thAliases")}</span>
-          <div className="flex min-h-[42px] flex-wrap items-center gap-2 rounded-xl border border-line bg-panel-raised p-2">
+        <Field label={t("thAliases")}>
+          <div className="flex flex-wrap items-center gap-2">
             {tempAliases.length > 0 ? (
               tempAliases.map((alias) => (
                 <AliasToken
                   key={alias}
                   alias={alias}
                   prefix={prefix}
-                  removeLabel={t("delete")}
                   onRemove={() => removeAlias(alias)}
                 />
               ))
             ) : (
-              <span className="px-1 text-xs text-faint">{t("noAliases")}</span>
+              <span className="text-sm text-muted">{t("noAliases")}</span>
             )}
           </div>
-        </div>
+        </Field>
 
         <Field label={t("addAlias")} htmlFor="new-alias-input">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Tag size={16} className="pointer-events-none absolute start-3 top-3 text-muted" />
-              <Input
-                id="new-alias-input"
-                type="text"
-                value={newAliasText}
-                onChange={(event) => setNewAliasText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addAlias();
-                  }
-                }}
-                placeholder={t("newAliasPlaceholder")}
-                className="ps-10"
-              />
-            </div>
-            <Button
-              variant="secondary"
-              icon={<Plus size={16} />}
-              onClick={addAlias}
-              className="shrink-0"
-            >
+            <Input
+              id="new-alias-input"
+              type="text"
+              value={newAliasText}
+              onChange={(event) => setNewAliasText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addAlias();
+                }
+              }}
+              placeholder={t("newAliasPlaceholder")}
+              className="min-w-0 flex-1"
+            />
+            <Button variant="secondary" icon={<Plus size={16} />} onClick={addAlias}>
               {t("add")}
             </Button>
           </div>

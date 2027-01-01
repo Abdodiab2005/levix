@@ -7,18 +7,18 @@
                 <shape android:shape="rectangle">
                     <solid android:color="@color/levix_bg_soft" />
                     <stroke
-                        android:width="1dp"
+                        android:width="@dimen/stroke_hairline"
                         android:color="@color/levix_border" />
-                    <corners android:radius="14dp" />
+                    <corners android:radius="@dimen/radius_control" />
                 </shape>
             </item>
             <item>
                 <shape android:shape="rectangle">
                     <solid android:color="@color/btn_disabled_bg" />
                     <stroke
-                        android:width="1dp"
+                        android:width="@dimen/stroke_hairline"
                         android:color="@color/btn_disabled_border" />
-                    <corners android:radius="14dp" />
+                    <corners android:radius="@dimen/radius_control" />
                 </shape>
             </item>
         </selector>

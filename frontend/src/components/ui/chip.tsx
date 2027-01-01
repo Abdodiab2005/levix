@@ -149,7 +149,7 @@ export const ChipInput = forwardRef<HTMLInputElement, ChipInputProps>(function C
       <div
         className={cn(
           inputClass,
-          "flex h-auto flex-wrap items-center gap-1.5 py-1.5 focus-within:ring-2 focus-within:ring-brand-blue/50",
+          "flex h-auto flex-wrap items-center gap-1.5 py-1.5 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-cyan",
         )}
       >
         {value.map((token) => (
@@ -180,7 +180,7 @@ export const ChipInput = forwardRef<HTMLInputElement, ChipInputProps>(function C
           aria-label={ariaLabel}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          className="min-h-10 min-w-24 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
+          className="min-w-24 flex-1 md:min-h-9 border-0 bg-transparent px-1 focus-visible:outline-none"
           onChange={(event) => {
             const next = event.target.value;
             if (/[,،\n\r]/.test(next)) {

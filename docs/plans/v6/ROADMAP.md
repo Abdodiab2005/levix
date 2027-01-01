@@ -6,8 +6,8 @@ Target: roughly four weeks of development, not a delivery promise. v5.2.x stable
 |---|---|---|
 | A0 — Planning and feasibility | Week 1 start | Source inventory Core/Plus/Toolbay/Relay at exact SHAs, architecture debate, ADRs, capability/tier matrix, policy/licence/platform feasibility, test/rollback baselines, vertical-slice plan |
 | A1 — Core foundation | Week 1 | Registry, context, channel contracts, authorization/entitlement/approval gateway, jobs and storage seams, compatibility adapters; one PDF or equivalent thin vertical slice; tests prove no bypass |
-| A2 — Tools and artifact verticals | Week 2 | Shared package, local media resolver, prioritized PDF/document/data/media tools, AI structured file generation, workspace and app links; packaging and malicious-input tests |
-| A3 — Channels and interactivity | Week 2–3 | Telegram token/users/groups/settings, interactive callback contract + fallback, manual transfers and relay basics, end-to-end tests in both channels |
+| A2 — Tools and artifact verticals | Week 2 | Shared package, local media resolver, prioritized PDF/document/data/media tools, AI structured file generation, workspace and app links, [data pages](DATA-PAGES.md) for files; packaging and malicious-input tests |
+| A3 — Channels and interactivity | Week 2–3 | Telegram token/users/groups/settings, [interactive callback contract + fallback](CHANNELS-WORKFLOWS.md#interactive-messages), manual transfers and relay basics, end-to-end tests in both channels |
 | A4 — Extensions and MCP | Week 3 | SDK v2, private Plus adapter, public registry/client, vetted install, paid local upload with safe compatible formats, remote MCP discovery/permissions; proven distribution and no quota bypass |
 | A5 — Workflows and AI | Week 3–4 | compact builder, graph validation, durable schedule, sharing/import/backup, approved delivery, BYOK tasks, in-app managed chatbot only if distribution/consent/allowance gates resolved |
 | A6 — Product UX & integration | Week 4 | notification/activity/approval centers, compact visual polish, review/Plus prompt, migration and full platform gates; basic opt-in knowledge/index if ready |

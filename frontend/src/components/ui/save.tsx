@@ -14,6 +14,7 @@ import {
 import { cn } from "../../utils/cn";
 import { useI18n } from "../../context/I18nContext";
 import { Button, IconButton } from "./button";
+import { StatusText } from "./feedback";
 import { Field } from "./field";
 
 const SAVED_FLASH_MS = 1500;
@@ -245,13 +246,11 @@ export function FormActions({
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <div className="min-w-0 flex-1">
         {error ? (
-          <p role="alert" className="text-xs text-danger">
-            {error}
-          </p>
+          <StatusText>{error}</StatusText>
         ) : dirty ? (
-          <p className="text-xs text-warn">{unsavedLabel}</p>
+          <StatusText tone="warn">{unsavedLabel}</StatusText>
         ) : justSaved && savedLabel ? (
-          <p className="text-xs text-ok">{savedLabel}</p>
+          <StatusText tone="ok">{savedLabel}</StatusText>
         ) : null}
       </div>
       <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={onDiscard}>

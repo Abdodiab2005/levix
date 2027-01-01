@@ -19,6 +19,7 @@ import {
   Select,
   Skeleton,
   Toolbar,
+  UserText,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { AutoDeleteLogEntry, AutoDeleteRule } from "../../types";
@@ -129,8 +130,9 @@ export const CopiesPanel: React.FC<CopiesPanelProps> = ({
           activeCount={ruleId ? 1 : 0}
           onReset={() => onRuleIdChange("")}
         >
-          <Field label={t("filterByRule")}>
+          <Field label={t("filterByRule")} htmlFor="copies-rule-filter">
             <Select
+              id="copies-rule-filter"
               aria-label={t("filterByRule")}
               value={ruleId}
               onChange={(event) => onRuleIdChange(event.target.value)}
@@ -219,25 +221,32 @@ export const CopiesPanel: React.FC<CopiesPanelProps> = ({
                 <Card key={entry.id} className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-faint">{t("copyChat")}</p>
-                      <p
+                      <p className="text-xs font-bold text-faint">{t("copyChat")}</p>
+                      <UserText
+                        as="p"
+                        lines={1}
                         dir={peerDir(entry.chatJid, names)}
-                        className="truncate text-sm font-semibold"
+                        className="text-sm font-semibold"
                       >
                         {chat}
-                      </p>
+                      </UserText>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-faint">{t("copySender")}</p>
-                      <p dir={peerDir(entry.sender, names)} className="truncate text-sm">
+                      <p className="text-xs font-bold text-faint">{t("copySender")}</p>
+                      <UserText
+                        as="p"
+                        lines={1}
+                        dir={peerDir(entry.sender, names)}
+                        className="text-sm"
+                      >
                         {sender}
-                      </p>
+                      </UserText>
                     </div>
                     <RelativeTime value={entry.createdAt} className="ms-auto text-xs text-muted" />
                   </div>
-                  <p dir="auto" className="whitespace-pre-wrap break-words text-sm text-text-main">
+                  <UserText as="p" className="whitespace-pre-wrap text-sm text-text-main">
                     {entry.text || "—"}
-                  </p>
+                  </UserText>
                   <div className="flex flex-wrap gap-1.5">
                     <Badge>{mediaLabel(entry.mediaType)}</Badge>
                     <Badge tone={entry.mode === "revoke" ? "info" : "neutral"}>{modeLabel}</Badge>

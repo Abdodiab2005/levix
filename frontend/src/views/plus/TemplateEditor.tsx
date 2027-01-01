@@ -4,10 +4,10 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import {
   Badge,
-  Button,
   CodeText,
   ConfirmDialog,
   Dialog,
+  DialogActions,
   Disclosure,
   Field,
   MenuItem,
@@ -15,6 +15,7 @@ import {
   OverflowMenu,
   SegmentedControl,
   Select,
+  StatusText,
   Textarea,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
@@ -28,6 +29,7 @@ import {
 import { plusDelete, plusErrorCode, plusErrorMessage, plusGet, plusPut } from "./plusApi";
 import { getDraftText, substitutePlaceholders } from "./plusUiLogic";
 import {
+  isPlusLocale,
   LOCALE_NAMES,
   PLUS_LIMITS,
   PLUS_LOCALES,
@@ -36,7 +38,6 @@ import {
   type PlusTemplateMode,
   type PlusTemplateOverride,
   type PlusTemplateSave,
-  isPlusLocale,
 } from "./types";
 
 const MODES: PlusTemplateMode[] = ["auto", "original"];
@@ -321,12 +322,13 @@ export function TemplateEditor({
                 {t("plusResetDefault")}
               </MenuItem>
             </OverflowMenu>
-            <Button variant="secondary" onClick={onClose} disabled={saving}>
-              {t("cancel")}
-            </Button>
-            <Button variant="primary" type="submit" form="plus-template-form" loading={saving}>
-              {t("save")}
-            </Button>
+            <DialogActions
+              cancelLabel={t("cancel")}
+              onCancel={onClose}
+              confirmLabel={t("save")}
+              form="plus-template-form"
+              loading={saving}
+            />
           </>
         }
       >
@@ -335,16 +337,8 @@ export function TemplateEditor({
           className="flex flex-col gap-4"
           onSubmit={(event) => void save(event)}
         >
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          {warn && (
-            <p role="status" className="text-sm text-warn">
-              {warn}
-            </p>
-          )}
+          {error && <StatusText>{error}</StatusText>}
+          {warn && <StatusText tone="warn">{warn}</StatusText>}
           <Field
             label={t("plusMessagesMode")}
             description={mode === "auto" ? t("plusModeAutoHint") : t("plusModeOriginalHint")}
@@ -376,8 +370,7 @@ export function TemplateEditor({
               ))}
             </Select>
           </Field>
-          <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-bold text-text-main">{t("plusMessagesDefault")}</p>
+          <Field label={t("plusMessagesDefault")}>
             <div dir="auto" className="whitespace-pre-wrap break-words text-sm text-text-main">
               {defaultText ? (
                 <TemplateBody text={defaultText} />
@@ -385,7 +378,7 @@ export function TemplateEditor({
                 <span className="text-muted">{t("plusMessagesNoPreview")}</span>
               )}
             </div>
-          </div>
+          </Field>
           <Field label={t("plusSourceText")} htmlFor="plus-template-text" description={countLabel}>
             <Textarea
               id="plus-template-text"
@@ -398,8 +391,7 @@ export function TemplateEditor({
               }}
             />
           </Field>
-          <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-bold text-text-main">{t("plusMessagesPlaceholders")}</p>
+          <Field label={t("plusMessagesPlaceholders")}>
             {allowed.length === 0 ? (
               <p className="text-xs text-muted">{t("plusMessagesNoPlaceholders")}</p>
             ) : (
@@ -412,9 +404,8 @@ export function TemplateEditor({
                 ))}
               </ul>
             )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-bold text-text-main">{t("plusMessagesPreview")}</p>
+          </Field>
+          <Field label={t("plusMessagesPreview")}>
             <div
               dir="auto"
               className="whitespace-pre-wrap break-words rounded-xl border border-line bg-panel-raised/50 p-3 text-sm text-text-main"
@@ -427,11 +418,11 @@ export function TemplateEditor({
                 substitutePlaceholders(preview ?? localPreview)
               )}
             </div>
-          </div>
+          </Field>
           {failed.length > 0 && (
-            <p className="text-sm text-warn">
+            <StatusText tone="warn">
               {t("plusFailedTitle")} <span dir="auto">{failedNames}</span>
-            </p>
+            </StatusText>
           )}
           <Disclosure
             summary={<span className="text-sm font-semibold">{t("plusManualTitle")}</span>}

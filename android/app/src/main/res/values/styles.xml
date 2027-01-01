@@ -1,63 +1,415 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Reusable text styles for the native bottom sheets. Named (not inline)
-         so another screen can inherit from them instead of copying attributes. -->
+    <!-- C · Today component, typography, shape and surface styles.
+         Screens compose these styles instead of repeating attributes inline. -->
 
-    <style name="Widget.Levix.SheetEyebrow" parent="Widget.AppCompat.TextView">
-        <item name="android:fontFamily">?attr/fontFamily</item>
-        <item name="android:textAllCaps">true</item>
-        <item name="android:textColor">@color/levix_cyan</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.08</item>
+    <!-- Shapes -->
+    <style name="ShapeAppearance.Levix.Control" parent="ShapeAppearance.Material3.Corner.Medium">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_control</item>
     </style>
 
-    <style name="Widget.Levix.SheetTitle" parent="Widget.AppCompat.TextView">
+    <style name="ShapeAppearance.Levix.Card" parent="ShapeAppearance.Material3.Corner.Large">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_card</item>
+    </style>
+
+    <style name="ShapeAppearance.Levix.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_dialog</item>
+    </style>
+
+    <style name="ShapeAppearance.Levix.BottomSheet" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/radius_dialog</item>
+        <item name="cornerSizeTopRight">@dimen/radius_dialog</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <!-- Typography -->
+    <!-- Styles named Widget.Levix.X without a parent inherit this one. -->
+    <style name="Widget.Levix" parent="" />
+
+    <style name="Widget.Levix.Eyebrow" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text_faint</item>
+        <item name="android:textSize">@dimen/home_eyebrow</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.04</item>
+    </style>
+
+    <style name="Widget.Levix.SheetEyebrow" parent="Widget.Levix.Eyebrow" />
+
+    <style name="Widget.Levix.HeroTitle" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text</item>
+        <item name="android:textSize">@dimen/home_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+    </style>
+
+    <style name="Widget.Levix.ScreenTitle" parent="Widget.AppCompat.TextView">
         <item name="android:fontFamily">?attr/fontFamily</item>
         <item name="android:textColor">@color/levix_text</item>
         <item name="android:textSize">@dimen/sheet_title_size</item>
         <item name="android:textStyle">bold</item>
     </style>
 
-    <style name="Widget.Levix.SheetBody" parent="Widget.AppCompat.TextView">
+    <style name="Widget.Levix.SheetTitle" parent="Widget.Levix.ScreenTitle">
+        <item name="android:lineSpacingMultiplier">1.2</item>
+    </style>
+
+    <style name="Widget.Levix.SectionTitle" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text</item>
+        <item name="android:textSize">@dimen/home_section_title</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.CardTitle" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text</item>
+        <item name="android:textSize">@dimen/home_card_title</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.Body" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
         <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_body</item>
+        <item name="android:lineSpacingMultiplier">1.35</item>
+    </style>
+
+    <style name="Widget.Levix.SheetBody" parent="Widget.Levix.Body">
         <item name="android:textSize">@dimen/sheet_body_size</item>
+    </style>
+
+    <style name="Widget.Levix.Caption" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_caption</item>
         <item name="android:lineSpacingMultiplier">1.25</item>
     </style>
 
     <style name="Widget.Levix.DetailLabel" parent="Widget.AppCompat.TextView">
-        <item name="android:textColor">@color/levix_text_faint</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_caption</item>
     </style>
 
     <style name="Widget.Levix.DetailValue" parent="Widget.AppCompat.TextView">
         <item name="android:fontFamily">?attr/fontFamily</item>
         <item name="android:textColor">@color/levix_text</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">@dimen/home_caption</item>
         <item name="android:textStyle">bold</item>
     </style>
 
     <style name="Widget.Levix.DetailValue.Danger" parent="Widget.Levix.DetailValue">
         <item name="android:textColor">@color/levix_danger</item>
     </style>
+
+    <!-- Status Pills & Badges -->
+    <style name="Widget.Levix.Badge" parent="Widget.AppCompat.TextView">
+        <item name="android:background">@drawable/bg_badge_subtle</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingBottom">3dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_badge</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Cards & Surfaces -->
+    <style name="Widget.Levix.Card">
+        <item name="android:background">@drawable/bg_card_panel</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">@dimen/space_4</item>
+    </style>
+
+    <style name="Widget.Levix.Card.Hero">
+        <item name="android:background">@drawable/bg_card_hero</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">@dimen/space_5</item>
+    </style>
+
+    <style name="Widget.Levix.Card.Interactive" parent="Widget.Levix.Card">
+        <item name="android:background">@drawable/bg_card_interactive</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+    </style>
+
+    <style name="Widget.Levix.Card.Row">
+        <item name="android:background">@drawable/bg_card_interactive</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">68dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:padding">@dimen/space_4</item>
+    </style>
+
+    <style name="Widget.Levix.RowAction">
+        <item name="android:background">@drawable/bg_btn_outlined</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">@dimen/space_4</item>
+        <item name="android:paddingTop">@dimen/space_3</item>
+        <item name="android:paddingEnd">@dimen/space_3</item>
+        <item name="android:paddingBottom">@dimen/space_3</item>
+    </style>
+
+    <style name="Widget.Levix.IconTile">
+        <item name="android:layout_width">@dimen/icon_tile_size</item>
+        <item name="android:layout_height">@dimen/icon_tile_size</item>
+        <item name="android:background">@drawable/bg_icon_tile</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+
+    <style name="Widget.Levix.Chevron">
+        <item name="android:layout_width">@dimen/chevron_size</item>
+        <item name="android:layout_height">@dimen/chevron_size</item>
+        <item name="android:src">@drawable/ic_chevron_right</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:tint">@color/levix_text_faint</item>
+    </style>
+
+    <style name="Widget.Levix.Divider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/stroke_hairline</item>
+        <item name="android:background">@color/levix_border_soft</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Widget.Levix.SheetHandle">
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">4dp</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:layout_marginTop">@dimen/space_2</item>
+        <item name="android:layout_marginBottom">@dimen/space_4</item>
+        <item name="android:background">@drawable/bg_sheet_handle</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Widget.Levix.DetailRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingTop">@dimen/space_2</item>
+        <item name="android:paddingBottom">@dimen/space_2</item>
+    </style>
+
+    <!-- Buttons -->
+    <style name="Widget.Levix.Button.Primary" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_home_primary</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_4</item>
+        <item name="android:paddingTop">@dimen/space_3</item>
+        <item name="android:paddingEnd">@dimen/space_4</item>
+        <item name="android:paddingBottom">@dimen/space_3</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/home_primary_text</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.Button.Secondary" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_btn_outlined</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_4</item>
+        <item name="android:paddingTop">@dimen/space_3</item>
+        <item name="android:paddingEnd">@dimen/space_4</item>
+        <item name="android:paddingBottom">@dimen/space_3</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_text</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.Button.Warn" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_btn_warn_solid</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_4</item>
+        <item name="android:paddingTop">@dimen/space_3</item>
+        <item name="android:paddingEnd">@dimen/space_4</item>
+        <item name="android:paddingBottom">@dimen/space_3</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_on_warn</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.Button.Ghost.Danger" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_btn_ghost_danger</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_4</item>
+        <item name="android:paddingTop">@dimen/space_2</item>
+        <item name="android:paddingEnd">@dimen/space_4</item>
+        <item name="android:paddingBottom">@dimen/space_2</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_danger</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.MaterialButton.Primary" parent="Widget.Material3.Button">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_on_solid</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@color/levix_blue</item>
+        <item name="cornerRadius">@dimen/radius_control</item>
+        <item name="rippleColor">@color/levix_ripple_on_solid</item>
+    </style>
+
+    <style name="Widget.Levix.MaterialButton.Ghost" parent="Widget.Material3.Button.TextButton">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_cyan</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+        <item name="cornerRadius">@dimen/radius_control</item>
+        <item name="rippleColor">@color/levix_ripple</item>
+    </style>
+
+    <style name="Widget.Levix.MaterialButton.Ghost.Muted" parent="Widget.Levix.MaterialButton.Ghost">
+        <item name="android:textColor">@color/levix_text_muted</item>
+    </style>
+
+    <!-- Icon Buttons (48dp touch floor) -->
     <style name="Widget.Levix.MediaIconButton" parent="Widget.AppCompat.ImageButton">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_width">@dimen/touch_min</item>
+        <item name="android:layout_height">@dimen/touch_min</item>
         <item name="android:padding">13dp</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:background">@drawable/bg_icon_button</item>
         <item name="android:tint">@color/btn_panel_color</item>
         <item name="android:scaleType">fitCenter</item>
     </style>
 
-    <!-- The header's language and appearance controls: icon only, because a
-         label does not fit beside the brand and the status pill on a narrow
-         phone. Shaped like the status pill so the header reads as one row. -->
+    <!-- Quiet header controls matching C · Today top bar: borderless 48dp targets. -->
     <style name="Widget.Levix.HeaderIconButton" parent="Widget.AppCompat.ImageButton">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:padding">12dp</item>
-        <item name="android:background">@drawable/bg_status_pill</item>
-        <item name="android:foreground">?attr/selectableItemBackground</item>
+        <item name="android:layout_width">@dimen/touch_min</item>
+        <item name="android:layout_height">@dimen/touch_min</item>
+        <item name="android:padding">13dp</item>
+        <item name="android:background">@drawable/bg_icon_button</item>
         <item name="android:scaleType">fitCenter</item>
+        <item name="android:tint">@color/levix_text_muted</item>
+    </style>
+
+    <!-- Inputs -->
+    <style name="Widget.Levix.SearchInput" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_input_field</item>
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_3</item>
+        <item name="android:paddingTop">@dimen/space_2</item>
+        <item name="android:paddingEnd">@dimen/space_3</item>
+        <item name="android:paddingBottom">@dimen/space_2</item>
+        <item name="android:textColor">@color/levix_text</item>
+        <item name="android:textColorHint">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_body</item>
+    </style>
+
+    <!-- Dialogs, Bottom Sheets & Menus -->
+    <style name="Widget.Levix.AlertDialog" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Levix.Dialog</item>
+    </style>
+
+    <style name="Widget.Levix.DialogTitle" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text</item>
+        <item name="android:textSize">@dimen/sheet_title_size</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.DialogBody" parent="MaterialAlertDialog.Material3.Body.Text">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/sheet_body_size</item>
+        <item name="android:lineSpacingMultiplier">1.35</item>
+    </style>
+
+    <style name="Widget.Levix.DialogButton.Positive" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_cyan</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.Levix.DialogButton.Neutral" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:fontFamily">?attr/fontFamily</item>
+        <item name="android:minHeight">@dimen/touch_min</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/levix_text_muted</item>
+        <item name="android:textSize">@dimen/home_action</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="ThemeOverlay.Levix.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/levix_panel</item>
+        <item name="colorSurfaceContainerHigh">@color/levix_panel</item>
+        <item name="colorOnSurface">@color/levix_text</item>
+        <item name="colorOnSurfaceVariant">@color/levix_text_muted</item>
+        <item name="colorPrimary">@color/levix_blue</item>
+        <item name="colorSecondary">@color/levix_cyan</item>
+        <item name="alertDialogStyle">@style/Widget.Levix.AlertDialog</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/Widget.Levix.DialogTitle</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/Widget.Levix.DialogBody</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Levix.DialogButton.Positive</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Levix.DialogButton.Neutral</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Levix.DialogButton.Neutral</item>
+    </style>
+
+    <style name="Widget.Levix.BottomSheet.Modal" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/levix_panel</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Levix.BottomSheet</item>
+    </style>
+
+    <style name="ThemeOverlay.Levix.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Levix.BottomSheet.Modal</item>
+        <item name="colorSurface">@color/levix_panel</item>
+        <item name="colorSurfaceContainerLow">@color/levix_panel</item>
+        <item name="colorOnSurface">@color/levix_text</item>
+        <item name="colorOnSurfaceVariant">@color/levix_text_muted</item>
+        <item name="android:backgroundDimAmount">0.48</item>
+    </style>
+
+    <style name="Widget.Levix.PopupMenu" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
     </style>
 </resources>

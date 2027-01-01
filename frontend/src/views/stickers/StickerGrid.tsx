@@ -85,7 +85,7 @@ export const StickerGrid: React.FC<StickerGridProps> = ({
       ) : (
         <div
           className={cn(
-            "grid grid-cols-3 min-[390px]:grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 sm:gap-3 transition-opacity",
+            "grid grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3 transition-opacity",
             loading && "opacity-60 pointer-events-none",
           )}
         >

@@ -149,7 +149,6 @@ session records the proxy the live socket was built with and reports
    - Parse prefix (default: `!`) with Command Engine v2 (`src/messaging/parser.cjs`).
      A newline between a command and its sub-command counts. A URL or a fenced
      block that does not start with a real command name is not a command.
-     `command_parser=v1` restores the previous splitter for one release.
    - Match command name or alias. A real command name wins over a duplicate alias.
    - Authorize with `evaluatePermissionLevel` (group sub-commands included)
    - Execute, then render and route. The Reply Router (`src/messaging/router.cjs`)
@@ -198,7 +197,7 @@ resends with the same `append`, and a buffered batch can carry one label.
 
 ### Baileys v7 (IMPORTANT)
 
-This project uses **Baileys v7.3.1**, which has breaking changes from v6:
+This project uses **Baileys v7.4.0**, which has breaking changes from v6:
 
 1. **LID System**: WhatsApp now uses LIDs (Local Identifiers) for privacy
    - Database: `lid_mapping` table stores LID ↔ Phone Number mappings

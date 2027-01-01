@@ -14,11 +14,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   return (
     <div
       ref={ref}
-      className={cn(
-        "rounded-2xl border border-line bg-panel shadow-sm",
-        padded && "p-4 md:p-5",
-        className,
-      )}
+      className={cn("rounded-2xl border border-line bg-panel", padded && "p-4 md:p-6", className)}
       {...props}
     />
   );
@@ -27,19 +23,32 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
 /** Same surface as Card. Use the name that matches the sentence you are writing. */
 export const Panel = Card;
 
+const headingClasses = {
+  page: "text-[1.75rem] font-extrabold leading-tight md:text-3xl",
+  section: "text-lg font-bold md:text-xl",
+} as const;
+
+const iconBoxClasses = {
+  page: "size-12 rounded-2xl md:size-14 [&>svg]:size-6 md:[&>svg]:size-7",
+  section: "size-10 rounded-xl",
+} as const;
+
 export function CardHeader({
+  level = "section",
   title,
   description,
   actions,
   icon,
   className,
 }: {
+  level?: keyof typeof headingClasses;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   icon?: ReactNode;
   className?: string;
 }) {
+  const Heading = level === "page" ? "h1" : "h2";
   return (
     <div
       className={cn(
@@ -47,15 +56,26 @@ export function CardHeader({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div
+        className={cn("flex min-w-0 items-center", level === "page" ? "gap-3.5 md:gap-4" : "gap-3")}
+      >
         {icon && (
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-cyan/10 text-brand-cyan">
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-center bg-selected text-brand-cyan",
+              iconBoxClasses[level],
+            )}
+          >
             {icon}
           </div>
         )}
         <div className="min-w-0">
-          <h2 className="truncate text-base font-bold text-text-main md:text-lg">{title}</h2>
-          {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+          <Heading
+            className={cn("break-words tracking-tight text-text-main", headingClasses[level])}
+          >
+            {title}
+          </Heading>
+          {description && <p className="mt-1 text-sm text-muted">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -63,7 +83,7 @@ export function CardHeader({
   );
 }
 
-/** Page title block on a card. */
+/** The screen's only h1. Flat: the heading sits on the page. */
 export function PageHeader({
   className,
   ...props
@@ -74,29 +94,41 @@ export function PageHeader({
   icon?: ReactNode;
   className?: string;
 }) {
-  return (
-    <Card className={className}>
-      <CardHeader {...props} />
-    </Card>
-  );
+  return <CardHeader level="page" className={cn("py-2", className)} {...props} />;
+}
+
+export interface SectionProps extends Omit<ComponentPropsWithoutRef<"section">, "title"> {
+  title?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  icon?: ReactNode;
+  /** Adds a top hairline divider and spacing above the section. */
+  divided?: boolean;
+  children?: ReactNode;
 }
 
 export function Section({
   title,
   description,
   actions,
+  icon,
+  divided = false,
   children,
   className,
-}: {
-  title?: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children?: ReactNode;
-  className?: string;
-}) {
+  ...props
+}: SectionProps) {
   return (
-    <section className={cn("flex flex-col gap-3", className)}>
-      {title && <CardHeader title={title} description={description} actions={actions} />}
+    <section
+      className={cn(
+        "flex flex-col gap-4",
+        divided && "border-t border-line pt-6",
+        className,
+      )}
+      {...props}
+    >
+      {title && (
+        <CardHeader icon={icon} title={title} description={description} actions={actions} />
+      )}
       {children}
     </section>
   );

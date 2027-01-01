@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 31+ platform Splash Screen + API 30+ ALWAYS cutout mode.
+         No extra splashscreen dependency required. -->
+    <style name="Theme.Levix.Platform" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:windowSplashScreenBackground">@color/levix_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_levix_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">600</item>
+    </style>
+
+    <!-- API 31+ uses the system splash above instead of a layer-list windowBackground. -->
+    <style name="Theme.Levix.Launch" parent="Theme.Levix" />
+</resources>

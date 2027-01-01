@@ -6,7 +6,7 @@ Every screen in `frontend/src` is built from this folder. Import from the barrel
 import { Button, IconButton, Card, PageHeader } from "../components/ui";
 ```
 
-Colours come only from the tokens in `frontend/src/index.css` (`bg`, `panel`, `line`, `text-main`, `muted`, `faint`, `brand-*`, `ok`, `warn`, `danger`, `info`). Layout uses logical properties (`ms` / `me` / `ps` / `pe` / `start` / `end`) so Arabic RTL works. Touch targets are at least 40px. New visible strings, including tooltips, go in `i18n/en/dashboard.json` and the same key in every required locale (`ar`, `pt-BR`, `es-419`), then `npm run i18n:build`. `frontend/src/i18n/translations.ts` is generated.
+Colours come only from the tokens in `frontend/src/index.css` (`bg`, `panel`, `line`, `text-main`, `muted`, `faint`, `brand-*`, `ok`, `warn`, `danger`, `info`). Layout uses logical properties (`ms` / `me` / `ps` / `pe` / `start` / `end`) so Arabic RTL works. Touch targets are at least 48px below `md` (768px) and at least 40px from `md`. New visible strings, including tooltips, go in `i18n/en/dashboard.json` and the same key in every required locale (`ar`, `pt-BR`, `es-419`), then `npm run i18n:build`. `frontend/src/i18n/translations.ts` is generated.
 
 The four status tokens (`ok`, `warn`, `danger`, `info`) are theme-aware and meet WCAG AA contrast (at least 4.5:1) as text against both `panel` and `panel-raised` surfaces in light and dark themes.
 
@@ -18,38 +18,59 @@ The control panel adheres to a unified, tokenized design contract. Screens do no
 
 ### Typography scale and heading hierarchy
 
-- **Page title**: [PageHeader](#card--panel--cardheader--pageheader--section) uses `text-base font-bold text-text-main md:text-lg`. Page-level description uses `text-xs text-muted`.
-- **Section title**: [Section](#card--panel--cardheader--pageheader--section) or [CardHeader](#card--panel--cardheader--pageheader--section) uses `text-base font-bold text-text-main md:text-lg`.
-- **Card / Row title**: [Card](#card--panel--cardheader--pageheader--section), [StatTile](#stattile), and [ListRow](#listrow) use `text-sm font-semibold text-text-main` or `text-sm font-bold text-text-main`.
-- **Body copy**: Standard content uses `text-sm text-text-main` (dense) or `text-xs leading-relaxed text-muted` (descriptions, hints, and explanations).
-- **Meta / Captions**: Secondary hints use `text-xs text-muted`. Eyebrows and section tags use `text-[11px] font-bold uppercase tracking-wider text-faint`.
-- **Monospace tokens**: Technical commands, prefixes, JIDs, phone numbers, and cron strings use `font-mono text-xs` or `text-sm` via [CodeText](#codetext) (`<bdi dir="ltr">`).
-- **Text density**: Content remains compact and information-dense without excessive vertical line spacing. User text is clamped to 1-3 lines using [UserText](#usertext) with the full text provided in the `title` attribute.
+- **Page title**: [PageHeader](#card--panel--cardheader--pageheader--section) is the screen's only `h1`, flat (no card), `text-[1.75rem] font-extrabold md:text-3xl`. The top bar has no title. Home's greeting is its `h1`.
+- **Section title**: [Section](#card--panel--cardheader--pageheader--section) and [CardHeader](#card--panel--cardheader--pageheader--section) use `text-lg font-bold md:text-xl`. Titles wrap.
+- **Dialog title**: `text-xl font-bold`.
+- **Row title**: [ListRow](#listrow) uses `text-sm font-bold`.
+- **Body and secondary text**: `text-sm`. Explanations, hints and row meta add `text-muted`. Body weight is 500.
+- **Captions**: `text-xs text-muted` for tile labels and counters. Eyebrows use `text-[11px] font-bold uppercase tracking-wider text-faint` inside `components/ui`.
+- **Arabic**: `index.css` sets Tajawal, a 108% root, 1.65 line height and no letter spacing on headings and buttons. Screens do not override it.
+- **Monospace tokens**: commands, prefixes, JIDs, phone numbers and cron strings use [CodeText](#codetext) (`<bdi dir="ltr">`).
+- **User text**: clamp with [UserText](#usertext), which puts the full text in `title`.
 
 ### Colour tokens and semantic colours
 
-All colours derive strictly from the CSS variables declared in `frontend/src/index.css`:
-- **Surfaces**: `bg` (`--color-bg`), `bg-soft` (`--color-bg-soft`), `panel` (`--color-panel`), `panel-raised` (`--color-panel-raised`), `panel-hover` (`--color-panel-hover`), `panel-solid` (`--color-panel-solid`).
-- **Borders and lines**: `line` (`--color-line`), `line-soft` (`--color-line-soft`).
-- **Text levels**: `text-main` (`--color-text-main`), `muted` (`--color-muted`), `faint` (`--color-faint`).
-- **Brand accents**: `brand-blue` (`#176bfa`), `brand-blue-deep` (`#0b50d0`), `brand-cyan` (`var(--brand-cyan)`), `brand-purple` (`#a855f7`).
-- **Semantic status**: `ok` (`--color-ok`), `warn` (`--color-warn`), `danger` (`--color-danger`), `danger-fill` (`--color-danger-fill`), `info` (`--color-info`).
-- **Contrast rule**: `tests/ui-contrast.test.mjs` enforces WCAG AA contrast (at least 4.5:1 relative luminance) for text against both `panel` and `panel-raised` surfaces across both dark and light modes. White text (`text-white`) is permitted only on saturated fills (`primary` and `danger-fill`), and the switch thumb is `bg-white`. Never use raw hex literals (`#...`) or Tailwind palette classes (`text-red-400`, `bg-slate-*`).
+All colours come from `frontend/src/index.css`. Light and dark values live there.
+
+| Role | Token | Use |
+|---|---|---|
+| Base | `bg`, `panel`, `panel-solid` | Page, card, dialog, menu |
+| Rail | `rail` | Navigation region |
+| Soft | `bg-soft`, `panel-raised` | Preview, supporting group, empty state |
+| Hover | `panel-hover` | Hover on rows and buttons |
+| Selected | `selected` | Active navigation and tabs, with weight and ARIA state |
+| Separator | `line`, `line-soft` | Row and card borders |
+| Control stroke | `stroke` | Input boundary (3:1 or more) |
+| Scrim | `scrim` | Backdrop of a dialog or sheet |
+| Ink | `text-main`, `muted`, `faint` | Heading, explanation, eyebrow |
+| Link and focus | `brand-cyan` | Link, accent icon, focus ring. The name is older than the value, which is blue. |
+| Action fill | `brand-blue`, `brand-blue-deep` | Primary button fill and hover, with white text. Use `text-brand-cyan` for blue text. |
+| Assistant accent | `brand-purple` | Assistant and Plus icons |
+| Brand mark gradient | `--brand-mark-start`, `--brand-mark-mid`, `--brand-mark-end` | Fixed blue-to-cyan stops for `LevixMark` SVG gradients |
+| Status | `ok`, `warn`, `danger`, `info` | Text with a symbol |
+| Destructive fill | `danger-fill` | White-on-red, same dark red in both themes |
+
+`tests/ui-contrast.test.mjs` checks text tokens on every surface (4.5:1), `stroke` on `panel` (3:1) and white on the fills. `text-white` and `bg-white` are for `components/ui` only.
 
 ### Radii, elevation, and card surfaces
 
-- **Page cards**: `rounded-2xl border border-line bg-panel shadow-sm` ([Card](#card--panel--cardheader--pageheader--section), with `p-4 md:p-5` default padding).
-- **Raised rows and compact tiles**: `rounded-xl border border-line bg-panel-raised/40` or `bg-panel` ([StatTile](#stattile), [ListRow](#listrow), with `p-3 sm:p-4`).
-- **Dialog panels**: `rounded-2xl border border-line bg-panel shadow-xl` ([Dialog](#dialog--confirmdialog)), switching to `rounded-none sm:rounded-2xl` under `mobileFullscreen`.
-- **Badges, pills, and chips**: `rounded-full` ([Badge](#badge--statuspill), [Chip](#chip--chipinput)).
-- **Inputs and buttons**: `rounded-xl` ([Button](#button), [Input](#field-input-textarea-select-checkbox-radiogroup-toggle)).
+- **Flat surfaces**: no gradient, glow or shadow on normal content. [Card](#card--panel--cardheader--pageheader--section) is `rounded-2xl border border-line bg-panel` with `p-4 md:p-6`.
+- **Sections vs cards**: a page section is a heading and its content directly on the page, separated by space or one divider (`Section` with `divided`). Use `Card` only for a self-contained object: an account, an item in a grid, a media frame, a flush table or a list. No card around one control; no card inside a card.
+- **Rows**: [ListRow](#listrow) `default` is a flat row with a separator, at least 68px high. `raised` is a `rounded-xl bg-panel-raised` group.
+- **Tiles**: [StatTile](#stattile) is `rounded-2xl` with a border.
+- **Inputs and buttons**: `rounded-xl` (12px).
+- **Menus and popovers**: `rounded-2xl shadow-lg`.
+- **Dialogs and sheets**: `rounded-dialog` (22px).
+- **Badges, pills, chips, avatars**: `rounded-full`.
+- `rounded-3xl` and `rounded-[...]` are not used.
 
 ### Spacing, page padding, grid, and breakpoints
 
-- **Mobile first**: Minimum supported viewport is 360 px width. Layouts must never cause horizontal scrolling, clipped badges, or overflowing tables.
-- **Page padding**: Outer view padding follows `p-4 md:p-6 lg:p-8`.
-- **Grid layouts**: 1 column on mobile (`grid-cols-1`), expanding to 2 columns on tablet/desktop (`sm:grid-cols-2` or `xl:grid-cols-2`). Stat grids use a compact 2-column mobile grid (`grid grid-cols-2 gap-3 sm:grid-cols-4`).
-- **Breakpoints**: Standard Tailwind breakpoints: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px).
+- **Rhythm**: 4px. Items sit 8, 12 or 16px apart (`gap-2`, `gap-3`, `gap-4`). Sections sit 24, 32 or 48px apart.
+- **Width**: Layouts work at 320 px width without horizontal scrolling, clipped badges or overflowing tables, including large text.
+- **Page padding**: the shell owns it. A view does not add its own.
+- **Grid layouts**: 1 column on mobile (`grid-cols-1`), 2 from `sm:` or `xl:`. Stat grids use `grid grid-cols-2 gap-3 sm:grid-cols-4`.
+- **Breakpoints**: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px).
 
 ### Button hierarchy
 
@@ -59,6 +80,7 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 - **IconButton (R1)**: Simple, self-explanatory actions (share, download, copy, edit, delete, refresh, close, open-externally, export) MUST use `<IconButton>` with a required localized `label` for tooltips and accessibility. Never use full icon-and-text buttons for routine utility actions.
 - **Danger**: `<Button variant="danger">` is reserved strictly for destructive confirmation actions inside confirmation dialogs. Never place a full-width danger button in normal page flow.
 - **OverflowMenu (R2, R5)**: Non-essential, secondary, rarely used, and rare destructive actions belong in an [OverflowMenu](#menu--menuitem--overflowmenu). An overflow menu must contain at least two items (a single secondary action remains an `IconButton`). It sits beside the primary action at the end of the row, never alone on its own row.
+- **Current destination**: a `Button` with `aria-current` renders tinted (`selected`) and heavier, whatever its variant.
 
 ### Inputs, selects, toggles, checkboxes, labels, SaveField vs useDirtyForm (R6)
 
@@ -70,8 +92,8 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 
 ### Dialogs, bottom sheets, overflow menus, confirmation for destructive actions
 
-- **Modals**: Use [Dialog](#dialog--confirmdialog). Long editor forms on mobile use `variant="mobileFullscreen"`, ensuring full viewport height below 640px with sticky footers clearing `env(safe-area-inset-bottom)`.
-- **Bottom sheets**: [Popover](#popover) and [FilterButton](#filterbutton) automatically convert to bottom sheets on screens smaller than 640px.
+- **Modals**: Use [Dialog](#dialog--confirmdialog). It is a bottom sheet below `md` and centered, up to 510px, from `md`. Long editor forms use `variant="mobileFullscreen"`, full height below 640px with sticky footers clearing `env(safe-area-inset-bottom)`.
+- **Bottom sheets**: [Popover](#popover) and [FilterButton](#filterbutton) become bottom sheets below `md`.
 - **Destructive confirmation**: Any destructive or irreversible operation (deleting records, unlinking accounts, purging logs) requires a [ConfirmDialog](#dialog--confirmdialog) with `variant="danger"`.
 
 ### Loading, empty, error, success, disabled states
@@ -80,7 +102,7 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 - **Empty**: Use [EmptyState](#emptystate--spinner--skeleton--loadingstate) with `kind="empty"` for zero records, or `kind="no-results"` for filtered search results. Render empty states outside horizontally scrollable table containers.
 - **Error**: Use [EmptyState](#emptystate--spinner--skeleton--loadingstate) (`kind="error"`), [Callout](#callout) (`tone="danger"` or `"warn"`), or `toast(userErrorMessage(t, err, fallbackKey), "error")`. Never show raw error objects or `.message` strings.
 - **Success**: Use `toast(t("savedSuccessfully"), "success")`, [SaveField](#savefield--usesavedvalue--formactions--usedirtyform) `justSaved` checkmarks, or [Callout](#callout) (`tone="ok"`).
-- **Disabled**: Apply the native `disabled` attribute, which dims opacity to 50% and removes pointer events.
+- **Disabled**: Apply the native `disabled` attribute, which dims opacity to 50% and shows the not-allowed cursor. Explain an unavailable action next to it.
 
 ### RTL/LTR and bidi
 
@@ -97,8 +119,10 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 ### Accessibility
 
 - **Accessible names**: Every interactive button, input, toggle, and dialog must have an accessible name via localized `label`, `aria-label`, or associated `<FieldLabel>`.
-- **Focus visible**: Focus rings use `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue`.
-- **Touch targets**: All interactive targets must provide at least a 40px touch bounding box (e.g., [Toggle](#field-input-textarea-select-checkbox-radiogroup-toggle) has a 44px hit target, [IconButton](#iconbutton) minimum 40px).
+- **Focus visible**: `index.css` draws one 3px `brand-cyan` outline with a 2px offset. Screens do not use `outline-none` or `focus:ring-*`.
+- **Touch targets**: at least 48px below `md`, at least 40px from `md`. Primitives set this. Screens do not shrink them with `h-*`, `size-*` or `min-h-*`.
+- **Motion**: color and position transitions of 150ms. `prefers-reduced-motion` stops overlay, pulse, `LevixMark`, and `LevixVisual` SVG animations so every animated asset settles on its static final frame.
+- **Decorative images**: decorative illustrations (`LevixVisual`, `LevixHomeScene`) always render with empty `alt=""`; nearby text carries the meaning. `LevixMark` is `aria-hidden` when adjacent text names the state and accepts a translated `label` only when standalone.
 - **Keyboard navigation**: Escape closes dialogs, menus, and popovers; arrow keys navigate roving menus and tab segments; focus is automatically trapped within active dialogs.
 
 ### Content density rules
@@ -117,11 +141,41 @@ All colours derive strictly from the CSS variables declared in `frontend/src/ind
 ### PR checklist
 
 Every UI PR must fulfill this checklist before merge:
-- [ ] Before/after screenshots captured at 360 px mobile viewport and 1280 px desktop viewport.
+- [ ] Before/after screenshots at 360 px and 1280 px viewports, and no horizontal scroll at 320 px.
 - [ ] Visual verification in both light and dark themes.
 - [ ] Visual verification in both English (LTR) and Arabic (RTL) locales.
 - [ ] Automated static guards pass: `tests/ui-design-contract.test.mjs`, `tests/ui-contrast.test.mjs`, `tests/ui-no-raw-keys.test.mjs`.
 - [ ] No untranslated strings, English fallbacks (`|| "..."`), or raw identifiers. All new visible strings defined in `i18n/*/dashboard.json`.
+
+### Clicking and hover
+
+Clickable things show the pointer (set once in `index.css`). Hover tints the whole
+surface that reacts, never a box inside a card. A row with details opens on click
+(`utils/rowClick.ts`) and keeps its details button for the keyboard.
+
+## DRY and enforcement
+
+A pattern used twice MUST move into `components/ui` (a component) or `frontend/src/utils` (a pure helper). Screens compose, they do not restyle.
+
+`tests/ui-design-contract.test.mjs` scans `frontend/src` and fails on:
+
+| Rule | What it rejects |
+|---|---|
+| `raw-color` | Hex, `rgb()`/`hsl()`/`oklch()`, palette classes, `black`/`white` utilities |
+| `physical-layout` | Left/right classes and inline left/right styles |
+| `native-element` | `button`, `input`, `select`, `textarea`, `dialog`, `details`, `summary` outside `components/ui` |
+| `hand-rolled-role` | Widget `role=` on a raw element outside `components/ui` |
+| `focus-override` | `outline-none`, `focus:ring-*`, `focus-visible:outline-*` outside `components/ui` |
+| `control-size` | `h-*`, `size-*`, `min-h-*` under 48px on a shared control |
+| `off-scale` | `text-[..px]`, `rounded-[..]`, `rounded-3xl` outside `components/ui` |
+| `decoration` | Shadows and gradients outside `components/ui` |
+| `fill-as-text` | `text-brand-blue` |
+| `deep-import` | Imports of one `components/ui` file in place of the barrel |
+| `nested-card` | `Card`, `Panel`, or card-variant `Disclosure` nested inside another `Card`, `Panel`, or card-variant `Disclosure` |
+| `repeated-classes` | The same class string of 8 or more classes written twice |
+| `english-fallback`, `raw-identifier`, `error-message`, `icon-button-label` | Untranslated fallbacks, JIDs, raw errors, unnamed icon buttons |
+
+`tests/fixtures/ui-design-allowlist.json` records older violations with exact counts. It may only shrink: fix the code, then lower the count or delete the entry. Do not add an entry for new code.
 
 ## Composition
 
@@ -137,13 +191,13 @@ export function RefreshButton(props: Omit<IconButtonProps, "label"> & { label?: 
 
 To add a component: create it here, export it from `index.ts`, add a section to this file, then use it. Do not fork a one-off in a view.
 
-Props extend the native element (`ComponentPropsWithoutRef`) and forward `ref` and `className`. `className` is for layout (width, `self-center`), not a new look.
+Screens never copy a class string. Props extend the native element (`ComponentPropsWithoutRef`) and forward `ref` and `className`. `className` is for layout (width, `self-center`), not a new look.
 
 ## Action rules
 
 - **R1.** Simple actions are `IconButton` (the `label` prop is the tooltip and the accessible name): share, download, copy, edit, delete, refresh, close, open-externally, export. Text, with an optional icon, is for the screen's primary action and for actions whose icon alone is ambiguous ("Start session", "Save", "Create pack").
 - **R2.** Non-essential, secondary, rarely used, and rare destructive actions go in `OverflowMenu`. Only essential actions stay visible.
-- **R3.** Filters are one `FilterButton`. It opens a popover on desktop and a bottom sheet under 640px. No rows of filter chips or selects.
+- **R3.** Filters are one `FilterButton`. It opens a popover on desktop and a bottom sheet below `md`. No rows of filter chips or selects.
 - **R4.** Sorting is one `SortMenu`. No row of sort options and no visible sort `<select>`.
 
 ## Catalogue
@@ -172,7 +226,7 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 ### Card / Panel / CardHeader / PageHeader / Section
 
-`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table). `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header on a card. `Section` is the header plus children, without a card.
+`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table or list). Use `Card` only for a self-contained object (account, grid item, media frame, flush table or list) — never around a single control or inside another `Card`. `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header at page size (`level="page"` enlarges the icon box and glyph), without a card. `Section` is a page section directly on the page (`title`, `description`, `actions`, `icon`, `divided` for a top divider, plus `<section>` attributes such as `data-tour`).
 
 ```tsx
 <PageHeader icon={<Terminal size={20} />} title={t("logs")} description={t("logsSubtitle")} actions={<IconButton label={t("refresh")} icon={<RefreshCw />} />} />
@@ -188,9 +242,9 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 ### Field, Input, Textarea, Select, Checkbox, RadioGroup, Toggle
 
-`Field` wraps a control with `label`, `description`, and `error`. `Input`, `Textarea`, and `Select` are the native controls with the shared field style. `Checkbox` and `RadioGroup` are labelled choices. `Toggle` is the switch (`checked`, `onChange(checked)`, optional `label` and `description`). When `htmlFor` is set, the error or description `<p>` uses id `${htmlFor}-message`; the control should set `aria-describedby` to that id (join with a space if it already has one). With no `htmlFor`, the `<p>` has no id.
+`Field` wraps a control with `label`, `description`, and `error`. `Input`, `Textarea`, and `Select` are the native controls with the shared field style; `Select` hides the browser arrow (`appearance-none`), truncates long option text, and draws a logical-end chevron that follows RTL and disabled state. `Checkbox` and `RadioGroup` are labelled choices. `Toggle` is the switch (`checked`, `onChange(checked)`, optional `label` and `description`). When `htmlFor` is set, the error or description `<p>` uses id `${htmlFor}-message`; the control should set `aria-describedby` to that id (join with a space if it already has one). With no `htmlFor`, the `<p>` has no id.
 
-`Toggle` keeps a 44px-high hit target around its 44×26px visible track (20px thumb, equal 3px insets). Its button ref, `id`, `disabled`, `role="switch"`, and `aria-checked` work as native controls do.
+`Toggle` keeps a 48px hit target below `md` (44px from `md`) around its 44×26px visible track (20px thumb, equal 3px insets). Its button ref, `id`, `disabled`, `role="switch"`, and `aria-checked` work as native controls do.
 
 For technical tokens (keys, URLs, emails, model IDs, JIDs, command names), pass `technical` to `Input`. It sets `dir="ltr"` and start alignment inside an RTL form. An explicit `dir` overrides it.
 
@@ -207,6 +261,16 @@ Per-row settings stay as `Select` (with `SaveField`) or `Toggle`. A list filter 
     onChange={(event) => setName(event.target.value)}
   />
 </Field>
+```
+
+### RangeInput / ColorInput / FileInput
+
+`RangeInput` is a labelled slider (`value`, `valueText`, `onValueChange(number)`). `ColorInput` is a swatch that shows `fallback` while `value` is not `#rrggbb`. `FileInput` is a hidden picker: `onFiles(files)` receives the selection and the input resets.
+
+```tsx
+<RangeInput label={t("zoom")} valueText={zoom.toFixed(2)} min={1} max={4} step={0.01} value={zoom} onValueChange={setZoom} />
+<ColorInput aria-label={t("customColor")} value={background} fallback={DEFAULT_COLOR} onValueChange={setBackground} />
+<FileInput ref={picker} accept=".levixbak" aria-label={t("backupChooseFile")} onFiles={([file]) => upload(file)} />
 ```
 
 ### SaveField / useSavedValue / FormActions / useDirtyForm
@@ -264,7 +328,7 @@ Dialogs that already end in a submit button stay as they are.
 
 `Dialog` keeps the old modal contract: `isOpen`, `onClose`, `title`, `children`, `footer`, `maxWidth`. Escape and the backdrop close it. Focus is trapped and returned to the trigger. The body scrolls and the footer stays on screen. The footer's bottom padding (the body's, when there is no footer) is `max(1rem, env(safe-area-inset-bottom))`. `ConfirmDialog` composes `Dialog` with cancel and confirm buttons (`variant` `danger` or `primary`, `loading`).
 
-`Dialog` has a `variant` map: `default` stays centered; `mobileFullscreen` fills the viewport below 640px and keeps the centered desktop layout and `maxWidth`. Both share the same focus trap, scrolling body and sticky footer. The full-screen header clears `env(safe-area-inset-top)`; the footer clears `env(safe-area-inset-bottom)`. Import `Dialog` and `DialogVariant` from the barrel. Long editor forms use `<Dialog variant="mobileFullscreen" footer={actions}>…</Dialog>`.
+`Dialog` has a `variant` map: `default` is a bottom sheet below `md` and centered from `md`; `mobileFullscreen` fills the viewport below 640px and keeps the centered desktop layout and `maxWidth`. Both share the same focus trap, scrolling body and sticky footer. The full-screen header clears `env(safe-area-inset-top)`; the footer clears `env(safe-area-inset-bottom)`. Import `Dialog` and `DialogVariant` from the barrel. Long editor forms use `<Dialog variant="mobileFullscreen" footer={actions}>…</Dialog>`.
 
 ```tsx
 <ConfirmDialog
@@ -277,9 +341,25 @@ Dialogs that already end in a submit button stay as they are.
 />
 ```
 
+### Scrim
+
+The backdrop of `Dialog`, the `Popover` sheet and the phone drawer. `label` is its accessible name, `onClick` closes the layer, and `className` sets `fixed` or `absolute` and the stacking order.
+
+```tsx
+<Scrim className="fixed z-40" label={t("closeNavigation")} onClick={close} />
+```
+
+### DialogActions
+
+The cancel and confirm pair for a `Dialog` footer when `ConfirmDialog` does not fit: a form to submit (`form`), a confirm that can be `disabled`, or a long editor. `ConfirmDialog` uses it.
+
+```tsx
+<Dialog isOpen={open} onClose={close} title={t("mergeTitle")} footer={<DialogActions cancelLabel={t("cancel")} onCancel={close} confirmLabel={t("confirmMerge")} onConfirm={merge} disabled={!target} loading={busy} />}>
+```
+
 ### Popover
 
-Anchored to `trigger`. Click-outside and Escape close it. It flips to stay on screen and treats `align` `start` / `end` as logical (RTL-aware). Under 640px it renders as a bottom sheet, with bottom padding `max(1rem, env(safe-area-inset-bottom))` so the last control clears the home indicator. `haspopup` is `"menu"` or `"dialog"`.
+Anchored to `trigger`. Click-outside and Escape close it. It flips to stay on screen and treats `align` `start` / `end` as logical (RTL-aware). Below `md` it renders as a bottom sheet, with bottom padding `max(1rem, env(safe-area-inset-bottom))` so the last control clears the home indicator. `haspopup` is `"menu"` or `"dialog"`.
 
 Build menus and filters on this. Do not position a dropdown by hand.
 
@@ -375,7 +455,7 @@ A technical token: a command, a prefix, a timezone id, a cron expression, a phon
 
 ### UserText
 
-A name or a message the operator typed (a sticker pack, a sticker, a keyword, a chat subject). It sets `dir="auto"` so Arabic, English, and mixed strings each lay out inside both the RTL and the LTR UI, and it wraps with `break-words` instead of cutting words off. Set `lines` (`1`–`3`) for dense cards and chips: the element clamps and, when the child is a string, gets the full text as its `title`. Use it for every user-entered string, or `dir="auto"` when the element already is a primitive (an `<option>`). Commands, prefixes, and other tokens use `CodeText`, not `UserText`.
+A name or a message the operator typed (a sticker pack, a sticker, a keyword, a chat subject). It sets `dir="auto"` with the `text-match-parent` utility so Arabic, English, and mixed strings keep their own bidi order while aligning with the panel direction, and it wraps with `break-words` instead of cutting words off. Set `lines` (`1`–`3`) for dense cards and chips: the element clamps and, when the child is a string, gets the full text as its `title`. Use it for every user-entered string, or `dir="auto"` when the element already is a primitive (an `<option>`). Commands, prefixes, and other tokens use `CodeText`, not `UserText`.
 
 ```tsx
 <UserText className="font-bold">{pack.name}</UserText>
@@ -392,9 +472,49 @@ A `<time>` whose text comes from `Intl.RelativeTimeFormat` in the active languag
 
 ### EmptyState / Spinner / Skeleton / LoadingState
 
-`EmptyState` accepts `icon`, `title`, `description` (and `text` for a single muted line), plus an `action`. `Spinner` is the inline indicator (`label` makes it a status). `LoadingState` is the centred spinner. `Skeleton` is the pulse block.
+`EmptyState` accepts `visual` (`LevixVisualName`), `markState` (`LevixMarkState`), `icon`, `title`, `description` (and `text` for a single muted line), plus an `action`. Use the `visual` prop on `EmptyState` for screens with a matching illustration (`schedule`, `reactions`, `autodelete`, `allclear`, `connect`, `merge`, `stickers`) instead of per-screen image markup. When `visual` is omitted, `EmptyState` renders `LevixMark` (`error` for `kind="error"`, `success` for `kind="success"`, `markState` if given, or `idle` when no custom `icon` is passed).
 
-Set `kind="empty"` for no records, `kind="no-results"` for an empty search/filter, or `kind="error"` for a failed load. Each has a translated default title; `title` overrides it. Pass at most one `action` (Create, Clear filters, or Retry). Render the empty state outside any min-width table wrapper so it fits mobile screens.
+`Spinner` is the inline indicator (`label` makes it a status); `size="lg"` (or `size-6` and larger) renders `LevixMark` in its `loading` state, while default `sm` stays a compact ring for buttons and dense rows. `LoadingState` renders a centred `LevixMark` (`loading`, 56px) with optional `text` and `className`. `Skeleton` is the pulse block.
+
+Set `kind="empty"` for no records, `kind="no-results"` for an empty search/filter, `kind="error"` for a failed load, or `kind="success"` for a completed state. Each of the first three has a translated default title; `title` overrides it. Pass at most one `action` (Create, Clear filters, or Retry). Render the empty state outside any min-width table wrapper so it fits mobile screens.
+
+### LevixMark / LevixVisual / LevixHomeScene
+
+Re-exported from the `components/ui` barrel (`LevixMark`, `LevixVisual`, `LevixHomeScene`). Brand gradient stops come from `--brand-mark-start`, `--brand-mark-mid`, and `--brand-mark-end` in `frontend/src/index.css`; success and error states read `--ok` and `--danger`.
+
+| `LevixMark` state | Where to use | Loops |
+|---|---|---|
+| `still` | Static mark with no motion | No |
+| `intro` | App entry / first-run welcome | No |
+| `idle` | Sidebar/header mark, default empty states | Twice, then stops |
+| `typing` | AI reply generation | Yes |
+| `loading` | `LoadingState`, large `Spinner`, session connect waits | Yes |
+| `success` | Completed operation, success toast, `EmptyState kind="success"` | No |
+| `error` | Failed load/action, `EmptyState kind="error"`, `ErrorBoundary`, error toast | No |
+| `notify` | Info toast, new event notification | No |
+| `offline` | Disconnected or offline session state | Yes |
+
+- **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables animations in both `levix-mark.css` and every SVG in `components/levix/assets/`, showing the resting final frame.
+- **Decorative images**: `LevixVisual` and `LevixHomeScene` always render `<img alt="" />` and follow `data-theme` (`light` vs `dark`). Never add redundant non-empty `alt` text to decorative illustrations; keep meaning in visible text.
+- **Home greeting**: place `<LevixHomeScene hour={hour} />` inside the Home greeting `Card` with `relative overflow-hidden`. Day (`home-day`) runs 05:00–16:59; evening (`home-evening`) runs 17:00–04:59; RTL mirrors horizontally.
+- **Standalone `LevixMark`**: pass a translated `label` only when no adjacent text names the mark (for example, the sidebar brand badge). Omit `label` inside `LoadingState`, `EmptyState`, toasts, and `ErrorBoundary` so it stays `aria-hidden`.
+
+### CardGridSkeleton / StatusText
+
+`CardGridSkeleton` is the loading state of a card list (`leading` adds the avatar block, `count` defaults to 4). `StatusText` is one line of error or status text (`tone`: `danger` | `warn` | `ok` | `info` | `muted`); `danger` is an alert, the others are a status. Use `Callout` for a boxed notice.
+
+```tsx
+{loading && <CardGridSkeleton leading />}
+{error && <StatusText>{error}</StatusText>}
+```
+
+### checkerboard
+
+Class strings for the transparency backdrop: `tile` (16px), `preview` (20px), `canvas` (16 squares across).
+
+```tsx
+<img src={src} alt="" className={cn("size-full object-contain", checkerboard.tile)} />
+```
 
 ### Pagination / usePagination
 
@@ -434,7 +554,7 @@ tooltip and screen reader text. `pulse` animates it for a transitional state.
 `Avatar` takes an optional `src` and a `name`, loads its picture lazily and falls back to the
 name initial on missing/failed images. Give it a new key when its source changes.
 An absent `src` renders only the fallback and makes no image request.
-`Disclosure` takes `summary` and children, composing Card and Button into an
+`Disclosure` takes `summary`, optional `defaultOpen` (defaults to `false`; pass a `key` when a context change should reset open state), optional `variant` (`"card"` default, or `"flat"` when placed inside a `Card` so cards never nest), optional `className`, and `children`, composing Card (or a top-divided container when `flat`) and Button into an
 animated expandable region. Closed content is inert and hidden from assistive
 technology; reduced-motion preferences disable the transition. Put only
 noninteractive content in its summary.
@@ -454,7 +574,7 @@ A compact metric tile designed for a 2-column mobile grid (`grid-cols-2`). Displ
 
 ### ListRow
 
-A compact list row for dense collections (Needs Attention items, Auto Reply chat targets, message templates). Accepts leading icons or avatars, a `title`, an optional `titleLines` (`1` | `2` | `3` | `"none"`, default `2`; pass `"none"` to expand the full title), an optional `meta` line, and an optional `trailing` slot for action buttons or badges. Supports `as="li"` or `as="div"`, and optional `onClick` / `href` for interactive rows. `variant`: `default` | `raised` | `ghost`.
+A compact list row for dense collections (Needs Attention items, Auto Reply chat targets, message templates). Accepts leading icons or avatars, a `title`, an optional `titleLines` (`1` | `2` | `3` | `"none"`, default `2`; pass `"none"` to expand the full title), an optional `meta` line, and an optional `trailing` slot for action buttons or badges. Supports `as="li"` or `as="div"`, and optional `onClick` / `href` for interactive rows. With `onClick`, `selected` makes it a choice (tint, check mark, `aria-pressed`) and `disabled` blocks it: `<ListRow variant="ghost" title={name} selected={id === value} onClick={() => pick(id)} />`. `variant`: `default` | `raised` | `card` | `ghost` (`card` is a bordered surface whose whole card tints on hover when clickable).
 
 ```tsx
 <ListRow
@@ -474,3 +594,14 @@ An inline notice box with semantic tone styling (`ok` | `warn` | `danger` | `inf
   {t("backupWarningBody")}
 </Callout>
 ```
+
+## Android native UI
+
+Native Android views (`android/app/src/main/res/` and Kotlin UI classes) mirror the same **C · Today** tokens and rules without adding third-party UI libraries (`minSdk` 29).
+
+- **One source of truth**: light and night colors live only in `res/values/colors.xml` and `res/values-night/colors.xml` (mirrored 1:1 from `frontend/src/index.css`). Type scale, spacing (`4dp` rhythm), and radii (`6dp` checks, `12dp` controls, `16dp` cards, `22dp` dialogs/sheets, `24dp` hero, `999dp` pills) live in `res/values/dimens.xml` and `res/values-ar/dimens.xml`. Component styles, dialogs, bottom sheets, and menus live in `res/values/styles.xml`, `res/values-ar/styles.xml`, and `res/values*/themes.xml`.
+- **No inline hex or repeated blocks**: layouts, themes, styles, drawables, color selectors, and Kotlin UI code never hardcode hex colors or `Color.parseColor()`. Screens compose `Widget.Levix.*` styles.
+- **Surfaces and overlays**: `Theme.Levix.Base` maps Material 3 color roles, `materialAlertDialogTheme`, `bottomSheetDialogTheme`, and `popupMenuStyle` to C · Today surfaces (`levix_panel`, `levix_panel_raised`, `levix_selected`, `levix_border`, `levix_stroke`). `Theme.Levix.Launch` provides the branded launch window on API 29–30 and the platform Splash Screen (`values-v31/themes.xml`) on API 31+. Notifications use `levix_blue` (ongoing host) and `levix_warn` (offline/terms alerts).
+- **Accessibility, RTL, and reflow**: minimum `48dp` touch targets, logical `Start`/`End` layout attributes only, TalkBack headings and `Button` roles on clickable cards/rows, `0` letter spacing in Arabic (`values-ar/styles.xml`), no forced all-caps in localized labels, and vertical stacking/wrapping so `320dp` widths and `200%` font scale never clip.
+- **Motion**: only cheap `AnimatedVectorDrawable`s (`avd_levix_splash`, `avd_levix_idle`, `avd_levix_loading`) and existing platform APIs. Every runtime animation checks `ValueAnimator.areAnimatorsEnabled()` and stops when hidden or destroyed.
+- **Automated guard**: `tests/android-design-contract.test.mjs` enforces XML validity, zero raw hex outside `colors.xml`, token parity with `index.css`, WCAG AA contrast, logical RTL attributes, resource/ID existence, AVD target matching, and reduced-motion checks.

@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
-import { Button, Field, Input } from "../components/ui";
-import { PasswordField, type GatewayKey, type GatewayState, type GatewayText } from "./main";
+import { type FormEvent, useState } from "react";
+import { Button, Field, Input, PageHeader, StatusText } from "../components/ui";
 import { gatewayTranslations } from "../i18n/gateway.generated";
 import { navigateAfterAuth, submitGatewayForm } from "./auth-submit.mjs";
+import { type GatewayKey, type GatewayState, type GatewayText, PasswordField } from "./main";
 
 type Result = {
   ok?: boolean;
@@ -170,15 +170,12 @@ export function Login({ state, t }: { state: GatewayState; t: GatewayText }) {
         >
           {t("backToSignIn")}
         </Button>
-        <h1 className="text-base font-bold text-text-main sm:text-lg">{t("resetTitle")}</h1>
-        <p className="text-xs leading-relaxed text-muted">
-          {t(
-            state.recoveryEmailVerified
-              ? "resetSubtitleChannels"
-              : "resetSubtitle",
-            { brand: state.brand.name },
-          )}
-        </p>
+        <PageHeader
+          title={t("resetTitle")}
+          description={t(state.recoveryEmailVerified ? "resetSubtitleChannels" : "resetSubtitle", {
+            brand: state.brand.name,
+          })}
+        />
       </header>
       {!sent && !done && (
         <div className="space-y-3">
@@ -253,20 +250,20 @@ export function Login({ state, t }: { state: GatewayState; t: GatewayText }) {
         </form>
       )}
       {error && (
-        <p role="alert" className="text-xs text-danger">
+        <StatusText tone={done ? "ok" : "danger"}>
           {t(error.key, error.vars)}
           {error.key === "resetErrWrongCode" && error.vars?.n
             ? ` ${t("resetErrAttemptsLeft", error.vars)}`
             : ""}
-        </p>
+        </StatusText>
       )}
     </>
   ) : (
     <>
-      <header className="space-y-0.5">
-        <h1 className="text-base font-bold text-text-main sm:text-lg">{t("welcomeBack")}</h1>
-        <p className="text-xs text-muted">{t("loginSub", { brand: state.brand.name })}</p>
-      </header>
+      <PageHeader
+        title={t("welcomeBack")}
+        description={t("loginSub", { brand: state.brand.name })}
+      />
       <form action="/login" method="post" onSubmit={submitLogin} className="space-y-3.5">
         <PasswordField
           id="login-password"
@@ -281,11 +278,11 @@ export function Login({ state, t }: { state: GatewayState; t: GatewayText }) {
         </Button>
       </form>
       {loginError && (
-        <p role="alert" className="text-xs text-danger">
+        <StatusText>
           {loginError.code && loginError.code in gatewayTranslations.en
             ? t(loginError.code as GatewayKey)
             : t("authErrGeneric")}
-        </p>
+        </StatusText>
       )}
       <div>
         <Button variant="ghost" size="sm" onClick={() => setReset(true)}>

@@ -86,5 +86,21 @@ export function useCommandLabels() {
       .filter(Boolean)
       .map((line) => `${prefix}${line}`);
 
-  return { t, language, permissionLabel, scopeLabel, describe, usageOf, usageLines };
+  /** The any / enabled / disabled choices of a status filter. */
+  const statusOptions = <T extends string>(any: T) => [
+    { value: any, label: t("statusAny") },
+    { value: "on" as const, label: t("statusEnabled") },
+    { value: "off" as const, label: t("statusDisabled") },
+  ];
+
+  return {
+    t,
+    language,
+    permissionLabel,
+    scopeLabel,
+    describe,
+    usageOf,
+    usageLines,
+    statusOptions,
+  };
 }

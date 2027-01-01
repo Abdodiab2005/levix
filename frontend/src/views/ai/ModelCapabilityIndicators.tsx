@@ -91,104 +91,64 @@ export function ModelCapabilityIndicators({
 }: ModelCapabilityIndicatorsProps) {
   const { t } = useI18n();
 
-  const sourceTone =
-    capabilitySource === "provider" ? "ok" : capabilitySource === "seed" ? "info" : "neutral";
-
-  const sourceText =
-    capabilitySource === "provider"
-      ? t("sourceLive")
-      : capabilitySource === "seed"
-        ? t("sourceSeed")
-        : t("sourceUnknown");
-
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
-        {FIXED_CAPABILITIES.map((def) => {
-          const rawVal = def.getValue(capabilities);
-          const state = resolveCapabilityState(rawVal, capabilitySource);
-          const Icon = def.icon;
+    <div className="flex flex-wrap items-center gap-1.5">
+      {FIXED_CAPABILITIES.map((def) => {
+        const rawVal = def.getValue(capabilities);
+        const state = resolveCapabilityState(rawVal, capabilitySource);
+        const Icon = def.icon;
 
-          const stateLabel =
-            state === "supported"
-              ? t("supported")
-              : state === "unsupported"
-                ? t("unsupported")
-                : t("sourceUnknown");
+        const stateLabel =
+          state === "supported"
+            ? t("supported")
+            : state === "unsupported"
+              ? t("unsupported")
+              : t("sourceUnknown");
 
-          const accessibleLabel = `${t(def.labelKey)}: ${stateLabel}`;
+        const accessibleLabel = `${t(def.labelKey)}: ${stateLabel}`;
+        const badgeTone = state === "supported" ? "ok" : "neutral";
 
-          const tooltipContent = (
-            <span className="flex flex-col gap-1 text-xs">
-              <span className="flex items-center gap-1.5 font-bold text-text-main">
-                {state === "supported" && (
-                  <Check size={13} strokeWidth={2.5} className="text-ok shrink-0" />
-                )}
-                {state === "unsupported" && (
-                  <X size={13} strokeWidth={2.5} className="text-danger shrink-0" />
-                )}
-                {state === "unknown" && <span className="font-mono text-faint shrink-0">?</span>}
-                <span>{accessibleLabel}</span>
-              </span>
-              <span className="text-[11px] text-muted">
-                {state === "supported"
-                  ? t(def.supportedDescKey)
-                  : state === "unsupported"
-                    ? t(def.unsupportedDescKey)
-                    : t("capUnknownDesc")}
-              </span>
+        const tooltipContent = (
+          <span className="flex flex-col gap-1 text-xs">
+            <span className="flex items-center gap-1.5 font-bold text-text-main">
+              {state === "supported" && (
+                <Check size={13} strokeWidth={2.5} className="shrink-0 text-ok" />
+              )}
+              {state === "unsupported" && (
+                <X size={13} strokeWidth={2.5} className="shrink-0 text-danger" />
+              )}
+              {state === "unknown" && <span className="shrink-0 font-mono text-faint">?</span>}
+              <span>{accessibleLabel}</span>
             </span>
-          );
+            <span className="text-xs text-muted">
+              {state === "supported"
+                ? t(def.supportedDescKey)
+                : state === "unsupported"
+                  ? t(def.unsupportedDescKey)
+                  : t("capUnknownDesc")}
+            </span>
+          </span>
+        );
 
-          return (
-            <InfoTip
-              key={def.key}
-              label={accessibleLabel}
-              content={tooltipContent}
-              className="size-10 min-h-10 min-w-10 rounded-lg p-0"
-            >
-              <span className="relative inline-flex size-5 items-center justify-center">
-                <Icon
-                  size={18}
-                  className={
-                    state === "supported"
-                      ? "text-ok"
-                      : state === "unsupported"
-                        ? "text-muted/60"
-                        : "text-muted/40"
-                  }
-                />
-                {state === "supported" && (
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-1 -end-1 flex size-3.5 items-center justify-center rounded-full bg-panel-raised text-ok ring-1 ring-line"
-                  >
-                    <Check size={9} strokeWidth={3} />
-                  </span>
-                )}
-                {state === "unsupported" && (
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-1 -end-1 flex size-3.5 items-center justify-center rounded-full bg-panel-raised text-danger ring-1 ring-line"
-                  >
-                    <X size={9} strokeWidth={3} />
-                  </span>
-                )}
-                {state === "unknown" && (
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-1 -end-1 flex size-3.5 items-center justify-center rounded-full bg-panel-raised text-faint ring-1 ring-line font-mono text-[9px] font-bold leading-none"
-                  >
-                    ?
-                  </span>
-                )}
-              </span>
-            </InfoTip>
-          );
-        })}
-      </div>
-
-      <Badge tone={sourceTone}>{sourceText}</Badge>
+        return (
+          <InfoTip
+            key={def.key}
+            label={accessibleLabel}
+            content={tooltipContent}
+            className="size-auto rounded-full md:size-auto"
+          >
+            <Badge tone={badgeTone}>
+              <Icon size={13} className="shrink-0" />
+              <span>{t(def.labelKey)}</span>
+              {state === "supported" && <Check size={12} strokeWidth={2.5} className="shrink-0" />}
+              {state === "unsupported" && (
+                <X size={12} strokeWidth={2.5} className="shrink-0 text-danger" />
+              )}
+              {state === "unknown" && <span className="shrink-0 font-mono text-faint">?</span>}
+            </Badge>
+          </InfoTip>
+        );
+      })}
     </div>
   );
 }

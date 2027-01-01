@@ -1,25 +1,30 @@
 import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/views/GroupsView.tsx
 
-import { ChevronDown, Eraser, RotateCcw, ShieldAlert, Undo2, UserX, Users } from "lucide-react";
+import { Eraser, RotateCcw, ShieldAlert, Undo2, UserX, Users } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cloneElement, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toasts";
 import {
   Avatar,
   Badge,
   Button,
-  Card,
+  Callout,
+  CardGridSkeleton,
   Checkbox,
+  CodeText,
   ConfirmDialog,
+  Dialog,
   Disclosure,
   EmptyState,
   Field,
   FilterButton,
   FormActions,
   Input,
+  ListRow,
   MenuItem,
+  MenuSeparator,
   OverflowMenu,
   PageHeader,
   Pagination,
@@ -27,7 +32,6 @@ import {
   RelativeTime,
   Section,
   Select,
-  Skeleton,
   SortMenu,
   Textarea,
   Toggle,
@@ -58,6 +62,7 @@ import {
   parseWhatsAppMarkdown,
   shouldWarnPresetReplace,
 } from "../utils/moderationText";
+import { CommandStatusBadge } from "./commands/CommandDetails";
 import { useCommandLabels } from "./commands/shared";
 
 type Tri = "any" | "on" | "off";
@@ -100,7 +105,13 @@ const PRESET_POLICIES: Record<PresetKey, ModerationPolicy> = {
   strict: {
     ...DEFAULT_POLICY,
     limit: 2,
-    features: { antilink: "KICK", media: "WARN", antiforward: "WARN", forbidden: "WARN", antispam: "KICK" },
+    features: {
+      antilink: "KICK",
+      media: "WARN",
+      antiforward: "WARN",
+      forbidden: "WARN",
+      antispam: "KICK",
+    },
   },
 };
 
@@ -328,9 +339,78 @@ function ActionFieldLabel({
   );
 }
 
+/** A Field wired to its one control: id, description or error, and invalid state. */
+function LinkedField({
+  label,
+  description,
+  error,
+  children,
+}: {
+  label: React.ReactNode;
+  description?: React.ReactNode;
+  error?: string;
+  children: React.ReactElement<React.AriaAttributes & { id?: string }>;
+}) {
+  const id = useId();
+  return (
+    <Field label={label} description={description} error={error} htmlFor={id}>
+      {cloneElement(children, {
+        id,
+        "aria-describedby": error || description ? `${id}-message` : undefined,
+        "aria-invalid": error ? true : undefined,
+      })}
+    </Field>
+  );
+}
+
+/** Per-detector action selects. DEFAULT stores null. */
+const FEATURE_ACTIONS = [
+  {
+    field: "features.antilink",
+    key: "policyLinkAction",
+    label: "policyLinkLabel",
+    options: ["DEFAULT", "DELETE", "WARN", "KICK"],
+  },
+  {
+    field: "features.media",
+    key: "policyMediaAction",
+    label: "policyMediaLabel",
+    options: ["DEFAULT", "DELETE", "WARN", "KICK"],
+  },
+  {
+    field: "features.antiforward",
+    key: "policyForwardAction",
+    label: "policyForwardLabel",
+    options: ["DELETE", "WARN", "KICK"],
+  },
+  {
+    field: "features.forbidden",
+    key: "policyForbiddenAction",
+    label: "policyForbiddenLabel",
+    options: ["DEFAULT", "DELETE", "WARN", "KICK"],
+  },
+  {
+    field: "features.antispam",
+    key: "policySpamAction",
+    label: "policySpamLabel",
+    options: ["DEFAULT", "WARN", "KICK"],
+  },
+] as const;
+
+/** Severity weights. The draft key is also the label key. */
+const WEIGHT_FIELDS = [
+  ["weights.antilink", "policyWeightLink"],
+  ["weights.media", "policyWeightMedia"],
+  ["weights.antiforward", "policyWeightForward"],
+  ["weights.forbidden", "policyWeightForbidden"],
+  ["weights.antispam", "policyWeightSpam"],
+  ["weights.manual", "policyWeightManual"],
+] as const;
+
 export const GroupsView: React.FC = () => {
   const { t, language } = useI18n();
   const { toast } = useToast();
+  const { statusOptions } = useCommandLabels();
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -499,22 +579,14 @@ export const GroupsView: React.FC = () => {
               name="group-antilink"
               value={filters.antilink}
               onChange={(antilink) => setFilters((prev) => ({ ...prev, antilink }))}
-              options={[
-                { value: "any", label: t("statusAny") },
-                { value: "on", label: t("statusEnabled") },
-                { value: "off", label: t("statusDisabled") },
-              ]}
+              options={statusOptions("any")}
             />
             <RadioGroup
               label={t("thWelcome")}
               name="group-welcome"
               value={filters.welcome}
               onChange={(welcome) => setFilters((prev) => ({ ...prev, welcome }))}
-              options={[
-                { value: "any", label: t("statusAny") },
-                { value: "on", label: t("statusEnabled") },
-                { value: "off", label: t("statusDisabled") },
-              ]}
+              options={statusOptions("any")}
             />
             <RadioGroup
               label={t("thMedia")}
@@ -532,23 +604,7 @@ export const GroupsView: React.FC = () => {
         </Toolbar>
       )}
 
-      {loading && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy="true">
-          {["g1", "g2", "g3", "g4"].map((id) => (
-            <Card key={id} className="flex flex-col gap-3">
-              <div className="flex items-start gap-3">
-                <Skeleton className="size-10 rounded-xl" />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <Skeleton className="h-5 w-40" />
-                  <Skeleton className="h-4 w-28" />
-                </div>
-              </div>
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </Card>
-          ))}
-        </div>
-      )}
+      {loading && <CardGridSkeleton leading />}
 
       {!loading && error && (
         <EmptyState
@@ -630,94 +686,75 @@ function GroupCard({
   const [open, setOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
-  const discardRef = useRef<(() => void) | null>(null);
-  const id = useId();
+  const name = group.subject || t("unnamedGroup");
 
-  const handleToggle = () => {
-    if (!open) {
-      setOpen(true);
-      return;
-    }
-    if (dirty) {
-      setConfirmCloseOpen(true);
-      return;
-    }
+  // Closing unmounts the editor, which drops the draft.
+  const close = () => {
+    setConfirmCloseOpen(false);
+    setDirty(false);
     setOpen(false);
+  };
+  const requestClose = () => {
+    if (dirty) setConfirmCloseOpen(true);
+    else close();
   };
 
   return (
-    <Card padded={false} className="min-w-0 self-start overflow-hidden">
-      <Button
-        variant="ghost"
-        className="h-auto min-h-12 w-full justify-between gap-3 p-4 text-start"
-        aria-expanded={open}
-        aria-controls={id}
-        id={`${id}-trigger`}
-        onClick={handleToggle}
-      >
-        <span className="flex min-w-0 flex-1 items-center gap-3">
+    <>
+      <ListRow
+        variant="card"
+        className="min-w-0"
+        leading={
           <Avatar
             src={`/dashboard/api/groups/${encodeURIComponent(group.jid)}/photo`}
-            name={group.subject || t("unnamedGroup")}
+            name={name}
           />
-          <span className="min-w-0 flex-1">
-            <UserText lines={2} className="block font-bold text-text-main">
-              {group.subject || t("unnamedGroup")}
-            </UserText>
-            <span className="mt-1 flex flex-wrap gap-1.5">
-              <Badge>{formatGroupMembers(group.memberCount, language, t)}</Badge>
-              {group.antilink.enabled && <Badge tone="info">{t("thAntiLink")}</Badge>}
-              {group.antispam.enabled && <Badge tone="ok">{t("antiSpam")}</Badge>}
-              {group.antiforward.enabled && <Badge tone="info">{t("antiForward")}</Badge>}
-              {dirty && <Badge tone="warn">{t("unsavedChanges")}</Badge>}
-            </span>
-          </span>
-        </span>
-        <ChevronDown
-          size={18}
-          aria-hidden
-          className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-        />
-      </Button>
-      <section
-        id={id}
-        aria-labelledby={`${id}-trigger`}
-        aria-hidden={!open}
-        inert={!open}
-        className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        }
+        title={
+          <UserText lines={2} className="block">
+            {name}
+          </UserText>
+        }
+        meta={formatGroupMembers(group.memberCount, language, t)}
+        onClick={() => setOpen(true)}
       >
-        <div className="min-h-0 overflow-hidden">
-          <div className="border-t border-line p-4">
-            <GroupSettings
-              group={group}
-              pending={pending}
-              onSave={onSave}
-              onFlagged={onFlagged}
-              commands={commands}
-              prefix={prefix}
-              onDirtyChange={setDirty}
-              registerDiscard={(fn) => {
-                discardRef.current = fn;
-              }}
-            />
+        {(group.antilink.enabled || group.antispam.enabled || group.antiforward.enabled) && (
+          <div className="flex flex-wrap gap-1.5">
+            {group.antilink.enabled && <Badge tone="info">{t("thAntiLink")}</Badge>}
+            {group.antispam.enabled && <Badge tone="ok">{t("antiSpam")}</Badge>}
+            {group.antiforward.enabled && <Badge tone="info">{t("antiForward")}</Badge>}
           </div>
-        </div>
-      </section>
+        )}
+      </ListRow>
+      {/* Before the editor so its focus trap releases first when both close. */}
       <ConfirmDialog
         isOpen={confirmCloseOpen}
         onClose={() => setConfirmCloseOpen(false)}
-        onConfirm={() => {
-          discardRef.current?.();
-          setConfirmCloseOpen(false);
-          setOpen(false);
-        }}
+        onConfirm={close}
         title={t("groupUnsavedCloseTitle")}
         description={t("groupUnsavedCloseBody")}
         confirmLabel={t("discard")}
         cancelLabel={t("cancel")}
         variant="danger"
       />
-    </Card>
+      <Dialog
+        isOpen={open}
+        onClose={requestClose}
+        title={<UserText>{name}</UserText>}
+        variant="mobileFullscreen"
+        maxWidth="44rem"
+      >
+        <GroupSettings
+          group={group}
+          pending={pending}
+          onSave={onSave}
+          onFlagged={onFlagged}
+          commands={commands}
+          prefix={prefix}
+          onDirtyChange={setDirty}
+        />
+      </Dialog>
+    </>
   );
 }
 
@@ -729,7 +766,6 @@ function GroupSettings({
   commands,
   prefix,
   onDirtyChange,
-  registerDiscard,
 }: {
   group: GroupItem;
   pending: boolean;
@@ -738,7 +774,6 @@ function GroupSettings({
   commands: CommandItem[];
   prefix: string;
   onDirtyChange: (dirty: boolean) => void;
-  registerDiscard: (fn: () => void) => void;
 }) {
   const { t: tKey, language } = useI18n();
   const t = tKey as TFn;
@@ -782,10 +817,6 @@ function GroupSettings({
   useEffect(() => {
     onDirtyChange(form.dirty);
   }, [form.dirty, onDirtyChange]);
-
-  useEffect(() => {
-    registerDiscard(handleDiscard);
-  }, [registerDiscard, handleDiscard]);
 
   const fieldVisible = (field: string) => policyVisibility[field] !== false;
   const policyError = (field: string) => policyErrors[field];
@@ -988,9 +1019,8 @@ function GroupSettings({
             {onOff(t("thAntiLink"), group.antilink.enabled, (enabled) => ({
               antilink: { ...group.antilink, enabled },
             }))}
-            <Field label={t("linkMode")}>
+            <LinkedField label={t("linkMode")}>
               <Select
-                aria-label={t("linkMode")}
                 value={form.draft.linkMode}
                 onChange={(e) => form.setField("linkMode", e.target.value)}
               >
@@ -998,23 +1028,21 @@ function GroupSettings({
                 <option value="WHITELIST">{t("linkWhitelist")}</option>
                 <option value="BLACKLIST">{t("linkBlacklist")}</option>
               </Select>
-            </Field>
-            <Field label={t("allowedDomains")}>
+            </LinkedField>
+            <LinkedField label={t("allowedDomains")}>
               <Textarea
-                aria-label={t("allowedDomains")}
                 dir="ltr"
                 value={form.draft.domains}
                 onChange={(e) => form.setField("domains", e.target.value)}
               />
-            </Field>
+            </LinkedField>
 
             {onOff(t("antiSpam"), group.antispam.enabled, (enabled) => ({
               antispam: { ...group.antispam, enabled },
             }))}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label={t("spamWindow")}>
+              <LinkedField label={t("spamWindow")}>
                 <Input
-                  aria-label={t("spamWindow")}
                   type="number"
                   min={1}
                   max={600}
@@ -1022,10 +1050,9 @@ function GroupSettings({
                   value={form.draft.spamWindow}
                   onChange={(e) => form.setField("spamWindow", Number(e.target.value))}
                 />
-              </Field>
-              <Field label={t("spamLimit")}>
+              </LinkedField>
+              <LinkedField label={t("spamLimit")}>
                 <Input
-                  aria-label={t("spamLimit")}
                   type="number"
                   min={2}
                   max={100}
@@ -1033,7 +1060,7 @@ function GroupSettings({
                   value={form.draft.spamLimit}
                   onChange={(e) => form.setField("spamLimit", Number(e.target.value))}
                 />
-              </Field>
+              </LinkedField>
             </div>
 
             {onOff(t("forbiddenWords"), Boolean(group.forbidden_words?.enabled), (enabled) => ({
@@ -1079,8 +1106,9 @@ function GroupSettings({
           </Section>
 
           <Section title={t("policyBlockTitle")} className="border-t border-line pt-4">
-            <Field label={t("policyPreset")}>
+            <div className="flex flex-col gap-2">
               <RadioGroup
+                label={t("policyPreset")}
                 name={`policy-preset-${group.jid}`}
                 value={presetValue}
                 onChange={applyPreset}
@@ -1108,181 +1136,72 @@ function GroupSettings({
                 ]}
               />
               {undoPolicyDraft && (
-                <div
-                  role="status"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-text-main"
+                <Callout
+                  tone="warn"
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Undo2 size={14} />}
+                      onClick={undoPreset}
+                    >
+                      {t("presetUndo")}
+                    </Button>
+                  }
                 >
-                  <span className="min-w-0 flex-1 text-muted">{t("presetReplacedNotice")}</span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    icon={<Undo2 size={14} />}
-                    onClick={undoPreset}
-                  >
-                    {t("presetUndo")}
-                  </Button>
-                </div>
+                  {t("presetReplacedNotice")}
+                </Callout>
               )}
-            </Field>
+            </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {fieldVisible("features.antilink") && (
-                <Field
-                  label={
-                    <ActionFieldLabel
-                      label={t("policyLinkLabel")}
-                      action={form.draft.policyLinkAction ?? "WARN"}
-                      t={t}
-                    />
-                  }
-                  error={policyError("features.antilink")}
-                >
-                  <Select
-                    aria-label={t("policyLinkLabel")}
-                    value={form.draft.policyLinkAction ?? "DEFAULT"}
-                    onChange={(e) =>
-                      setPolicyField(
-                        "policyLinkAction",
-                        e.target.value === "DEFAULT"
-                          ? null
-                          : (e.target.value as "DELETE" | "WARN" | "KICK"),
-                      )
-                    }
+              {FEATURE_ACTIONS.map(({ field, key, label, options }) => {
+                if (!fieldVisible(field)) return null;
+                const action = form.draft[key];
+                return (
+                  <LinkedField
+                    key={key}
+                    label={<ActionFieldLabel label={t(label)} action={action ?? "WARN"} t={t} />}
+                    error={policyError(field)}
                   >
-                    <option value="DEFAULT">{t("moderationActionDefault")}</option>
-                    <option value="DELETE">{t("moderationActionDelete")}</option>
-                    <option value="WARN">{t("moderationActionWarn")}</option>
-                    <option value="KICK">{t("moderationActionKick")}</option>
-                  </Select>
-                </Field>
-              )}
-              {fieldVisible("features.media") && (
-                <Field
-                  label={
-                    <ActionFieldLabel
-                      label={t("policyMediaLabel")}
-                      action={form.draft.policyMediaAction ?? "WARN"}
-                      t={t}
-                    />
-                  }
-                  error={policyError("features.media")}
-                >
-                  <Select
-                    aria-label={t("policyMediaLabel")}
-                    value={form.draft.policyMediaAction ?? "DEFAULT"}
-                    onChange={(e) =>
-                      setPolicyField(
-                        "policyMediaAction",
-                        e.target.value === "DEFAULT"
-                          ? null
-                          : (e.target.value as "DELETE" | "WARN" | "KICK"),
-                      )
-                    }
-                  >
-                    <option value="DEFAULT">{t("moderationActionDefault")}</option>
-                    <option value="DELETE">{t("moderationActionDelete")}</option>
-                    <option value="WARN">{t("moderationActionWarn")}</option>
-                    <option value="KICK">{t("moderationActionKick")}</option>
-                  </Select>
-                </Field>
-              )}
-              {fieldVisible("features.antiforward") && (
-                <Field
-                  label={
-                    <ActionFieldLabel
-                      label={t("policyForwardLabel")}
-                      action={form.draft.policyForwardAction}
-                      t={t}
-                    />
-                  }
-                  error={policyError("features.antiforward")}
-                >
-                  <Select
-                    aria-label={t("policyForwardLabel")}
-                    value={form.draft.policyForwardAction}
-                    onChange={(e) =>
-                      setPolicyField("policyForwardAction", e.target.value as "DELETE" | "WARN" | "KICK")
-                    }
-                  >
-                    <option value="DELETE">{t("moderationActionDelete")}</option>
-                    <option value="WARN">{t("moderationActionWarn")}</option>
-                    <option value="KICK">{t("moderationActionKick")}</option>
-                  </Select>
-                </Field>
-              )}
-              {fieldVisible("features.forbidden") && (
-                <Field
-                  label={
-                    <ActionFieldLabel
-                      label={t("policyForbiddenLabel")}
-                      action={form.draft.policyForbiddenAction ?? "WARN"}
-                      t={t}
-                    />
-                  }
-                  error={policyError("features.forbidden")}
-                >
-                  <Select
-                    aria-label={t("policyForbiddenLabel")}
-                    value={form.draft.policyForbiddenAction ?? "DEFAULT"}
-                    onChange={(e) =>
-                      setPolicyField(
-                        "policyForbiddenAction",
-                        e.target.value === "DEFAULT"
-                          ? null
-                          : (e.target.value as "DELETE" | "WARN" | "KICK"),
-                      )
-                    }
-                  >
-                    <option value="DEFAULT">{t("moderationActionDefault")}</option>
-                    <option value="DELETE">{t("moderationActionDelete")}</option>
-                    <option value="WARN">{t("moderationActionWarn")}</option>
-                    <option value="KICK">{t("moderationActionKick")}</option>
-                  </Select>
-                </Field>
-              )}
-              {fieldVisible("features.antispam") && (
-                <Field
-                  label={
-                    <ActionFieldLabel
-                      label={t("policySpamLabel")}
-                      action={form.draft.policySpamAction ?? "WARN"}
-                      t={t}
-                    />
-                  }
-                  error={policyError("features.antispam")}
-                >
-                  <Select
-                    aria-label={t("policySpamLabel")}
-                    value={form.draft.policySpamAction ?? "DEFAULT"}
-                    onChange={(e) =>
-                      setPolicyField(
-                        "policySpamAction",
-                        e.target.value === "DEFAULT" ? null : (e.target.value as "WARN" | "KICK"),
-                      )
-                    }
-                  >
-                    <option value="DEFAULT">{t("moderationActionDefault")}</option>
-                    <option value="WARN">{t("moderationActionWarn")}</option>
-                    <option value="KICK">{t("moderationActionKick")}</option>
-                  </Select>
-                </Field>
-              )}
+                    <Select
+                      value={action ?? "DEFAULT"}
+                      onChange={(e) =>
+                        setPolicyField(
+                          key,
+                          (e.target.value === "DEFAULT"
+                            ? null
+                            : e.target.value) as PolicyDraft[typeof key],
+                        )
+                      }
+                    >
+                      {options.map((option) => (
+                        <option key={option} value={option}>
+                          {t(
+                            option === "DEFAULT"
+                              ? "moderationActionDefault"
+                              : moderationActionKey(option),
+                          )}
+                        </option>
+                      ))}
+                    </Select>
+                  </LinkedField>
+                );
+              })}
             </div>
           </Section>
 
           <Section title={t("warnSectionTitle")} className="border-t border-line pt-4">
-            <div className="flex flex-col gap-1 rounded-xl border border-line bg-bg p-3 text-xs text-muted">
+            <Callout tone="info" role="note">
               {warningExplanationLines.map((line) => (
                 <p key={line} dir="auto">
                   {line}
                 </p>
               ))}
-            </div>
+            </Callout>
 
-            <Field label={t("policyMode")} error={policyError("mode")}>
+            <LinkedField label={t("policyMode")} error={policyError("mode")}>
               <Select
-                aria-label={t("policyMode")}
                 value={form.draft.policyMode}
                 onChange={(e) => {
                   const mode: ModerationPolicy["mode"] =
@@ -1296,13 +1215,12 @@ function GroupSettings({
                 <option value="simple">{t("policyModeSimple")}</option>
                 <option value="severity">{t("policyModeSeverity")}</option>
               </Select>
-            </Field>
+            </LinkedField>
 
             {fieldVisible("limit") && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label={t("warningLimit")} error={policyError("limit")}>
+                <LinkedField label={t("warningLimit")} error={policyError("limit")}>
                   <Input
-                    aria-label={t("warningLimit")}
                     type="number"
                     min={1}
                     max={50}
@@ -1310,8 +1228,8 @@ function GroupSettings({
                     value={form.draft.policyLimit}
                     onChange={(e) => setPolicyField("policyLimit", Number(e.target.value))}
                   />
-                </Field>
-                <Field
+                </LinkedField>
+                <LinkedField
                   label={
                     <ActionFieldLabel
                       label={t("warningAction")}
@@ -1322,7 +1240,6 @@ function GroupSettings({
                   error={policyError("limitAction")}
                 >
                   <Select
-                    aria-label={t("warningAction")}
                     value={form.draft.policyLimitAction}
                     onChange={(e) =>
                       setPolicyField(
@@ -1334,15 +1251,14 @@ function GroupSettings({
                     <option value="KICK">{t("moderationActionKick")}</option>
                     <option value="FLAG">{t("actionFlag")}</option>
                   </Select>
-                </Field>
+                </LinkedField>
               </div>
             )}
 
             {fieldVisible("flagAt") && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label={t("policyFlagAt")} error={policyError("flagAt")}>
+                <LinkedField label={t("policyFlagAt")} error={policyError("flagAt")}>
                   <Input
-                    aria-label={t("policyFlagAt")}
                     type="number"
                     min={1}
                     max={49}
@@ -1350,13 +1266,12 @@ function GroupSettings({
                     value={form.draft.policyFlagAt}
                     onChange={(e) => setPolicyField("policyFlagAt", Number(e.target.value))}
                   />
-                </Field>
-                <Field
+                </LinkedField>
+                <LinkedField
                   label={<ActionFieldLabel label={t("policyKickAt")} action="KICK" t={t} />}
                   error={policyError("kickAt")}
                 >
                   <Input
-                    aria-label={t("policyKickAt")}
                     type="number"
                     min={2}
                     max={50}
@@ -1364,14 +1279,13 @@ function GroupSettings({
                     value={form.draft.policyKickAt}
                     onChange={(e) => setPolicyField("policyKickAt", Number(e.target.value))}
                   />
-                </Field>
+                </LinkedField>
               </div>
             )}
 
             {fieldVisible("hitMerge") && (
-              <Field label={t("policyHitMerge")} error={policyError("hitMerge")}>
+              <LinkedField label={t("policyHitMerge")} error={policyError("hitMerge")}>
                 <Select
-                  aria-label={t("policyHitMerge")}
                   value={form.draft.policyHitMerge}
                   onChange={(e) =>
                     setPolicyField("policyHitMerge", e.target.value === "sum" ? "sum" : "max")
@@ -1380,86 +1294,29 @@ function GroupSettings({
                   <option value="max">{t("policyHitMergeMax")}</option>
                   <option value="sum">{t("policyHitMergeSum")}</option>
                 </Select>
-              </Field>
+              </LinkedField>
             )}
 
             {fieldVisible("weights.antilink") && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label={t("policyWeightLink")} error={policyError("weights.antilink")}>
-                  <Input
-                    aria-label={t("policyWeightLink")}
-                    type="number"
-                    min={1}
-                    max={10}
-                    required
-                    value={form.draft.policyWeightLink}
-                    onChange={(e) => setPolicyField("policyWeightLink", Number(e.target.value))}
-                  />
-                </Field>
-                <Field label={t("policyWeightMedia")} error={policyError("weights.media")}>
-                  <Input
-                    aria-label={t("policyWeightMedia")}
-                    type="number"
-                    min={1}
-                    max={10}
-                    required
-                    value={form.draft.policyWeightMedia}
-                    onChange={(e) => setPolicyField("policyWeightMedia", Number(e.target.value))}
-                  />
-                </Field>
-                <Field label={t("policyWeightForward")} error={policyError("weights.antiforward")}>
-                  <Input
-                    aria-label={t("policyWeightForward")}
-                    type="number"
-                    min={1}
-                    max={10}
-                    required
-                    value={form.draft.policyWeightForward}
-                    onChange={(e) => setPolicyField("policyWeightForward", Number(e.target.value))}
-                  />
-                </Field>
-                <Field label={t("policyWeightForbidden")} error={policyError("weights.forbidden")}>
-                  <Input
-                    aria-label={t("policyWeightForbidden")}
-                    type="number"
-                    min={1}
-                    max={10}
-                    required
-                    value={form.draft.policyWeightForbidden}
-                    onChange={(e) =>
-                      setPolicyField("policyWeightForbidden", Number(e.target.value))
-                    }
-                  />
-                </Field>
-                <Field label={t("policyWeightSpam")} error={policyError("weights.antispam")}>
-                  <Input
-                    aria-label={t("policyWeightSpam")}
-                    type="number"
-                    min={1}
-                    max={10}
-                    required
-                    value={form.draft.policyWeightSpam}
-                    onChange={(e) => setPolicyField("policyWeightSpam", Number(e.target.value))}
-                  />
-                </Field>
-                <Field label={t("policyWeightManual")} error={policyError("weights.manual")}>
-                  <Input
-                    aria-label={t("policyWeightManual")}
-                    type="number"
-                    min={1}
-                    max={10}
-                    required
-                    value={form.draft.policyWeightManual}
-                    onChange={(e) => setPolicyField("policyWeightManual", Number(e.target.value))}
-                  />
-                </Field>
+                {WEIGHT_FIELDS.map(([field, key]) => (
+                  <LinkedField key={key} label={t(key)} error={policyError(field)}>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={10}
+                      required
+                      value={form.draft[key]}
+                      onChange={(e) => setPolicyField(key, Number(e.target.value))}
+                    />
+                  </LinkedField>
+                ))}
               </div>
             )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label={t("policyDecay")} error={policyError("decay.mode")}>
+              <LinkedField label={t("policyDecay")} error={policyError("decay.mode")}>
                 <Select
-                  aria-label={t("policyDecay")}
                   value={form.draft.policyDecayMode}
                   onChange={(e) =>
                     setPolicyField(
@@ -1476,11 +1333,10 @@ function GroupSettings({
                   <option value="expire">{t("policyDecayExpire")}</option>
                   <option value="step">{t("policyDecayStep")}</option>
                 </Select>
-              </Field>
+              </LinkedField>
               {fieldVisible("decay.days") && (
-                <Field label={t("policyDecayDays")} error={policyError("decay.days")}>
+                <LinkedField label={t("policyDecayDays")} error={policyError("decay.days")}>
                   <Input
-                    aria-label={t("policyDecayDays")}
                     type="number"
                     min={1}
                     max={365}
@@ -1488,11 +1344,10 @@ function GroupSettings({
                     value={form.draft.policyDecayDays}
                     onChange={(e) => setPolicyField("policyDecayDays", Number(e.target.value))}
                   />
-                </Field>
+                </LinkedField>
               )}
-              <Field label={t("policyMembership")} error={policyError("membership")}>
+              <LinkedField label={t("policyMembership")} error={policyError("membership")}>
                 <Select
-                  aria-label={t("policyMembership")}
                   value={form.draft.policyMembership}
                   onChange={(e) =>
                     setPolicyField(
@@ -1504,13 +1359,12 @@ function GroupSettings({
                   <option value="keep">{t("policyMembershipKeep")}</option>
                   <option value="clear">{t("policyMembershipClear")}</option>
                 </Select>
-              </Field>
+              </LinkedField>
             </div>
 
             {fieldVisible("flag.notify") && (
-              <Field label={t("policyFlagNotify")} error={policyError("flag.notify")}>
+              <LinkedField label={t("policyFlagNotify")} error={policyError("flag.notify")}>
                 <Select
-                  aria-label={t("policyFlagNotify")}
                   value={form.draft.policyNotify}
                   onChange={(e) =>
                     setPolicyField("policyNotify", e.target.value === "silent" ? "silent" : "group")
@@ -1519,7 +1373,7 @@ function GroupSettings({
                   <option value="group">{t("policyNotifyGroup")}</option>
                   <option value="silent">{t("policyNotifySilent")}</option>
                 </Select>
-              </Field>
+              </LinkedField>
             )}
             {fieldVisible("flag.mentionAdmins") && (
               <Checkbox
@@ -1530,13 +1384,12 @@ function GroupSettings({
               />
             )}
             {fieldVisible("flag.cooldownMinutes") && (
-              <Field
+              <LinkedField
                 label={t("policyCooldown")}
                 description={t("policyCooldownHint")}
                 error={policyError("flag.cooldownMinutes")}
               >
                 <Input
-                  aria-label={t("policyCooldown")}
                   type="number"
                   min={0}
                   max={10080}
@@ -1544,12 +1397,11 @@ function GroupSettings({
                   value={form.draft.policyCooldown}
                   onChange={(e) => setPolicyField("policyCooldown", Number(e.target.value))}
                 />
-              </Field>
+              </LinkedField>
             )}
             {fieldVisible("flag.whileFlagged") && (
-              <Field label={t("policyWhileFlagged")} error={policyError("flag.whileFlagged")}>
+              <LinkedField label={t("policyWhileFlagged")} error={policyError("flag.whileFlagged")}>
                 <Select
-                  aria-label={t("policyWhileFlagged")}
                   value={form.draft.policyWhileFlagged}
                   onChange={(e) => {
                     const value =
@@ -1567,12 +1419,14 @@ function GroupSettings({
                     <option value="escalate">{t("policyWhileFlaggedEscalate")}</option>
                   )}
                 </Select>
-              </Field>
+              </LinkedField>
             )}
             {fieldVisible("flag.escalateAfter") && form.draft.policyWhileFlagged === "escalate" && (
-              <Field label={t("policyEscalateAfter")} error={policyError("flag.escalateAfter")}>
+              <LinkedField
+                label={t("policyEscalateAfter")}
+                error={policyError("flag.escalateAfter")}
+              >
                 <Input
-                  aria-label={t("policyEscalateAfter")}
                   type="number"
                   min={1}
                   max={50}
@@ -1580,20 +1434,19 @@ function GroupSettings({
                   value={form.draft.policyEscalateAfter}
                   onChange={(e) => setPolicyField("policyEscalateAfter", Number(e.target.value))}
                 />
-              </Field>
+              </LinkedField>
             )}
           </Section>
 
           <Section title={t("rulesAndModeration")} className="border-t border-line pt-4">
-            <Field label={t("groupRules")}>
+            <LinkedField label={t("groupRules")}>
               <Textarea
-                aria-label={t("groupRules")}
                 dir="auto"
                 maxLength={4000}
                 value={form.draft.rules}
                 onChange={(e) => form.setField("rules", e.target.value)}
               />
-            </Field>
+            </LinkedField>
 
             <Field label={t("moderationPreview")} description={t("moderationPreviewHint")}>
               <div
@@ -1642,42 +1495,33 @@ function GroupSettings({
               {(group.flagged_members || []).length === 0 ? (
                 <p className="text-sm text-muted">{t("flaggedEmpty")}</p>
               ) : (
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                <ul className="m-0 flex list-none flex-col p-0">
                   {(group.flagged_members || []).map((member: FlaggedMember) => (
-                    <li
+                    <ListRow
+                      as="li"
                       key={member.user_id}
-                      className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-line bg-bg px-3 py-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <UserText className="block text-sm font-bold text-text-main">
-                          {member.name}
-                        </UserText>
-                        <p className="mt-0.5 truncate text-xs text-muted" dir="ltr">
-                          {member.warn_count} ·{" "}
-                          {member.last_rule === "forward" ? t("antiForward") : member.last_rule || "—"}
+                      title={<UserText>{member.name}</UserText>}
+                      meta={
+                        <>
+                          <bdi>{member.warn_count}</bdi> ·{" "}
+                          <bdi>
+                            {member.last_rule === "forward"
+                              ? t("antiForward")
+                              : member.last_rule || "—"}
+                          </bdi>
                           {member.flagged_at ? (
                             <>
                               {" · "}
                               <RelativeTime value={member.flagged_at} />
                             </>
                           ) : null}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          icon={<UserX size={16} />}
-                          disabled={pending}
-                          onClick={() => {
-                            void onFlagged(member.user_id, "kick");
-                          }}
-                        >
-                          {t("moderationActionKick")}
-                        </Button>
+                        </>
+                      }
+                      trailing={
                         <OverflowMenu label={t("moreActions")}>
                           <MenuItem
                             icon={<Eraser size={16} />}
+                            disabled={pending}
                             onSelect={() => {
                               void onFlagged(member.user_id, "clear");
                             }}
@@ -1685,15 +1529,27 @@ function GroupSettings({
                             {t("clearWarnings")}
                           </MenuItem>
                           <MenuItem
+                            disabled={pending}
                             onSelect={() => {
                               void onFlagged(member.user_id, "dismiss");
                             }}
                           >
                             {t("dismissFlag")}
                           </MenuItem>
+                          <MenuSeparator />
+                          <MenuItem
+                            danger
+                            icon={<UserX size={16} />}
+                            disabled={pending}
+                            onSelect={() => {
+                              void onFlagged(member.user_id, "kick");
+                            }}
+                          >
+                            {t("moderationActionKick")}
+                          </MenuItem>
                         </OverflowMenu>
-                      </div>
-                    </li>
+                      }
+                    />
                   ))}
                 </ul>
               )}
@@ -1710,7 +1566,7 @@ function GroupSettings({
               (auto_approve_enabled) => ({ join_requests: { auto_approve_enabled } }),
               t("welcomeAutoApproveHint"),
             )}
-            <Field
+            <LinkedField
               label={
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span>{t("welcomeMessages")}</span>
@@ -1726,15 +1582,15 @@ function GroupSettings({
               }
             >
               <Textarea
-                aria-label={t("welcomeMessages")}
                 dir="auto"
                 value={form.draft.welcome}
                 onChange={(e) => form.setField("welcome", e.target.value)}
               />
-            </Field>
+            </LinkedField>
           </Section>
 
           <FormActions
+            className="sticky -bottom-4 border-t border-line bg-panel py-3"
             dirty={form.dirty}
             saving={pending}
             justSaved={form.status === "saved"}
@@ -1753,14 +1609,11 @@ function GroupSettings({
             {commands.map((command) => (
               <li key={command.key || command.name} className="flex flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2">
-                  <code dir="ltr" className="font-mono text-sm font-bold text-brand-cyan">
-                    {prefix}
-                    {command.name}
-                  </code>
+                  <CodeText className="text-sm font-bold text-brand-cyan">
+                    {`${prefix}${command.name}`}
+                  </CodeText>
                   <Badge>{permissionLabel(command.permission)}</Badge>
-                  <Badge tone={command.enabled ? "ok" : "neutral"}>
-                    {command.enabled ? t("statusEnabled") : t("statusDisabled")}
-                  </Badge>
+                  <CommandStatusBadge enabled={command.enabled} />
                 </span>
                 <p dir="auto" className="text-xs text-muted">
                   {describe(command)}

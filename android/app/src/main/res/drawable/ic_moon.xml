@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Appearance control while the dark theme is active. -->
+<!-- Crisp outline crescent moon matching C · Today header icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="20dp"
     android:height="20dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="@color/levix_cyan"
-        android:pathData="M20.5,14.6A9,9 0 0,1 9.4,3.5A9.2,9.2 0 1,0 20.5,14.6Z" />
+        android:fillColor="@android:color/transparent"
+        android:pathData="M21,12.79A9,9 0 1,1 11.21,3A7,7 0 0,0 21,12.79Z"
+        android:strokeColor="@color/levix_text_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
 </vector>

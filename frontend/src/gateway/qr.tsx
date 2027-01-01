@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, LinkButton, StatusPill } from "../components/ui";
+import { Button, Callout, LinkButton, PageHeader, StatusPill } from "../components/ui";
 import type { GatewayKey, GatewayMarkup, GatewayText } from "./main";
 import { loadScript } from "./script-loader.mjs";
 
@@ -92,21 +92,21 @@ export function Qr({
   }, [initial, attempt]);
   return (
     <>
-      <header>
-        <p className="text-sm text-brand-cyan">{t("linkDevice")}</p>
-        <h1 className="text-2xl font-bold">{t("qrScanTitle")}</h1>
-        <StatusPill tone={status === "qrConnected" ? "ok" : "neutral"} dot>
-          {t(status)}
-        </StatusPill>
-      </header>
+      <PageHeader title={t("qrScanTitle")} description={t("linkDevice")} />
+      <StatusPill tone={status === "qrConnected" ? "ok" : "neutral"} dot>
+        {t(status)}
+      </StatusPill>
       <div className="flex min-h-64 items-center justify-center rounded-xl border border-line bg-panel-raised p-3">
         {linked ? <strong>{t("qrLinked")}</strong> : <div ref={frame} />}
       </div>
       {loadError && (
-        <div role="alert" className="space-y-2 text-sm text-danger">
-          <p>{t("qrLoadError")}</p>
-          <Button onClick={() => setAttempt((value) => value + 1)}>{t("qrRetry")}</Button>
-        </div>
+        <Callout
+          tone="danger"
+          role="alert"
+          action={<Button onClick={() => setAttempt((value) => value + 1)}>{t("qrRetry")}</Button>}
+        >
+          {t("qrLoadError")}
+        </Callout>
       )}
       <ol className="list-decimal space-y-2 ps-5 text-sm text-muted">
         <li>{markup("qrStep1")}</li>

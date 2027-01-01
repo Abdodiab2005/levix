@@ -85,9 +85,10 @@ export function SegmentedControl<T extends string>({
             tabIndex={option.value === focusValue ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50",
-              selected ? "bg-brand-blue text-white" : "text-muted hover:text-text-main",
+              "inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors md:min-h-10 md:min-w-10",
+              selected
+                ? "bg-selected font-bold text-brand-cyan"
+                : "text-muted hover:text-text-main",
             )}
           >
             {option.icon}
@@ -135,11 +136,10 @@ export function Tabs<T extends string>({
             title={compact && typeof option.label === "string" ? option.label : undefined}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-bold transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/50",
+              "inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-bold transition-colors md:min-h-10 md:min-w-10",
               compact ? "px-2.5 sm:px-4" : "px-4",
               selected
-                ? "bg-brand-blue text-white shadow-md shadow-brand-blue/25"
+                ? "bg-selected text-brand-cyan"
                 : "text-muted hover:bg-panel-hover hover:text-text-main",
             )}
           >

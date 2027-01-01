@@ -5,8 +5,8 @@ import { Callout, Tabs } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import { usePlusStatus } from "../../hooks/usePlusStatus";
 import {
-  type PlusFeatureTab,
   accessFromStatus,
+  type PlusFeatureTab,
   plusHash,
   plusTabFromHash,
 } from "../../utils/plusAccess";
@@ -42,11 +42,7 @@ export function PlusFeaturesView() {
   }, [refresh]);
 
   if (accessFromStatus(status, available) !== "active")
-    return (
-      <Callout tone="warn" title={t("plusTitle")}>
-        {t("plusExtErrorInactive")}
-      </Callout>
-    );
+    return <Callout tone="warn">{t("plusExtErrorInactive")}</Callout>;
 
   return (
     <div className="flex flex-col gap-4">

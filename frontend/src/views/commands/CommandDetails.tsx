@@ -1,17 +1,17 @@
 // file: frontend/src/views/commands/CommandDetails.tsx
 
-import { Copy, Edit3, Lock } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, Copy, Edit3, Lock } from "lucide-react";
 import {
   Badge,
   CodeText,
+  Field,
   IconButton,
-  Panel,
   SaveField,
   Select,
   useSavedValue,
 } from "../../components/ui";
 import type { CommandItem, PermissionLevel } from "../../types";
+import { cn } from "../../utils/cn";
 import { AliasToken } from "./AliasToken";
 import { type CommandActions, useCommandLabels } from "./shared";
 
@@ -34,17 +34,15 @@ export function CommandPermissionControl({
 
   if (command.permissionLocked) {
     return (
-      <Panel
-        padded={false}
-        role="group"
+      <fieldset
         aria-label={`${t("thRequiredRole")}: ${command.name}`}
-        className="flex min-h-11 items-center gap-2.5 px-3 py-3"
+        className="flex min-h-11 items-center gap-2.5 rounded-xl border border-line bg-panel-raised px-3 py-2.5"
       >
         <Lock size={16} className="shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 whitespace-normal break-words text-sm text-text-main">
           {permissionLabel(command.permission)}
         </span>
-      </Panel>
+      </fieldset>
     );
   }
 
@@ -74,12 +72,36 @@ export function CommandPermissionControl({
   );
 }
 
-function DetailSection({ label, children }: { label: string; children: ReactNode }) {
+export function CommandStatusBadge({ enabled }: { enabled: boolean }) {
+  const { t } = useCommandLabels();
   return (
-    <section className="flex min-w-0 flex-col gap-2.5">
-      <p className="text-xs font-bold text-muted">{label}</p>
-      {children}
-    </section>
+    <Badge tone={enabled ? "ok" : "neutral"} className="whitespace-normal text-center">
+      {enabled ? t("statusEnabled") : t("statusDisabled")}
+    </Badge>
+  );
+}
+
+/** The chevron that opens and closes a row's details panel. */
+export function DetailsToggle({
+  open,
+  controls,
+  onToggle,
+}: {
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  const { t } = useCommandLabels();
+  return (
+    <IconButton
+      size="md"
+      variant="ghost"
+      label={open ? t("hideDetails") : t("details")}
+      aria-expanded={open}
+      aria-controls={controls}
+      icon={<ChevronDown size={18} className={cn("transition-transform", open && "rotate-180")} />}
+      onClick={onToggle}
+    />
   );
 }
 
@@ -112,14 +134,14 @@ export function CommandDetails({
       )}
 
       <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-        <DetailSection label={t("thAliases")}>
+        <Field className="min-w-0" label={t("thAliases")}>
           <div className="flex flex-wrap items-center gap-1.5">
             {command.aliases?.length ? (
               command.aliases.map((alias) => (
                 <AliasToken key={alias} alias={alias} prefix={prefix} />
               ))
             ) : (
-              <span className="text-xs text-faint">{t("noAliases")}</span>
+              <span className="text-sm text-muted">{t("noAliases")}</span>
             )}
             <IconButton
               label={t("editAliases")}
@@ -127,40 +149,38 @@ export function CommandDetails({
               onClick={() => actions.onEditAliases(command)}
             />
           </div>
-        </DetailSection>
+        </Field>
 
-        <DetailSection label={t("thRequiredRole")}>
+        <Field className="min-w-0" label={t("thRequiredRole")}>
           <CommandPermissionControl command={command} levels={levels} actions={actions} />
           {command.permissionLocked && (
             <p className="text-xs text-muted">{t("permissionLockedReason")}</p>
           )}
-        </DetailSection>
+        </Field>
 
-        <DetailSection label={t("thScope")}>
+        <Field className="min-w-0" label={t("thScope")}>
           <div>
             <Badge tone="info">{scopeLabel(command.chat)}</Badge>
           </div>
-        </DetailSection>
+        </Field>
 
-        <DetailSection label={t("thStatus")}>
+        <Field className="min-w-0" label={t("thStatus")}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={command.enabled ? "ok" : "neutral"}>
-              {command.enabled ? t("statusEnabled") : t("statusDisabled")}
-            </Badge>
+            <CommandStatusBadge enabled={command.enabled} />
             {command.overridden && <Badge tone="info">{t("overridden")}</Badge>}
           </div>
           <p className="text-xs text-muted">
             {t("defaultLabel")}: {permissionLabel(command.defaultPermission)}
           </p>
-        </DetailSection>
+        </Field>
       </div>
 
       {usages.length > 0 && (
-        <DetailSection label={t("usage")}>
+        <Field className="min-w-0" label={t("usage")}>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {usages.map((line) => (
               <li key={line}>
-                <Panel padded={false} className="flex min-h-11 items-center gap-2 px-3 py-2">
+                <div className="flex min-h-11 items-center gap-2 rounded-xl bg-panel-raised px-3 py-2">
                   <CodeText className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">
                     {line}
                   </CodeText>
@@ -170,11 +190,11 @@ export function CommandDetails({
                     icon={<Copy size={16} />}
                     onClick={() => actions.onCopy(line)}
                   />
-                </Panel>
+                </div>
               </li>
             ))}
           </ul>
-        </DetailSection>
+        </Field>
       )}
     </div>
   );
