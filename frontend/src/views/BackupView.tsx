@@ -165,7 +165,6 @@ const ITEM_LABEL_KEYS: Record<string, Key> = {
   reply_route: "replyRoute",
   reply_route_chat: "replyRouteChat",
   reply_route_overrides: "replyRouteOverrides",
-  command_parser: "commandParser",
   connection_log_level: "connectionLogLevel",
   ai_global_memory_read: "aiGlobalMemoryRead",
   ai_global_memory_write: "aiGlobalMemoryWrite",

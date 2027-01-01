@@ -4,9 +4,6 @@
 // It does not load commands, check permissions, or send anything. The
 // dispatcher does that, so a new command such as `!update` (Phase 09) needs
 // no parser change: a well-formed name comes out and the registry decides.
-//
-// v1 is the previous split, kept behind the `command_parser` setting for one
-// release. Rollback switches the setting. It does not grow a second sender.
 
 const NAME_MAX = 32;
 
@@ -69,20 +66,4 @@ function parseCommandText(body, { prefix = "!" } = {}) {
   };
 }
 
-/** The v4 splitter: any first token, unknown names included. */
-function parseCommandTextV1(body, { prefix = "!" } = {}) {
-  if (typeof body !== "string" || !prefix || !body.startsWith(prefix)) {
-    return { kind: "not-command" };
-  }
-  const parts = body.slice(prefix.length).trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return { kind: "empty" };
-  const rawName = parts.shift();
-  return {
-    kind: "command",
-    name: String(rawName).toLowerCase(),
-    args: parts,
-    rawRemainder: parts.join(" "),
-  };
-}
-
-module.exports = { isCommandName, parseCommandText, parseCommandTextV1 };
+module.exports = { isCommandName, parseCommandText };

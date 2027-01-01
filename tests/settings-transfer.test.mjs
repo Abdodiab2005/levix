@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
   equal,
   finish,
@@ -279,9 +281,46 @@ try {
 }
 ok("a foreign file is refused outright", threw.includes("isn't a Levix settings export"));
 
+section("legacy command_parser row and export import");
+
+{
+  const store = harnessRequire("./src/db/store.cjs");
+  store.saveBotSetting("setting:command_parser", "v1");
+  try {
+    const legacyExport = transfer.exportSettings();
+    ok("legacy DB row is not exported", !("command_parser" in legacyExport.settings));
+
+    settings.set("bot_language", "ar");
+    const importedLegacy = transfer.applyImport({
+      format: "levix-settings",
+      version: 1,
+      settings: { command_parser: "v1", bot_language: "en" },
+      commands: {},
+    });
+    equal(
+      "command_parser in an older export is skipped as unknown",
+      importedLegacy.skipped.find((s) => s.key === "command_parser")?.reason,
+      "Unknown setting",
+    );
+    ok("other settings in that export still apply", importedLegacy.applied.includes("bot_language"));
+    equal("bot_language updated from older export", settings.get("bot_language"), "en");
+  } finally {
+    store.deleteBotSetting("setting:command_parser");
+  }
+}
+
 section("the HTTP surface");
 
 const webDir = useTempDataDir("levix-settings-transfer-http");
+{
+  const { migrate } = harnessRequire("./src/db/db.cjs");
+  const legacyDb = new DatabaseSync(join(webDir, "levix.db"));
+  migrate(legacyDb);
+  legacyDb
+    .prepare("INSERT OR REPLACE INTO bot_settings (key, value) VALUES (?, ?)")
+    .run("setting:command_parser", JSON.stringify("v1"));
+  legacyDb.close();
+}
 const server = await startServer({ dataDir: webDir, trust: "", routes: true });
 const http = httpClient(server.base);
 
@@ -292,6 +331,17 @@ try {
   res = await http.form("/setup", { password: "a-good-password", confirm: "a-good-password" });
   equal("setup completes (and signs in)", res.status, 303);
 
+  res = await http.call("/dashboard/api/settings");
+  equal("GET /settings succeeds with legacy command_parser row", res.status, 200);
+  const initialView = await res.json();
+  ok(
+    "GET /settings omits command_parser",
+    !initialView.settings.some((s) => s.key === "command_parser"),
+  );
+
+  res = await http.json("/dashboard/api/settings", { key: "command_parser", value: "v1" }, "PATCH");
+  equal("PATCH /settings refuses removed command_parser", res.status, 400);
+
   res = await http.json("/dashboard/api/settings", { key: "bot_language", value: "en" }, "PATCH");
   equal("a setting is changed through the API", res.status, 200);
 
@@ -300,6 +350,7 @@ try {
   const payload = await res.json();
   equal("it carries the format marker", payload.format, "levix-settings");
   equal("it carries the changed setting", payload.settings.bot_language, "en");
+  ok("export omits legacy command_parser row", !("command_parser" in payload.settings));
   ok(
     "no secret key appears in it",
     settings.SECRET_SETTING_KEYS.every((key) => !(key in payload.settings)),
@@ -309,10 +360,18 @@ try {
   equal("a foreign file is 400", res.status, 400);
 
   await http.json("/dashboard/api/settings", { key: "bot_language", value: "ar" }, "PATCH");
-  res = await http.json("/dashboard/api/settings/import", payload);
-  equal("round-trip import is 200", res.status, 200);
+  res = await http.json("/dashboard/api/settings/import", {
+    ...payload,
+    settings: { ...payload.settings, command_parser: "v1" },
+  });
+  equal("import with legacy command_parser is 200", res.status, 200);
   const report = await res.json();
   ok("the setting was re-applied", report.applied.includes("bot_language"));
+  equal(
+    "HTTP import skips command_parser as unknown",
+    report.skipped.find((s) => s.key === "command_parser")?.reason,
+    "Unknown setting",
+  );
 
   res = await http.call("/dashboard/api/settings");
   const view = await res.json();
