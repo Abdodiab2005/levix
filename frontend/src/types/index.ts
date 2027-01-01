@@ -246,6 +246,7 @@ export interface GroupItem {
   antilink: { enabled: boolean; mode: string; allowed_domains: string[]; action?: string };
   antispam: { enabled: boolean; time_window: number; message_count: number; action?: string };
   media_control: { enabled: boolean; blocked_types: string[]; action?: string };
+  antiduplicate: { enabled: boolean; hours: number; minLength: number; action: "DELETE" | "WARN" | "KICK" };
   antiforward: { enabled: boolean; action?: string };
   welcome_system: { enabled: boolean; messages: string[] };
   warn_system: { max_warnings: number; action: string };

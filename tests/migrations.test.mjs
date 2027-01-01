@@ -40,6 +40,7 @@ const EXPECTED_TABLES = [
   "auto_delete_log",
   "moderation_flags",
   "moderation_applied",
+  "duplicate_fingerprints",
 ];
 
 const tablesOf = (database) =>

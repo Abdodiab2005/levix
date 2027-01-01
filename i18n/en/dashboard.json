@@ -1,4 +1,11 @@
 {
+  "antiDuplicate": "Duplicate messages",
+  "duplicateHelp": "Delete identical text and captions from any member. Admins and owners are exempt. The bot needs group admin rights.",
+  "duplicateHours": "Window (hours)",
+  "duplicateMinLength": "Minimum characters",
+  "duplicateAction": "When text repeats",
+  "duplicateWarn": "Delete and warn",
+  "duplicateKick": "Delete and remove member",
   "tabBackup": "Backup & restore",
   "backupContents": "Backup contents",
   "backupEncryptionNotice": "Backups are encrypted with the password chosen here. Without it, the file cannot be restored; Levix cannot recover it.",
