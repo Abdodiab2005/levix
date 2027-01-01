@@ -55,21 +55,34 @@ The form hides what a recipient cannot take, and the send checks again, because 
 
 Posting to status from the schedule is new: Levix sends no status today. It is free. It gets the phone's three audiences: all contacts, all contacts except some, and only the chosen ones. To settle first: where the contact list comes from, and whether the bot can read the phone's own setting.
 
-| Post | Sent as | Limit |
+Levix puts every file in the format WhatsApp reads before sending it, on every platform.
+
+| Post | Sent as | Status limit |
 |---|---|---|
 | Voice | OGG/Opus voice note with duration and waveform | 90 seconds |
 | Video | MP4, H.264 and AAC, with a thumbnail | 90 seconds |
 | Image | JPEG with a thumbnail | the schedule media size limit |
 
-A longer file is refused when the schedule is saved; nothing is cut silently. A file that cannot be put in its format is refused too, with the reason.
+A file that cannot be converted is refused when the schedule is saved, with the reason.
+
+Done when each kind, sent from desktop and from Android, plays on a real phone with its thumbnail and duration.
+
+### Media tools in the schedule
+
+The schedule form offers the media tools of the shared [Toolkit](TOOLS-ARTIFACTS.md), for status and for any other recipient:
+
+- Video and voice: pick the part to keep, as in WhatsApp status. A longer file for status is trimmed to a chosen 90 seconds, never cut silently. For other recipients, trimming is optional.
+- Video: compress and mute. Image: crop, rotate, resize and compress.
+
+There is no canvas editor: no drawing, text or layers. A tool that is missing is added to the Toolkit, and the schedule form only calls it.
+
+Android gains the phone's hardware H.264 encoder (FFmpeg `h264_mediacodec`), because its FFmpeg has none. x264 stays out for its licence.
 
 Open before building:
 
-- The Android FFmpeg has no H.264 encoder. It can rewrap an MP4 that is already H.264 and AAC, but cannot convert other video. Either such video is refused on Android, or the build gains the phone's hardware encoder, which needs its size measured.
-- Scheduled media is capped at 20 MB, which a 90-second video can pass.
+- Prove the hardware encoder from the FFmpeg process on real phones, and measure the size it adds.
+- Scheduled media is capped at 20 MB. The upload limit has to be higher, so that a long video can be uploaded and trimmed.
 - Scheduled audio goes out today in its uploaded format, as a file. Voice status needs conversion.
-
-Done when each kind, sent from desktop and from Android, plays on a real phone with its thumbnail and duration.
 
 ### Plus
 
@@ -89,7 +102,8 @@ Confirmation and account recovery never depend on Plus. Status posting and its a
 3. `!todo`, `!debt` and `!help`.
 4. Scheduled messages.
 5. The AI tool.
-6. Status posting and its audiences.
+6. Media conversion and tools in the schedule.
+7. Status posting and its audiences.
 
 Each button type is tried on a real phone, in a private chat and in a group, before a caller depends on it. The copy button on Android is the only one tried so far.
 
