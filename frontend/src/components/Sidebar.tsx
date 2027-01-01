@@ -87,7 +87,7 @@ export const Sidebar: FC<SidebarProps> = ({
   };
 
   const currentPlace = placeFor(currentView);
-  const drawer = useRef<HTMLElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
   const bottomBar = useRef<HTMLElement>(null);
   useFocusTrap(drawer, isOpenMobile, onCloseMobile);
 
@@ -143,13 +143,19 @@ export const Sidebar: FC<SidebarProps> = ({
           label={t("closeNavigation")}
         />
       )}
-      <aside
+      {/* A div, because aside cannot take the dialog role the phone drawer needs.
+          The nav inside is the landmark. */}
+      <div
         id="panel-sidebar"
         ref={drawer}
         tabIndex={-1}
-        role={isOpenMobile ? "dialog" : undefined}
-        data-overlay={isOpenMobile ? "dialog" : undefined}
-        aria-modal={isOpenMobile || undefined}
+        // Modal only while open on a phone. The four attributes travel together.
+        {...(isOpenMobile && {
+          role: "dialog",
+          "aria-modal": true,
+          "aria-label": t("mainNavigation"),
+          "data-overlay": "dialog",
+        })}
         className={cn(
           "fixed start-0 top-0 bottom-0 z-50 flex w-72 shrink-0 flex-col overflow-y-auto border-e border-line bg-rail pb-[env(safe-area-inset-bottom)] transition-transform duration-200 ease-out",
           "md:sticky md:z-auto md:h-screen md:w-64 md:supports-[height:100dvh]:h-dvh",
@@ -157,7 +163,6 @@ export const Sidebar: FC<SidebarProps> = ({
             ? "translate-x-0"
             : "max-md:invisible max-md:-translate-x-full rtl:max-md:translate-x-full",
         )}
-        aria-label={t("mainNavigation")}
       >
         <div className="flex items-center justify-between border-b border-line p-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -189,7 +194,11 @@ export const Sidebar: FC<SidebarProps> = ({
           />
         </div>
 
-        <nav className="min-h-20 flex-1 space-y-1 overflow-y-auto p-3" data-tour="sidebar-nav">
+        <nav
+          className="min-h-20 flex-1 space-y-1 overflow-y-auto p-3"
+          data-tour="sidebar-nav"
+          aria-label={t("mainNavigation")}
+        >
           {renderPlaces(false)}
           <h2 className="px-3 pt-4 pb-1 text-xs font-bold uppercase tracking-wider text-faint">
             {t("manage")}
@@ -275,7 +284,7 @@ export const Sidebar: FC<SidebarProps> = ({
             )
           </div>
         </div>
-      </aside>
+      </div>
       <nav
         ref={bottomBar}
         aria-label={t("mainNavigation")}
