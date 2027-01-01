@@ -117,6 +117,7 @@ One policy object, `settings.moderationPolicy`, is resolved by `src/services/mod
 - Media (`src/commands/group/media.cjs`): same three. `!group media action …`
 - Anti-forward (`src/commands/group/antiforward.cjs`) starts off per group. Use `!group antiforward on|off|status` or `!group antiforward action <DELETE|WARN|KICK>`. Standard and relaxed delete without warning. Strict warns. Severity weight defaults to 1.
 - Forbidden words (`src/commands/mod.cjs`): same three. `!mod action forbiddenWords …`
+- Duplicate messages (Groups panel, off by default) compares exact visible text and captions within one group. Defaults are 6 hours, 50 characters, silent deletion. The accepted ranges are 1–24 hours and 1–4096 characters. Changing either resets the window. Copies do not extend it. WARN uses the shared counter (one point in severity mode), KICK requests immediate removal. Owners, admins, emoji-only messages and offline replays are skipped. Local fingerprints expire and are excluded from portable backups.
 - Anti-spam (`src/middleware/antispam.middleware.js`, `src/commands/group/antispam.cjs`): `WARN` / `KICK`. `!group antispam action …`
 - `!warn` uses `weights.manual` and never deletes the command message.
 

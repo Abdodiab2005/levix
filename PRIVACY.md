@@ -151,6 +151,7 @@ other account data wait until the same WhatsApp account is linked.
 | Todos, notes, debts, schedules, warnings, user roles | Local DB | The bot's own features |
 | Auto-delete rules | Local DB (`auto_delete_rules`) | Keyword auto-delete configuration |
 | Opt-in copies of auto-deleted messages (text/caption only) | Local DB (`auto_delete_log`, auto-expiring) | Only when a rule with keep-copy on actually deletes a message |
+| Duplicate detection (optional) | Local DB, excluded from portable backups | Group-specific hashes of text or captions and original message IDs expire after 1–24 hours. Expired rows are removed on periodic cleanup. Disabling the filter or unlinking clears them. This filter stores no message text. |
 | Forward counters and sender last-seen metadata | Local DB (auto-expiring) | The anti-forward feature |
 | Crash reports (not yet sent) | App-private `crash-reports/*.json` (auto-expiring) | Optional diagnostics you can review and send; nothing leaves until you press Send |
 | Logs (including the 14-day technical debug log) | App-private `logs/` + Android Logcat | Debugging |

@@ -49,6 +49,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
+const antiDuplicate = require("../services/antiDuplicate.cjs");
 const updateChecker = require("../services/updateCheck.cjs");
 const { LINKS } = require("../config/official-links.cjs");
 const {
@@ -851,6 +852,7 @@ function groupView(groupId, stored) {
       message_count: config.antispam?.message_count ?? 5,
       action: featureActionOf(config, "antispam"),
     },
+    antiduplicate: antiDuplicate.options(config.antiduplicate),
     antiforward: {
       enabled: config.antiforward?.enabled === true,
       action: described.effective.features.antiforward,
@@ -919,6 +921,9 @@ function normalizeAntiforwardInput(body) {
 
 router.post("/groups/moderation-preview", (req, res) => {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? { ...req.body } : {};
+  if (body.antiduplicate !== undefined && !antiDuplicate.validPatch(body.antiduplicate)) {
+    return badRequest(res, "Invalid duplicate filter settings");
+  }
   const antiforward = normalizeAntiforwardInput(body);
   if (!antiforward.ok) return badRequest(res, antiforward.error);
   if (antiforward.value !== undefined) body.antiforward = antiforward.value;
@@ -997,6 +1002,9 @@ router.patch("/groups/:id", (req, res) => {
   const patch = req.body || {};
   if (typeof patch.antilink === "boolean") {
     patch.antilink = { enabled: patch.antilink };
+  }
+  if (patch.antiduplicate !== undefined && !antiDuplicate.validPatch(patch.antiduplicate)) {
+    return badRequest(res, "Invalid duplicate filter settings");
   }
   const antiforward = normalizeAntiforwardInput(patch);
   if (!antiforward.ok) return badRequest(res, antiforward.error);
@@ -1078,6 +1086,9 @@ router.patch("/groups/:id", (req, res) => {
       if (next.action === "WARN" || next.action === "KICK") current.antispam.action = next.action;
     }
 
+    if (patch.antiduplicate !== undefined) {
+      current.antiduplicate = { ...antiDuplicate.options(current.antiduplicate), ...patch.antiduplicate };
+    }
     if (patch.antiforward !== undefined && patch.antiforward.enabled !== undefined) {
       current.antiforward = { ...current.antiforward, enabled: patch.antiforward.enabled };
     }

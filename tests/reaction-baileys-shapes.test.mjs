@@ -133,6 +133,7 @@ function deliverReaction(
 }
 
 section("B2 · a verified DM pair survives Baileys target cleanup");
+store.setReactionAutomationEnabled(true);
 {
   const enable = db.prepare("INSERT INTO reaction_rules (id, chat_jid, enabled) VALUES (?, ?, 1)");
   const lidMappings = db.prepare("SELECT COUNT(*) AS count FROM lid_mapping");
@@ -269,10 +270,12 @@ section("B2 · a verified DM pair survives Baileys target cleanup");
     deliverStanza(sock, paired);
     const beforePhoneReaction = transitions.length;
     const phoneReaction = deliverReaction(ev, paired, ++clock, { actorFromMe: true });
+    equal("linked reaction keeps the peer LID", phoneReaction.reaction.key.remoteJid, lid);
+    equal("linked reaction remains fromMe", phoneReaction.reaction.key.fromMe, true);
     equal(
-      "Baileys puts the linked phone's PN on its reaction stanza",
+      "Baileys 7.4 never treats sender_pn as the DM recipient on a linked reaction",
       phoneReaction.reaction.key.remoteJidAlt,
-      bot,
+      undefined,
     );
     equal(
       "the linked phone reaction produces one transition",
@@ -323,10 +326,12 @@ section("B2 · a verified DM pair survives Baileys target cleanup");
     phoneOriginal.message = { conversation: "from the linked phone" };
     cleanMessage(phoneOriginal, bot, botLid);
     deliverStanza(sock, phoneOriginal, node.attrs);
+    equal("linked original keeps the peer LID", phoneOriginal.key.remoteJid, lid);
+    equal("linked original remains fromMe", phoneOriginal.key.fromMe, true);
     equal(
-      "Baileys puts the linked phone's PN on its original stanza",
+      "Baileys 7.4 never treats sender_pn as the DM recipient on a linked original",
       phoneOriginal.key.remoteJidAlt,
-      bot,
+      undefined,
     );
     equal(
       "the linked phone's original is cached without a counterpart",
@@ -336,11 +341,22 @@ section("B2 · a verified DM pair survives Baileys target cleanup");
     deliverReaction(ev, phoneOriginal, ++clock, { alt: peer, fromMe: true });
     equal("the peer reacts to the linked phone's original", transitions.length, fullClaim + 1);
 
+    const legacy = phoneDm(lid, `3EB0LEGACY${++sequence}`, Math.floor(clock / 1000));
+    // Before 7.4 an outbound DM could carry our own phone number here.
+    legacy.message.key.remoteJidAlt = bot;
+    legacy.message.message = { conversation: "legacy linked phone" };
+    deliverStanza(sock, legacy.message, legacy.node.attrs);
+    equal(
+      "a legacy linked sender PN is still ignored as a peer alias",
+      intake.linkedSlotTarget(legacy.message.key, [bot, botLid])?.remoteJidAlt,
+      null,
+    );
+
     const { node: recipientNode, message: recipientOriginal } = phoneDm(
       lid,
       `3EB0PHONEORIGINAL${++sequence}`,
       Math.floor(clock / 1000),
-      { peer_recipient_pn: peer },
+      { sender_pn: bot, peer_recipient_pn: peer },
     );
     recipientOriginal.message = { conversation: "from the linked phone with a peer alt" };
     cleanMessage(recipientOriginal, bot, botLid);

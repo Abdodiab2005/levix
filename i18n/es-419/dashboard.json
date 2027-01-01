@@ -1,4 +1,11 @@
 {
+  "antiDuplicate": "Mensajes duplicados",
+  "duplicateHelp": "Elimina textos y descripciones idénticos de cualquier miembro, excepto administradores y el propietario. El bot debe ser administrador.",
+  "duplicateHours": "Intervalo (horas)",
+  "duplicateMinLength": "Mínimo de caracteres",
+  "duplicateAction": "Cuando se repite el texto",
+  "duplicateWarn": "Eliminar y advertir",
+  "duplicateKick": "Eliminar y expulsar al miembro",
   "tabBackup": "Copia de seguridad y restauración",
   "backupContents": "Contenido de la copia de seguridad",
   "backupEncryptionNotice": "Las copias de seguridad se cifran con la contraseña elegida aquí. Sin ella, el archivo no se puede restaurar; Levix no puede recuperarla.",

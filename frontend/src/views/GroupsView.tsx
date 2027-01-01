@@ -668,6 +668,7 @@ function GroupCard({
               <Badge>{formatGroupMembers(group.memberCount, language, t)}</Badge>
               {group.antilink.enabled && <Badge tone="info">{t("thAntiLink")}</Badge>}
               {group.antispam.enabled && <Badge tone="ok">{t("antiSpam")}</Badge>}
+              {group.antiduplicate?.enabled && <Badge tone="info">{t("antiDuplicate")}</Badge>}
               {group.antiforward.enabled && <Badge tone="info">{t("antiForward")}</Badge>}
               {dirty && <Badge tone="warn">{t("unsavedChanges")}</Badge>}
             </span>
@@ -748,6 +749,9 @@ function GroupSettings({
     {
       linkMode: group.antilink.mode,
       domains: group.antilink.allowed_domains.join("\n"),
+      duplicateHours: group.antiduplicate?.hours ?? 6,
+      duplicateMinLength: group.antiduplicate?.minLength ?? 50,
+      duplicateAction: group.antiduplicate?.action ?? "DELETE",
       spamWindow: group.antispam.time_window,
       spamLimit: group.antispam.message_count,
       rules: group.rules,
@@ -861,6 +865,12 @@ function GroupSettings({
         time_window: form.draft.spamWindow,
         message_count: form.draft.spamLimit,
       },
+      antiduplicate: {
+        enabled: group.antiduplicate?.enabled ?? false,
+        hours: form.draft.duplicateHours,
+        minLength: form.draft.duplicateMinLength,
+        action: form.draft.duplicateAction,
+      },
       antiforward: { enabled: group.antiforward.enabled },
       media_control: {
         enabled: group.media_control.enabled,
@@ -876,6 +886,10 @@ function GroupSettings({
       currentPolicy,
       form.draft.domains,
       form.draft.linkMode,
+      group.antiduplicate?.enabled,
+      form.draft.duplicateHours,
+      form.draft.duplicateMinLength,
+      form.draft.duplicateAction,
       form.draft.spamLimit,
       form.draft.spamWindow,
       group.antilink.enabled,
@@ -949,6 +963,12 @@ function GroupSettings({
                   enabled: group.antispam.enabled,
                   time_window: draft.spamWindow,
                   message_count: draft.spamLimit,
+                },
+                antiduplicate: {
+                  enabled: group.antiduplicate?.enabled ?? false,
+                  hours: draft.duplicateHours,
+                  minLength: draft.duplicateMinLength,
+                  action: draft.duplicateAction,
                 },
                 antiforward: { enabled: group.antiforward.enabled },
                 media_control: {
@@ -1035,6 +1055,47 @@ function GroupSettings({
                 />
               </Field>
             </div>
+
+            {onOff(t("antiDuplicate"), group.antiduplicate?.enabled ?? false, (enabled) => ({
+              antiduplicate: { ...group.antiduplicate, enabled },
+            }), t("duplicateHelp"))}
+            {group.antiduplicate?.enabled && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label={t("duplicateHours")}>
+                  <Input
+                    aria-label={t("duplicateHours")}
+                    type="number"
+                    min={1}
+                    max={24}
+                    required
+                    value={form.draft.duplicateHours}
+                    onChange={(e) => form.setField("duplicateHours", Number(e.target.value))}
+                  />
+                </Field>
+                <Field label={t("duplicateMinLength")}>
+                  <Input
+                    aria-label={t("duplicateMinLength")}
+                    type="number"
+                    min={1}
+                    max={4096}
+                    required
+                    value={form.draft.duplicateMinLength}
+                    onChange={(e) => form.setField("duplicateMinLength", Number(e.target.value))}
+                  />
+                </Field>
+                <Field label={t("duplicateAction")}>
+                  <Select
+                    aria-label={t("duplicateAction")}
+                    value={form.draft.duplicateAction}
+                    onChange={(e) => form.setField("duplicateAction", e.target.value as "DELETE" | "WARN" | "KICK")}
+                  >
+                    <option value="DELETE">{t("moderationActionDelete")}</option>
+                    <option value="WARN">{t("duplicateWarn")}</option>
+                    <option value="KICK">{t("duplicateKick")}</option>
+                  </Select>
+                </Field>
+              </div>
+            )}
 
             {onOff(t("forbiddenWords"), Boolean(group.forbidden_words?.enabled), (enabled) => ({
               forbidden_words: {
@@ -1654,7 +1715,7 @@ function GroupSettings({
                         </UserText>
                         <p className="mt-0.5 truncate text-xs text-muted" dir="ltr">
                           {member.warn_count} ·{" "}
-                          {member.last_rule === "forward" ? t("antiForward") : member.last_rule || "—"}
+                          {member.last_rule === "duplicate" ? t("antiDuplicate") : member.last_rule === "forward" ? t("antiForward") : member.last_rule || "—"}
                           {member.flagged_at ? (
                             <>
                               {" · "}

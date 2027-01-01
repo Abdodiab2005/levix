@@ -1,4 +1,7 @@
 {
+  "duplicate.label": "Duplicate message",
+  "moderationAction.duplicate": "This message was already posted in this group.",
+  "moderationSummary.duplicate": "• Duplicate messages: {hours} h, at least {minLength} characters. Action: {action}.",
   "moderationSummary.photos": "photos",
   "moderationSummary.videos": "videos",
   "moderationSummary.voiceNotes": "voice notes",

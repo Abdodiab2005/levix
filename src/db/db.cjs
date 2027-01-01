@@ -806,6 +806,16 @@ const MIGRATIONS = [
       CREATE INDEX idx_moderation_applied_at ON moderation_applied (applied_at);
     `);
   },
+  // v15. Local, expiring moderation references. Excluded from portable backups.
+  (database) => {
+    database.exec(`
+      CREATE TABLE duplicate_fingerprints (
+        group_id TEXT NOT NULL, fingerprint BLOB NOT NULL, source BLOB NOT NULL,
+        expires_at INTEGER NOT NULL, PRIMARY KEY(group_id, fingerprint)
+      );
+      CREATE INDEX idx_duplicate_expiry ON duplicate_fingerprints(expires_at);
+    `);
+  },
 ];
 
 function migrate(database, migrations = MIGRATIONS) {
@@ -964,6 +974,11 @@ function parseJson(text, fallback) {
 
 /** Delete whatever has aged out. Cheap; called at boot and on a timer. */
 function sweepExpired() {
+  try {
+    q("DELETE FROM duplicate_fingerprints WHERE expires_at <= ?").run(Date.now());
+  } catch (err) {
+    logger.error({ err }, "[DB] duplicate fingerprint sweep failed");
+  }
   try {
     const now = Date.now();
     q("DELETE FROM reaction_events WHERE expires_at <= ?").run(now);

@@ -446,6 +446,7 @@ const SAMPLE_PLACEHOLDER_VALUES: Readonly<Record<string, string>> = Object.freez
   hint: "Type !help",
   hintBlock: "Type !help for the list",
   hours: "2",
+  minLength: "50",
   humidity: "40%",
   i: "1",
   id: "12",

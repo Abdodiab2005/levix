@@ -88,6 +88,7 @@ writeFileSync(join(memoryRoot, "global.md"), "global memory");
 writeFileSync(join(memoryRoot, "chats", "chat.md"), "chat memory");
 writeFileSync(join(data, "ai-persona.md"), "persona text");
 db.prepare("INSERT INTO qr_codes (id, qr_string) VALUES (1,'qr')").run();
+db.prepare("INSERT INTO duplicate_fingerprints VALUES ('g',x'01',x'02',9999999999999)").run();
 db.prepare("INSERT INTO forward_scores (message_id, group_id, original_sender, first_forwarded_at, last_forwarded_at, expires_at) VALUES ('m','g','u',1,1,9999999999999)").run();
 db.prepare("INSERT INTO moderation_applied (group_id, message_id, outcome, applied_at) VALUES ('g','m','warned',1)").run();
 db.prepare("INSERT INTO reaction_rules (id,chat_jid,enabled) VALUES ('backup-rule','120363000000001@g.us',1)").run();
@@ -127,7 +128,7 @@ for (const [key, expected] of Object.entries({ settings: 5, apiKeys: 2, schedule
 const keys = first.copy.prepare("SELECT key FROM bot_settings ORDER BY key").all().map((row) => row.key);
 equal("settings allowlist", keys.join(","),
   "command_aliases,command_permissions,disabled_commands,prefix,setting:bot_language");
-for (const table of ["baileys_auth", "qr_codes", "moderation_applied", "forward_scores"])
+for (const table of ["baileys_auth", "qr_codes", "moderation_applied", "duplicate_fingerprints", "forward_scores"])
   equal(`${table} empty`, first.copy.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0);
 equal("account rows remain", first.copy.prepare("SELECT count(*) AS n FROM stickers").get().n, 2);
 equal("secrets plaintext", JSON.stringify(JSON.parse(first.memory["secrets.json"].toString("utf8")).settings),
