@@ -21,6 +21,8 @@ flowchart TD
 
 A single service-owned pipeline handles all triggers, including direct command, group moderation, reaction, scheduled send, button callback, panel, AI, extension, relay, MCP and workflow. Ingress filtering may reject earlier; no route may bypass the common side-effect gateway. Acknowledgment, progress, error, interactive, final, scheduled and automated messages obey destination policy too. In an admins-only group check both the acting user's applicable role and the linked account's live send authority. No silent fallback to a group, no cross-chat content leak. Retain v5's source-chat default and sender-scoped verified destination checks.
 
+[Voice sessions](AI-VOICE-CALLS.md) enter through the WhatsApp adapter. Core identifies the speaker from the verified peer and binds each tool invocation to that peer and the live call. The dialer and workflow creator retain their own identities.
+
 ## Contracts (proposed names, validate A0)
 
 - CapabilityDefinition: stable namespaced id, schemaVersion, input/output JSON Schema (provider-neutral), handler, effect classes, permission policy, entitlement/quotas, runtime/platform support, data classification, budgets, retry/cancellation policy, localization key. Registry rejects collision and unsupported version; build discovery/help/AI schemas from authorized subset. Do not pass every declared tool to every agent.

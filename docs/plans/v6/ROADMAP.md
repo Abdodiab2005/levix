@@ -13,6 +13,8 @@ Target: roughly four weeks of development, not a delivery promise. v5.2.x stable
 | A6 — Product UX & integration | Week 4 | notification/activity/approval centers, compact visual polish, review/Plus prompt, migration and full platform gates; basic opt-in knowledge/index if ready |
 | A7 — Release candidate | after required gates | exact-candidate Core/Plus and device QA, signed artifacts, upgrade/rollback and GO/NO-GO; owner-approved release |
 
+[AI voice calls (V6-16)](AI-VOICE-CALLS.md) use the A1 invocation path. Plan basic calls, provider choice and web search in A3, Plus gates and an independent prepaid client contract in A4, authorized tool routing and workflow events in A5, and device, cost and privacy checks in A6–A7. Keep the current A1 sequence intact.
+
 A1 depends on A0 approval, A2/A3/A4 depend on stable A1 contracts. A3 and A4 can proceed in parallel with disjoint ownership after contract freeze. A5 depends on runtime, artifact, channels and registered capabilities. UX can prototype early against fake data, integrate only after contracts. Run regression and security review continuously, not all at the end.
 
 ## Version strategy
