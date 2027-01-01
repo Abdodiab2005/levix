@@ -11,7 +11,6 @@ import {
   Badge,
   Button,
   Callout,
-  Card,
   CardGridSkeleton,
   Checkbox,
   CodeText,
@@ -701,9 +700,10 @@ function GroupCard({
   };
 
   return (
-    <Card padded={false} className="min-w-0 px-3">
+    <>
       <ListRow
-        variant="ghost"
+        variant="card"
+        className="min-w-0"
         leading={
           <Avatar
             src={`/dashboard/api/groups/${encodeURIComponent(group.jid)}/photo`}
@@ -754,7 +754,7 @@ function GroupCard({
           onDirtyChange={setDirty}
         />
       </Dialog>
-    </Card>
+    </>
   );
 }
 

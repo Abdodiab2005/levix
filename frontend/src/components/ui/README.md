@@ -226,7 +226,7 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 ### Card / Panel / CardHeader / PageHeader / Section
 
-`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table or list). Use `Card` only for a self-contained object (account, grid item, media frame, flush table or list) — never around a single control or inside another `Card`. `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header at page size, without a card. `Section` is a page section directly on the page (`title`, `description`, `actions`, `icon`, `divided` for a top divider, plus `<section>` attributes such as `data-tour`).
+`Card` and `Panel` are the bordered surface (`padded` defaults to true; set `padded={false}` for a flush table or list). Use `Card` only for a self-contained object (account, grid item, media frame, flush table or list) — never around a single control or inside another `Card`. `CardHeader` takes `title`, `description`, `actions`, and an `icon`. `PageHeader` is that header at page size (`level="page"` enlarges the icon box and glyph), without a card. `Section` is a page section directly on the page (`title`, `description`, `actions`, `icon`, `divided` for a top divider, plus `<section>` attributes such as `data-tour`).
 
 ```tsx
 <PageHeader icon={<Terminal size={20} />} title={t("logs")} description={t("logsSubtitle")} actions={<IconButton label={t("refresh")} icon={<RefreshCw />} />} />
@@ -242,7 +242,7 @@ Icon only. `label` is required. Same variants and sizes. `pressed` sets `aria-pr
 
 ### Field, Input, Textarea, Select, Checkbox, RadioGroup, Toggle
 
-`Field` wraps a control with `label`, `description`, and `error`. `Input`, `Textarea`, and `Select` are the native controls with the shared field style. `Checkbox` and `RadioGroup` are labelled choices. `Toggle` is the switch (`checked`, `onChange(checked)`, optional `label` and `description`). When `htmlFor` is set, the error or description `<p>` uses id `${htmlFor}-message`; the control should set `aria-describedby` to that id (join with a space if it already has one). With no `htmlFor`, the `<p>` has no id.
+`Field` wraps a control with `label`, `description`, and `error`. `Input`, `Textarea`, and `Select` are the native controls with the shared field style; `Select` hides the browser arrow (`appearance-none`), truncates long option text, and draws a logical-end chevron that follows RTL and disabled state. `Checkbox` and `RadioGroup` are labelled choices. `Toggle` is the switch (`checked`, `onChange(checked)`, optional `label` and `description`). When `htmlFor` is set, the error or description `<p>` uses id `${htmlFor}-message`; the control should set `aria-describedby` to that id (join with a space if it already has one). With no `htmlFor`, the `<p>` has no id.
 
 `Toggle` keeps a 48px hit target below `md` (44px from `md`) around its 44×26px visible track (20px thumb, equal 3px insets). Its button ref, `id`, `disabled`, `role="switch"`, and `aria-checked` work as native controls do.
 
@@ -455,7 +455,7 @@ A technical token: a command, a prefix, a timezone id, a cron expression, a phon
 
 ### UserText
 
-A name or a message the operator typed (a sticker pack, a sticker, a keyword, a chat subject). It sets `dir="auto"` so Arabic, English, and mixed strings each lay out inside both the RTL and the LTR UI, and it wraps with `break-words` instead of cutting words off. Set `lines` (`1`–`3`) for dense cards and chips: the element clamps and, when the child is a string, gets the full text as its `title`. Use it for every user-entered string, or `dir="auto"` when the element already is a primitive (an `<option>`). Commands, prefixes, and other tokens use `CodeText`, not `UserText`.
+A name or a message the operator typed (a sticker pack, a sticker, a keyword, a chat subject). It sets `dir="auto"` with the `text-match-parent` utility so Arabic, English, and mixed strings keep their own bidi order while aligning with the panel direction, and it wraps with `break-words` instead of cutting words off. Set `lines` (`1`–`3`) for dense cards and chips: the element clamps and, when the child is a string, gets the full text as its `title`. Use it for every user-entered string, or `dir="auto"` when the element already is a primitive (an `<option>`). Commands, prefixes, and other tokens use `CodeText`, not `UserText`.
 
 ```tsx
 <UserText className="font-bold">{pack.name}</UserText>
@@ -574,7 +574,7 @@ A compact metric tile designed for a 2-column mobile grid (`grid-cols-2`). Displ
 
 ### ListRow
 
-A compact list row for dense collections (Needs Attention items, Auto Reply chat targets, message templates). Accepts leading icons or avatars, a `title`, an optional `titleLines` (`1` | `2` | `3` | `"none"`, default `2`; pass `"none"` to expand the full title), an optional `meta` line, and an optional `trailing` slot for action buttons or badges. Supports `as="li"` or `as="div"`, and optional `onClick` / `href` for interactive rows. With `onClick`, `selected` makes it a choice (tint, check mark, `aria-pressed`) and `disabled` blocks it: `<ListRow variant="ghost" title={name} selected={id === value} onClick={() => pick(id)} />`. `variant`: `default` | `raised` | `ghost`.
+A compact list row for dense collections (Needs Attention items, Auto Reply chat targets, message templates). Accepts leading icons or avatars, a `title`, an optional `titleLines` (`1` | `2` | `3` | `"none"`, default `2`; pass `"none"` to expand the full title), an optional `meta` line, and an optional `trailing` slot for action buttons or badges. Supports `as="li"` or `as="div"`, and optional `onClick` / `href` for interactive rows. With `onClick`, `selected` makes it a choice (tint, check mark, `aria-pressed`) and `disabled` blocks it: `<ListRow variant="ghost" title={name} selected={id === value} onClick={() => pick(id)} />`. `variant`: `default` | `raised` | `card` | `ghost` (`card` is a bordered surface whose whole card tints on hover when clickable).
 
 ```tsx
 <ListRow

@@ -28,6 +28,11 @@ const headingClasses = {
   section: "text-lg font-bold md:text-xl",
 } as const;
 
+const iconBoxClasses = {
+  page: "size-12 rounded-2xl md:size-14 [&>svg]:size-6 md:[&>svg]:size-7",
+  section: "size-10 rounded-xl",
+} as const;
+
 export function CardHeader({
   level = "section",
   title,
@@ -51,9 +56,16 @@ export function CardHeader({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div
+        className={cn("flex min-w-0 items-center", level === "page" ? "gap-3.5 md:gap-4" : "gap-3")}
+      >
         {icon && (
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-selected text-brand-cyan">
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-center bg-selected text-brand-cyan",
+              iconBoxClasses[level],
+            )}
+          >
             {icon}
           </div>
         )}

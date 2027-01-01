@@ -162,6 +162,13 @@ html[lang="ar"] {
   outline-offset: -3px;
 }
 
+/* A dir="auto" name keeps its own bidi order and aligns with the panel.
+   Chromium and Safari know only the prefixed value. */
+@utility text-match-parent {
+  text-align: match-parent;
+  text-align: -webkit-match-parent;
+}
+
 /* brand-blue is a fill. Older screens use it for text, where the dark fill is
    below 4.5:1, so that text takes the link colour. */
 .text-brand-blue {

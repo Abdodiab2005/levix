@@ -324,25 +324,48 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     }
   };
 
+  // ConnectedAccountCard already shows the profile refresh icon while connected;
+  // move Reconnect into the overflow menu so two identical refresh glyphs never sit side by side.
+  const reconnectInMenu = isConnected && controls.reconnect;
+  const menuItemCount =
+    Number(reconnectInMenu) + Number(controls.restart) + Number(controls.unlink);
+
   const overflowControl =
-    controls.restart && controls.unlink ? (
+    menuItemCount >= 2 ? (
       <OverflowMenu id={moreActionsId} label={t("moreActions")}>
-        <MenuItem
-          icon={<RotateCcw size={16} />}
-          onSelect={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
-          disabled={acting}
-        >
-          {t("restart")}
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          danger
-          icon={<Unlink size={16} />}
-          onSelect={() => openUnlinkModal(document.getElementById(moreActionsId))}
-          disabled={acting}
-        >
-          {t("unlink")}
-        </MenuItem>
+        {reconnectInMenu && (
+          <MenuItem
+            icon={<RefreshCw size={16} />}
+            onSelect={() =>
+              handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+            }
+            disabled={acting}
+          >
+            {t("reconnect")}
+          </MenuItem>
+        )}
+        {controls.restart && (
+          <MenuItem
+            icon={<RotateCcw size={16} />}
+            onSelect={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
+            disabled={acting}
+          >
+            {t("restart")}
+          </MenuItem>
+        )}
+        {controls.unlink && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              danger
+              icon={<Unlink size={16} />}
+              onSelect={() => openUnlinkModal(document.getElementById(moreActionsId))}
+              disabled={acting}
+            >
+              {t("unlink")}
+            </MenuItem>
+          </>
+        )}
       </OverflowMenu>
     ) : controls.unlink ? (
       <IconButton
@@ -358,6 +381,17 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         onClick={() => handleAction(api.restartBot, t("restart"), "sessionRestartError")}
         disabled={acting}
       />
+    ) : reconnectInMenu ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() =>
+          handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+        }
+        disabled={acting}
+      >
+        {t("reconnect")}
+      </Button>
     ) : null;
 
   const stopControl = controls.stop ? (
@@ -369,14 +403,17 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
     />
   ) : null;
 
-  const reconnectControl = controls.reconnect ? (
-    <IconButton
-      label={isReconnecting ? t("connectionReconnectNow") : t("reconnect")}
-      icon={<RefreshCw size={16} />}
-      onClick={() => handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")}
-      disabled={acting}
-    />
-  ) : null;
+  const reconnectControl =
+    controls.reconnect && !reconnectInMenu ? (
+      <IconButton
+        label={isReconnecting ? t("connectionReconnectNow") : t("reconnect")}
+        icon={<RefreshCw size={16} />}
+        onClick={() =>
+          handleAction(api.reconnectSession, t("reconnecting"), "sessionReconnectError")
+        }
+        disabled={acting}
+      />
+    ) : null;
 
   const headerActions =
     reconnectControl || stopControl || overflowControl ? (
