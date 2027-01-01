@@ -13,8 +13,6 @@ export function consentReasonText(
   switch (reason) {
     case "terms_changed":
       return t("legalReasonChanged");
-    case "app_updated":
-      return t("legalReasonUpdated");
     case "consent_unreadable":
       return t("legalReasonUnreadable");
     default:

@@ -320,7 +320,7 @@
     <string name="home_unknown">التحقق من حالة المساعد</string>
     <string name="home_unknown_body">المحرك جاهز لكن حالة واتساب غير مؤكدة. افتح الاتصال للتحقق منها.</string>
     <string name="home_terms">اقبل الشروط للاتصال</string>
-    <string name="home_terms_body">ينتظر Levix موافقتك على شروط الاستخدام وإشعار الخصوصية. يظهر هذا عند أول استخدام، وعند تغيّر الشروط، وبعد تحديث التطبيق. يتصل واتساب بعد الموافقة.</string>
+    <string name="home_terms_body">ينتظر Levix موافقتك على شروط الاستخدام وإشعار الخصوصية. يظهر هذا عند أول استخدام وعند تغيّر الشروط. يتصل واتساب بعد الموافقة.</string>
     <string name="home_review_terms">مراجعة الشروط</string>
     <string name="home_linking">جارٍ الاتصال بواتساب…</string>
     <string name="home_linking_body">المحرك جاهز. ننتظر تأكيد الاتصال من واتساب.</string>

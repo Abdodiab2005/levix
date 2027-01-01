@@ -299,7 +299,7 @@
     <string name="home_unknown">Checking assistant status</string>
     <string name="home_unknown_body">The engine is ready, but WhatsApp status is not confirmed. Open Connection to check it.</string>
     <string name="home_terms">Accept the Terms to connect</string>
-    <string name="home_terms_body">Levix is waiting for you to accept the Terms of Use and Privacy Notice. This appears on first use, when the Terms change, and after an app update. WhatsApp connects once you accept.</string>
+    <string name="home_terms_body">Levix is waiting for you to accept the Terms of Use and Privacy Notice. This appears on first use and when the Terms change. WhatsApp connects once you accept.</string>
     <string name="home_review_terms">Review Terms</string>
     <string name="home_linking">Connecting WhatsApp…</string>
     <string name="home_linking_body">The engine is ready. Waiting for WhatsApp to confirm the connection.</string>

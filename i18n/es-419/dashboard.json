@@ -1609,7 +1609,6 @@
   "legalConsentTitle": "Términos de Uso y Aviso de Privacidad",
   "legalReasonNotAccepted": "Acepta los Términos de Uso y el Aviso de Privacidad antes de conectar WhatsApp.",
   "legalReasonChanged": "Los Términos de Uso o el Aviso de Privacidad cambiaron. Revísalos y acéptalos de nuevo.",
-  "legalReasonUpdated": "Levix se actualizó. Revisa y acepta los Términos de nuevo.",
   "legalReasonUnreadable": "No se pudo leer el registro de aceptación anterior. Revisa y acepta los Términos de nuevo.",
   "legalChangedReview": "Los Términos cambiaron mientras los revisabas. Lee la versión actual y vuelve a marcar la casilla.",
   "legalEnglishFallback": "Este documento se muestra en inglés.",

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "2026-11-02.1",
+  "version": "2027-01-01",
   "locale": "en",
-  "effective": "2026-11-02",
+  "effective": "2027-01-01",
   "terms": {
     "title": "Levix Terms of Use",
     "sections": [
@@ -11,7 +11,7 @@
         "paragraphs": [
           "Levix is open-source software for running a personal WhatsApp bot. It runs on a device you control: your phone, your computer or your server. Abdelrhman Diab (Leviro) develops it and publishes the official builds.",
           "The source code is licensed under the MIT License. Nothing in these terms limits the rights that license gives you. These terms set the conditions for using the official Levix builds and the services the developer runs for them: the account-recovery mail relay, feedback and crash reports.",
-          "You accept these terms once for each installation. Levix asks again after these terms or the Privacy Notice change, and after Levix is updated to a new version. Unlinking or changing the WhatsApp account, reconnecting, restarting and resetting the panel password do not ask again."
+          "You accept these terms once for each installation. Levix asks again only when these terms or the Privacy Notice change. Updating Levix, unlinking or changing the WhatsApp account, reconnecting, restarting and resetting the panel password do not ask again."
         ]
       },
       {

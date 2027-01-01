@@ -296,7 +296,7 @@
     <string name="home_unknown">Verificando el estado del asistente</string>
     <string name="home_unknown_body">El motor está listo, pero el estado de WhatsApp no está confirmado. Abre Conexión para comprobarlo.</string>
     <string name="home_terms">Acepta los Términos para conectar</string>
-    <string name="home_terms_body">Levix espera que aceptes los Términos de Uso y el Aviso de Privacidad. Aparece en el primer uso, cuando cambian los Términos y después de una actualización de la app. WhatsApp se conecta al aceptar.</string>
+    <string name="home_terms_body">Levix espera que aceptes los Términos de Uso y el Aviso de Privacidad. Aparece en el primer uso y cuando cambian los Términos. WhatsApp se conecta al aceptar.</string>
     <string name="home_review_terms">Revisar Términos</string>
     <string name="home_linking">Conectando WhatsApp…</string>
     <string name="home_linking_body">El motor está listo. Esperando a que WhatsApp confirme la conexión.</string>
