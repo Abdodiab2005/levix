@@ -28,6 +28,9 @@
     </style>
 
     <!-- Typography -->
+    <!-- Styles named Widget.Levix.X without a parent inherit this one. -->
+    <style name="Widget.Levix" />
+
     <style name="Widget.Levix.Eyebrow" parent="Widget.AppCompat.TextView">
         <item name="android:fontFamily">?attr/fontFamily</item>
         <item name="android:textColor">@color/levix_text_faint</item>
