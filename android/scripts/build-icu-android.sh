@@ -235,7 +235,17 @@ echo "==> filtered icudt${ICU_MAJOR}l.dat built: ${DAT_BYTES} bytes"
 
 # 1. Verify icudt78l.dat inventory via icupkg -l.
 echo "==> verifying icudt${ICU_MAJOR}l.dat contents with icupkg..."
-LD_LIBRARY_PATH="$HOST_PREFIX/lib" "$HOST_PREFIX/sbin/icupkg" -l "$OUT_DIR/icudt${ICU_MAJOR}l.dat" > "$WORK/icupkg-list.txt"
+# brkitr/root.res names the dictionaries the filter excludes, so icupkg reports
+# them as missing and exits 2. Any other missing item still fails the build.
+LIST_STATUS=0
+LD_LIBRARY_PATH="$HOST_PREFIX/lib" "$HOST_PREFIX/sbin/icupkg" -l "$OUT_DIR/icudt${ICU_MAJOR}l.dat" \
+  > "$WORK/icupkg-list.txt" 2> "$WORK/icupkg-errors.txt" || LIST_STATUS=$?
+UNEXPECTED="$(grep -vE '^Item brkitr/[^ ]+ depends on missing item brkitr/[a-z]+dict\.dict$' "$WORK/icupkg-errors.txt" || true)"
+if [ -n "$UNEXPECTED" ] || { [ "$LIST_STATUS" -ne 0 ] && [ "$LIST_STATUS" -ne 2 ]; }; then
+  echo "ERROR: icupkg -l failed with exit code $LIST_STATUS" >&2
+  cat "$WORK/icupkg-errors.txt" >&2
+  exit 1
+fi
 python3 - "$WORK/icupkg-list.txt" <<'PY'
 import sys
 from pathlib import Path
