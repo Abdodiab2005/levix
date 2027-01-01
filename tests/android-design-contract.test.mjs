@@ -357,4 +357,22 @@ ok(
   read(join(ROOT, "frontend/src/components/ui/README.md")).includes("## Android native UI"),
 );
 
+// --- 9. Style inheritance ----------------------------------------------------
+// aapt2 gives a dotted style name without `parent` its prefix as the parent,
+// and fails the build when no style has that name.
+section("Android style inheritance");
+const declarations = walk(RES_DIR, ".xml")
+  .filter((file) => basename(join(file, "..")).startsWith("values"))
+  .flatMap((file) => [
+    ...read(file)
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .matchAll(/<style\s+name="([^"]+)"([^>]*)>/g),
+  ]);
+const styleNames = new Set(declarations.map((m) => m[1]));
+const orphans = declarations
+  .filter(([, name, attrs]) => name.includes(".") && !attrs.includes("parent="))
+  .map(([, name]) => name)
+  .filter((name) => !styleNames.has(name.slice(0, name.lastIndexOf("."))));
+equal("every implicit style parent exists", orphans.join(", "), "");
+
 finish();
