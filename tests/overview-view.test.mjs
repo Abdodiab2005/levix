@@ -28,7 +28,14 @@ section("OverviewView section order and design contract");
 
   ok("greeting precedes shortcuts", greetingIdx > 0 && shortcutsIdx > greetingIdx);
   ok("date uses the panel locale", overview.includes("toLocaleDateString(language,"));
-  ok("landscape is decorative", /aria-hidden="true" className="home-landscape/.test(overview));
+  const visualSrc = readFileSync(
+    join(ROOT, "frontend/src/components/levix/LevixVisual.tsx"),
+    "utf8",
+  );
+  ok(
+    "home greeting scene is decorative",
+    overview.includes("<LevixHomeScene") && /<img[^>]*\balt=""/.test(visualSrc),
+  );
   ok("attention follows shortcuts", attentionIdx > shortcutsIdx);
   ok("Up next follows attention", upcomingIdx > attentionIdx);
   ok("Up next has an empty state", overview.includes('t("overviewUpcomingEmpty")'));

@@ -2,30 +2,52 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { useI18n } from "../../context/I18nContext";
 import { cn } from "../../utils/cn";
+import { LevixMark, type LevixMarkState } from "../levix/LevixMark";
+import { LevixVisual, type LevixVisualName } from "../levix/LevixVisual";
 import { Card } from "./card";
 
-export function Spinner({ className, label }: { className?: string; label?: string }) {
+const LARGE_SPINNER_RE = /\bsize-(?:[6-9]|[1-9]\d)\b/;
+
+export function Spinner({
+  className,
+  label,
+  size = "sm",
+}: {
+  className?: string;
+  label?: string;
+  size?: "sm" | "lg";
+}) {
+  const isLarge = size === "lg" || Boolean(className && LARGE_SPINNER_RE.test(className));
   return (
     <span
       role={label ? "status" : undefined}
       className={cn("inline-flex items-center gap-2", label && "text-muted")}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "size-4 shrink-0 rounded-full border-2 border-brand-cyan border-t-transparent animate-spin",
-          className,
-        )}
-      />
+      {isLarge ? (
+        <LevixMark state="loading" size={28} className={className} />
+      ) : (
+        <span
+          aria-hidden
+          className={cn(
+            "size-4 shrink-0 rounded-full border-2 border-brand-cyan border-t-transparent animate-spin",
+            className,
+          )}
+        />
+      )}
       {label && <span className="text-xs">{label}</span>}
     </span>
   );
 }
 
-export function LoadingState({ text }: { text?: string }) {
+export function LoadingState({ text, className }: { text?: string; className?: string }) {
+  const { t } = useI18n();
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-16">
-      <Spinner className="size-6" label={text} />
+    <div
+      role="status"
+      className={cn("flex flex-col items-center justify-center gap-3 py-16", className)}
+    >
+      <LevixMark state="loading" size={56} label={text ? undefined : t("loading")} />
+      {text && <span className="text-sm text-muted">{text}</span>}
     </div>
   );
 }
@@ -35,8 +57,12 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 export interface EmptyStateProps {
-  /** empty: no records yet; no-results: filters matched nothing; error: load failed. */
-  kind?: "empty" | "no-results" | "error";
+  /** empty: no records yet; no-results: filters matched nothing; error: load failed; success: completed state. */
+  kind?: "empty" | "no-results" | "error" | "success";
+  /** Decorative Levix illustration for screens with a matching picture. */
+  visual?: LevixVisualName;
+  /** Override the LevixMark animation state when no visual is supplied. */
+  markState?: LevixMarkState;
   icon?: ReactNode;
   title?: ReactNode;
   /** Single muted line. Kept so existing call sites (`text=`) stay valid. */
@@ -49,6 +75,8 @@ export interface EmptyStateProps {
 
 export function EmptyState({
   kind,
+  visual,
+  markState,
   icon,
   title,
   text,
@@ -65,6 +93,21 @@ export function EmptyState({
         : kind === "error"
           ? t("loadError")
           : null;
+
+  const media = visual ? (
+    <LevixVisual name={visual} className="w-48 max-w-full" />
+  ) : markState ? (
+    <LevixMark state={markState} size={56} />
+  ) : kind === "error" ? (
+    <LevixMark state="error" size={56} />
+  ) : kind === "success" ? (
+    <LevixMark state="success" size={56} />
+  ) : icon ? (
+    <div className="text-brand-cyan">{icon}</div>
+  ) : (
+    <LevixMark state="idle" size={52} />
+  );
+
   return (
     <div
       role={kind === "error" ? "alert" : undefined}
@@ -73,7 +116,7 @@ export function EmptyState({
         className,
       )}
     >
-      {icon && <div className="text-brand-cyan">{icon}</div>}
+      {media}
       {(title || defaultTitle) && (
         <p className="text-base font-bold text-text-main">{title ?? defaultTitle}</p>
       )}

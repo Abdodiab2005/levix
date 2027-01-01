@@ -19,11 +19,21 @@ import {
 import { type FC, useLayoutEffect, useRef } from "react";
 import { useI18n } from "../context/I18nContext";
 import { usePlusStatus } from "../hooks/usePlusStatus";
+import type { SessionStatus } from "../types";
 import { cn } from "../utils/cn";
 import { officialLinks, openOfficialLink } from "../utils/officialLinks";
 import { dailyPlaces, manageViews, placeFor } from "../utils/panelNavigation";
 import { accessFromStatus } from "../utils/plusAccess";
-import { Button, CrownIcon, IconButton, PlusBadge, Scrim, useFocusTrap } from "./ui";
+import {
+  Button,
+  CrownIcon,
+  IconButton,
+  LevixMark,
+  type LevixMarkState,
+  PlusBadge,
+  Scrim,
+  useFocusTrap,
+} from "./ui";
 
 export type ViewTab =
   | "overview"
@@ -60,6 +70,27 @@ interface SidebarProps {
   isOpenMobile: boolean;
   onOpenMobile: () => void;
   onCloseMobile: () => void;
+  status?: SessionStatus | null;
+}
+
+function sidebarMarkState(status?: SessionStatus | null): LevixMarkState {
+  if (!status) return "idle";
+  if (
+    status.isOnline === false ||
+    status.state === "disconnected" ||
+    status.state === "retry_exhausted"
+  ) {
+    return "offline";
+  }
+  if (
+    status.state === "starting" ||
+    status.state === "linking" ||
+    status.state === "reconnecting"
+  ) {
+    return "loading";
+  }
+  if (status.state === "error") return "error";
+  return "idle";
 }
 
 export const Sidebar: FC<SidebarProps> = ({
@@ -69,6 +100,7 @@ export const Sidebar: FC<SidebarProps> = ({
   isOpenMobile,
   onOpenMobile,
   onCloseMobile,
+  status,
 }) => {
   const { t } = useI18n();
   const { available: plusAvailable, status: plusStatus } = usePlusStatus();
@@ -167,7 +199,7 @@ export const Sidebar: FC<SidebarProps> = ({
         <div className="flex items-center justify-between border-b border-line p-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-panel">
-              <img src="/brand/mark.svg" alt={brand.name} className="size-6" />
+              <LevixMark state={sidebarMarkState(status)} size={26} label={brand.name} />
               {plusActive && (
                 <span
                   role="img"

@@ -15,7 +15,7 @@
     <color name="levix_primary">#176BFA</color>
     <color name="levix_primary_deep">#0B50D0</color>
     <color name="levix_primary_bright">#5A94FF</color>
-    <color name="ic_launcher_background">#07101F</color>
+    <color name="ic_launcher_background">#070C17</color>
 
     <!-- Surfaces & Backgrounds (Matched from dashboard.css) -->
     <color name="levix_bg">#07101F</color>

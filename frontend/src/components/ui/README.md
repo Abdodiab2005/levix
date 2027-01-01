@@ -46,6 +46,7 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 | Link and focus | `brand-cyan` | Link, accent icon, focus ring. The name is older than the value, which is blue. |
 | Action fill | `brand-blue`, `brand-blue-deep` | Primary button fill and hover, with white text. Use `text-brand-cyan` for blue text. |
 | Assistant accent | `brand-purple` | Assistant and Plus icons |
+| Brand mark gradient | `--brand-mark-start`, `--brand-mark-mid`, `--brand-mark-end` | Fixed blue-to-cyan stops for `LevixMark` SVG gradients |
 | Status | `ok`, `warn`, `danger`, `info` | Text with a symbol |
 | Destructive fill | `danger-fill` | White-on-red, same dark red in both themes |
 
@@ -119,7 +120,8 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 - **Accessible names**: Every interactive button, input, toggle, and dialog must have an accessible name via localized `label`, `aria-label`, or associated `<FieldLabel>`.
 - **Focus visible**: `index.css` draws one 3px `brand-cyan` outline with a 2px offset. Screens do not use `outline-none` or `focus:ring-*`.
 - **Touch targets**: at least 48px below `md`, at least 40px from `md`. Primitives set this. Screens do not shrink them with `h-*`, `size-*` or `min-h-*`.
-- **Motion**: color and position transitions of 150ms. `prefers-reduced-motion` stops overlay and pulse animations.
+- **Motion**: color and position transitions of 150ms. `prefers-reduced-motion` stops overlay, pulse, `LevixMark`, and `LevixVisual` SVG animations so every animated asset settles on its static final frame.
+- **Decorative images**: decorative illustrations (`LevixVisual`, `LevixHomeScene`) always render with empty `alt=""`; nearby text carries the meaning. `LevixMark` is `aria-hidden` when adjacent text names the state and accepts a translated `label` only when standalone.
 - **Keyboard navigation**: Escape closes dialogs, menus, and popovers; arrow keys navigate roving menus and tab segments; focus is automatically trapped within active dialogs.
 
 ### Content density rules
@@ -462,9 +464,32 @@ A `<time>` whose text comes from `Intl.RelativeTimeFormat` in the active languag
 
 ### EmptyState / Spinner / Skeleton / LoadingState
 
-`EmptyState` accepts `icon`, `title`, `description` (and `text` for a single muted line), plus an `action`. `Spinner` is the inline indicator (`label` makes it a status). `LoadingState` is the centred spinner. `Skeleton` is the pulse block.
+`EmptyState` accepts `visual` (`LevixVisualName`), `markState` (`LevixMarkState`), `icon`, `title`, `description` (and `text` for a single muted line), plus an `action`. Use the `visual` prop on `EmptyState` for screens with a matching illustration (`schedule`, `reactions`, `autodelete`, `allclear`, `connect`, `merge`, `stickers`) instead of per-screen image markup. When `visual` is omitted, `EmptyState` renders `LevixMark` (`error` for `kind="error"`, `success` for `kind="success"`, `markState` if given, or `idle` when no custom `icon` is passed).
 
-Set `kind="empty"` for no records, `kind="no-results"` for an empty search/filter, or `kind="error"` for a failed load. Each has a translated default title; `title` overrides it. Pass at most one `action` (Create, Clear filters, or Retry). Render the empty state outside any min-width table wrapper so it fits mobile screens.
+`Spinner` is the inline indicator (`label` makes it a status); `size="lg"` (or `size-6` and larger) renders `LevixMark` in its `loading` state, while default `sm` stays a compact ring for buttons and dense rows. `LoadingState` renders a centred `LevixMark` (`loading`, 56px) with optional `text` and `className`. `Skeleton` is the pulse block.
+
+Set `kind="empty"` for no records, `kind="no-results"` for an empty search/filter, `kind="error"` for a failed load, or `kind="success"` for a completed state. Each of the first three has a translated default title; `title` overrides it. Pass at most one `action` (Create, Clear filters, or Retry). Render the empty state outside any min-width table wrapper so it fits mobile screens.
+
+### LevixMark / LevixVisual / LevixHomeScene
+
+Re-exported from the `components/ui` barrel (`LevixMark`, `LevixVisual`, `LevixHomeScene`). Brand gradient stops come from `--brand-mark-start`, `--brand-mark-mid`, and `--brand-mark-end` in `frontend/src/index.css`; success and error states read `--ok` and `--danger`.
+
+| `LevixMark` state | Where to use | Loops |
+|---|---|---|
+| `still` | Static mark with no motion | No |
+| `intro` | App entry / first-run welcome | No |
+| `idle` | Sidebar/header mark, default empty states | Twice, then stops |
+| `typing` | AI reply generation | Yes |
+| `loading` | `LoadingState`, large `Spinner`, session connect waits | Yes |
+| `success` | Completed operation, success toast, `EmptyState kind="success"` | No |
+| `error` | Failed load/action, `EmptyState kind="error"`, `ErrorBoundary`, error toast | No |
+| `notify` | Info toast, new event notification | No |
+| `offline` | Disconnected or offline session state | Yes |
+
+- **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables animations in both `levix-mark.css` and every SVG in `components/levix/assets/`, showing the resting final frame.
+- **Decorative images**: `LevixVisual` and `LevixHomeScene` always render `<img alt="" />` and follow `data-theme` (`light` vs `dark`). Never add redundant non-empty `alt` text to decorative illustrations; keep meaning in visible text.
+- **Home greeting**: place `<LevixHomeScene hour={hour} />` inside the Home greeting `Card` with `relative overflow-hidden`. Day (`home-day`) runs 05:00–16:59; evening (`home-evening`) runs 17:00–04:59; RTL mirrors horizontally.
+- **Standalone `LevixMark`**: pass a translated `label` only when no adjacent text names the mark (for example, the sidebar brand badge). Omit `label` inside `LoadingState`, `EmptyState`, toasts, and `ErrorBoundary` so it stays `aria-hidden`.
 
 ### CardGridSkeleton / StatusText
 

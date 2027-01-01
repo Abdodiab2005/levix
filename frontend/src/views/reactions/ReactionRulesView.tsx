@@ -631,7 +631,6 @@ export const ReactionRulesView: React.FC = () => {
         {!loading && error && rules.length === 0 && (
           <EmptyState
             kind="error"
-            icon={<SmilePlus size={28} />}
             description={error}
             action={
               <Button
@@ -648,7 +647,7 @@ export const ReactionRulesView: React.FC = () => {
         {!loading && !error && rules.length === 0 && (
           <EmptyState
             kind="empty"
-            icon={<SmilePlus size={28} />}
+            visual="reactions"
             title={t("reactionEmptyTitle")}
             description={t("reactionEmptyBody")}
             action={
