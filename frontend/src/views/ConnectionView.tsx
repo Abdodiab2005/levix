@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import * as QRCode from "qrcode";
 import type React from "react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toasts";
@@ -80,6 +80,18 @@ function subtitleKey({
   if (stage === "starting" || (!stage && state === "starting")) return "connectionInitializing";
   if (isPaused) return "paused";
   return linked ? "connectionSavedReady" : "sessionOffline";
+}
+
+/** The code to scan or type, with what to do about it beside it from md up. */
+function LinkStep({ media, children }: { media: ReactNode; children: ReactNode }) {
+  return (
+    <Section className="grid gap-6 md:grid-cols-[auto_minmax(0,24rem)] md:items-center md:justify-center md:gap-10">
+      <div className="justify-self-center">{media}</div>
+      <div className="flex min-w-0 flex-col items-center gap-3 text-center md:items-start md:text-start">
+        {children}
+      </div>
+    </Section>
+  );
 }
 
 interface ConnectionViewProps {
@@ -393,17 +405,10 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       />
     </Section>
   ) : showPairingCard ? (
-    <Section className="items-center text-center">
-      {status?.pairingCode ? (
-        /* 1. Pairing Code Display with Copy Button & Steps */
-        <div className="flex w-full max-w-md flex-col items-center animate-in fade-in zoom-in-95 duration-300">
-          <CardHeader
-            className="mb-4"
-            icon={<Smartphone size={22} />}
-            title={t("connectionPairingCodeTitle")}
-          />
-
-          <div className="flex w-full flex-col items-center gap-3 rounded-xl bg-panel-raised p-3 sm:p-6">
+    status?.pairingCode ? (
+      <LinkStep
+        media={
+          <div className="flex flex-col items-center gap-3 rounded-xl bg-panel-raised p-5 sm:p-6">
             <p className="text-xs font-bold text-muted">{t("connectionEightDigit")}</p>
             <CodeText className="select-all text-3xl font-extrabold tracking-widest text-brand-cyan sm:text-4xl">
               {status.pairingCode.length === 8
@@ -416,37 +421,23 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
               onClick={copyPairingCode}
             />
           </div>
-
-          <Callout
-            tone="info"
-            role="note"
-            title={t("connectionStepsTitle")}
-            className="mt-6 w-full text-start"
-          >
-            <ol className="list-inside list-decimal space-y-2">
-              <li>{t("connectionStepOpen")}</li>
-              <li>{t("connectionStepLinkedDevices")}</li>
-              <li>
-                <strong className="text-text-main">{t("connectionStepLinkWithPhone")}</strong>
-              </li>
-              <li>{t("connectionStepEnterCode")}</li>
-            </ol>
-          </Callout>
-        </div>
-      ) : !isRequestingCode && !isAwaitingCode && qrDataUrl ? (
-        /* 2. QR Code Display with Switch to Phone Option */
-        <div className="flex w-full max-w-md flex-col items-center">
-          <CardHeader
-            className="mb-4"
-            icon={<QrCode size={22} />}
-            title={t("connectionQrScan")}
-            description={t("connectionScanHint")}
-          />
-
-          <div
-            dir="ltr"
-            className="rounded-2xl border border-line bg-panel p-3 animate-in fade-in zoom-in-95 duration-300 sm:p-4"
-          >
+        }
+      >
+        <CardHeader title={t("connectionPairingCodeTitle")} />
+        <p className="text-sm font-bold text-text-main">{t("connectionStepsTitle")}</p>
+        <ol className="list-inside list-decimal space-y-2 text-start text-sm text-muted">
+          <li>{t("connectionStepOpen")}</li>
+          <li>{t("connectionStepLinkedDevices")}</li>
+          <li>
+            <strong className="text-text-main">{t("connectionStepLinkWithPhone")}</strong>
+          </li>
+          <li>{t("connectionStepEnterCode")}</li>
+        </ol>
+      </LinkStep>
+    ) : !isRequestingCode && !isAwaitingCode && qrDataUrl ? (
+      <LinkStep
+        media={
+          <div dir="ltr" className="rounded-2xl border border-line bg-panel p-3 sm:p-4">
             <img
               src={qrDataUrl}
               alt={t("connectionQrAlt")}
@@ -454,32 +445,31 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
               className="block h-56 w-56 rounded-lg sm:h-64 sm:w-64"
             />
           </div>
-
-          <div className="mt-6 flex w-full flex-col items-center gap-2.5 border-t border-line pt-5">
-            <p className="text-center text-xs text-muted">{t("connectionSamePhone")}</p>
-            <Button
-              variant="secondary"
-              icon={<Smartphone size={16} />}
-              onClick={handleSwitchToPhone}
-              disabled={acting}
-            >
-              {t("connectionLinkWithPhoneInstead")}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        /* 3. Generating / Waiting Spinner */
-        <LoadingState
-          text={
-            isRequestingCode
-              ? t("connectionRequestingCodeBody")
-              : isAwaitingCode
-                ? t("connectionWaitingCodeBody")
-                : t("connectionPreparing")
-          }
-        />
-      )}
-    </Section>
+        }
+      >
+        <CardHeader title={t("connectionQrScan")} description={t("connectionScanHint")} />
+        {/* A phone cannot scan its own screen. */}
+        <p className="text-xs text-muted">{t("connectionSamePhone")}</p>
+        <Button
+          variant="secondary"
+          icon={<Smartphone size={16} />}
+          onClick={handleSwitchToPhone}
+          disabled={acting}
+        >
+          {t("connectionLinkWithPhoneInstead")}
+        </Button>
+      </LinkStep>
+    ) : (
+      <LoadingState
+        text={
+          isRequestingCode
+            ? t("connectionRequestingCodeBody")
+            : isAwaitingCode
+              ? t("connectionWaitingCodeBody")
+              : t("connectionPreparing")
+        }
+      />
+    )
   ) : controls.resume ? (
     <Section className="sm:max-w-xl">
       {isPaused && (

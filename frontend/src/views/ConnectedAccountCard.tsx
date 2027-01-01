@@ -184,10 +184,10 @@ export function ConnectedAccountCard({
       ? fill(t("accountCardAttempt"), { attempt: card.attempt, max: card.maxAttempts })
       : null;
 
-  // The state is one dot in the top corner of the card; the label is its tooltip
+  // The state is one dot beside the account name; the label is its tooltip
   // and screen reader text.
   const statusDot = card.loading ? null : (
-    <span className="mt-0.5 shrink-0">
+    <span className="flex shrink-0">
       <StatusDot tone={card.tone} pulse={card.pulsing} label={t(card.labelKey)} />
     </span>
   );
@@ -227,7 +227,7 @@ export function ConnectedAccountCard({
           </>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {displayName ? (
                 <UserText lines={2} className="min-w-0 text-sm font-bold text-text-main">
                   {displayName}
