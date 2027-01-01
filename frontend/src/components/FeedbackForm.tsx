@@ -4,7 +4,6 @@ import { userErrorMessage } from "../utils/userError";
 import {
   Bug,
   CheckCircle2,
-  ChevronDown,
   ExternalLink,
   HeartHandshake,
   Lightbulb,
@@ -22,14 +21,18 @@ import { formatByteSize } from "../utils/byteSize";
 import { getClientDiagnostics } from "../utils/diagnostics";
 import type { HostSource } from "../utils/hostBridge";
 import { canHostUploadForm, pickHostFile, uploadHostForm } from "../utils/hostBridge";
-import { DebugLogPreview } from "./DebugLogPreview";
+import { DiagnosticsData } from "./DebugLogPreview";
 import { useToast } from "./Toasts";
 import {
   Button,
   Card,
+  CardHeader,
   Checkbox,
   Chip,
+  Disclosure,
+  EmptyState,
   Field,
+  FileInput,
   IconButton,
   Input,
   Spinner,
@@ -91,7 +94,6 @@ export const FeedbackForm: React.FC = () => {
   const [previewDebugLog, setPreviewDebugLog] = useState("");
   const [previewDebugLogId, setPreviewDebugLogId] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -223,7 +225,6 @@ export const FeedbackForm: React.FC = () => {
     setHostFile(null);
     setAttachDiagnostics(false);
     setPreviewData(null);
-    setPreviewOpen(false);
     setSent(false);
   };
 
@@ -234,18 +235,12 @@ export const FeedbackForm: React.FC = () => {
 
   if (sent) {
     return (
-      <Card className="border-ok/30 text-center">
-        <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-ok/10 text-ok">
-          <CheckCircle2 size={26} />
-        </div>
-        <h3 className="mt-4 text-lg font-bold text-text-main">{t("feedbackSent")}</h3>
-        <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-muted sm:text-sm">
-          {t("feedbackSentDesc")}
-        </p>
-        <Button className="mt-6" onClick={reset}>
-          {t("feedbackSendAnother")}
-        </Button>
-      </Card>
+      <EmptyState
+        icon={<CheckCircle2 size={32} className="text-ok" />}
+        title={t("feedbackSent")}
+        description={t("feedbackSentDesc")}
+        action={<Button onClick={reset}>{t("feedbackSendAnother")}</Button>}
+      />
     );
   }
 
@@ -253,17 +248,11 @@ export const FeedbackForm: React.FC = () => {
     <div className="flex flex-col gap-5">
       <Card>
         <form onSubmit={handleSend} className="flex flex-col gap-5">
-          <div className="flex items-center gap-3 pb-4 border-b border-line">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-cyan/10 text-brand-cyan flex items-center justify-center shrink-0">
-              <Send size={20} />
-            </div>
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-text-main">
-                {t("feedbackTitle")}
-              </h3>
-              <p className="text-xs sm:text-sm text-muted mt-0.5">{t("feedbackDesc")}</p>
-            </div>
-          </div>
+          <CardHeader
+            icon={<Send size={20} />}
+            title={t("feedbackTitle")}
+            description={t("feedbackDesc")}
+          />
 
           <Field label={t("feedbackTopicLabel")}>
             <Tabs
@@ -292,7 +281,7 @@ export const FeedbackForm: React.FC = () => {
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t("feedbackMessagePlaceholder")}
             />
-            <span className="self-end text-[11px] tabular-nums text-muted">
+            <span className="self-end text-xs tabular-nums text-muted">
               {missing > 0
                 ? `${missing} ${t("feedbackCharsNeeded")}`
                 : `${message.length} / ${messageMax}`}
@@ -330,14 +319,11 @@ export const FeedbackForm: React.FC = () => {
               </Button>
             )}
             {!canHostUploadForm() && (
-              <input
+              <FileInput
                 ref={fileInputRef}
-                type="file"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  event.target.value = "";
-                  if (!file) return;
+                aria-label={t("feedbackAttach")}
+                tabIndex={-1}
+                onFiles={([file]) => {
                   if (file.size > attachmentMax) {
                     tooLargeToast();
                     return;
@@ -393,41 +379,24 @@ export const FeedbackForm: React.FC = () => {
               label={t("feedbackAttachDiagnostics")}
             />
             {attachDiagnostics && (
-              <details
-                open={previewOpen}
-                onToggle={(e) => setPreviewOpen(e.currentTarget.open)}
-                className="group rounded-xl border border-line bg-panel-raised"
-              >
-                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-muted select-none hover:text-text-main [&::-webkit-details-marker]:hidden">
-                  <span className="flex-1">{t("feedbackDiagnosticsPreview")}</span>
-                  {previewLoading ? (
-                    <Spinner className="size-3.5 shrink-0 text-muted" />
-                  ) : (
-                    <ChevronDown
-                      size={14}
-                      aria-hidden
-                      className="shrink-0 transition-transform group-open:rotate-180"
-                    />
-                  )}
-                </summary>
-                <div className="border-t border-line px-3 py-2 text-xs">
+              <div className="min-w-0">
+                <Disclosure
+                  summary={
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <span className="min-w-0 flex-1">{t("feedbackDiagnosticsPreview")}</span>
+                      {previewLoading && <Spinner />}
+                    </span>
+                  }
+                >
                   {previewLoading && !previewData ? (
-                    <p className="text-muted">{t("feedbackDiagnosticsLoading")}</p>
+                    <p className="text-sm text-muted">{t("feedbackDiagnosticsLoading")}</p>
                   ) : previewData ? (
-                    <div className="flex flex-col gap-2">
-                      <pre
-                        dir="ltr"
-                        className="overflow-x-auto rounded-lg bg-panel p-2 font-mono text-[11px] leading-relaxed text-text-main border border-line select-text"
-                      >
-                        {JSON.stringify(previewData, null, 2)}
-                      </pre>
-                      <DebugLogPreview debugLog={previewDebugLog} />
-                    </div>
+                    <DiagnosticsData data={previewData} debugLog={previewDebugLog} />
                   ) : (
-                    <p className="text-muted">{t("feedbackDiagnosticsEmpty")}</p>
+                    <p className="text-sm text-muted">{t("feedbackDiagnosticsEmpty")}</p>
                   )}
-                </div>
-              </details>
+                </Disclosure>
+              </div>
             )}
           </div>
 
@@ -445,7 +414,7 @@ export const FeedbackForm: React.FC = () => {
                   />
                 )}
               </div>
-              <span className="text-[11px] text-muted tabular-nums">
+              <span className="text-xs text-muted tabular-nums">
                 {t("feedbackSending")}
                 {!hostFile && progress !== null && progress > 0
                   ? ` ${Math.round(progress * 100)}%`
@@ -457,7 +426,7 @@ export const FeedbackForm: React.FC = () => {
           <div className="flex flex-col gap-3 border-t border-line pt-4">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               {meta?.runtime ? (
-                <span className="text-[11px] text-muted">
+                <span className="text-xs text-muted">
                   {t("feedbackRuntimeLabel")}: v{meta.runtime.version} · {meta.runtime.platform}
                 </span>
               ) : (
@@ -476,20 +445,18 @@ export const FeedbackForm: React.FC = () => {
             </div>
 
             {/* what goes with the message: one disclosure, right under Send */}
-            <details className="group rounded-xl border border-line bg-panel-raised">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-muted select-none hover:text-text-main [&::-webkit-details-marker]:hidden">
-                <Shield size={14} className="shrink-0 text-brand-cyan" />
-                <span className="flex-1">{t("feedbackWhatIsSent")}</span>
-                <ChevronDown
-                  size={14}
-                  aria-hidden
-                  className="shrink-0 transition-transform group-open:rotate-180"
-                />
-              </summary>
-              <p className="px-3 pb-3 text-xs leading-relaxed text-muted">
-                {t("feedbackWhatIsSentDesc")}
-              </p>
-            </details>
+            <div className="min-w-0">
+              <Disclosure
+                summary={
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <Shield size={14} className="shrink-0 text-brand-cyan" />
+                    <span className="min-w-0 flex-1">{t("feedbackWhatIsSent")}</span>
+                  </span>
+                }
+              >
+                <p className="text-sm leading-relaxed text-muted">{t("feedbackWhatIsSentDesc")}</p>
+              </Disclosure>
+            </div>
 
             <p className="text-xs leading-relaxed text-muted">
               {t("feedbackGithubHint")}{" "}

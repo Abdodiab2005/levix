@@ -1,17 +1,19 @@
 import { ExternalLink, FileText, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../context/I18nContext";
 import { fill } from "../utils/fill";
 import {
   nativeInstallChannel,
   nativeUpdatePending,
+  type PlayUpdateStatus,
   playUpdate,
   reviewPromptsEnabled,
   setReviewPromptsEnabled,
-  type PlayUpdateStatus,
 } from "../utils/hostBridge";
 import { officialLinks, openOfficialLink, safeOfficialUrl } from "../utils/officialLinks";
+import { RetryError } from "../views/settings/RetryError";
+import { CodeBlock } from "./DebugLogPreview";
 import {
   Button,
   Card,
@@ -19,8 +21,10 @@ import {
   Dialog,
   Field,
   IconButton,
+  ListRow,
   Select,
   Spinner,
+  StatusText,
   Toggle,
   UserText,
 } from "./ui";
@@ -167,41 +171,29 @@ export function AboutPanel() {
   return (
     <div className="flex flex-col gap-4">
       <Card className="flex flex-col gap-4">
-        <CardHeader title={t("aboutLevix")} description={t("aboutLevixDesc")} />
+        <p className="text-sm text-muted">{t("aboutLevixDesc")}</p>
         <p className="text-sm text-muted">{t("aboutCredit")}</p>
-        <div className="flex flex-col gap-2">
+        <ul className="flex flex-col">
           {links.map(([label, url]) => (
-            <div key={label} className="flex items-center justify-between gap-3">
-              <span>{t(label)}</span>
-              <IconButton
-                label={t(label)}
-                icon={<ExternalLink size={18} />}
-                onClick={() => open(url)}
-              />
-            </div>
+            <LinkRow
+              key={label}
+              label={t(label)}
+              icon={<ExternalLink size={18} />}
+              onOpen={() => open(url)}
+            />
           ))}
-          <div className="flex items-center justify-between gap-3">
-            <span>{t("legalNoticesTitle")}</span>
-            <IconButton
-              label={t("legalNoticesTitle")}
-              icon={<FileText size={18} />}
-              onClick={() => setNoticesOpen(true)}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span>{t("legalNativeLicensesTitle")}</span>
-            <IconButton
-              label={t("legalNativeLicensesTitle")}
-              icon={<FileText size={18} />}
-              onClick={() => setNativeLicensesOpen(true)}
-            />
-          </div>
-        </div>
-        {linkError && (
-          <p role="alert" className="text-sm text-danger">
-            {t("officialLinkUnavailable")}
-          </p>
-        )}
+          <LinkRow
+            label={t("legalNoticesTitle")}
+            icon={<FileText size={18} />}
+            onOpen={() => setNoticesOpen(true)}
+          />
+          <LinkRow
+            label={t("legalNativeLicensesTitle")}
+            icon={<FileText size={18} />}
+            onOpen={() => setNativeLicensesOpen(true)}
+          />
+        </ul>
+        {linkError && <StatusText>{t("officialLinkUnavailable")}</StatusText>}
       </Card>
       <Card className="flex flex-col gap-4">
         <CardHeader
@@ -249,14 +241,13 @@ export function AboutPanel() {
       </Card>
       <Card className="flex flex-col gap-4">
         <CardHeader title={t("supportLevix")} description={t("supportLevixDesc")} />
-        <div className="flex items-center justify-between gap-3">
-          <span>{channel === "play" ? t("rateLevix") : t("starGithub")}</span>
-          <IconButton
+        <ul className="flex flex-col">
+          <LinkRow
             label={channel === "play" ? t("rateLevix") : t("starGithub")}
             icon={<ExternalLink size={18} />}
-            onClick={() => open(channel === "play" ? officialLinks.play : officialLinks.github)}
+            onOpen={() => open(channel === "play" ? officialLinks.play : officialLinks.github)}
           />
-        </div>
+        </ul>
         {channel === "play" && (
           <Toggle
             checked={enabled}
@@ -274,6 +265,16 @@ export function AboutPanel() {
         onClose={() => setNativeLicensesOpen(false)}
       />
     </div>
+  );
+}
+
+function LinkRow({ label, icon, onOpen }: { label: string; icon: ReactNode; onOpen: () => void }) {
+  return (
+    <ListRow
+      as="li"
+      title={label}
+      trailing={<IconButton label={label} icon={icon} onClick={onOpen} />}
+    />
   );
 }
 
@@ -322,27 +323,8 @@ function NoticesViewerDialog({ isOpen, onClose }: { isOpen: boolean; onClose: ()
       }
     >
       {loading ? <Spinner label={t("loading")} /> : null}
-      {!loading && content === null && error && (
-        <div className="space-y-3">
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-          <Button variant="secondary" icon={<RefreshCw size={16} />} onClick={loadNotices}>
-            {t("retry")}
-          </Button>
-        </div>
-      )}
-      {!loading && content !== null && (
-        <div
-          lang="en"
-          dir="ltr"
-          className="max-h-[60dvh] overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
-        >
-          <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-text-main">
-            {content}
-          </pre>
-        </div>
-      )}
+      {!loading && content === null && error && <RetryError error={error} onRetry={loadNotices} />}
+      {!loading && content !== null && <CodeBlock className="max-h-[60dvh]">{content}</CodeBlock>}
     </Dialog>
   );
 }
@@ -409,14 +391,7 @@ function NativeLicensesViewerDialog({ isOpen, onClose }: { isOpen: boolean; onCl
     >
       {loading ? <Spinner label={t("loading")} /> : null}
       {!loading && available === null && error && (
-        <div className="space-y-3">
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-          <Button variant="secondary" icon={<RefreshCw size={16} />} onClick={loadLicenses}>
-            {t("retry")}
-          </Button>
-        </div>
+        <RetryError error={error} onRetry={loadLicenses} />
       )}
       {!loading && available === false && (
         <p className="text-sm text-muted">{t("legalNativeLicensesUnavailable")}</p>
@@ -437,15 +412,7 @@ function NativeLicensesViewerDialog({ isOpen, onClose }: { isOpen: boolean; onCl
               ))}
             </Select>
           </Field>
-          <div
-            lang="en"
-            dir="ltr"
-            className="max-h-[55dvh] overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
-          >
-            <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-text-main">
-              {active.content}
-            </pre>
-          </div>
+          <CodeBlock className="max-h-[55dvh]">{active.content}</CodeBlock>
         </div>
       )}
     </Dialog>

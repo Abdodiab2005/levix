@@ -1,19 +1,22 @@
-import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/views/DiagnosticsView.tsx
-import { AlertTriangle, ChevronDown, FileText, Send, Trash2 } from "lucide-react";
+import { FileText, Send, Trash2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
-import { DebugLogPreview } from "../components/DebugLogPreview";
+import { DiagnosticsData } from "../components/DebugLogPreview";
 import { useToast } from "../components/Toasts";
 import {
   Badge,
   Button,
+  Callout,
   Card,
   CardHeader,
+  CodeText,
   ConfirmDialog,
+  Disclosure,
   EmptyState,
   IconButton,
+  ListRow,
   LoadingState,
   MenuItem,
   OverflowMenu,
@@ -21,6 +24,8 @@ import {
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import type { CrashReportItem, SentCrashReportItem } from "../types";
+import { userErrorMessage } from "../utils/userError";
+import { RetryError } from "./settings/RetryError";
 
 export const DiagnosticsView: React.FC = () => {
   const { t } = useI18n();
@@ -127,15 +132,7 @@ export const DiagnosticsView: React.FC = () => {
           {loading ? (
             <LoadingState text={t("loading")} />
           ) : error ? (
-            <EmptyState
-              kind="error"
-              title={error}
-              action={
-                <Button variant="secondary" onClick={loadReports}>
-                  {t("retry")}
-                </Button>
-              }
-            />
+            <RetryError error={error} onRetry={loadReports} />
           ) : reports.length === 0 ? (
             <EmptyState
               kind="empty"
@@ -143,7 +140,7 @@ export const DiagnosticsView: React.FC = () => {
               title={t("noPendingReports")}
             />
           ) : (
-            <div className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-3">
               {reports.map((report) => {
                 const {
                   status: _status,
@@ -153,77 +150,58 @@ export const DiagnosticsView: React.FC = () => {
                   ...previewObj
                 } = report;
                 return (
-                  <div
+                  <ListRow
                     key={report.id}
-                    className="flex flex-col gap-3 rounded-xl border border-line bg-panel-raised p-4 transition-colors"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    as="li"
+                    variant="raised"
+                    title={t("errorBoundaryTitle")}
+                    meta={
+                      <span className="flex flex-wrap items-center gap-2">
                         <Badge tone="neutral">{report.category}</Badge>
-                        <span className="font-mono text-xs sm:text-sm font-bold text-text-main truncate">
-                          {t("errorBoundaryTitle")}
-                        </span>
-                        <RelativeTime value={report.createdAt} className="text-xs text-muted" />
-                      </div>
-                      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={sendingId === report.id}
-                          disabled={sendingId !== null}
-                          onClick={() => handleSend(report.id, debugLogId)}
-                          icon={<Send size={14} />}
-                        >
-                          {sendingId === report.id ? t("sendingReport") : t("sendReport")}
-                        </Button>
-                        <IconButton
-                          label={t("deleteReport")}
-                          icon={<Trash2 size={16} />}
-                          variant="ghost"
-                          onClick={() => setReportToDelete(report.id)}
-                        />
-                      </div>
-                    </div>
-
-                    <p className="text-xs leading-relaxed text-muted select-text">
-                      {t("diagnosticsDesc")}
-                    </p>
+                        <RelativeTime value={report.createdAt} className="text-xs" />
+                      </span>
+                    }
+                    trailing={
+                      <IconButton
+                        label={t("deleteReport")}
+                        icon={<Trash2 size={16} />}
+                        variant="ghost"
+                        onClick={() => setReportToDelete(report.id)}
+                      />
+                    }
+                  >
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="self-start"
+                      loading={sendingId === report.id}
+                      disabled={sendingId !== null}
+                      onClick={() => handleSend(report.id, debugLogId)}
+                      icon={<Send size={14} />}
+                    >
+                      {sendingId === report.id ? t("sendingReport") : t("sendReport")}
+                    </Button>
 
                     {report.lastError && (
-                      <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 p-2.5 text-xs text-danger">
-                        <AlertTriangle size={15} className="shrink-0 mt-0.5" />
-                        <div className="min-w-0 flex-1">
-                          <span className="font-semibold">{t("reportLastError")}: </span>
-                          <span>{userErrorMessage(t, report.lastError, "reportSendError")}</span>
-                        </div>
-                      </div>
+                      <Callout tone="danger" role="status">
+                        <span className="font-semibold">{t("reportLastError")}: </span>
+                        <span>{userErrorMessage(t, report.lastError, "reportSendError")}</span>
+                      </Callout>
                     )}
 
-                    <details className="group rounded-xl border border-line bg-panel mt-1">
-                      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-muted select-none hover:text-text-main [&::-webkit-details-marker]:hidden">
-                        <span className="flex-1">{t("crashReportPreview")}</span>
-                        <ChevronDown
-                          size={14}
-                          aria-hidden
-                          className="shrink-0 transition-transform group-open:rotate-180"
-                        />
-                      </summary>
-                      <div className="border-t border-line p-3">
-                        <pre
-                          dir="ltr"
-                          className="overflow-x-auto rounded-lg bg-panel-raised p-2.5 font-mono text-[11px] leading-relaxed text-text-main border border-line select-text"
-                        >
-                          {JSON.stringify(previewObj, null, 2)}
-                        </pre>
-                        <div className="mt-2">
-                          <DebugLogPreview debugLog={debugLog} />
-                        </div>
-                      </div>
-                    </details>
-                  </div>
+                    <div className="min-w-0">
+                      <Disclosure
+                        summary={
+                          <span className="text-sm font-semibold">{t("crashReportPreview")}</span>
+                        }
+                      >
+                        <DiagnosticsData data={previewObj} debugLog={debugLog} />
+                      </Disclosure>
+                    </div>
+                  </ListRow>
                 );
               })}
-            </div>
+            </ul>
           )}
         </div>
 
@@ -240,25 +218,23 @@ export const DiagnosticsView: React.FC = () => {
           {sent.length === 0 ? (
             <p className="text-xs text-muted py-2">{t("noSentReports")}</p>
           ) : (
-            <div className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-2">
               {sent.map((item) => (
-                <div
+                <ListRow
                   key={item.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-line bg-panel-raised p-3 text-xs"
-                >
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <Badge tone="neutral" className="shrink-0">
-                      {item.category}
-                    </Badge>
-                    <span className="font-mono font-semibold text-text-main select-all">
-                      {item.id}
+                  as="li"
+                  variant="raised"
+                  title={<CodeText className="select-all">{item.id}</CodeText>}
+                  meta={
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge tone="neutral">{item.category}</Badge>
+                      <span>{item.type}</span>
                     </span>
-                    <span className="text-muted truncate">{item.type}</span>
-                  </div>
-                  <RelativeTime value={item.sentAt} className="text-muted shrink-0" />
-                </div>
+                  }
+                  trailing={<RelativeTime value={item.sentAt} className="text-xs text-muted" />}
+                />
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </Card>

@@ -1,7 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../../api/client";
-import { Button, Checkbox, Dialog, Spinner } from "../../components/ui";
+import { ApiError, api } from "../../api/client";
+import { Button, Checkbox, Dialog, Spinner, StatusText } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
 import type { LegalPart, LegalTermsResponse, SessionStatus } from "../../types";
 import { ltrSegments, templateSegments } from "./legal-bidi.mjs";
@@ -56,6 +56,52 @@ function DocumentPart({ part, dir }: { part: LegalPart; dir: "rtl" | "ltr" }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** Version line, both documents and their full-text links. Both dialogs show it. */
+function LegalDocument({ document }: { document: LegalTermsResponse }) {
+  const { t } = useI18n();
+  const documentDir = document?.locale === "ar" ? "rtl" : "ltr";
+
+  return (
+    <>
+      <p className="text-xs text-muted">
+        {renderSegments(
+          templateSegments(t("legalVersionEffective"), {
+            version: document.version,
+            date: document.effective,
+          }),
+        )}
+      </p>
+      <div
+        lang={document.locale}
+        dir={documentDir}
+        className="max-h-[50dvh] space-y-6 overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
+      >
+        <DocumentPart part={document.terms} dir={documentDir} />
+        <DocumentPart part={document.privacy} dir={documentDir} />
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {(
+          [
+            ["privacyPolicy", "legalFullPrivacy"],
+            ["license", "legalLicense"],
+            ["website", "legalWebsite"],
+          ] as const
+        ).map(([key, label]) => (
+          <a
+            key={key}
+            href={document.links[key]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-12 items-center text-sm text-brand-cyan underline md:min-h-10"
+          >
+            {t(label)}
+          </a>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -135,8 +181,6 @@ export function TermsConsentDialog({ isOpen, onClose, onAccepted }: TermsConsent
     }
   };
 
-  const documentDir = document?.locale === "ar" ? "rtl" : "ltr";
-
   return (
     <Dialog
       isOpen={isOpen}
@@ -153,11 +197,7 @@ export function TermsConsentDialog({ isOpen, onClose, onAccepted }: TermsConsent
           >
             {t("legalAccept")}
           </Button>
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
+          {error && <StatusText>{error}</StatusText>}
         </div>
       }
     >
@@ -175,41 +215,7 @@ export function TermsConsentDialog({ isOpen, onClose, onAccepted }: TermsConsent
           {document.locale !== language && (
             <p className="text-sm text-muted">{t("legalEnglishFallback")}</p>
           )}
-          <p className="text-xs text-muted">
-            {renderSegments(
-              templateSegments(t("legalVersionEffective"), {
-                version: document.version,
-                date: document.effective,
-              }),
-            )}
-          </p>
-          <div
-            lang={document.locale}
-            dir={documentDir}
-            className="max-h-[50dvh] space-y-6 overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
-          >
-            <DocumentPart part={document.terms} dir={documentDir} />
-            <DocumentPart part={document.privacy} dir={documentDir} />
-          </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {(
-              [
-                ["privacyPolicy", "legalFullPrivacy"],
-                ["license", "legalLicense"],
-                ["website", "legalWebsite"],
-              ] as const
-            ).map(([key, label]) => (
-              <a
-                key={key}
-                href={document.links[key]}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-10 items-center text-sm text-brand-blue underline"
-              >
-                {t(label)}
-              </a>
-            ))}
-          </div>
+          <LegalDocument document={document} />
           <Checkbox
             label={t("legalReadAccept")}
             checked={checked}
@@ -241,8 +247,6 @@ export function TermsViewerDialog({ isOpen, onClose }: { isOpen: boolean; onClos
     if (isOpen) loadTerms();
   }, [isOpen, loadTerms]);
 
-  const documentDir = document?.locale === "ar" ? "rtl" : "ltr";
-
   return (
     <Dialog
       isOpen={isOpen}
@@ -263,41 +267,7 @@ export function TermsViewerDialog({ isOpen, onClose }: { isOpen: boolean; onClos
       )}
       {!loading && document && (
         <div className="space-y-4">
-          <p className="text-xs text-muted">
-            {renderSegments(
-              templateSegments(t("legalVersionEffective"), {
-                version: document.version,
-                date: document.effective,
-              }),
-            )}
-          </p>
-          <div
-            lang={document.locale}
-            dir={documentDir}
-            className="max-h-[50dvh] space-y-6 overflow-y-auto rounded-xl border border-line bg-panel-raised p-4"
-          >
-            <DocumentPart part={document.terms} dir={documentDir} />
-            <DocumentPart part={document.privacy} dir={documentDir} />
-          </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {(
-              [
-                ["privacyPolicy", "legalFullPrivacy"],
-                ["license", "legalLicense"],
-                ["website", "legalWebsite"],
-              ] as const
-            ).map(([key, label]) => (
-              <a
-                key={key}
-                href={document.links[key]}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-10 items-center text-sm text-brand-blue underline"
-              >
-                {t(label)}
-              </a>
-            ))}
-          </div>
+          <LegalDocument document={document} />
         </div>
       )}
     </Dialog>

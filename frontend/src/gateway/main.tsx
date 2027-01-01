@@ -1,15 +1,23 @@
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Button, Card, Field, Input, PasswordInput } from "../components/ui";
+import {
+  Button,
+  Card,
+  Field,
+  Input,
+  PageHeader,
+  PasswordInput,
+  StatusText,
+} from "../components/ui";
 import { gatewayTranslations } from "../i18n/gateway.generated";
 import { resolveLocale } from "../i18n/locale";
 import "../index.css";
 import "./style.css";
+import { I18nProvider } from "../context/I18nContext";
+import { navigateAfterAuth, submitGatewayForm } from "./auth-submit.mjs";
+import { renderInlineMarkup } from "./inline-markup";
 import { Login } from "./login";
 import { Qr } from "./qr";
-import { I18nProvider } from "../context/I18nContext";
-import { renderInlineMarkup } from "./inline-markup";
-import { navigateAfterAuth, submitGatewayForm } from "./auth-submit.mjs";
 
 type Language = keyof typeof gatewayTranslations;
 export type GatewayKey = keyof typeof gatewayTranslations.en;
@@ -159,12 +167,10 @@ function Gateway() {
             <Login state={state} t={t} />
           ) : state.page === "setup" ? (
             <>
-              <header className="space-y-1">
-                <h1 className="text-base font-bold text-text-main sm:text-lg">
-                  {t("setupWelcome", { brand: state.brand.name })}
-                </h1>
-                <p className="text-xs text-muted">{t("setupSub", { n: state.minLength })}</p>
-              </header>
+              <PageHeader
+                title={t("setupWelcome", { brand: state.brand.name })}
+                description={t("setupSub", { n: state.minLength })}
+              />
               <form action="/setup" method="post" onSubmit={submitSetup} className="space-y-3.5">
                 {state.needsCode && (
                   <Field
@@ -203,11 +209,11 @@ function Gateway() {
                 </Button>
               </form>
               {setupError && (
-                <p role="alert" className="text-xs text-danger">
+                <StatusText>
                   {setupError.code && setupError.code in gatewayTranslations.en
                     ? t(setupError.code as GatewayKey, { n: state.minLength })
                     : t("authErrGeneric")}
-                </p>
+                </StatusText>
               )}
             </>
           ) : (

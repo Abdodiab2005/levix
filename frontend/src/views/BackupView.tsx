@@ -1,6 +1,5 @@
-import { userErrorMessage } from "../utils/userError";
 import { Download, HardDrive, RefreshCw, Trash2, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import {
   Button,
@@ -10,9 +9,11 @@ import {
   ConfirmDialog,
   Disclosure,
   Field,
+  FileInput,
   IconButton,
   PasswordInput,
   Spinner,
+  StatusText,
   UserText,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
@@ -27,6 +28,7 @@ import {
   saveHostBackup,
   uploadHostBackup,
 } from "../utils/hostBridge";
+import { userErrorMessage } from "../utils/userError";
 
 type Key = keyof typeof translations.en;
 type Counts = Record<string, number>;
@@ -522,6 +524,14 @@ export function BackupView() {
       setBusy(false);
     }
   };
+  const jobProgress = (running: Job) => (
+    <StatusText tone="muted">
+      {fill(t("backupJobProgress"), {
+        phase: t(knownKey(`backupPhase${running.phase}`, "backupPhaseWorking")),
+        percent: running.totalBytes ? Math.round((running.bytes / running.totalBytes) * 100) : 0,
+      })}
+    </StatusText>
+  );
   const countList = (counts: Counts) => (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {countKeys.map((key) => (
@@ -631,7 +641,7 @@ export function BackupView() {
   const planView = (plan: Plan) => (
     <div className="flex flex-col gap-3">
       <h3 className="font-semibold">{t("backupPlanTitle")}</h3>
-      {!plan.exact && <p className="text-sm text-warn">{t("backupPlanUnknown")}</p>}
+      {!plan.exact && <StatusText tone="warn">{t("backupPlanUnknown")}</StatusText>}
       {planSection("backupPlanSettings", plan.settings)}
       {planSection("backupPlanApiKeys", plan.apiKeys)}
       <p className="text-sm">
@@ -639,22 +649,18 @@ export function BackupView() {
       </p>
       {planPlus(plan.plus)}
       {plan.accountData?.replacesCurrent && (
-        <p className="text-sm text-warn">{t("backupPlanReplacesCurrent")}</p>
+        <StatusText tone="warn">{t("backupPlanReplacesCurrent")}</StatusText>
       )}
       {plan.accountData?.replacesWaiting && (
-        <p className="text-sm text-warn">
+        <StatusText tone="warn">
           {fill(t("backupPlanReplacesWaiting"), { account: plan.accountData.replacesWaiting })}
-        </p>
+        </StatusText>
       )}
     </div>
   );
   return (
     <div className="flex flex-col gap-5">
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <StatusText>{error}</StatusText>}
       <Card className="flex flex-col gap-4">
         <CardHeader
           icon={<HardDrive size={22} />}
@@ -719,14 +725,7 @@ export function BackupView() {
             {t("backupCreate")}
           </Button>
         </form>
-        {job && job.kind === "backup" && (
-          <p role="status" className="text-sm">
-            {fill(t("backupJobProgress"), {
-              phase: t(knownKey(`backupPhase${job.phase}`, "backupPhaseWorking")),
-              percent: job.totalBytes ? Math.round((job.bytes / job.totalBytes) * 100) : 0,
-            })}
-          </p>
-        )}
+        {job && job.kind === "backup" && jobProgress(job)}
         {exported && (
           <div className="flex items-center gap-3">
             <p className="min-w-0 flex-1 text-sm">
@@ -752,17 +751,11 @@ export function BackupView() {
           title={t("backupRestoreTitle")}
           description={t("backupRestoreIntro")}
         />
-        <input
+        <FileInput
           ref={fileInput}
-          type="file"
           accept=".levixbak"
-          className="sr-only"
           aria-label={t("backupChooseFile")}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) uploadBrowser(file);
-            event.target.value = "";
-          }}
+          onFiles={([file]) => uploadBrowser(file)}
         />
         <div className="flex items-center gap-2">
           <Button type="button" variant="secondary" disabled={busy} onClick={() => void choose()}>
@@ -776,9 +769,9 @@ export function BackupView() {
         </div>
         {uploadPercent !== null && (
           <div className="flex items-center gap-2">
-            <p role="status" className="flex-1 text-sm">
+            <StatusText tone="muted" className="flex-1">
               {fill(t("backupUploadProgress"), { percent: uploadPercent })}
-            </p>
+            </StatusText>
             <IconButton label={t("cancel")} icon={<X size={18} />} onClick={cancelUpload} />
           </div>
         )}
@@ -839,6 +832,7 @@ export function BackupView() {
               <Button
                 type="submit"
                 variant="danger"
+                className="self-start"
                 disabled={busy || (preview.plan.destructive && !confirmed)}
               >
                 {t("backupConfirmRestore")}
@@ -846,14 +840,7 @@ export function BackupView() {
             </form>
           </div>
         )}
-        {job && job.kind === "restore" && (
-          <p role="status" className="text-sm">
-            {fill(t("backupJobProgress"), {
-              phase: t(knownKey(`backupPhase${job.phase}`, "backupPhaseWorking")),
-              percent: job.totalBytes ? Math.round((job.bytes / job.totalBytes) * 100) : 0,
-            })}
-          </p>
-        )}
+        {job && job.kind === "restore" && jobProgress(job)}
         {restored && (
           <div className="flex flex-col gap-2 text-sm">
             <h3 className="font-semibold">{t("backupRestoreDone")}</h3>
@@ -912,7 +899,7 @@ export function BackupView() {
         </Card>
       )}
       {pending?.lastOutcome?.outcome && pending.lastOutcome.outcome !== "restored" && (
-        <p role="status" className="text-sm text-warn">
+        <StatusText tone="warn">
           {fill(t("backupLastOutcome"), {
             outcome: t(
               pending.lastOutcome.outcome === "completed-after-restart"
@@ -921,7 +908,7 @@ export function BackupView() {
             ),
             date: date(pending.lastOutcome.at, stampLocale),
           })}
-        </p>
+        </StatusText>
       )}
       <ConfirmDialog
         isOpen={discardOpen}
@@ -938,11 +925,7 @@ export function BackupView() {
         <Field label={t("backupPanelPassword")} htmlFor="backup-discard-current">
           <PasswordInput id="backup-discard-current" ref={discardCurrent} required />
         </Field>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <StatusText>{error}</StatusText>}
       </ConfirmDialog>
     </div>
   );
