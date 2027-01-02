@@ -8,9 +8,12 @@ const { runInWorker } = require("./worker.cjs");
 const { failure } = require("./errors.cjs");
 
 const MiB = 1024 * 1024;
+const MP = 1_000_000;
 const MAX_FILES = 20;
 const MAX_PAGES = 1000;
 const MAX_RANGE_CHARS = MAX_PAGES * 16;
+const IMAGE_PAGE_SIZES = new Set(["fit", "a4", "a4-landscape"]);
+const IMAGE_FITS = new Set(["contain", "scale-down"]);
 
 function readTotalMb() {
   const mobile = process.env.LEVIX_ANDROID === "1";
@@ -29,6 +32,8 @@ function deriveLimits(totalMb) {
     maxTotalBytes: total * MiB,
     maxOutputBytes: (total + Math.max(4, Math.ceil(total / 8))) * MiB,
     maxPages: MAX_PAGES,
+    maxPixels: Math.min(40, Math.max(12, total)) * MP,
+    maxTotalPixels: Math.min(160, Math.max(24, total * 2)) * MP,
     artifactMaxBytes: deriveMaxBytes(total),
     workerHeapMb: Math.max(96, Math.ceil((total * 12) / 5)),
     workerGrowthMb: Math.max(192, Math.ceil((total * 48) / 5)),
@@ -54,6 +59,12 @@ const LIMITS = Object.freeze({
   },
   get maxPages() {
     return getLimits().maxPages;
+  },
+  get maxPixels() {
+    return getLimits().maxPixels;
+  },
+  get maxTotalPixels() {
+    return getLimits().maxTotalPixels;
   },
   get artifactMaxBytes() {
     return getLimits().artifactMaxBytes;
@@ -135,6 +146,31 @@ function parseReorder(params) {
   return { file, order: [...order], limits };
 }
 
+function parseImagesToPdf(params) {
+  const limits = getLimits();
+  const files = params?.files;
+  if (!Array.isArray(files) || files.length === 0) throw failure("INVALID_INPUT");
+  if (files.length > limits.maxFiles) throw failure("LIMIT_EXCEEDED");
+  let total = 0;
+  for (const file of files) {
+    if (!Buffer.isBuffer(file) || file.length === 0) throw failure("INVALID_INPUT");
+    if (file.length > limits.maxFileBytes) throw failure("LIMIT_EXCEEDED");
+    total += file.length;
+    if (total > limits.maxTotalBytes) throw failure("LIMIT_EXCEEDED");
+  }
+  const pageSize = params?.pageSize;
+  if (pageSize !== undefined && !IMAGE_PAGE_SIZES.has(pageSize)) throw failure("INVALID_INPUT");
+  const imageFit = params?.imageFit;
+  if (imageFit !== undefined && !IMAGE_FITS.has(imageFit)) throw failure("INVALID_INPUT");
+  const margin = params?.margin;
+  if (
+    margin !== undefined &&
+    (typeof margin !== "number" || !Number.isFinite(margin) || margin < 0 || margin > 200)
+  )
+    throw failure("INVALID_INPUT");
+  return { files: [...files], pageSize, imageFit, margin, limits };
+}
+
 // Bound retained input buffers as well as running workers. Do not copy a
 // pooled Buffer's entire backing store or detach a caller's selected files.
 let running = false;
@@ -152,6 +188,8 @@ async function runPdfWorker({ signal, limits, data, transfer }) {
       maxOutputBytes: limits.maxOutputBytes,
       maxTotalOutputBytes: limits.maxOutputBytes,
       maxPages: limits.maxPages,
+      maxPixels: limits.maxPixels,
+      maxTotalPixels: limits.maxTotalPixels,
     };
     return await runInWorker({
       ...engine,
@@ -249,12 +287,24 @@ function handleReorder({ signal }, { file, order, limits }) {
   });
 }
 
+async function handleImagesToPdf({ signal }, { files, pageSize, imageFit, margin, limits }) {
+  const copies = files.map((file) => new Uint8Array(file));
+  const result = await runPdfWorker({
+    signal,
+    limits,
+    data: { op: "imagesToPdf", files: copies, pageSize, imageFit, margin },
+    transfer: copies.map((copy) => copy.buffer),
+  });
+  return toPdfArtifact(result, "images.pdf", limits);
+}
+
 const CAPABILITIES = Object.freeze({
   merge: "pdf.merge",
   split: "pdf.split",
   extract: "pdf.extract",
   rotate: "pdf.rotate",
   reorder: "pdf.reorder",
+  imagesToPdf: "pdf.imagesToPdf",
 });
 
 for (const [id, parse, handler] of [
@@ -263,6 +313,7 @@ for (const [id, parse, handler] of [
   [CAPABILITIES.extract, parseExtract, handleExtract],
   [CAPABILITIES.rotate, parseRotate, handleRotate],
   [CAPABILITIES.reorder, parseReorder, handleReorder],
+  [CAPABILITIES.imagesToPdf, parseImagesToPdf, handleImagesToPdf],
 ]) {
   register({ id, permissionKey: "pdf", schemaVersion: 1, parse, handler });
 }
@@ -295,6 +346,14 @@ function reorderPdf({ file, order, ...ctx }) {
   return invoke({ ...ctx, capabilityId: CAPABILITIES.reorder, params: { file, order } });
 }
 
+function imagesToPdf({ files, pageSize, imageFit, margin, ...ctx }) {
+  return invoke({
+    ...ctx,
+    capabilityId: CAPABILITIES.imagesToPdf,
+    params: { files, pageSize, imageFit, margin },
+  });
+}
+
 function sendPdf(ctx) {
   return deliver({
     ...ctx,
@@ -313,5 +372,6 @@ module.exports = {
   extractPdf,
   rotatePdf,
   reorderPdf,
+  imagesToPdf,
   sendPdf,
 };
