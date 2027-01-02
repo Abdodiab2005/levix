@@ -14,11 +14,17 @@ interface TabBarProps<T extends string> {
   options: readonly TabOption<T>[];
   "aria-label": string;
   className?: string;
+  /** Give every segment an equal column width. */
+  equalWidth?: boolean;
+  /** Disable all segments in the control. */
+  disabled?: boolean;
 }
 
 function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
-  if (!(event.target instanceof HTMLButtonElement)) return;
-  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  if (!(event.target instanceof HTMLButtonElement) || event.target.disabled) return;
+  const tabs = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'),
+  );
   const index = tabs.indexOf(event.target);
   if (index < 0) return;
   const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
@@ -60,6 +66,8 @@ export function SegmentedControl<T extends string>({
   options,
   "aria-label": ariaLabel,
   className,
+  equalWidth = false,
+  disabled = false,
 }: TabBarProps<T>) {
   const selectedRef = useSelectedTab(value);
   const focusValue = options.some((option) => option.value === value) ? value : options[0]?.value;
@@ -67,9 +75,14 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      onKeyDown={navigateTabs}
+      aria-disabled={disabled || undefined}
+      onKeyDown={disabled ? undefined : navigateTabs}
       className={cn(
-        "inline-flex max-w-full flex-nowrap overflow-x-auto no-scrollbar rounded-xl border border-line bg-panel-raised p-1",
+        "max-w-full rounded-xl border border-line bg-panel-raised p-1",
+        equalWidth
+          ? "grid w-full grid-flow-col auto-cols-fr gap-1"
+          : "inline-flex flex-nowrap overflow-x-auto no-scrollbar",
+        disabled && "opacity-60",
         className,
       )}
     >
@@ -81,18 +94,29 @@ export function SegmentedControl<T extends string>({
             ref={selected ? selectedRef : undefined}
             type="button"
             role="tab"
+            disabled={disabled}
             aria-selected={selected}
-            tabIndex={option.value === focusValue ? 0 : -1}
-            onClick={() => onChange(option.value)}
+            tabIndex={!disabled && option.value === focusValue ? 0 : -1}
+            onClick={() => {
+              if (!disabled) onChange(option.value);
+            }}
             className={cn(
-              "inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors md:min-h-10 md:min-w-10",
+              "inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors md:min-h-10 md:min-w-10",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+              equalWidth
+                ? "w-full min-w-0 px-2.5 text-center leading-tight"
+                : "shrink-0 whitespace-nowrap",
               selected
                 ? "bg-selected font-bold text-brand-cyan"
                 : "text-muted hover:text-text-main",
             )}
           >
-            {option.icon}
-            {option.label}
+            {option.icon && (
+              <span aria-hidden className="shrink-0">
+                {option.icon}
+              </span>
+            )}
+            <span className={equalWidth ? "min-w-0 truncate" : undefined}>{option.label}</span>
           </button>
         );
       })}

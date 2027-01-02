@@ -8,8 +8,8 @@ import {
   Button,
   Callout,
   Checkbox,
-  Input,
   RadioGroup,
+  SearchList,
   Spinner,
   StatusText,
   UserText,
@@ -107,19 +107,22 @@ export function StatusAudienceFields({
         </div>
       )}
       {choosing && !error && contacts && (
-        <>
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("statusContactSearch")}
-            aria-label={t("statusContactSearch")}
-          />
-          <StatusText tone="muted" className="text-xs">
-            {fill(t("statusContactsSelected"), { count: selected.length })}
-          </StatusText>
-          <div className="max-h-64 overflow-y-auto rounded-xl border border-line bg-panel-raised px-3">
-            {shown.map((contact) => (
+        <SearchList
+          query={search}
+          onQueryChange={setSearch}
+          searchPlaceholder={t("statusContactSearch")}
+          surface="scroll"
+          resultsClassName="px-3"
+          meta={
+            <StatusText tone="muted" className="text-xs">
+              {fill(t("statusContactsSelected"), { count: selected.length })}
+            </StatusText>
+          }
+        >
+          {shown.length === 0 ? (
+            <p className="m-auto py-4 text-center text-sm text-muted">{t("noRecipientsFound")}</p>
+          ) : (
+            shown.map((contact) => (
               <Checkbox
                 key={contact.id}
                 checked={chosen.has(contact.id)}
@@ -139,12 +142,9 @@ export function StatusAudienceFields({
                   </>
                 }
               />
-            ))}
-            {shown.length === 0 && (
-              <p className="py-4 text-center text-sm text-muted">{t("noRecipientsFound")}</p>
-            )}
-          </div>
-        </>
+            ))
+          )}
+        </SearchList>
       )}
     </div>
   );

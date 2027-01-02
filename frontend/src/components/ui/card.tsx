@@ -51,7 +51,13 @@ export function CardHeader({
 }) {
   const Heading = level === "page" ? "h1" : "h2";
   return (
-    <div className={cn("flex flex-row flex-wrap items-center justify-between gap-3", className)}>
+    <div
+      className={cn(
+        "flex flex-row flex-wrap justify-between gap-3",
+        description ? "items-start" : "items-center",
+        className,
+      )}
+    >
       <div
         className={cn(
           // A wide action drops under the title instead of squeezing it.

@@ -7,7 +7,6 @@ import { useState } from "react";
 import { RecipientPicker } from "../../components/RecipientPicker";
 import {
   Button,
-  Card,
   CodeText,
   ConfirmDialog,
   Dialog,
@@ -19,8 +18,8 @@ import {
   LoadingState,
   PageHeader,
   Pagination,
+  SearchList,
   StatusText,
-  Toolbar,
   UserText,
   usePagination,
 } from "../../components/ui";
@@ -144,75 +143,76 @@ export function DataListPage<T>({
 
       {summary}
 
-      {totalCount > 0 && (
-        <Toolbar>
-          <Input
-            type="search"
-            className="min-w-0 flex-1 sm:min-w-48"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-          />
-          {filterControl}
-          {sortControl}
-        </Toolbar>
-      )}
-
-      {loading ? (
-        <LoadingState text={t("loading")} />
-      ) : error ? (
-        <EmptyState
-          kind="error"
-          description={error}
-          action={
-            <Button variant="secondary" onClick={onRefresh}>
-              {t("tryAgain")}
-            </Button>
-          }
-        />
-      ) : totalCount === 0 ? (
-        <EmptyState
-          kind="empty"
-          title={emptyTitle}
-          description={emptyDescription}
-          action={
-            onCreate && createLabel ? (
-              <Button variant="primary" icon={<Plus size={16} />} onClick={onCreate}>
-                {createLabel}
+      <SearchList
+        query={query}
+        onQueryChange={onQueryChange}
+        searchPlaceholder={searchPlaceholder}
+        surface="card"
+        controls={
+          <>
+            {filterControl}
+            {sortControl}
+          </>
+        }
+        footer={
+          !loading && !error && items.length > 0 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              total={total}
+              onPageChange={setPage}
+              label={title}
+            />
+          ) : undefined
+        }
+      >
+        {loading ? (
+          <LoadingState text={t("loading")} className="flex-1" />
+        ) : error ? (
+          <EmptyState
+            kind="error"
+            className="flex-1 rounded-none bg-transparent"
+            description={error}
+            action={
+              <Button variant="secondary" onClick={onRefresh}>
+                {t("tryAgain")}
               </Button>
-            ) : undefined
-          }
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          kind="no-results"
-          action={
-            hasActiveFilters ? (
-              <Button variant="secondary" onClick={onClearFilters}>
-                {t("clearFilters")}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          <Card padded={false}>
-            <ul className="m-0 flex list-none flex-col divide-y divide-line-soft p-0">
-              {pageItems.map((item) => (
-                <li key={getKey(item)}>{renderItem(item)}</li>
-              ))}
-            </ul>
-          </Card>
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            total={total}
-            onPageChange={setPage}
-            label={title}
+            }
           />
-        </>
-      )}
+        ) : totalCount === 0 ? (
+          <EmptyState
+            kind="empty"
+            className="flex-1 rounded-none bg-transparent"
+            title={emptyTitle}
+            description={emptyDescription}
+            action={
+              onCreate && createLabel ? (
+                <Button variant="primary" icon={<Plus size={16} />} onClick={onCreate}>
+                  {createLabel}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            kind="no-results"
+            className="flex-1 rounded-none bg-transparent"
+            action={
+              hasActiveFilters ? (
+                <Button variant="secondary" onClick={onClearFilters}>
+                  {t("clearFilters")}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <ul className="m-0 flex list-none flex-col divide-y divide-line-soft p-0">
+            {pageItems.map((item) => (
+              <li key={getKey(item)}>{renderItem(item)}</li>
+            ))}
+          </ul>
+        )}
+      </SearchList>
 
       <ConfirmDialog
         isOpen={Boolean(confirmDelete)}

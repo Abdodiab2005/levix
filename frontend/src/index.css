@@ -181,6 +181,7 @@ html[lang="ar"] body {
    overlay scrollbars, with no persistent bar taking width. */
 @media (hover: hover) and (pointer: fine) {
   html {
+    scrollbar-gutter: stable;
     scrollbar-width: thin;
     scrollbar-color: var(--line) transparent;
   }

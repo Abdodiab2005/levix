@@ -8,12 +8,14 @@ interface LanguageFieldProps {
   /** Owned by the screen, so an unsaved choice survives a tab switch. */
   field: ReturnType<typeof useSavedValue<string>>;
   persist: (key: string, value: string) => Promise<void>;
+  disabled?: boolean;
 }
 
 function LanguageField({
   id,
   field,
   persist,
+  disabled = false,
   settingKey,
   label,
   description,
@@ -35,11 +37,17 @@ function LanguageField({
       saving={field.status === "saving"}
       justSaved={field.status === "saved"}
       error={field.error}
+      disabled={disabled}
       onSave={() => field.save((next) => persist(settingKey, next))}
       onRevert={field.revert}
       {...labels.field}
     >
-      <Select id={id} value={field.value} onChange={(e) => field.setValue(e.target.value)}>
+      <Select
+        id={id}
+        disabled={disabled}
+        value={field.value}
+        onChange={(e) => field.setValue(e.target.value)}
+      >
         {followBot && <option value="follow_bot">{t("aiLangFollowBot")}</option>}
         <option value="auto">{t("langAuto")}</option>
         <option value="ar">{t("langAr")}</option>

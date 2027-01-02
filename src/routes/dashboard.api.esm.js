@@ -2193,7 +2193,15 @@ router.post(
     }
 
     const parsed = validateFeedback(body);
-    if (!parsed.ok) return badRequest(res, parsed.error);
+    if (!parsed.ok) {
+      return res
+        .status(400)
+        .json({
+          success: false,
+          error: parsed.error,
+          ...(parsed.code ? { code: parsed.code } : {}),
+        });
+    }
 
     const diagnostics = parseDiagnosticsInput(body.diagnostics);
     if (diagnostics.error) return badRequest(res, diagnostics.error);

@@ -46,12 +46,13 @@ export const StickerGrid: React.FC<StickerGridProps> = ({
   const { t } = useI18n();
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-h-72 w-full min-w-0 flex-1 flex-col gap-4">
       {loading && items.length === 0 ? (
-        <LoadingState text={t("loading")} />
+        <LoadingState text={t("loading")} className="flex-1" />
       ) : error ? (
         <EmptyState
           kind="error"
+          className="flex-1"
           description={error}
           action={<Button onClick={onRetry}>{t("retryLoad")}</Button>}
         />
@@ -59,6 +60,7 @@ export const StickerGrid: React.FC<StickerGridProps> = ({
         isFiltered ? (
           <EmptyState
             kind="no-results"
+            className="flex-1"
             description={emptyText}
             action={
               onClearFilters ? (
@@ -71,6 +73,7 @@ export const StickerGrid: React.FC<StickerGridProps> = ({
         ) : (
           <EmptyState
             kind="empty"
+            className="flex-1"
             icon={<StickerIcon size={28} className="text-muted" />}
             description={emptyText}
             action={
@@ -85,7 +88,7 @@ export const StickerGrid: React.FC<StickerGridProps> = ({
       ) : (
         <div
           className={cn(
-            "grid grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3 transition-opacity",
+            "grid w-full min-w-0 grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3 transition-opacity",
             loading && "opacity-60 pointer-events-none",
           )}
         >

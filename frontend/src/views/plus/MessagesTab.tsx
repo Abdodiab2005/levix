@@ -3,21 +3,19 @@ import { ChevronDown, MessageSquareHeart, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
-  Card,
   CodeText,
   EmptyState,
   Field,
   FilterButton,
   IconButton,
-  Input,
   ListRow,
   LoadingState,
   Pagination,
   RadioGroup,
+  SearchList,
   Select,
   SortMenu,
   StatusText,
-  Toolbar,
   UserText,
   usePagination,
 } from "../../components/ui";
@@ -124,160 +122,162 @@ export function MessagesTab({ onInactive }: { onInactive: () => void }) {
   const reload = () => setReloadToken((value) => value + 1);
   const saveOutcome = () => reload();
 
-  if (loading && !data) return <LoadingState text={t("loading")} />;
   if (error && !data) {
     return <RetryError icon={<MessageSquareHeart size={28} />} error={error} onRetry={reload} />;
   }
 
   return (
-    <Card padded={false} className="flex flex-col">
-      <div className="flex flex-col gap-3 border-b border-line p-4">
-        {data && (
-          <p className="text-xs text-muted tabular-nums">
-            {fill(t("plusMessagesUsed"), { used: data.used, limit: data.limit })}
-          </p>
-        )}
-        <Toolbar>
-          <Input
-            type="search"
-            value={search}
-            placeholder={t("plusMessagesSearch")}
-            aria-label={t("plusMessagesSearch")}
-            className="min-w-48 flex-1"
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <FilterButton
-            label={t("filter")}
-            resetLabel={t("reset")}
-            activeCount={activeFilters}
-            onReset={() => {
-              setArea("all");
-              setOnlyCustomized(false);
-            }}
-          >
-            <div className="flex flex-col gap-3">
-              <Field label={t("plusMessagesArea")} htmlFor="plus-messages-area">
-                <Select
-                  id="plus-messages-area"
-                  aria-label={t("plusMessagesArea")}
-                  value={area}
-                  onChange={(event) => setArea(event.target.value)}
-                >
-                  <option value="all">{t("plusMessagesAreaAll")}</option>
-                  {areaOptions.map((option) => (
-                    <option key={option.id} value={option.id} dir="auto">
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <RadioGroup
-                label={t("plusMessagesFilterStatus")}
-                name="plus-messages-status"
-                value={onlyCustomized ? "customized" : "all"}
-                onChange={(value) => setOnlyCustomized(value === "customized")}
-                options={[
-                  { value: "all", label: t("plusMessagesFilterAll") },
-                  { value: "customized", label: t("plusMessagesCustomized") },
-                ]}
-              />
-            </div>
-          </FilterButton>
-          <SortMenu
-            label={t("sort")}
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: "area", label: t("plusMessagesSortArea") },
-              { value: "customized", label: t("plusMessagesSortCustomized") },
-              { value: "command", label: t("plusMessagesSortCommand") },
-            ]}
-          />
-        </Toolbar>
-      </div>
-
-      {error && <StatusText className="border-b border-line p-4">{error}</StatusText>}
-
-      {total === 0 ? (
-        <EmptyState kind="no-results" title={t("plusMessagesNoResults")} />
-      ) : (
-        <ul className="flex flex-col gap-2 p-4">
-          {pageItems.map((item) => {
-            const preview = visibleTemplatePreview(item, panelLocale);
-            const command = templateCommand(item.key);
-            const open = expanded.has(item.key);
-            const long = templateIsLong(preview);
-            return (
-              <ListRow
-                key={item.key}
-                as="li"
-                variant="raised"
-                titleLines={open ? "none" : 2}
-                onClick={() => setEditingKey(item.key)}
-                title={
-                  <UserText
-                    lines={open ? undefined : 2}
-                    title={open ? undefined : preview || t("plusMessagesNoPreview")}
-                    className="font-normal text-text-main"
+    <>
+      <SearchList
+        query={search}
+        onQueryChange={setSearch}
+        searchPlaceholder={t("plusMessagesSearch")}
+        surface="card"
+        meta={
+          <span className="tabular-nums">
+            {data ? fill(t("plusMessagesUsed"), { used: data.used, limit: data.limit }) : ""}
+          </span>
+        }
+        controls={
+          <>
+            <FilterButton
+              label={t("filter")}
+              resetLabel={t("reset")}
+              activeCount={activeFilters}
+              onReset={() => {
+                setArea("all");
+                setOnlyCustomized(false);
+              }}
+            >
+              <div className="flex flex-col gap-3">
+                <Field label={t("plusMessagesArea")} htmlFor="plus-messages-area">
+                  <Select
+                    id="plus-messages-area"
+                    aria-label={t("plusMessagesArea")}
+                    value={area}
+                    onChange={(event) => setArea(event.target.value)}
                   >
-                    {preview || t("plusMessagesNoPreview")}
-                  </UserText>
-                }
-                meta={
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span>{t(areaLabelKey(item.key))}</span>
-                    {command && <CodeText className="text-xs">{`!${command}`}</CodeText>}
-                    {item.override && <Badge tone="info">{t("plusMessagesCustomized")}</Badge>}
-                  </span>
-                }
-                trailing={
-                  <>
-                    {long && (
-                      <IconButton
-                        label={open ? t("plusMessagesShowLess") : t("plusMessagesShowFull")}
-                        aria-expanded={open}
-                        icon={
-                          <ChevronDown
-                            size={16}
-                            className={
-                              open ? "rotate-180 transition-transform" : "transition-transform"
-                            }
-                          />
-                        }
-                        onClick={() =>
-                          setExpanded((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(item.key)) next.delete(item.key);
-                            else next.add(item.key);
-                            return next;
-                          })
-                        }
-                      />
-                    )}
-                    <IconButton
-                      label={t("plusMessagesEdit")}
-                      icon={<Pencil size={16} />}
-                      onClick={() => setEditingKey(item.key)}
-                    />
-                  </>
-                }
-              />
-            );
-          })}
-        </ul>
-      )}
+                    <option value="all">{t("plusMessagesAreaAll")}</option>
+                    {areaOptions.map((option) => (
+                      <option key={option.id} value={option.id} dir="auto">
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <RadioGroup
+                  label={t("plusMessagesFilterStatus")}
+                  name="plus-messages-status"
+                  value={onlyCustomized ? "customized" : "all"}
+                  onChange={(value) => setOnlyCustomized(value === "customized")}
+                  options={[
+                    { value: "all", label: t("plusMessagesFilterAll") },
+                    { value: "customized", label: t("plusMessagesCustomized") },
+                  ]}
+                />
+              </div>
+            </FilterButton>
+            <SortMenu
+              label={t("sort")}
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: "area", label: t("plusMessagesSortArea") },
+                { value: "customized", label: t("plusMessagesSortCustomized") },
+                { value: "command", label: t("plusMessagesSortCommand") },
+              ]}
+            />
+          </>
+        }
+        footer={
+          pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              total={total}
+              onPageChange={setPage}
+              label={t("plusTabMessages")}
+            />
+          ) : undefined
+        }
+      >
+        {error && <StatusText className="border-b border-line p-4">{error}</StatusText>}
 
-      {pageCount > 1 && (
-        <div className="border-t border-line p-3">
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            total={total}
-            onPageChange={setPage}
-            label={t("plusTabMessages")}
+        {loading && !data ? (
+          <LoadingState text={t("loading")} className="flex-1" />
+        ) : total === 0 ? (
+          <EmptyState
+            kind="no-results"
+            className="flex-1 rounded-none bg-transparent"
+            title={t("plusMessagesNoResults")}
           />
-        </div>
-      )}
+        ) : (
+          <ul className="flex flex-col gap-2 p-4">
+            {pageItems.map((item) => {
+              const preview = visibleTemplatePreview(item, panelLocale);
+              const command = templateCommand(item.key);
+              const open = expanded.has(item.key);
+              const long = templateIsLong(preview);
+              return (
+                <ListRow
+                  key={item.key}
+                  as="li"
+                  variant="raised"
+                  titleLines={open ? "none" : 2}
+                  onClick={() => setEditingKey(item.key)}
+                  title={
+                    <UserText
+                      lines={open ? undefined : 2}
+                      title={open ? undefined : preview || t("plusMessagesNoPreview")}
+                      className="font-normal text-text-main"
+                    >
+                      {preview || t("plusMessagesNoPreview")}
+                    </UserText>
+                  }
+                  meta={
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span>{t(areaLabelKey(item.key))}</span>
+                      {command && <CodeText className="text-xs">{`!${command}`}</CodeText>}
+                      {item.override && <Badge tone="info">{t("plusMessagesCustomized")}</Badge>}
+                    </span>
+                  }
+                  trailing={
+                    <>
+                      {long && (
+                        <IconButton
+                          label={open ? t("plusMessagesShowLess") : t("plusMessagesShowFull")}
+                          aria-expanded={open}
+                          icon={
+                            <ChevronDown
+                              size={16}
+                              className={
+                                open ? "rotate-180 transition-transform" : "transition-transform"
+                              }
+                            />
+                          }
+                          onClick={() =>
+                            setExpanded((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(item.key)) next.delete(item.key);
+                              else next.add(item.key);
+                              return next;
+                            })
+                          }
+                        />
+                      )}
+                      <IconButton
+                        label={t("plusMessagesEdit")}
+                        icon={<Pencil size={16} />}
+                        onClick={() => setEditingKey(item.key)}
+                      />
+                    </>
+                  }
+                />
+              );
+            })}
+          </ul>
+        )}
+      </SearchList>
 
       <TemplateEditor
         open={editingKey !== null}
@@ -287,6 +287,6 @@ export function MessagesTab({ onInactive }: { onInactive: () => void }) {
         onRefresh={reload}
         onInactive={onInactive}
       />
-    </Card>
+    </>
   );
 }
