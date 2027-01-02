@@ -323,5 +323,17 @@
   "share_target_label": "Compartilhar no Levix",
   "share_too_many": "Você pode compartilhar até 10 itens de cada vez.",
   "share_too_large": "Cada arquivo compartilhado deve ter no máximo 64 MiB.",
-  "share_unsupported": "Não foi possível ler o item compartilhado."
+  "share_unsupported": "Não foi possível ler o item compartilhado.",
+  "signin_enable_title": "Login por impressão digital",
+  "signin_enable_body": "Digite a senha do painel uma vez. O Levix a guarda criptografada neste telefone e só a desbloqueia com sua impressão digital.",
+  "signin_password_hint": "Senha do painel",
+  "signin_continue": "Continuar",
+  "signin_enable_subtitle": "Confirme sua impressão digital para ativar o login.",
+  "signin_prompt_title": "Entrar no painel de controle",
+  "signin_prompt_subtitle": "Confirme que é você.",
+  "signin_use_password": "Usar senha",
+  "signin_wrong_password": "Senha incorreta.",
+  "signin_too_many": "Muitas tentativas. Tente novamente mais tarde.",
+  "signin_unreachable": "Não foi possível acessar o painel. Inicie o Levix e tente novamente.",
+  "signin_not_enabled": "O login por impressão digital não foi ativado."
 }

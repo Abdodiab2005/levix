@@ -323,5 +323,17 @@
   "share_target_label": "Compartir en Levix",
   "share_too_many": "Puedes compartir hasta 10 elementos a la vez.",
   "share_too_large": "Cada archivo compartido debe pesar 64 MiB o menos.",
-  "share_unsupported": "No se pudo leer el elemento compartido."
+  "share_unsupported": "No se pudo leer el elemento compartido.",
+  "signin_enable_title": "Acceso con huella",
+  "signin_enable_body": "Escribe la contraseña del panel una sola vez. Levix la guarda cifrada en este teléfono y solo la desbloquea con tu huella.",
+  "signin_password_hint": "Contraseña del panel",
+  "signin_continue": "Continuar",
+  "signin_enable_subtitle": "Confirma tu huella para activar el acceso.",
+  "signin_prompt_title": "Inicia sesión en el panel de control",
+  "signin_prompt_subtitle": "Confirma que eres tú.",
+  "signin_use_password": "Usar contraseña",
+  "signin_wrong_password": "Contraseña incorrecta.",
+  "signin_too_many": "Demasiados intentos. Vuelve a intentarlo más tarde.",
+  "signin_unreachable": "No se pudo acceder al panel. Inicia Levix y vuelve a intentarlo.",
+  "signin_not_enabled": "No se activó el acceso con huella."
 }

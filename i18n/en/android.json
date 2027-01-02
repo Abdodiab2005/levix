@@ -315,5 +315,17 @@
   "share_target_label": "Share to Levix",
   "share_too_many": "You can share up to 10 items at once.",
   "share_too_large": "Each shared file must be 64 MiB or smaller.",
-  "share_unsupported": "Could not read the shared item."
+  "share_unsupported": "Could not read the shared item.",
+  "signin_enable_title": "Fingerprint sign-in",
+  "signin_enable_body": "Enter your panel password once. Levix keeps it encrypted on this phone and unlocks it only with your fingerprint.",
+  "signin_password_hint": "Panel password",
+  "signin_continue": "Continue",
+  "signin_enable_subtitle": "Confirm your fingerprint to turn on sign-in.",
+  "signin_prompt_title": "Sign in to the control panel",
+  "signin_prompt_subtitle": "Confirm it is you.",
+  "signin_use_password": "Use password",
+  "signin_wrong_password": "Incorrect password.",
+  "signin_too_many": "Too many attempts. Try again later.",
+  "signin_unreachable": "Could not reach the panel. Start Levix and try again.",
+  "signin_not_enabled": "Fingerprint sign-in was not turned on."
 }

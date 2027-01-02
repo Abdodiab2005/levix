@@ -25,15 +25,15 @@
   },
   "pt-BR/android": {
     "status": "draft",
-    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
+    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Fingerprint sign-in strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
     "date": "2027-01-02",
-    "sha256": "1e7e91c8b9e968bc1ae04895be521d2e15010defdcd07e05ace490aa8ec96655"
+    "sha256": "611633052f4685bb30531f451296eb0eb31ab8efa1dfdb90651f90ab7771a584"
   },
   "es-419/android": {
     "status": "draft",
-    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
+    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Fingerprint sign-in strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
     "date": "2027-01-02",
-    "sha256": "ead6a19ffd089a5b2122add2b55ea8ac4b084bdc1cabc6945fee858c22cfa563"
+    "sha256": "10645deb4437cbbb1eb2a64b3a1d230a85afd66ca84adf39b722012257f58543"
   },
   "pt-BR/commands": {
     "status": "draft",
@@ -154,5 +154,11 @@
     "by": "machine draft (Grok); keys added after the ChatGPT Q-19 review are not yet AI-reviewed; earlier content was in that targeted review; Phase 07.5d perm.selfOwner is a machine draft, pending Q-19 review; 2026-11-10 ChatGPT targeted Q-19 semantic review and corrections of Phase 07c/07.5 reaction or linked-owner strings; older strings and native-speaker certification remain outstanding",
     "date": "2026-11-10",
     "sha256": "4a79cffa557a704b3bb9a6ce0ecb92afb738235c87661831a06cb3951d95b9c0"
+  },
+  "ar/android": {
+    "status": "draft",
+    "by": "Fingerprint sign-in strings added 2027-01-02 are a machine draft (Claude), not reviewed; older strings in this file are not covered by this entry.",
+    "date": "2027-01-02",
+    "sha256": "da7d8379bf6e9d28243b3f724c29e522dfd56288def63b2e73c5420b842a3cba"
   }
 }

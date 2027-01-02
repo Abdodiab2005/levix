@@ -347,5 +347,17 @@
   "share_target_label": "مشاركة إلى Levix",
   "share_too_many": "يمكنك مشاركة ما يصل إلى 10 عناصر في المرة الواحدة.",
   "share_too_large": "يجب ألا يتجاوز حجم كل ملف مشترك 64 MiB.",
-  "share_unsupported": "تعذرت قراءة العنصر المشترك."
+  "share_unsupported": "تعذرت قراءة العنصر المشترك.",
+  "signin_enable_title": "الدخول ببصمة الإصبع",
+  "signin_enable_body": "أدخل كلمة مرور لوحة التحكم مرة واحدة. يحفظها Levix مشفّرة على هذا الهاتف ولا يفتحها إلا ببصمتك.",
+  "signin_password_hint": "كلمة مرور لوحة التحكم",
+  "signin_continue": "متابعة",
+  "signin_enable_subtitle": "أكّد بصمتك لتفعيل الدخول.",
+  "signin_prompt_title": "تسجيل الدخول إلى لوحة التحكم",
+  "signin_prompt_subtitle": "أكّد هويتك.",
+  "signin_use_password": "استخدام كلمة المرور",
+  "signin_wrong_password": "كلمة المرور غير صحيحة.",
+  "signin_too_many": "محاولات كثيرة جدًا. حاول مرة أخرى لاحقًا.",
+  "signin_unreachable": "تعذّر الوصول إلى لوحة التحكم. شغّل Levix ثم حاول مرة أخرى.",
+  "signin_not_enabled": "لم يتم تفعيل الدخول بالبصمة."
 }

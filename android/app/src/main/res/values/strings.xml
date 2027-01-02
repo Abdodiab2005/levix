@@ -329,4 +329,16 @@
     <string name="share_too_many">You can share up to 10 items at once.</string>
     <string name="share_too_large">Each shared file must be 64 MiB or smaller.</string>
     <string name="share_unsupported">Could not read the shared item.</string>
+    <string name="signin_enable_title">Fingerprint sign-in</string>
+    <string name="signin_enable_body">Enter your panel password once. Levix keeps it encrypted on this phone and unlocks it only with your fingerprint.</string>
+    <string name="signin_password_hint">Panel password</string>
+    <string name="signin_continue">Continue</string>
+    <string name="signin_enable_subtitle">Confirm your fingerprint to turn on sign-in.</string>
+    <string name="signin_prompt_title">Sign in to the control panel</string>
+    <string name="signin_prompt_subtitle">Confirm it is you.</string>
+    <string name="signin_use_password">Use password</string>
+    <string name="signin_wrong_password">Incorrect password.</string>
+    <string name="signin_too_many">Too many attempts. Try again later.</string>
+    <string name="signin_unreachable">Could not reach the panel. Start Levix and try again.</string>
+    <string name="signin_not_enabled">Fingerprint sign-in was not turned on.</string>
 </resources>

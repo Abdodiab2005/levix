@@ -326,4 +326,16 @@
     <string name="share_too_many">Puedes compartir hasta 10 elementos a la vez.</string>
     <string name="share_too_large">Cada archivo compartido debe pesar 64 MiB o menos.</string>
     <string name="share_unsupported">No se pudo leer el elemento compartido.</string>
+    <string name="signin_enable_title">Acceso con huella</string>
+    <string name="signin_enable_body">Escribe la contraseña del panel una sola vez. Levix la guarda cifrada en este teléfono y solo la desbloquea con tu huella.</string>
+    <string name="signin_password_hint">Contraseña del panel</string>
+    <string name="signin_continue">Continuar</string>
+    <string name="signin_enable_subtitle">Confirma tu huella para activar el acceso.</string>
+    <string name="signin_prompt_title">Inicia sesión en el panel de control</string>
+    <string name="signin_prompt_subtitle">Confirma que eres tú.</string>
+    <string name="signin_use_password">Usar contraseña</string>
+    <string name="signin_wrong_password">Contraseña incorrecta.</string>
+    <string name="signin_too_many">Demasiados intentos. Vuelve a intentarlo más tarde.</string>
+    <string name="signin_unreachable">No se pudo acceder al panel. Inicia Levix y vuelve a intentarlo.</string>
+    <string name="signin_not_enabled">No se activó el acceso con huella.</string>
 </resources>
