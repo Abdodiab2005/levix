@@ -14,6 +14,7 @@
 - **Stickers:** Creating a sticker shows a loading screen. Leaving asks first, then deletes the unfinished work.
 - **PDFs:** Set your own merge size limit. Another chat member can no longer push your waiting files out, and an oversized PDF no longer closes the app.
 - **Feedback:** A phone number or email address is now required, so the developer can reply.
+- **PDFs:** Signing out of the control panel or changing the panel password now clears temporary merged PDF files immediately instead of leaving the next sign-in busy.
 
 ## 6.0.0-beta.1
 

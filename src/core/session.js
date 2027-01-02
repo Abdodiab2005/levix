@@ -117,7 +117,23 @@ const INIT_FAILED_DETAIL =
  */
 const CONSENT_POLL_MS = 5000;
 
+function clearTransientCapabilityState() {
+  for (const reset of [
+    () => require("../capabilities/artifacts.cjs").clear(),
+    () => require("../capabilities/pdf-inputs.cjs").clear(),
+  ]) {
+    try {
+      reset();
+    } catch (error) {
+      logger.warn({ err: error }, "[Session] failed to clear transient capability state");
+    }
+  }
+}
+
 function clearAccountScopedState() {
+  // Files made for this account, approvals and staged PDF inputs clear first
+  // and independently so a failing persistent step never leaves them in memory.
+  clearTransientCapabilityState();
   // In-flight one-off deliveries compare this generation and leave a paused
   // job paused instead of writing sent or failed after the account is gone.
   require("../../scheduler.cjs").bumpScheduleGeneration();
@@ -138,9 +154,6 @@ function clearAccountScopedState() {
   // Same boundary as the memory wipe above: the next phone that pairs must
   // not inherit this account's stickers, packs, or files.
   require("../stickers/library.cjs").clearAll();
-  // Files made for this account, and the approvals to send them.
-  require("../capabilities/artifacts.cjs").clear();
-  require("../capabilities/pdf-inputs.cjs").clear();
   // Choices the previous account was waiting for.
   require("../messaging/interactive.cjs").clear();
   try {
@@ -814,6 +827,7 @@ export class WhatsAppSession {
     // the generation, so that start adopts its socket and logout tears it down.
     this.#resumeAfterStart = false;
     advanceAccountEpoch();
+    clearTransientCapabilityState();
     this.#cancelRetry();
     this.#stopConsentWatch();
     if (this.#starting) await this.#starting.catch(() => {});
@@ -879,7 +893,10 @@ export class WhatsAppSession {
     this.#resetPairingIntent();
     this.#markNotReady();
     this.#stopJobs();
-    if (!wiped) return this.#failUnlink();
+    if (!wiped) {
+      clearTransientCapabilityState();
+      return this.#failUnlink();
+    }
     return this.#finishUnlink({
       reason: "unlinked",
       detail: "The WhatsApp account was unlinked. Start a session to pair a new one.",
@@ -1386,7 +1403,8 @@ export class WhatsAppSession {
           const teardown = this.#destroySocket();
           this.#transition(S.ERROR, {
             reason: "pairing_failed",
-            detail: "Could not get a pairing code. The request timed out. Press Start to try again.",
+            detail:
+              "Could not get a pairing code. The request timed out. Press Start to try again.",
           });
           await teardown;
           return;
@@ -1420,10 +1438,7 @@ export class WhatsAppSession {
           );
           return;
         }
-        this.log.error(
-          { err: pairingErrorShape(error) },
-          "[Session] pairing code request failed",
-        );
+        this.log.error({ err: pairingErrorShape(error) }, "[Session] pairing code request failed");
         this.#pairing = false;
         this.#resetPairingIntent();
         this.#transition(S.ERROR, {
@@ -1501,9 +1516,14 @@ export class WhatsAppSession {
 
     if (failure) {
       if (failure?.code === "ACTIVATION_UNSAFE") {
-        this.log.error("[Session] Account activation rollback incomplete; stopping WhatsApp until recovery succeeds");
-        await this.stop({ reason: "activation_unsafe", state: S.ERROR,
-          detail: "Account recovery is incomplete. Restart Levix before connecting." });
+        this.log.error(
+          "[Session] Account activation rollback incomplete; stopping WhatsApp until recovery succeeds",
+        );
+        await this.stop({
+          reason: "activation_unsafe",
+          state: S.ERROR,
+          detail: "Account recovery is incomplete. Restart Levix before connecting.",
+        });
         return;
       }
       // Local work (SQLite and rosters) failed. Reconnecting does not repair
@@ -1539,7 +1559,10 @@ export class WhatsAppSession {
       run = Promise.reject(error);
     }
     run.catch((error) =>
-      this.log.warn({ err: error }, "[Session] group metadata warm-up failed; the session stays ready"),
+      this.log.warn(
+        { err: error },
+        "[Session] group metadata warm-up failed; the session stays ready",
+      ),
     );
   }
 
@@ -1639,6 +1662,7 @@ export class WhatsAppSession {
     // Before clearAll(), which is the first await on this path.
     this.#resumeAfterStart = false;
     advanceAccountEpoch();
+    clearTransientCapabilityState();
 
     // Baileys destroys its emitter inside end() before this close is reported,
     // so there is normally nothing left to hear from. Being explicit costs
@@ -1658,7 +1682,10 @@ export class WhatsAppSession {
     this.#cancelRetry();
     this.#attempt = 0;
     this.#stopJobs();
-    if (!wiped) return this.#failUnlink();
+    if (!wiped) {
+      clearTransientCapabilityState();
+      return this.#failUnlink();
+    }
     return this.#finishUnlink({ reason: verdict.reason, detail: verdict.detail });
   }
 

@@ -4,6 +4,7 @@
 import { EventEmitter } from "node:events";
 import { registerHooks } from "node:module";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
 import { equal, finish, ok, require, section, throws, useTempDataDir } from "./harness.mjs";
 
 useTempDataDir("levix-capabilities");
@@ -13,10 +14,10 @@ const cache = require("./src/utils/groupMetadataCache.cjs");
 const entitlement = require("./src/extensions/entitlement/index.cjs");
 const { primePermissions } = require("./src/utils/permissions.cjs");
 const perms = await import("../src/utils/permissions.esm.js");
-const { actorFromMessage } = require("./src/capabilities/actors.cjs");
+const { actorFromMessage, isSameActor } = require("./src/capabilities/actors.cjs");
 const artifacts = require("./src/capabilities/artifacts.cjs");
 const { failure } = require("./src/capabilities/errors.cjs");
-const { runInWorker } = require("./src/capabilities/worker.cjs");
+const { MAX_WAITING, runInWorker } = require("./src/capabilities/worker.cjs");
 const cap = require("./src/capabilities/index.cjs");
 await primePermissions();
 
@@ -302,6 +303,57 @@ for (const [name, options, code] of [
   });
   equal("a job sees no environment", env, 0);
 }
+{
+  const origTerminate = Worker.prototype.terminate;
+  Worker.prototype.terminate = function () {
+    origTerminate.call(this).catch(() => {});
+    return Promise.reject(new Error("terminate failed"));
+  };
+  try {
+    const settled = await Promise.race([
+      runInWorker({ source, data: { parts } }).then((buf) => Buffer.from(buf).toString()),
+      sleep(1500).then(() => "STUCK"),
+    ]);
+    equal("a rejecting terminate() still settles the job", settled, "one two");
+    const next = await Promise.race([
+      runInWorker({ source, data: { parts } }).then((buf) => Buffer.from(buf).toString()),
+      sleep(1500).then(() => "STUCK"),
+    ]);
+    equal("the single slot is released after terminate() rejects", next, "one two");
+  } finally {
+    Worker.prototype.terminate = origTerminate;
+  }
+}
+{
+  const sab = new SharedArrayBuffer(4);
+  const gate = new Int32Array(sab);
+  const blockerSource = `
+    const { parentPort, workerData } = require("node:worker_threads");
+    Atomics.wait(new Int32Array(workerData), 0, 0, 5000);
+    parentPort.postMessage({ ok: true, result: 1 });`;
+  const running = runInWorker({ source: blockerSource, data: sab });
+  const queued = [];
+  const abortable = new AbortController();
+  for (let i = 0; i < MAX_WAITING; i += 1) {
+    queued.push(
+      runInWorker({
+        source,
+        data: { parts },
+        ...(i === 0 ? { signal: abortable.signal } : {}),
+      }),
+    );
+  }
+  const overflow = await runInWorker({ source, data: { parts } }).catch((err) => err.code);
+  equal("waiting queue cap returns BUSY", overflow, "BUSY");
+  abortable.abort();
+  equal("aborted queued job rejects with ABORTED", await queued[0].catch((e) => e.code), "ABORTED");
+  const replacement = runInWorker({ source, data: { parts } });
+  Atomics.store(gate, 0, 1);
+  Atomics.notify(gate, 0);
+  await running;
+  const done = await Promise.all([...queued.slice(1), replacement]);
+  equal("queued jobs finish after blocker exits", done.length, MAX_WAITING);
+}
 
 section("sending");
 ready = false;
@@ -328,6 +380,38 @@ same(
   "failed",
   "BAD",
 );
+
+section("identity matching");
+{
+  const pn = "201070000055@s.whatsapp.net";
+  const sameDigitsLid = "201070000055@lid";
+  const verifiedLid = "999000555@lid";
+  const pnActor = from(pn);
+  const sameDigitsActor = from(sameDigitsLid);
+  const verifiedLidActor = from(verifiedLid);
+  equal(
+    "same numeric local part across PN and LID does not match without a verified mapping",
+    isSameActor(pnActor, sameDigitsActor),
+    false,
+  );
+  store.saveUserMetadata({ jid: pn, lid: sameDigitsLid });
+  equal(
+    "unverified user_metadata lid column does not establish actor identity",
+    isSameActor(pnActor, sameDigitsActor),
+    false,
+  );
+  equal(
+    "unmapped PN and LID actors do not match before mapping exists",
+    isSameActor(pnActor, verifiedLidActor),
+    false,
+  );
+  store.storeLidPnMapping(verifiedLid, pn);
+  equal(
+    "verified lid_mapping matches PN and LID actors via shared helper",
+    isSameActor(pnActor, verifiedLidActor),
+    true,
+  );
+}
 
 section("approvals");
 const ask = (overrides = {}) =>
@@ -386,6 +470,11 @@ same("a group the person is not in", await ask({ target: OTHER_GROUP }), "denied
   );
 }
 same("an expired yes", await toGroup(await approved({ ttlMs: -1 })), "denied", "expired");
+{
+  const { approval } = await ask({ ttlMs: -1 });
+  same("approve() refuses an expired approval", cap.approve(approval, user), "denied", "expired");
+  equal("expired approval stays unapproved", artifacts.getApproval(approval)?.approved, false);
+}
 {
   const other = await call();
   same(
@@ -501,11 +590,58 @@ section("the file store");
 section("the account changes");
 {
   const file = await call();
+  const pendingApproval = (await ask({ artifact: file.artifact })).approval;
+  const big = Buffer.alloc(Math.floor(artifacts.MAX_BYTES * 0.7));
+  const oldBudgetFile = artifacts.putArtifact({
+    bytes: big,
+    actor: user,
+    chat: USER,
+    accountEpoch: store.accountEpoch(),
+  });
   const job = call(slow);
   await sleep(20);
   store.advanceAccountEpoch();
   same("while the job runs", await job, "stale", "account");
-  same("a file from before", await send({ artifact: file.artifact }), "stale", "account");
+  equal(
+    "old-epoch artifact is unreadable via getArtifact",
+    artifacts.getArtifact(file.artifact),
+    null,
+  );
+  equal(
+    "old-epoch artifact is unreadable via ownArtifact",
+    cap.ownArtifact(file.artifact, user),
+    null,
+  );
+  same("a file from before is gone", await send({ artifact: file.artifact }), "denied", "artifact");
+  same(
+    "approve() refuses an old-epoch approval",
+    cap.approve(pendingApproval, user),
+    "stale",
+    "account",
+  );
+  equal(
+    "old-epoch approval stays unapproved",
+    artifacts.getApproval(pendingApproval)?.approved,
+    false,
+  );
+  const nextEpochFile = artifacts.putArtifact({ bytes: big, actor: owner, chat: OWNER });
+  ok(
+    "old-epoch artifacts do not count against the budget",
+    Boolean(artifacts.getArtifact(nextEpochFile)),
+  );
+  equal("evicted old-epoch budget file is gone", artifacts.getArtifact(oldBudgetFile), null);
+  artifacts.clear();
+}
+{
+  const file = await call();
+  const midSend = await send({
+    artifact: file.artifact,
+    content(artifact) {
+      store.advanceAccountEpoch();
+      return content(artifact);
+    },
+  });
+  same("account change mid-send is stale", midSend, "stale", "account");
 }
 {
   const file = await call();

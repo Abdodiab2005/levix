@@ -1,6 +1,7 @@
 const { actorFromMessage } = require("../capabilities/actors.cjs");
+const { Refused } = require("../capabilities/errors.cjs");
 const { addSelected, clearSelected, mergeSelected } = require("../capabilities/pdf-inputs.cjs");
-const { checkPdf, getLimits } = require("../capabilities/pdf.cjs");
+const { getLimits, pdfGuard } = require("../capabilities/pdf.cjs");
 const { accountEpoch } = require("../db/store.cjs");
 const { getPrefix } = require("../config/runtime-config.cjs");
 const { t } = require("../utils/i18n.cjs");
@@ -68,6 +69,7 @@ module.exports = {
       actor: actorFromMessage(msg, sock),
       accountEpoch: invocation.accountEpoch ?? accountEpoch(),
       signal: invocation.signal,
+      deliveryGuard: invocation.deliveryGuard,
       source: "command",
     };
     const action = args.length === 1 ? args[0].toLowerCase() : "";
@@ -77,11 +79,19 @@ module.exports = {
     else if (action === "merge") result = await mergeSelected(ctx);
     else result = { status: "failed", reason: "INVALID_INPUT" };
     const text = reply(result, action);
-    if (!text || (await checkPdf(ctx)).status !== "ok") return;
-    await sock.sendMessage(
-      chat,
-      { text },
-      { signal: ctx.signal, levix: { sensitivity: "secret" } },
-    );
+    if (!text) return;
+    const deliveryGuard = pdfGuard(ctx);
+    try {
+      await deliveryGuard.refresh();
+      deliveryGuard.assert();
+      await sock.sendMessage(
+        chat,
+        { text },
+        { signal: ctx.signal, deliveryGuard, levix: { sensitivity: "secret" } },
+      );
+    } catch (error) {
+      if (error instanceof Refused || ctx.signal?.aborted) return;
+      throw error;
+    }
   },
 };

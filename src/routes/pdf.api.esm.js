@@ -2,7 +2,7 @@
 // Files are private to this login. The browser never supplies the linked identity.
 import { Router } from "express";
 import { actorFromPanel, isSameActor } from "../capabilities/actors.cjs";
-import { getApproval } from "../capabilities/artifacts.cjs";
+import { dropArtifact, getApproval } from "../capabilities/artifacts.cjs";
 import { Refused } from "../capabilities/errors.cjs";
 import { approve, ownArtifact, requestApproval } from "../capabilities/index.cjs";
 import { checkPdf, getLimits, mergePdf, sendPdf } from "../capabilities/pdf.cjs";
@@ -54,6 +54,16 @@ function fromPanel(id, actor) {
   return file;
 }
 
+async function isLivePanelSession(req) {
+  if (!req.sessionID || !isPanelSessionValid(req.session)) return false;
+  if (!req.sessionStore || typeof req.sessionStore.get !== "function") return true;
+  return new Promise((resolve) => {
+    req.sessionStore.get(req.sessionID, (err, stored) => {
+      resolve(!err && isPanelSessionValid(stored));
+    });
+  });
+}
+
 let uploading = false;
 
 export function createPdfRouter(currentSocket) {
@@ -65,7 +75,7 @@ export function createPdfRouter(currentSocket) {
       if (!res.writableFinished) controller.abort();
     });
     res.locals.pdf = {
-      actor: actorFromPanel(req.sessionID),
+      actor: actorFromPanel(req.sessionID, undefined, req.session.passwordUpdatedAt),
       chat: "panel",
       source: "panel",
       accountEpoch: accountEpoch(),
@@ -105,11 +115,18 @@ export function createPdfRouter(currentSocket) {
       if (form.files.reduce((sum, file) => sum + file.size, 0) > limits.maxTotalBytes)
         return fail(res, "LIMIT_EXCEEDED");
       const files = await Promise.all(form.files.map(fileToBuffer));
-      if (!isPanelSessionValid(req.session)) return fail(res, "DENIED");
+      if (!(await isLivePanelSession(req))) return fail(res, "DENIED");
       const result = await mergePdf({ ...ctx, files });
       if (result.status !== "ok") return fail(res, failureCode(result));
+      if (!(await isLivePanelSession(req))) {
+        dropArtifact(result.artifact);
+        return fail(res, "DENIED");
+      }
       const file = fromPanel(result.artifact, ctx.actor);
-      if (!file) return fail(res, "EXPIRED");
+      if (!file) {
+        dropArtifact(result.artifact);
+        return fail(res, "EXPIRED");
+      }
       return res.json({ ok: true, artifact: file.id, name: file.name, size: file.bytes.length });
     } catch (error) {
       if (!(error instanceof MultipartError)) return fail(res, "FAILED");
@@ -137,7 +154,7 @@ export function createPdfRouter(currentSocket) {
     if (!target) return fail(res, "INVALID_INPUT");
     const sock = currentSocket();
     if (!sock?.user?.id) return fail(res, "UNAVAILABLE");
-    const actor = actorFromPanel(req.sessionID, sock);
+    const actor = actorFromPanel(req.sessionID, sock, req.session.passwordUpdatedAt);
     const file = fromPanel(req.body?.artifact, actor);
     if (!file) return fail(res, "EXPIRED");
     const result = await requestApproval({ artifact: file.id, actor, target, sock });
@@ -159,7 +176,7 @@ export function createPdfRouter(currentSocket) {
       return fail(res, "INVALID_INPUT");
     const sock = currentSocket();
     if (!sock?.user?.id) return fail(res, "UNAVAILABLE");
-    const actor = actorFromPanel(req.sessionID, sock);
+    const actor = actorFromPanel(req.sessionID, sock, req.session.passwordUpdatedAt);
     const proposal = getApproval(id);
     if (
       !proposal ||
@@ -178,6 +195,9 @@ export function createPdfRouter(currentSocket) {
       approval: id,
       signal: res.locals.pdf.signal,
       deliveryGuard: {
+        async refresh() {
+          if (!(await isLivePanelSession(req))) throw new Refused("denied", "session");
+        },
         assert() {
           if (currentSocket() !== sock || !isPanelSessionValid(req.session))
             throw new Refused("denied", "session");

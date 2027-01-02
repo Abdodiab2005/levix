@@ -137,7 +137,9 @@ refused. A restore re-reads the journal after the backup is opened, and
 `DELETE /backup/pending` answers `BUSY` while a journal exists, so neither can
 overwrite an activation that recovery still needs. Account data waits until
 the matching WhatsApp account is paired, then activates before roles and
-schedules load. A different account cannot activate it.
+schedules load; activation also resets in-memory account caches including
+capability artifacts and staged PDF inputs, and old-epoch artifacts are never
+readable or counted against the artifact budget. A different account cannot activate it.
 
 Android's `PanelBridge` delegates `uploadBackup(callId, token, maxBytes)` and
 `saveBackup(callId, token, fileName)` to `StickerHost`. Files stream over the

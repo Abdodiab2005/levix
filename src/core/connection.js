@@ -24,10 +24,7 @@ import { groupMetadataCache } from "./socket.js";
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
-const {
-  captureRosterCursor,
-  storeBulkGroupMetadata,
-} = require("../utils/groupMetadataCache.cjs");
+const { captureRosterCursor, storeBulkGroupMetadata } = require("../utils/groupMetadataCache.cjs");
 const permissions = require("../utils/permissions.cjs");
 const { activatePendingIfMatching } = require("../backup/activation.cjs");
 const { maskAccount } = require("../backup/account.cjs");
@@ -41,8 +38,14 @@ function resetActivatedAccountCaches() {
     () => require("../../scheduler.cjs").stopAllScheduledJobs(),
     () => require("../db/store.cjs").invalidateAutoDeleteRuleCache(),
     () => require("../stickers/library.cjs").resetForActivation(),
+    () => require("../capabilities/artifacts.cjs").clear(),
+    () => require("../capabilities/pdf-inputs.cjs").clear(),
   ]) {
-    try { reset(); } catch { logger.error("[Backup] Could not reset an account cache"); }
+    try {
+      reset();
+    } catch {
+      logger.error("[Backup] Could not reset an account cache");
+    }
   }
   lastFullGroupSyncAt = 0;
 }
@@ -297,7 +300,8 @@ export function cleanOwnerName(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed || trimmed === "~") return null;
-  if (/^[^\s@]+@(?:s\.whatsapp\.net|c\.us|lid|g\.us|broadcast|newsletter)$/i.test(trimmed)) return null;
+  if (/^[^\s@]+@(?:s\.whatsapp\.net|c\.us|lid|g\.us|broadcast|newsletter)$/i.test(trimmed))
+    return null;
   return trimmed.slice(0, 256);
 }
 
@@ -307,7 +311,8 @@ export function resolveOwnerSocketIds(sock) {
   const idLocal = rawId.split(":")[0].split("@")[0];
   const lidLocal = rawLid.split(":")[0].split("@")[0];
   const idIsLid = rawId.endsWith("@lid");
-  const idIsPn = rawId.endsWith("@s.whatsapp.net") || (!rawId.includes("@") && /^\d+$/.test(idLocal));
+  const idIsPn =
+    rawId.endsWith("@s.whatsapp.net") || (!rawId.includes("@") && /^\d+$/.test(idLocal));
 
   let phoneNumber = idIsPn && /^\d+$/.test(idLocal) ? idLocal : null;
   let userJid = phoneNumber ? `${phoneNumber}@s.whatsapp.net` : null;

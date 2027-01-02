@@ -3,8 +3,10 @@
 // both (core/session.js).
 
 const { createHash, randomUUID } = require("node:crypto");
+const secrets = require("../config/secrets.cjs");
 const settings = require("../config/settings.cjs");
-const { isPanelActor, isSameActor } = require("./actors.cjs");
+const { accountEpoch } = require("../db/store.cjs");
+const { isPanelActor, isSameActor, panelPasswordEpoch, panelSessionId } = require("./actors.cjs");
 const { failure } = require("./errors.cjs");
 
 const MiB = 1024 * 1024;
@@ -39,8 +41,23 @@ const sweep = setInterval(() => {
 }, 15_000);
 sweep.unref();
 
-function dropExpired(map, now = Date.now()) {
-  for (const [id, entry] of map) if (entry.expires <= now) map.delete(id);
+function isStale(entry, now, epoch, passwordEpoch) {
+  return (
+    entry.expires <= now ||
+    (entry.accountEpoch !== undefined && entry.accountEpoch !== epoch) ||
+    (entry.panelPasswordEpoch !== undefined && entry.panelPasswordEpoch !== passwordEpoch)
+  );
+}
+
+function dropExpired(
+  map,
+  now = Date.now(),
+  epoch = accountEpoch(),
+  passwordEpoch = secrets.getPasswordUpdatedAt(),
+) {
+  for (const [id, entry] of map) {
+    if (isStale(entry, now, epoch, passwordEpoch)) map.delete(id);
+  }
 }
 
 function sameOwner(left, right) {
@@ -83,10 +100,18 @@ function putArtifact({ bytes, mime, name, ...origin }) {
   makeRoom(artifacts, origin.actor, bytes.length, budget, MAX_ENTRIES);
   const id = `artifact:${randomUUID()}`;
   const digest = createHash("sha256").update(bytes).digest("hex");
-  artifacts.set(
+  const entry = {
+    accountEpoch: accountEpoch(),
+    ...origin,
     id,
-    Object.freeze({ ...origin, id, bytes, mime, name, digest, expires: Date.now() + TTL_MS }),
-  );
+    bytes,
+    mime,
+    name,
+    digest,
+    expires: Date.now() + TTL_MS,
+  };
+  if (isPanelActor(origin.actor)) entry.panelPasswordEpoch = panelPasswordEpoch(origin.actor);
+  artifacts.set(id, Object.freeze(entry));
   return id;
 }
 
@@ -101,13 +126,27 @@ function putApproval(approval) {
   dropExpired(approvals);
   makeRoom(approvals, approval.actor, 0, maxBytes(), MAX_ENTRIES);
   const id = randomUUID();
-  approvals.set(id, { ...approval, approved: false });
+  const entry = { accountEpoch: accountEpoch(), ...approval, approved: false };
+  if (isPanelActor(approval.actor)) entry.panelPasswordEpoch = panelPasswordEpoch(approval.actor);
+  approvals.set(id, entry);
   return id;
 }
 
 // An expired approval is still returned, so the answer can say "expired".
 const getApproval = (id) => approvals.get(id) || null;
 const dropApproval = (id) => approvals.delete(id);
+
+function dropPanelSession(sessionId) {
+  const match = (entry) =>
+    sessionId == null ? isPanelActor(entry.actor) : panelSessionId(entry.actor) === sessionId;
+  for (const [id, entry] of artifacts) if (match(entry)) artifacts.delete(id);
+  for (const [id, entry] of approvals) if (match(entry)) approvals.delete(id);
+}
+
+function pruneStale() {
+  dropExpired(artifacts);
+  dropExpired(approvals);
+}
 
 function clear() {
   artifacts.clear();
@@ -121,6 +160,8 @@ module.exports = {
   putApproval,
   getApproval,
   dropApproval,
+  dropPanelSession,
+  pruneStale,
   clear,
   maxBytes,
   deriveMaxBytes,

@@ -5,6 +5,7 @@
 // actor is made. Roles are read again at every check, so a revoked role stops
 // work that is already running.
 
+const secrets = require("../config/secrets.cjs");
 const normalizeJid = require("../utils/normalizeJid.cjs");
 const {
   findGroupParticipantSync,
@@ -12,6 +13,7 @@ const {
   isAdminInGroupSync,
   isBotAdminUserSync,
   isOwnerJidSync,
+  sameUserSync,
 } = require("../utils/permissions.cjs");
 
 /** actor -> { fromMe, candidates } */
@@ -29,24 +31,32 @@ function actorFromMessage(msg, sock) {
 // Called only by authenticated dashboard routes. A panel session can build
 // files offline. For delivery its group membership comes from the live linked
 // account. A chat actor or another panel session cannot read its files.
-function actorFromPanel(sessionId, sock) {
+function actorFromPanel(sessionId, sock, passwordUpdatedAt = secrets.getPasswordUpdatedAt()) {
   if (typeof sessionId !== "string" || !sessionId) throw new Error("panel session required");
   const candidates = sock?.user ? getSenderCandidatesSync({ key: { fromMe: true } }, sock) : [];
   const actor = Object.freeze({ id: "panel" });
-  identities.set(actor, { panel: sessionId, fromMe: true, candidates });
+  identities.set(actor, { panel: sessionId, passwordUpdatedAt, fromMe: true, candidates });
   return actor;
 }
 
 const isActor = (value) => identities.has(value);
 const isPanelActor = (value) => Boolean(identities.get(value)?.panel);
+const panelSessionId = (value) => identities.get(value)?.panel || null;
+const panelPasswordEpoch = (value) => identities.get(value)?.passwordUpdatedAt;
 
 /** The same person can appear under a phone number and a LID. */
 function isSameActor(left, right) {
   const a = identities.get(left);
   const b = identities.get(right);
   if (!a || !b) return false;
-  if (a.panel || b.panel) return a.panel === b.panel;
-  return (a.fromMe && b.fromMe) || a.candidates.some((id) => b.candidates.includes(id));
+  if (a.panel || b.panel) return a.panel === b.panel && a.passwordUpdatedAt === b.passwordUpdatedAt;
+  if (a.fromMe && b.fromMe) return true;
+  return a.candidates.some((id) => {
+    const norm = normalizeJid(id);
+    return b.candidates.some(
+      (other) => (Boolean(norm) && norm === normalizeJid(other)) || sameUserSync(id, other),
+    );
+  });
 }
 
 /** Live roles of `actor`. `roster` is the group's metadata, or null in a private chat. */
@@ -72,6 +82,8 @@ module.exports = {
   actorFromPanel,
   isActor,
   isPanelActor,
+  panelSessionId,
+  panelPasswordEpoch,
   isSameActor,
   rolesOf,
   isOwnChat,

@@ -2002,6 +2002,164 @@ section("account cleanup failure keeps unlink pending until a successful retry")
   }
 }
 
+section("partial unlink still clears capability artifacts and staged PDF inputs");
+
+{
+  const { Readable } = await import("node:stream");
+  const store = harnessRequire("./src/db/store.cjs");
+  const { db } = harnessRequire("./src/db/db.cjs");
+  const files = harnessRequire("./src/capabilities/artifacts.cjs");
+  const pdfInputs = harnessRequire("./src/capabilities/pdf-inputs.cjs");
+  const { actorFromMessage } = harnessRequire("./src/capabilities/actors.cjs");
+  await harnessRequire("./src/utils/permissions.cjs").primePermissions();
+  const userJid = "2015550199@s.whatsapp.net";
+  const fakePdf = Buffer.from("%PDF-1.4\n%%EOF\n");
+  const readySock = { user: { id: userJid } };
+  const stageOne = (sock, actor) =>
+    pdfInputs.addSelected({
+      actor,
+      chat: userJid,
+      sock,
+      accountEpoch: accountEpoch(),
+      source: "command",
+      document: {
+        bytes: fakePdf,
+        mimetype: "application/pdf",
+        fileLength: fakePdf.length,
+        url: "https://mmg.whatsapp.net/unlink",
+      },
+      download: async (d) => Readable.from([d.bytes]),
+    });
+  const startPendingDownload = (sock, actor) => {
+    let entered;
+    const started = new Promise((resolve) => {
+      entered = resolve;
+    });
+    const promise = pdfInputs.addSelected({
+      actor,
+      chat: userJid,
+      sock,
+      accountEpoch: accountEpoch(),
+      source: "command",
+      document: {
+        bytes: fakePdf,
+        mimetype: "application/pdf",
+        fileLength: fakePdf.length,
+        url: "https://mmg.whatsapp.net/unlink-pending",
+      },
+      download: async () => {
+        entered();
+        return new Readable({ read() {} });
+      },
+    });
+    return { started, promise };
+  };
+
+  // 1. Failed credential wipe during manual logout.
+  store.clearUnlinkPending();
+  const h1 = makeHarness({
+    paired: true,
+    clearAll: async () => {
+      throw new Error("wipe failed");
+    },
+  });
+  await h1.session.start();
+  h1.latest().user = { id: userJid };
+  await h1.push({ connection: "open" });
+  const a1 = actorFromMessage({ key: { remoteJid: userJid, id: "u1", fromMe: true } }, h1.latest());
+  const art1 = files.putArtifact({ bytes: Buffer.from("a1"), actor: a1, chat: userJid });
+  const dl1 = startPendingDownload(h1.latest(), a1);
+  await dl1.started;
+  const failedLogout = await h1.session.logout();
+  equal("failed wipe enters unlink_incomplete", failedLogout.reason, "unlink_incomplete");
+  equal("failed wipe still cleared artifacts", files.getArtifact(art1), null);
+  equal("failed wipe cancelled in-flight pdf-inputs", (await dl1.promise).status, "cancelled");
+  equal("failed wipe left pdf-inputs empty", (await stageOne(readySock, a1)).count, 1);
+  pdfInputs.clear();
+  store.clearUnlinkPending();
+  await h1.session.shutdown();
+
+  // 2. Failed credential wipe during logged-out (401) close.
+  const h2 = makeHarness({
+    paired: true,
+    clearAll: async () => {
+      throw new Error("wipe failed on 401");
+    },
+  });
+  await h2.session.start();
+  h2.latest().user = { id: userJid };
+  await h2.push({ connection: "open" });
+  const a2 = actorFromMessage({ key: { remoteJid: userJid, id: "u2", fromMe: true } }, h2.latest());
+  const art2 = files.putArtifact({ bytes: Buffer.from("a2"), actor: a2, chat: userJid });
+  const dl2 = startPendingDownload(h2.latest(), a2);
+  await dl2.started;
+  await h2.push({ connection: "close", lastDisconnect: closedWith(DisconnectReason.loggedOut) });
+  equal(
+    "failed 401 wipe enters unlink_incomplete",
+    h2.session.getState().reason,
+    "unlink_incomplete",
+  );
+  equal("failed 401 wipe still cleared artifacts", files.getArtifact(art2), null);
+  equal("failed 401 wipe cancelled in-flight pdf-inputs", (await dl2.promise).status, "cancelled");
+  equal("failed 401 wipe left pdf-inputs empty", (await stageOne(readySock, a2)).count, 1);
+  pdfInputs.clear();
+  store.clearUnlinkPending();
+  await h2.session.shutdown();
+
+  // 3. Earlier persistent step throwing inside clearAccountScopedState.
+  store.saveChatHistory(userJid, [{ role: "user", content: "x" }]);
+  db.exec(`CREATE TEMP TRIGGER fail_unlink_cap BEFORE DELETE ON ai_history
+    BEGIN SELECT RAISE(FAIL, 'earlier cleanup threw'); END`);
+  let a3 = null;
+  let midArt = null;
+  let midDownload = null;
+  const h3 = makeHarness({
+    paired: true,
+    realClear: true,
+    clearAll: async () => {
+      // Seed state right before clearAccountScopedState runs to prove it clears
+      // artifacts and pdf-inputs before the failing ai_history delete.
+      midArt = files.putArtifact({ bytes: Buffer.from("mid"), actor: a3, chat: userJid });
+      midDownload = startPendingDownload(readySock, a3);
+      await midDownload.started;
+    },
+  });
+  try {
+    await h3.session.start();
+    h3.latest().user = { id: userJid };
+    await h3.push({ connection: "open" });
+    a3 = actorFromMessage({ key: { remoteJid: userJid, id: "u3", fromMe: true } }, h3.latest());
+    const art3 = files.putArtifact({ bytes: Buffer.from("a3"), actor: a3, chat: userJid });
+    const dl3 = startPendingDownload(h3.latest(), a3);
+    await dl3.started;
+    const failedCleanup = await h3.session.logout();
+    equal("throwing cleanup stays unlink_incomplete", failedCleanup.reason, "unlink_incomplete");
+    equal("earlier throw did not skip pre-existing artifacts", files.getArtifact(art3), null);
+    equal(
+      "earlier throw cancelled pre-existing pdf-inputs",
+      (await dl3.promise).status,
+      "cancelled",
+    );
+    equal(
+      "earlier throw did not skip clearAccountScopedState artifacts",
+      files.getArtifact(midArt),
+      null,
+    );
+    equal(
+      "earlier throw did not skip clearAccountScopedState pdf-inputs",
+      (await midDownload.promise).status,
+      "cancelled",
+    );
+    equal("earlier throw left pdf-inputs empty", (await stageOne(readySock, a3)).count, 1);
+  } finally {
+    db.exec("DROP TRIGGER IF EXISTS fail_unlink_cap");
+    pdfInputs.clear();
+    files.clear();
+    store.clearUnlinkPending();
+    await h3.session.shutdown();
+  }
+}
+
 section("boot retries account cleanup with already empty credentials");
 
 {
@@ -2400,11 +2558,7 @@ section("one start announces itself once");
     (entry) => entry.event === "session" && entry.payload.state === SESSION_STATES.STARTING,
   );
   equal("a paired start emits one starting", starting.length, 1);
-  equal(
-    "and it carries the detail",
-    starting[0]?.payload?.detail,
-    "Connecting to WhatsApp",
-  );
+  equal("and it carries the detail", starting[0]?.payload?.detail, "Connecting to WhatsApp");
 
   const statusStarting = h.events.filter(
     (entry) => entry.event === "status_update" && entry.payload.state === SESSION_STATES.STARTING,
@@ -2521,7 +2675,10 @@ const ME = { id: "201000000001:1@s.whatsapp.net" };
 
 section("readiness: the same Symbol.for key links the session, the socket and the handlers");
 
-ok("connection.js exports the key the handler reads", RUNTIME_READY === Symbol.for("levix.runtimeReady"));
+ok(
+  "connection.js exports the key the handler reads",
+  RUNTIME_READY === Symbol.for("levix.runtimeReady"),
+);
 
 section("readiness: open is not connected until the core barrier resolves");
 
@@ -2550,10 +2707,7 @@ section("readiness: open is not connected until the core barrier resolves");
   equal("the legacy status is not Connected", mid.status, "Connecting");
   equal("the socket is still marked not ready", sock[RUNTIME_READY], false);
   equal("no connected was emitted", connectedCount(h), 0);
-  ok(
-    "status_update never said connected either",
-    !statusStates(h).includes(S.CONNECTED),
-  );
+  ok("status_update never said connected either", !statusStates(h).includes(S.CONNECTED));
   ok("the detail is a short sentence", typeof mid.detail === "string" && mid.detail.length > 0);
 
   barrier.resolve();
@@ -2760,7 +2914,11 @@ section("readiness: an update that waited on a pairing code is stale after a sto
   code.resolve("ABCD1234");
   await update;
   equal("the stale update did not open anything", h.session.state, S.IDLE);
-  equal("no initializing snapshot was published", h.session.getState().reason !== "initializing", true);
+  equal(
+    "no initializing snapshot was published",
+    h.session.getState().reason !== "initializing",
+    true,
+  );
   equal("no connected was emitted", connectedCount(h), 0);
   equal("runtime is not ready", h.session.getState().runtimeReady, false);
 }
@@ -2792,7 +2950,10 @@ section("readiness: ACTIVATION_UNSAFE never publishes connected");
   const states = sessionStates(h);
   ok("the sequence never contains connected", !states.includes(S.CONNECTED));
   ok("nor does the status feed", !statusStates(h).includes(S.CONNECTED));
-  ok("it did publish initializing first", h.events.some((e) => e.event === "session" && e.payload.reason === "initializing"));
+  ok(
+    "it did publish initializing first",
+    h.events.some((e) => e.event === "session" && e.payload.reason === "initializing"),
+  );
   const after = h.session.getState();
   equal("final state is error", after.state, S.ERROR);
   equal("with the activation reason", after.reason, "activation_unsafe");
@@ -2850,7 +3011,10 @@ section("readiness: any other barrier failure is init_failed, with no retry");
   const after = h.session.getState();
   equal("final state is error", after.state, S.ERROR);
   equal("the reason is init_failed", after.reason, "init_failed");
-  ok("the detail is an operator sentence", typeof after.detail === "string" && after.detail.length > 0);
+  ok(
+    "the detail is an operator sentence",
+    typeof after.detail === "string" && after.detail.length > 0,
+  );
   ok("and does not echo the raw error", !after.detail.includes("SQLITE"));
   equal("no connected was emitted", connectedCount(h), 0);
   equal("runtime is not ready", after.runtimeReady, false);
@@ -2870,8 +3034,18 @@ section("readiness: the group warm-up is not part of it");
 {
   // Rejecting, throwing, and never finishing all leave the session ready.
   for (const [label, warmUp] of [
-    ["rejecting", async () => { throw new Error("groups unavailable"); }],
-    ["throwing at once", () => { throw new Error("groups unavailable"); }],
+    [
+      "rejecting",
+      async () => {
+        throw new Error("groups unavailable");
+      },
+    ],
+    [
+      "throwing at once",
+      () => {
+        throw new Error("groups unavailable");
+      },
+    ],
     ["never settling", () => new Promise(() => {})],
   ]) {
     const warns = [];
@@ -2911,7 +3085,10 @@ section("readiness: the warm-up is fenced on the generation and the account epoc
   ok("it was handed the live socket", fences[0].sock === h.latest());
   ok("it is current while the session is", fences[0].isCurrent() === true);
 
-  await h.push({ connection: "close", lastDisconnect: closedWith(DisconnectReason.connectionLost) });
+  await h.push({
+    connection: "close",
+    lastDisconnect: closedWith(DisconnectReason.connectionLost),
+  });
   ok("a close moves the generation: stale", fences[0].isCurrent() === false);
   await h.session.stop();
 }
@@ -2928,7 +3105,10 @@ section("readiness: the warm-up is fenced on the generation and the account epoc
   await flush();
   ok("current before the account moves", fences[0]() === true);
   advanceAccountEpoch();
-  ok("an unlink or activation moves the epoch: stale, though the socket is still live", fences[0]() === false);
+  ok(
+    "an unlink or activation moves the epoch: stale, though the socket is still live",
+    fences[0]() === false,
+  );
   equal("the session itself is unaffected", h.session.state, S.CONNECTED);
   await h.session.stop();
 }
@@ -2969,12 +3149,21 @@ section("readiness: the warm-up is fenced on the generation and the account epoc
   current = false;
   gate.resolve({ [late]: group(late, "Previous account") });
   await pending;
-  equal("a fetch that finished after the fence turned stale cached nothing", cache.getCached(late), undefined);
+  equal(
+    "a fetch that finished after the fence turned stale cached nothing",
+    cache.getCached(late),
+    undefined,
+  );
   ok("and wrote no directory row", !dbStore.getGroupDirectory(late));
 
   let fetches = 0;
   await warmGroupMetadata(
-    { groupFetchAllParticipating: async () => { fetches += 1; return {}; } },
+    {
+      groupFetchAllParticipating: async () => {
+        fetches += 1;
+        return {};
+      },
+    },
     { force: true, isCurrent: () => false },
   );
   equal("a stale warm-up does not even ask WhatsApp", fetches, 0);
@@ -2984,7 +3173,11 @@ section("readiness: the warm-up is fenced on the generation and the account epoc
     { force: true, isCurrent: () => true },
   );
   equal("control: a current warm-up caches", cache.getCached(live)?.subject, "Current account");
-  equal("control: and writes the directory row", dbStore.getGroupDirectory(live)?.subject, "Current account");
+  equal(
+    "control: and writes the directory row",
+    dbStore.getGroupDirectory(live)?.subject,
+    "Current account",
+  );
 }
 
 section("readiness: a saveBotOwnerMetadata failure fails the barrier (init_failed)");
@@ -2995,9 +3188,13 @@ section("readiness: a saveBotOwnerMetadata failure fails the barrier (init_faile
   const h = makeHarness({
     paired: true,
     retryDelaysMs: [30],
-    clearAll: async () => { cleared += 1; },
+    clearAll: async () => {
+      cleared += 1;
+    },
   });
-  h.session.clearCredentials = async () => { storeCleared += 1; };
+  h.session.clearCredentials = async () => {
+    storeCleared += 1;
+  };
   // Real barrier, but a socket with no owner identity makes saveBotOwnerMetadata
   // return false (no primaryJid) — the barrier must treat that as init_failed.
   h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
@@ -3038,7 +3235,9 @@ section("readiness: a primePermissions failure fails the barrier (init_failed)")
     const h = makeHarness({
       paired: true,
       retryDelaysMs: [30],
-      clearAll: async () => { cleared += 1; },
+      clearAll: async () => {
+        cleared += 1;
+      },
     });
     h.session.onOpen = (sock, init, opts) => runConnectionBarrier(sock, init, opts);
     await h.session.start();
@@ -3106,11 +3305,21 @@ section("readiness: control - both barrier steps succeed and connected publishes
   let primeCalls = 0;
   // Deterministic success: proves the barrier treats `true` as success.
   // saveBotOwnerMetadata runs real (ME has id/lid) and writes to the temp DB.
-  perms.primePermissions = async () => { primeCalls += 1; return true; };
+  perms.primePermissions = async () => {
+    primeCalls += 1;
+    return true;
+  };
   try {
     let jobs = 0;
     const h = makeHarness({ paired: true });
-    h.session.onOpen = (sock, _init, opts) => runConnectionBarrier(sock, () => { jobs += 1; }, opts);
+    h.session.onOpen = (sock, _init, opts) =>
+      runConnectionBarrier(
+        sock,
+        () => {
+          jobs += 1;
+        },
+        opts,
+      );
     await h.session.start();
     const sock = h.latest();
     sock.user = ME;
@@ -3511,11 +3720,7 @@ section("stage: receivedPendingNotifications is per generation and diagnostic on
   equal("session reached ready without the milestone", h.session.getState().stage, "ready");
 
   await h.push({ receivedPendingNotifications: false });
-  equal(
-    "explicit false leaves it false",
-    h.session.getState().receivedPendingNotifications,
-    false,
-  );
+  equal("explicit false leaves it false", h.session.getState().receivedPendingNotifications, false);
 
   const eventsBeforeFirst = h.events.length;
   await h.push({ receivedPendingNotifications: true });
@@ -3618,7 +3823,9 @@ section("stage: legacyStatus distinguishes pairing-code states and leaves QR unc
   await hQr.session.stop();
 }
 
-section("pairing: stop and a new attempt during the pairing-code delay or RPC cannot cross attempts");
+section(
+  "pairing: stop and a new attempt during the pairing-code delay or RPC cannot cross attempts",
+);
 
 {
   // 1. Stop + new QR attempt during the pairingCodeDelayMs wait: stale resolve writes nothing.
@@ -3654,10 +3861,7 @@ section("pairing: stop and a new attempt during the pairing-code delay or RPC ca
       equal("stale attempt wrote no pairingCode", h.session.pairingCode, null);
       equal("live QR was untouched", h.session.qr, "LIVE-QR-2");
       equal("session stayed in waiting_for_qr", h.session.state, S.WAITING_FOR_QR);
-      ok(
-        "no pairing_code event was emitted",
-        !h.events.some((e) => e.event === "pairing_code"),
-      );
+      ok("no pairing_code event was emitted", !h.events.some((e) => e.event === "pairing_code"));
       await h.session.stop();
     },
   );
@@ -3713,13 +3917,21 @@ section("pairing: stop and a new attempt during the pairing-code delay or RPC ca
     };
 
     await h.push({ qr: "GEN2-STANZA" }, h.sockets[1]);
-    equal("new generation requested immediately despite stale in-flight RPC", h.sockets[1].askedPhone, "201022222222");
+    equal(
+      "new generation requested immediately despite stale in-flight RPC",
+      h.sockets[1].askedPhone,
+      "201022222222",
+    );
     equal("new generation received its pairing code", h.session.pairingCode, "NEW22222");
 
     staleRpc.resolve("OLD11111");
     await staleUpdate;
 
-    equal("stale resolve did not overwrite the new generation's code", h.session.pairingCode, "NEW22222");
+    equal(
+      "stale resolve did not overwrite the new generation's code",
+      h.session.pairingCode,
+      "NEW22222",
+    );
     const codeEvents = h.events.filter((e) => e.event === "pairing_code");
     equal("only one pairing_code event was emitted", codeEvents.length, 1);
     equal("emitted code belongs to the second attempt", codeEvents[0].payload.code, "NEW22222");
@@ -3795,7 +4007,11 @@ section("pairing: a phone switch inside one generation drops the previous number
   await flush();
   equal("the previous phone's request is in flight", thirdAskedPhone, "201033333333");
   equal("no code is stored while that request is in flight", h.session.pairingCode, null);
-  equal("stage is requesting_code while the request is in flight", h.session.getState().stage, "requesting_code");
+  equal(
+    "stage is requesting_code while the request is in flight",
+    h.session.getState().stage,
+    "requesting_code",
+  );
 
   // Switch while it is still pending. #pairingCode is null at this moment, so
   // the reject below reaches a request production is still awaiting.
@@ -3806,14 +4022,26 @@ section("pairing: a phone switch inside one generation drops the previous number
   thirdAsk.reject(new Error("abandoned phone failed"));
   await thirdUpdate;
 
-  equal("stale reject from previous phone did not trigger S.ERROR", h.session.state, S.WAITING_FOR_QR);
-  equal("stale reject left the stage requesting_code", h.session.getState().stage, "requesting_code");
+  equal(
+    "stale reject from previous phone did not trigger S.ERROR",
+    h.session.state,
+    S.WAITING_FOR_QR,
+  );
+  equal(
+    "stale reject left the stage requesting_code",
+    h.session.getState().stage,
+    "requesting_code",
+  );
   equal("stale reject stored no code", h.session.pairingCode, null);
   ok(
     "stale reject published no pairing_failed reason",
     !h.events.some((e) => e.event === "session" && e.payload.reason === "pairing_failed"),
   );
-  equal("the published reason is not pairing_failed", h.session.getState().reason === "pairing_failed", false);
+  equal(
+    "the published reason is not pairing_failed",
+    h.session.getState().reason === "pairing_failed",
+    false,
+  );
   equal(
     "the newest phone's request was issued after the stale reject",
     thirdAskedPhone,
@@ -3873,7 +4101,11 @@ section("pairing: returning to an earlier phone cannot revive its abandoned requ
   equal("the fresh request is for A", calls[1], "201011111111");
   const codeEvents = h.events.filter((e) => e.event === "pairing_code");
   equal("one pairing_code event was emitted", codeEvents.length, 1);
-  equal("no event carries the abandoned code", codeEvents.some((e) => e.payload.code === "OLDAAAA"), false);
+  equal(
+    "no event carries the abandoned code",
+    codeEvents.some((e) => e.payload.code === "OLDAAAA"),
+    false,
+  );
   equal("the event carries the fresh code", codeEvents[0]?.payload?.code, "NEWAAAA2");
   equal("the event carries the current phone", codeEvents[0]?.payload?.phone, "201011111111");
   await h.session.stop();
@@ -3950,7 +4182,11 @@ section("pairing: a phone change with a request in flight still yields the new p
   equal("one pairing_code event was emitted", codeEvents.length, 1);
   equal("the event carries the new phone", codeEvents[0]?.payload?.phone, "201022222222");
   equal("the event carries the new phone's code", codeEvents[0]?.payload?.code, "BBBB2222");
-  equal("no event carries the abandoned code", codeEvents.some((e) => e.payload.code === "OLDAAAA"), false);
+  equal(
+    "no event carries the abandoned code",
+    codeEvents.some((e) => e.payload.code === "OLDAAAA"),
+    false,
+  );
   await h.session.stop();
 }
 
@@ -4015,7 +4251,8 @@ section("pairing: a failed request logs no provider text, code or phone number")
     ok(
       "a superseded reject kept the safe error shape",
       logs.some(
-        (entry) => entry.args[0]?.err?.name === "ProviderError" && entry.args[0]?.err?.statusCode === 503,
+        (entry) =>
+          entry.args[0]?.err?.name === "ProviderError" && entry.args[0]?.err?.statusCode === 503,
       ),
     );
 
@@ -4047,7 +4284,11 @@ section("pairing: a failed request logs no provider text, code or phone number")
 
     const text = JSON.stringify(logs);
     equal("a current reject is S.ERROR", h.session.state, S.ERROR);
-    equal("a current reject keeps the pairing_failed reason", h.session.getState().reason, "pairing_failed");
+    equal(
+      "a current reject keeps the pairing_failed reason",
+      h.session.getState().reason,
+      "pairing_failed",
+    );
     equal(
       "the operator-facing detail is unchanged",
       h.session.getState().detail,
@@ -4068,7 +4309,10 @@ section("pairing: a failed request logs no provider text, code or phone number")
         ),
       ),
     );
-    ok("a current reject is logged at error", logs.some((entry) => entry.level === "error"));
+    ok(
+      "a current reject is logged at error",
+      logs.some((entry) => entry.level === "error"),
+    );
     await h.session.stop();
   }
 
@@ -4139,7 +4383,11 @@ await withControlledTimeouts(
     await flush();
     equal("one request is in flight", calls, 1);
     equal("one deadline is parked", timers.length, 1);
-    equal("the deadline uses the configured value", timers[0]?.delay, PAIRING_CODE_REQUEST_TIMEOUT_MS);
+    equal(
+      "the deadline uses the configured value",
+      timers[0]?.delay,
+      PAIRING_CODE_REQUEST_TIMEOUT_MS,
+    );
 
     if (timers.length !== 1) {
       hung.resolve("LATE");
@@ -4165,7 +4413,11 @@ await withControlledTimeouts(
     );
     equal("the socket was asked once", calls, 1);
     equal("no retry is scheduled", h.session.getState().nextRetryAt, null);
-    equal("no retry or deadline timer is still active", timers.every((t) => !t.isActive()), true);
+    equal(
+      "no retry or deadline timer is still active",
+      timers.every((t) => !t.isActive()),
+      true,
+    );
     equal("credentials were not cleared", wipes, 0);
     equal("the socket was not logged out", sock.loggedOut, 0);
     equal("the socket was not ended", sock.ended, 0);
@@ -4226,7 +4478,11 @@ await withControlledTimeouts(
     const hung = defer();
     const store = harnessRequire("./src/db/store.cjs");
     const previousCreds = store.authRead("creds");
-    const creds = { me: { id: "201011111111@s.whatsapp.net" }, registered: false, pairingCode: "OLDAAAA" };
+    const creds = {
+      me: { id: "201011111111@s.whatsapp.net" },
+      registered: false,
+      pairingCode: "OLDAAAA",
+    };
     const serializedCreds = JSON.stringify(creds);
     let wipes = 0;
     const h = makeHarness({
@@ -4268,7 +4524,11 @@ await withControlledTimeouts(
       equal("the old socket was ended", sock.ended, 1);
       equal("the old socket was not logged out", sock.loggedOut, 0);
       equal("the old socket is detached", h.session.socket, null);
-      equal("socket credentials are untouched", JSON.stringify(sock.authState.creds), serializedCreds);
+      equal(
+        "socket credentials are untouched",
+        JSON.stringify(sock.authState.creds),
+        serializedCreds,
+      );
       equal("stored credentials are untouched", store.authRead("creds"), serializedCreds);
       equal("credential clear was not called", wipes, 0);
       equal(
@@ -4277,10 +4537,18 @@ await withControlledTimeouts(
         false,
       );
       equal("no retry is scheduled", h.session.getState().nextRetryAt, null);
-      equal("no pairing deadline remains active", timers.every((t) => t.delay !== PAIRING_CODE_REQUEST_TIMEOUT_MS || !t.isActive()), true);
+      equal(
+        "no pairing deadline remains active",
+        timers.every((t) => t.delay !== PAIRING_CODE_REQUEST_TIMEOUT_MS || !t.isActive()),
+        true,
+      );
       equal("the old socket received no second request", calls.length, 1);
       equal("no code is stored", h.session.pairingCode, null);
-      equal("no pairing code was emitted", h.events.some((e) => e.event === "pairing_code"), false);
+      equal(
+        "no pairing code was emitted",
+        h.events.some((e) => e.event === "pairing_code"),
+        false,
+      );
       equal("the pairing method was reset", h.session.getState().pairingMethod, "qr");
       equal("the pairing phone was reset", h.session.getState().pairingPhone, null);
       await h.session.start({ method: "pairing", phone: "201022222222" });
@@ -4369,7 +4637,10 @@ section("pairing: pause, offline close and ordinary retry each clear QR and pair
     equal("paused snapshot hasQr is false", paused.hasQr, false);
     equal("in-memory QR cleared on pause", hQr.session.qr, null);
     equal("persisted QR deleted on pause", getQrCode(), null);
-    ok("qr_cleared emitted on pause", hQr.events.some((e) => e.event === "qr_cleared"));
+    ok(
+      "qr_cleared emitted on pause",
+      hQr.events.some((e) => e.event === "qr_cleared"),
+    );
     await hQr.session.stop();
 
     const hCode = makeHarness({ paired: false });
@@ -4435,7 +4706,10 @@ section("pairing: pause, offline close and ordinary retry each clear QR and pair
     equal("ordinary retry cleared in-memory QR", hQr.session.qr, null);
     equal("ordinary retry deleted stored QR", getQrCode(), null);
     equal("reconnecting snapshot hasQr is false", hQr.session.getState().hasQr, false);
-    ok("ordinary retry emitted qr_cleared", hQr.events.some((e) => e.event === "qr_cleared"));
+    ok(
+      "ordinary retry emitted qr_cleared",
+      hQr.events.some((e) => e.event === "qr_cleared"),
+    );
     await hQr.session.stop();
 
     const hCode = makeHarness({ paired: false, retryDelaysMs: [60_000] });
@@ -4635,11 +4909,9 @@ section("readiness: reaction-triggered commands wait for it");
 {
   const { createReactionAutomation } = await import("../src/automation/engine.js");
   const { disposeReactionIntake } = await import("../src/automation/reactions.js");
-  const {
-    executeCommandInvocation,
-    getLoadedCommands,
-    loadCommands,
-  } = await import("../src/handlers/command.handler.js");
+  const { executeCommandInvocation, getLoadedCommands, loadCommands } = await import(
+    "../src/handlers/command.handler.js"
+  );
   const store = harnessRequire("./src/db/store.cjs");
   const reactionStatus = harnessRequire("./src/automation/status.cjs");
   const perms = harnessRequire("./src/utils/permissions.cjs");
@@ -4760,11 +5032,7 @@ section("readiness: reaction-triggered commands wait for it");
     // Phase 03: an unready session drops the reaction at intake, before any
     // ledger claim, so the engine never sees a job. The reason is a global
     // RAM diagnostic, not a per-job outcome.
-    equal(
-      "reaction before readiness reached no engine job",
-      engine.stats().lastCode,
-      null,
-    );
+    equal("reaction before readiness reached no engine job", engine.stats().lastCode, null);
     equal(
       "reaction before readiness recorded REACTION_NOT_READY in status.cjs",
       reactionStatus.global()?.lastCode,

@@ -3,7 +3,7 @@ const sea = require("node:sea");
 const { assetPath } = require("../config/paths.cjs");
 const settings = require("../config/settings.cjs");
 const { deriveMaxBytes } = require("./artifacts.cjs");
-const { register, invoke, preflight, deliver } = require("./index.cjs");
+const { register, invoke, preflight, createGuard, deliver } = require("./index.cjs");
 const { runInWorker } = require("./worker.cjs");
 const { failure } = require("./errors.cjs");
 
@@ -126,6 +126,10 @@ function checkPdf(ctx) {
   return preflight(capabilityId, ctx);
 }
 
+function pdfGuard(ctx) {
+  return createGuard(capabilityId, ctx);
+}
+
 function mergePdf({ files, ...ctx }) {
   return invoke({ ...ctx, capabilityId, params: { files } });
 }
@@ -137,4 +141,4 @@ function sendPdf(ctx) {
   });
 }
 
-module.exports = { LIMITS, getLimits, deriveLimits, checkPdf, mergePdf, sendPdf };
+module.exports = { LIMITS, getLimits, deriveLimits, checkPdf, pdfGuard, mergePdf, sendPdf };
