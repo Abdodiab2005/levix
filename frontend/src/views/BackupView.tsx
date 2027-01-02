@@ -162,6 +162,8 @@ const ITEM_LABEL_KEYS: Record<string, Key> = {
   max_fetch_bytes: "maxFetchBytes",
   sticker_library_limit: "stickerLibraryLimit",
   pdf_merge_max_mb: "pdfMergeMaxMb",
+  pdf_split_max_files: "pdfSplitMaxFiles",
+  pdf_split_delivery: "pdfSplitDelivery",
   auto_delete_keep_days: "autoDeleteKeepDays",
   reply_route: "replyRoute",
   reply_route_chat: "replyRouteChat",

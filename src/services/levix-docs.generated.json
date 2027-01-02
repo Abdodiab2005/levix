@@ -20,19 +20,19 @@
     },
     {
       "file": "i18n/en/commands.json",
-      "sha256": "33d1692b4fc5848ced1b364dcb5052f998e8a17f963d6996a130bf8b45958f17"
+      "sha256": "ed44cc8aea2727365e79e2c8d93416b41d3b99c7dfb7c2d0731a0478da6f49e7"
     },
     {
       "file": "i18n/ar/commands.json",
-      "sha256": "c3eb4e510e339657205c8ce105d279376d841cf9dec5c60a4e66dda9698dbd3b"
+      "sha256": "26e86287827ca0f436e8149bd13d13c4a35d3b5a7c2cf63b8bac241b45a12221"
     },
     {
       "file": "i18n/pt-BR/commands.json",
-      "sha256": "4d2c267ad42f98ea9b62b9e688080a4e0b745d3e05767535923d7a55621ec546"
+      "sha256": "6dcd49730b36304e635cd57d542adf63fab56a3c8a3d3035f80fd85a1b07ce6f"
     },
     {
       "file": "i18n/es-419/commands.json",
-      "sha256": "d4226b30cc250e446c50d59064e04f18b59dd297c986e0ab06119f921a7e479b"
+      "sha256": "ac3f2d6899321fba041c9ece6b1c56933169a59c65a36c9f3d04da4e7a34c911"
     }
   ],
   "sections": [
@@ -1014,7 +1014,7 @@
       "source": "i18n/en/commands.json",
       "title": "!pdf",
       "locale": "en",
-      "text": "Merge the PDFs you select in this chat, in order.\npdf add   (reply to a PDF or send it with this caption)\npdf merge\npdf clear"
+      "text": "Merge, split, extract, rotate, or reorder PDFs in this chat.\npdf add   (reply to a PDF or send it with this caption)\npdf merge\npdf clear\npdf split <ranges...>   (e.g. 1-2 3-5)\npdf extract <ranges>   (e.g. 1,3-5)\npdf rotate <90|180|270> [ranges]\npdf reorder <pages>   (e.g. 3 1 2)"
     },
     {
       "id": "i18n/en/commands.json#perm",
@@ -1518,7 +1518,7 @@
       "source": "i18n/ar/commands.json",
       "title": "!pdf",
       "locale": "ar",
-      "text": "يدمج ملفات PDF التي تختارها في هذه المحادثة بالترتيب.\npdf add   (رد على ملف PDF أو أرسله واكتب الأمر في وصفه)\npdf merge\npdf clear"
+      "text": "دمج وتقسيم واستخراج وتدوير وإعادة ترتيب ملفات PDF في هذه المحادثة.\npdf add   (رد على ملف PDF أو أرسله واكتب الأمر في وصفه)\npdf merge\npdf clear\npdf split <نطاقات...>   (مثل 1-2 3-5)\npdf extract <نطاقات>   (مثل 1,3-5)\npdf rotate <90|180|270> [نطاقات]\npdf reorder <الصفحات>   (مثل 3 1 2)"
     },
     {
       "id": "i18n/ar/commands.json#perm",
@@ -2022,7 +2022,7 @@
       "source": "i18n/pt-BR/commands.json",
       "title": "!pdf",
       "locale": "pt-BR",
-      "text": "Mescla os PDFs selecionados nesta conversa, na ordem escolhida.\npdf add   (responda a um PDF ou envie o arquivo com esta legenda)\npdf merge\npdf clear"
+      "text": "Mescla, divide, extrai, gira ou reordena arquivos PDF nesta conversa.\npdf add   (responda a um PDF ou envie o arquivo com esta legenda)\npdf merge\npdf clear\npdf split <intervalos...>   (ex.: 1-2 3-5)\npdf extract <intervalos>   (ex.: 1,3-5)\npdf rotate <90|180|270> [intervalos]\npdf reorder <páginas>   (ex.: 3 1 2)"
     },
     {
       "id": "i18n/pt-BR/commands.json#perm",
@@ -2526,7 +2526,7 @@
       "source": "i18n/es-419/commands.json",
       "title": "!pdf",
       "locale": "es-419",
-      "text": "Combina los PDF que selecciones en este chat, en el orden que elijas.\npdf add   (responde a un PDF o envíalo con este texto)\npdf merge\npdf clear"
+      "text": "Combina, divide, extrae, rota o reordena archivos PDF en este chat.\npdf add   (responde a un PDF o envíalo con este texto)\npdf merge\npdf clear\npdf split <rangos...>   (ej. 1-2 3-5)\npdf extract <rangos>   (ej. 1,3-5)\npdf rotate <90|180|270> [rangos]\npdf reorder <páginas>   (ej. 3 1 2)"
     },
     {
       "id": "i18n/es-419/commands.json#perm",

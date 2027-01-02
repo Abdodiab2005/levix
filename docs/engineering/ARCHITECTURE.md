@@ -255,9 +255,9 @@ per-file/total/output/worker memory caps, plus `maxPixels` 12–40 MP and
 - `pdf.imagesToPdf` — `{ files: Buffer[], pageSize?: "fit"|"a4"|"a4-landscape", imageFit?: "contain"|"scale-down", margin?: number }` (1..`maxFiles` JPEG/PNG images; header-checked before embedding: a JPEG is copied without decoding and may be up to 250 MP, a PNG is decoded and stays within `maxPixels` and `maxTotalPixels`, pure-JS only with no runtime `sharp` fallback) → `images.pdf` (`artifact`)
 - `pdf.inspect` — `{ file: Buffer }` (`resultType: "data"`) → `{ pageCount, pages: [{ width, height, rotation }] }` (`data`, no artifact stored; pages ≤ `maxPages`, encrypted PDFs fail with `ENCRYPTED_INPUT`, no document metadata text or page text returned)
 
-Only `pdf.merge` is wired to chat (`!pdf`), panel (`/dashboard/api/pdf/*`), and
-AI (`merge_pdfs`) today; `pdf.split`, `pdf.extract`, `pdf.rotate`,
-`pdf.reorder`, `pdf.imagesToPdf`, and `pdf.inspect` are backend-only until
+Chat (`!pdf`) wires `pdf.merge`, `pdf.split`, `pdf.extract`, `pdf.rotate`, and
+`pdf.reorder`; panel (`/dashboard/api/pdf/*`) and AI (`merge_pdfs`) remain on
+`pdf.merge`, while `pdf.imagesToPdf` and `pdf.inspect` are backend-only until
 exposure is decided.
 
 ## Important Files Reference

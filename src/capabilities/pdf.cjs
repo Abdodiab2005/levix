@@ -44,6 +44,16 @@ function getLimits() {
   return deriveLimits(readTotalMb());
 }
 
+function getChatSplitLimit() {
+  const raw = Number(settings.get("pdf_split_max_files"));
+  const value = Number.isFinite(raw) ? Math.trunc(raw) : 5;
+  return Math.min(MAX_FILES, Math.max(1, value));
+}
+
+function getSplitDelivery() {
+  return settings.get("pdf_split_delivery") === "zip" ? "zip" : "files";
+}
+
 const LIMITS = Object.freeze({
   get maxFiles() {
     return getLimits().maxFiles;
@@ -187,6 +197,10 @@ let running = false;
 // Called before an input is copied, so a refused job allocates nothing.
 function assertIdle() {
   if (running) throw failure("BUSY");
+}
+
+function isPdfBusy() {
+  return running;
 }
 
 async function runPdfWorker({ signal, limits, data, transfer }) {
@@ -404,17 +418,22 @@ function inspectPdf({ file, ...ctx }) {
   return invoke({ ...ctx, capabilityId: CAPABILITIES.inspect, params: { file } });
 }
 
-function sendPdf(ctx) {
+function sendPdf({ content, ...ctx }) {
   return deliver({
     ...ctx,
-    content: ({ bytes, mime, name }) => ({ document: bytes, mimetype: mime, fileName: name }),
+    content:
+      content || (({ bytes, mime, name }) => ({ document: bytes, mimetype: mime, fileName: name })),
   });
 }
 
 module.exports = {
+  CAPABILITIES,
   LIMITS,
   getLimits,
+  getChatSplitLimit,
+  getSplitDelivery,
   deriveLimits,
+  isPdfBusy,
   checkPdf,
   pdfGuard,
   mergePdf,

@@ -516,6 +516,29 @@ const SETTINGS = [
     label: "PDF merge size limit (MB)",
     hint: "Maximum combined size of PDFs in one merge. Read at call time; also scales per-file, output, artifact-store, staging and worker memory budgets.",
   },
+  {
+    key: "pdf_split_max_files",
+    type: "int",
+    default: 5,
+    min: 1,
+    max: 20,
+    group: "media",
+    label: "PDF split max files (chat)",
+    hint: "Maximum number of parts one !pdf split command in chat can create (1–20). Applies immediately.",
+  },
+  {
+    key: "pdf_split_delivery",
+    type: "string",
+    default: "files",
+    choices: ["files", "zip"],
+    choiceLabels: {
+      files: "Separate PDF files",
+      zip: "Single ZIP archive",
+    },
+    group: "media",
+    label: "PDF split delivery",
+    hint: "How !pdf split sends results in chat: separate PDF files or one ZIP archive. Applies immediately.",
+  },
 
   // --- WhatsApp proxy ----------------------------------------------------
   //

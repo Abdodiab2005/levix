@@ -21,6 +21,7 @@
   - The owner can manage schedules and notes from a private chat.
 - **Scheduling in groups:** A new setting can limit it to group admins. A group that only admins can write in is refused when Levix is not an admin there.
 - **PDFs:** Signing out of the control panel or changing the panel password now clears temporary merged PDF files immediately instead of leaving the next sign-in busy.
+- **PDF chat tools:** `!pdf split`, `!pdf extract`, `!pdf rotate` (90/180/270), and `!pdf reorder` now work in chat on a replied-to or captioned PDF (with Arabic-Indic digit support). New Settings options control the chat split file limit (default 5) and delivery mode (`files` or `zip`).
 
 ## 6.0.0-beta.1
 
