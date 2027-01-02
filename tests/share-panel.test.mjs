@@ -7,8 +7,7 @@ import {
   canMergeSharedPdfs,
   classifyShareItem,
   SHARE_MAX_FILE_BYTES,
-  SHARE_PDF_MAX_FILE_BYTES,
-  SHARE_PDF_MAX_TOTAL_BYTES,
+  SHARE_PDF_DEFAULT_LIMITS,
   SHARE_SCHEDULE_DOC_MAX_BYTES,
   SHARE_STICKER_MAX_BYTES,
   visibleShareActions,
@@ -92,7 +91,7 @@ equal(
   "8 PDFs at total limit show sendNow and mergePdfs",
   acts(
     Array.from({ length: 8 }, (_, i) =>
-      item("application/pdf", `${i}.pdf`, SHARE_PDF_MAX_TOTAL_BYTES / 8),
+      item("application/pdf", `${i}.pdf`, (SHARE_PDF_DEFAULT_LIMITS.total * 1024 * 1024) / 8),
     ),
   ),
   "sendNow,mergePdfs",
@@ -103,9 +102,21 @@ equal(
   "sendNow",
 );
 equal(
+  "a higher saved limit shows mergePdfs for bigger files",
+  canMergeSharedPdfs(
+    [
+      item("application/pdf", "a.pdf", 20 * 1024 * 1024),
+      item("application/pdf", "b.pdf", 20 * 1024 * 1024),
+    ],
+    { count: 8, each: 24, total: 48 },
+  ),
+  true,
+);
+
+equal(
   "2 PDFs exceeding per-file 8 MiB hide mergePdfs",
   acts([
-    item("application/pdf", "a.pdf", SHARE_PDF_MAX_FILE_BYTES + 1),
+    item("application/pdf", "a.pdf", SHARE_PDF_DEFAULT_LIMITS.each * 1024 * 1024 + 1),
     item("application/pdf", "b.pdf", 1024),
   ]),
   "sendNow",

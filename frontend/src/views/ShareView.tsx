@@ -39,6 +39,7 @@ import { type HostSource, uploadHostForm } from "../utils/hostBridge";
 import {
   classifyShareItem,
   SHARE_MAX_FILE_BYTES,
+  SHARE_PDF_DEFAULT_LIMITS,
   type ShareKind,
   visibleShareActions,
 } from "../utils/shareActions";
@@ -108,6 +109,25 @@ export const ShareView: React.FC<ShareViewProps> = ({
   const [text, setText] = useState("");
   const [pickingRecipient, setPickingRecipient] = useState(false);
   const [sending, setSending] = useState(false);
+  const [pdfLimits, setPdfLimits] = useState(SHARE_PDF_DEFAULT_LIMITS);
+
+  useEffect(() => {
+    if (!sessionLoaded || consentRequired) return;
+    let active = true;
+    api
+      .get<{ ok?: boolean; each?: number; total?: number }>("/pdf/limits")
+      .then((res) => {
+        const each = Number(res?.each);
+        const total = Number(res?.total);
+        if (active && res?.ok && each > 0 && total > 0) {
+          setPdfLimits({ ...SHARE_PDF_DEFAULT_LIMITS, each, total });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [sessionLoaded, consentRequired]);
 
   useEffect(() => {
     if (!sessionLoaded || consentRequired) return;
@@ -126,7 +146,7 @@ export const ShareView: React.FC<ShareViewProps> = ({
   }, [sessionLoaded, consentRequired]);
 
   const trimmedText = text.trim();
-  const actions = visibleShareActions(items, trimmedText);
+  const actions = visibleShareActions(items, trimmedText, pdfLimits);
   const hasPayload = items.length > 0 || trimmedText.length > 0;
 
   const handleClear = () => {

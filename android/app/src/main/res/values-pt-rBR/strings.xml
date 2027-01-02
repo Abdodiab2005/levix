@@ -185,6 +185,7 @@
     <string name="media_wrong_folder">Escolha uma pasta WhatsApp Media ou .Statuses.</string>
     <string name="media_not_installed">O WhatsApp não está instalado ou não há mídia disponível.</string>
     <string name="media_empty">Nenhuma mídia encontrada aqui. Puxe para baixo para atualizar.</string>
+    <string name="media_scan_needed">Nenhuma verificação de pastas salva ainda. Toque em Atualizar para verificar as mídias do WhatsApp.</string>
     <string name="media_refresh">Atualizar</string>
     <string name="media_refreshing">Atualizando…</string>
     <string name="media_loading">Carregando mídias…</string>

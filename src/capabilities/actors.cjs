@@ -38,6 +38,7 @@ function actorFromPanel(sessionId, sock) {
 }
 
 const isActor = (value) => identities.has(value);
+const isPanelActor = (value) => Boolean(identities.get(value)?.panel);
 
 /** The same person can appear under a phone number and a LID. */
 function isSameActor(left, right) {
@@ -66,4 +67,12 @@ function rolesOf(actor, roster) {
 
 const isOwnChat = (actor, jid) => identities.get(actor).candidates.includes(normalizeJid(jid));
 
-module.exports = { actorFromMessage, actorFromPanel, isActor, isSameActor, rolesOf, isOwnChat };
+module.exports = {
+  actorFromMessage,
+  actorFromPanel,
+  isActor,
+  isPanelActor,
+  isSameActor,
+  rolesOf,
+  isOwnChat,
+};

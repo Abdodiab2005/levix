@@ -1,6 +1,5 @@
 // Pure type-to-action rules for the Android Share-to-Levix panel screen.
-// Mirrors android/app/src/main/java/net/leviro/levix/ShareIncoming.kt so both
-// layers agree on which actions are supported (and which are hidden).
+// Unsupported actions are hidden. The merge limits come from /pdf/limits.
 
 export type ShareKind = "image" | "video" | "audio" | "pdf" | "document";
 
@@ -16,9 +15,13 @@ export const SHARE_MAX_ITEMS = 10;
 export const SHARE_MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const SHARE_STICKER_MAX_BYTES = 16 * 1024 * 1024;
 export const SHARE_SCHEDULE_DOC_MAX_BYTES = 20 * 1024 * 1024;
-export const SHARE_PDF_MAX_FILES = 8;
-export const SHARE_PDF_MAX_FILE_BYTES = 8 * 1024 * 1024;
-export const SHARE_PDF_MAX_TOTAL_BYTES = 12 * 1024 * 1024;
+export interface PdfMergeLimits {
+  count: number;
+  each: number;
+  total: number;
+}
+/** MiB. Used until the saved limit is read. */
+export const SHARE_PDF_DEFAULT_LIMITS: PdfMergeLimits = { count: 8, each: 8, total: 12 };
 
 const MIME_RE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 const STATUS_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -67,17 +70,22 @@ export function isSchedulableShareItem(item: ShareItemLike): boolean {
     : item.size <= SHARE_SCHEDULE_DOC_MAX_BYTES;
 }
 
-export function canMergeSharedPdfs(items: readonly ShareItemLike[]): boolean {
-  if (items.length < 2 || items.length > SHARE_PDF_MAX_FILES) return false;
+export function canMergeSharedPdfs(
+  items: readonly ShareItemLike[],
+  limits: PdfMergeLimits = SHARE_PDF_DEFAULT_LIMITS,
+): boolean {
+  const MiB = 1024 * 1024;
+  if (items.length < 2 || items.length > limits.count) return false;
   if (!items.every((item) => classifyShareItem(item.mime, item.name) === "pdf")) return false;
-  if (!items.every((item) => item.size > 0 && item.size <= SHARE_PDF_MAX_FILE_BYTES)) return false;
-  return items.reduce((sum, item) => sum + item.size, 0) <= SHARE_PDF_MAX_TOTAL_BYTES;
+  if (!items.every((item) => item.size > 0 && item.size <= limits.each * MiB)) return false;
+  return items.reduce((sum, item) => sum + item.size, 0) <= limits.total * MiB;
 }
 
 /** Returns only the actions valid for this payload. Unsupported combinations are omitted. */
 export function visibleShareActions(
   items: readonly ShareItemLike[],
   text?: string | null,
+  pdfLimits: PdfMergeLimits = SHARE_PDF_DEFAULT_LIMITS,
 ): ShareAction[] {
   const cleanText = String(text || "").trim();
   if (items.length === 0) {
@@ -91,7 +99,7 @@ export function visibleShareActions(
       actions.push("postStatus");
     }
     if (isStickerableShareItem(item)) actions.push("makeSticker");
-  } else if (canMergeSharedPdfs(items)) {
+  } else if (canMergeSharedPdfs(items, pdfLimits)) {
     actions.push("mergePdfs");
   }
   return actions;

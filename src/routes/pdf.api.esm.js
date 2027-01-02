@@ -5,7 +5,7 @@ import { actorFromPanel, isSameActor } from "../capabilities/actors.cjs";
 import { getApproval } from "../capabilities/artifacts.cjs";
 import { Refused } from "../capabilities/errors.cjs";
 import { approve, ownArtifact, requestApproval } from "../capabilities/index.cjs";
-import { checkPdf, LIMITS, mergePdf, sendPdf } from "../capabilities/pdf.cjs";
+import { checkPdf, getLimits, mergePdf, sendPdf } from "../capabilities/pdf.cjs";
 import { isPanelSessionValid } from "../panel/session-auth.cjs";
 import { fileToBuffer, MultipartError, readMultipartForm } from "../utils/multipart.esm.js";
 import { accountEpoch } from "../utils/storage.esm.js";
@@ -74,6 +74,17 @@ export function createPdfRouter(currentSocket) {
     next();
   });
 
+  router.get("/limits", (_req, res) => {
+    const limits = getLimits();
+    return res.json({
+      ok: true,
+      count: limits.maxFiles,
+      each: limits.maxFileBytes / (1024 * 1024),
+      total: limits.maxTotalBytes / (1024 * 1024),
+      pages: limits.maxPages,
+    });
+  });
+
   // One bounded upload at a time, including chunked Android requests. Do
   // not buffer the multipart body until the command switch has been checked.
   router.post("/merge", async (req, res) => {
@@ -83,14 +94,15 @@ export function createPdfRouter(currentSocket) {
     if (uploading) return fail(res, "BUSY");
     uploading = true;
     try {
+      const limits = getLimits();
       const form = await readMultipartForm(req, {
         fileField: "files",
-        maxFiles: LIMITS.maxFiles,
-        maxFileSize: LIMITS.maxFileBytes,
-        maxTotalSize: LIMITS.maxTotalBytes + 128 * 1024,
+        maxFiles: limits.maxFiles,
+        maxFileSize: limits.maxFileBytes,
+        maxTotalSize: limits.maxTotalBytes + 128 * 1024,
       });
       if (!form || form.files.length < 2) return fail(res, "INVALID_INPUT");
-      if (form.files.reduce((sum, file) => sum + file.size, 0) > LIMITS.maxTotalBytes)
+      if (form.files.reduce((sum, file) => sum + file.size, 0) > limits.maxTotalBytes)
         return fail(res, "LIMIT_EXCEEDED");
       const files = await Promise.all(form.files.map(fileToBuffer));
       if (!isPanelSessionValid(req.session)) return fail(res, "DENIED");

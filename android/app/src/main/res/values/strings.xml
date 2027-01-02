@@ -196,6 +196,7 @@
     <string name="media_wrong_folder">Choose a WhatsApp Media or .Statuses folder.</string>
     <string name="media_not_installed">WhatsApp is not installed, or no media is available.</string>
     <string name="media_empty">No media found here. Pull down to refresh.</string>
+    <string name="media_scan_needed">No folder scan saved yet. Tap Refresh to scan WhatsApp media.</string>
     <string name="media_refresh">Refresh</string>
     <string name="media_refreshing">Refreshing…</string>
     <string name="media_loading">Loading media…</string>

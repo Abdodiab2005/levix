@@ -955,6 +955,8 @@
   "stickerErr_CANCELLED": "أُلغي التحويل.",
   "stickerLibraryLimit": "الحد الأقصى للملصقات",
   "stickerLibraryLimitDesc": "عدد الملصقات التي يمكن لكل شخص الاحتفاظ بها في استوديو الملصقات.",
+  "pdfMergeMaxMb": "حد حجم دمج PDF (م.ب)",
+  "pdfMergeMaxMbDesc": "الحد الأقصى للحجم الإجمالي لملفات PDF في عملية دمج واحدة ({min}–{max} م.ب). يطبّق فورًا.",
   "autoDeleteKeepDays": "مدة الاحتفاظ بنسخ الحذف التلقائي (أيام)",
   "autoDeleteKeepDaysDesc": "كم يوماً تبقى نسخ النص التي تحتفظ بها قواعد الحذف التلقائي.",
   "stickerUploadInfo": "{kind} · {size} كيلوبايت",

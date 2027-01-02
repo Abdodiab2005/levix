@@ -10,14 +10,6 @@ enum class ShareKind {
     DOCUMENT,
 }
 
-enum class ShareAction {
-    SEND_NOW,
-    SCHEDULE,
-    POST_STATUS,
-    MAKE_STICKER,
-    MERGE_PDFS,
-}
-
 enum class UriRejection {
     EMPTY,
     BAD_SCHEME,
@@ -61,25 +53,18 @@ sealed class BatchResult {
 }
 
 /**
- * Pure validation and type-to-action rules for Android ACTION_SEND /
- * ACTION_SEND_MULTIPLE intakes. Dependency-free so unit tests run directly
+ * Pure validation rules for Android ACTION_SEND /
+ * ACTION_SEND_MULTIPLE intakes. The panel decides the actions. Dependency-free so unit tests run directly
  * on the JVM.
  */
 object ShareIncoming {
     const val PANEL_HASH = "share"
     const val MAX_ITEMS = 10
     const val MAX_FILE_BYTES = 64L * 1024 * 1024
-    const val STICKER_MAX_BYTES = 16L * 1024 * 1024
-    const val SCHEDULE_DOC_MAX_BYTES = 20L * 1024 * 1024
-    const val PDF_MERGE_MAX_FILES = 8
-    const val PDF_MERGE_MAX_FILE_BYTES = 8L * 1024 * 1024
-    const val PDF_MERGE_MAX_TOTAL_BYTES = 12L * 1024 * 1024
     const val MAX_TEXT_CHARS = 16_000
 
     private val AUTHORITY_RE = Regex("^(?:\\d+@)?[A-Za-z0-9._-]+(?::\\d+)?$")
     private val MIME_RE = Regex("[a-z0-9.+-]+/[a-z0-9.+-]+")
-    private val STATUS_IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
-    private val TOOL_IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp")
 
     data class ResolvedMeta(
         val name: String,
@@ -135,50 +120,6 @@ object ShareIncoming {
             base.startsWith("audio/") -> ShareKind.AUDIO
             else -> ShareKind.DOCUMENT
         }
-    }
-
-    fun isStatusable(mime: String): Boolean {
-        val base = normalizeMime(mime)
-        return base in STATUS_IMAGE_MIMES || base.startsWith("video/") || base.startsWith("audio/")
-    }
-
-    fun isStickerable(mime: String, size: Long): Boolean {
-        if (size !in 1..STICKER_MAX_BYTES) return false
-        val base = normalizeMime(mime)
-        return base in STATUS_IMAGE_MIMES || base.startsWith("video/")
-    }
-
-    fun isSchedulableFile(mime: String, size: Long): Boolean {
-        if (size !in 1..MAX_FILE_BYTES) return false
-        val base = normalizeMime(mime)
-        val hasMediaTools = base in TOOL_IMAGE_MIMES || base.startsWith("video/") || base.startsWith("audio/")
-        return if (hasMediaTools) size <= MAX_FILE_BYTES else size <= SCHEDULE_DOC_MAX_BYTES
-    }
-
-    fun canMergePdfs(items: List<SharedItem>): Boolean {
-        if (items.size !in 2..PDF_MERGE_MAX_FILES) return false
-        if (!items.all { classifyItem(it.mime, it.name) == ShareKind.PDF }) return false
-        if (!items.all { it.size in 1..PDF_MERGE_MAX_FILE_BYTES }) return false
-        return items.sumOf { it.size } <= PDF_MERGE_MAX_TOTAL_BYTES
-    }
-
-    /** Only actions supported by the shared payload are returned; everything else is hidden. */
-    fun actionsFor(items: List<SharedItem>, text: String?): Set<ShareAction> {
-        val cleanText = sanitizeText(text)
-        if (items.isEmpty()) {
-            return if (cleanText != null) setOf(ShareAction.SEND_NOW, ShareAction.SCHEDULE)
-            else emptySet()
-        }
-        val actions = linkedSetOf(ShareAction.SEND_NOW)
-        if (items.size == 1) {
-            val item = items[0]
-            if (isSchedulableFile(item.mime, item.size)) actions.add(ShareAction.SCHEDULE)
-            if (isStatusable(item.mime) && item.size in 1..MAX_FILE_BYTES) actions.add(ShareAction.POST_STATUS)
-            if (isStickerable(item.mime, item.size)) actions.add(ShareAction.MAKE_STICKER)
-        } else if (canMergePdfs(items)) {
-            actions.add(ShareAction.MERGE_PDFS)
-        }
-        return actions
     }
 
     fun sanitizeText(raw: String?): String? {

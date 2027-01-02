@@ -3,10 +3,13 @@ package net.leviro.levix.media
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.io.FileNotFoundException
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -604,5 +607,259 @@ class MediaLogicTest {
             listOf("ms:1", "saf:2", "saf:3"),
             MediaLogic.mergeScan(store, accumulator.current()).map { it.id },
         )
+    }
+
+    @Test
+    fun onlyManualRefreshOrGrantWalksFullTree() {
+        val automatic = listOf(
+            ScanTrigger.OPEN,
+            ScanTrigger.VIEW_CHANGE,
+            ScanTrigger.PULL_TO_REFRESH,
+            ScanTrigger.MEDIA_STORE_CHANGE,
+        )
+        for (trigger in automatic) {
+            assertFalse(MediaLogic.shouldFullWalk(trigger, MediaScope.ALL, "All"))
+            assertFalse(MediaLogic.shouldFullWalk(trigger, MediaScope.ALL, "Images"))
+            assertFalse(MediaLogic.shouldFullWalk(trigger, MediaScope.STATUSES, "Documents"))
+            assertFalse(MediaLogic.shouldFullWalk(trigger, MediaScope.STATUSES, "Statuses"))
+        }
+
+        val manual = listOf(ScanTrigger.REFRESH_BUTTON, ScanTrigger.GRANT_RESULT)
+        for (trigger in manual) {
+            assertTrue(MediaLogic.shouldFullWalk(trigger, MediaScope.ALL, "All"))
+            assertTrue(MediaLogic.shouldFullWalk(trigger, MediaScope.ALL, "Videos"))
+            assertTrue(MediaLogic.shouldFullWalk(trigger, MediaScope.STATUSES, "Documents"))
+            // Statuses view lists only .Statuses and never walks the full tree.
+            assertFalse(MediaLogic.shouldFullWalk(trigger, MediaScope.STATUSES, "Statuses"))
+            assertFalse(MediaLogic.shouldFullWalk(trigger, MediaScope.STATUSES, "Images"))
+        }
+    }
+
+    @Test
+    fun fullScanPromptShowsOnlyWhenFullViewLacksScan() {
+        assertTrue(
+            MediaLogic.needsFullScanPrompt(
+                scope = MediaScope.ALL,
+                category = "All",
+                hasFullScan = false,
+                hasGrantedTree = true,
+                hasRevokedTree = false,
+                loading = false,
+            ),
+        )
+        assertTrue(
+            MediaLogic.needsFullScanPrompt(
+                scope = MediaScope.STATUSES,
+                category = "Documents",
+                hasFullScan = false,
+                hasGrantedTree = true,
+                hasRevokedTree = false,
+                loading = false,
+            ),
+        )
+        // Statuses view auto-lists .Statuses without a full scan.
+        assertFalse(
+            MediaLogic.needsFullScanPrompt(
+                scope = MediaScope.STATUSES,
+                category = "Statuses",
+                hasFullScan = false,
+                hasGrantedTree = true,
+                hasRevokedTree = false,
+                loading = false,
+            ),
+        )
+        // Once scanned, loading, revoked, or without a folder grant, the prompt stays off.
+        assertFalse(MediaLogic.needsFullScanPrompt(MediaScope.ALL, "All", true, true, false, false))
+        assertFalse(MediaLogic.needsFullScanPrompt(MediaScope.ALL, "All", false, false, false, false))
+        assertFalse(MediaLogic.needsFullScanPrompt(MediaScope.ALL, "All", false, true, true, false))
+        assertFalse(MediaLogic.needsFullScanPrompt(MediaScope.ALL, "All", false, true, false, true))
+    }
+
+    @Test
+    fun scanCacheValidityDropsRemovedOrChangedGrants() {
+        val wa = "content://tree/whatsapp"
+        val biz = "content://tree/business"
+        assertTrue(MediaLogic.isScanCacheValid(setOf(wa), setOf(wa)))
+        assertTrue(MediaLogic.isScanCacheValid(setOf(wa, biz), setOf(biz, wa)))
+        assertFalse(MediaLogic.isScanCacheValid(setOf(wa), emptySet()))
+        assertFalse(MediaLogic.isScanCacheValid(setOf(wa, biz), setOf(wa)))
+        assertFalse(MediaLogic.isScanCacheValid(setOf(wa), setOf(wa, biz)))
+        assertFalse(MediaLogic.isScanCacheValid(setOf(wa), setOf(biz)))
+        assertFalse(MediaLogic.isScanCacheValid(emptySet(), emptySet()))
+    }
+
+    @Test
+    fun scanCacheRoundTripsListFieldsWithoutFavorites() {
+        val photo = MediaItem(
+            id = "saf:doc-1",
+            uri = "content://tree/whatsapp/document/doc-1",
+            displayName = "صورة-2026.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            size = 42_000,
+            dateAdded = 1_700_000_000,
+            dateModified = 1_700_000_123,
+            duration = 0,
+            source = MediaSource.WHATSAPP,
+            relativePath = "primary:Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/صورة-2026.jpg",
+            isStatus = false,
+            isSaved = false,
+            isFavorite = true,
+        )
+        val clip = MediaItem(
+            id = "saf:doc-2",
+            uri = "content://tree/business/document/doc-2",
+            displayName = "clip.mp4",
+            mimeType = "video/mp4",
+            mediaType = MediaType.VIDEO,
+            size = 900_000,
+            dateAdded = 1_700_000_500,
+            dateModified = 1_700_000_500,
+            duration = 12_345,
+            source = MediaSource.WHATSAPP_BUSINESS,
+            relativePath = "primary:Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses/clip.mp4",
+            isStatus = true,
+            isSaved = false,
+            isFavorite = false,
+        )
+        val original = SavedFullScan(
+            grants = setOf("content://tree/whatsapp", "content://tree/business"),
+            items = listOf(photo, clip),
+        )
+        val encoded = MediaLogic.encodeScanCache(original)
+        assertNotNull(encoded)
+        val decoded = MediaLogic.decodeScanCache(encoded!!)
+        assertNotNull(decoded)
+        assertEquals(original.grants, decoded!!.grants)
+        // Encoded newest-first; favorites are applied live from prefs, never persisted.
+        assertEquals(listOf(clip, photo.copy(isFavorite = false)), decoded.items)
+    }
+
+    @Test
+    fun scanCacheEnforcesItemAndByteBounds() {
+        val entries = (1..5).map { n ->
+            item("saf:$n", date = n.toLong() * 100, size = n.toLong() * 10, name = "file-$n.jpg")
+        }
+        val scan = SavedFullScan(grants = setOf("content://tree/wa"), items = entries)
+
+        val cappedItems = MediaLogic.encodeScanCache(scan, maxItems = 2)!!
+        val decodedItems = MediaLogic.decodeScanCache(cappedItems, maxItems = 2)!!
+        assertEquals(listOf("saf:5", "saf:4"), decodedItems.items.map { it.id })
+
+        val oneItemBytes = MediaLogic.encodeScanCache(
+            SavedFullScan(scan.grants, listOf(entries.last())),
+        )!!.size
+        val tightBudget = oneItemBytes + 40
+        val cappedBytes = MediaLogic.encodeScanCache(scan, maxBytes = tightBudget)!!
+        assertTrue(cappedBytes.size <= tightBudget)
+        val decodedBytes = MediaLogic.decodeScanCache(cappedBytes, maxBytes = tightBudget)!!
+        assertEquals(listOf("saf:5"), decodedBytes.items.map { it.id })
+
+        // Budget too small even for the envelope returns null.
+        assertNull(MediaLogic.encodeScanCache(scan, maxBytes = 8))
+        // Oversized payload is rejected on decode.
+        assertNull(MediaLogic.decodeScanCache(cappedItems, maxBytes = cappedItems.size - 1))
+    }
+
+    @Test
+    fun scanCacheIgnoresCorruptPayloads() {
+        val badPayloads = listOf(
+            "",
+            "not json",
+            "{}",
+            """{"v":2,"grants":["content://tree/wa"],"items":[]}""",
+            """{"v":1,"grants":"wrong","items":[]}""",
+            """{"v":1,"grants":[""],"items":[]}""",
+            """{"v":1,"grants":["content://tree/wa"],"items":"wrong"}""",
+            """{"v":1,"grants":["content://tree/wa"],"items":[42]}""",
+            """{"v":1,"grants":["content://tree/wa"],"items":[{"id":"","uri":"u","name":"n","mime":"m","type":"IMAGE","size":1,"added":0,"mod":0,"dur":0,"src":"WHATSAPP","path":"p","status":false,"saved":false}]}""",
+            """{"v":1,"grants":["content://tree/wa"],"items":[{"id":"1","uri":"u","name":"n","mime":"m","type":"UNKNOWN","size":1,"added":0,"mod":0,"dur":0,"src":"WHATSAPP","path":"p","status":false,"saved":false}]}""",
+            """{"v":1,"grants":["content://tree/wa"],"items":[{"id":"1","uri":"u","name":"n","mime":"m","type":"IMAGE","size":-1,"added":0,"mod":0,"dur":0,"src":"WHATSAPP","path":"p","status":false,"saved":false}]}""",
+            """{"v":1,"grants":["content://tree/wa"],"items":[{"id":"1","uri":"u","name":"n","mime":"m","type":"IMAGE","size":1,"added":0,"mod":0,"dur":0,"src":"WHATSAPP","path":"p","status":"no","saved":false}]}""",
+        )
+        for (raw in badPayloads) {
+            assertNull("expected corrupt payload to be ignored: $raw", MediaLogic.decodeScanCache(raw.toByteArray()))
+        }
+    }
+
+    @Test
+    fun scanCacheStoreWritesAtomicallyReloadsIgnoresCorruptAndClears() {
+        val dir = Files.createTempDirectory("media-scan-cache-test").toFile()
+        try {
+            val file = File(dir, "media_hub/last_scan.json")
+            val temp = File(file.parentFile, "${file.name}.tmp")
+            val store = ScanCacheStore(file, maxItems = 10, maxBytes = 8_192)
+            assertNull(store.load())
+
+            val first = SavedFullScan(
+                grants = setOf("content://tree/wa"),
+                items = listOf(item("saf:1", date = 10, size = 123)),
+            )
+            assertTrue(store.save(first))
+            assertTrue(file.isFile)
+            assertFalse(temp.exists())
+            // Fresh store instance simulates process restart.
+            assertEquals(first, ScanCacheStore(file, maxItems = 10, maxBytes = 8_192).load())
+
+            // Overwrite atomically with a second scan.
+            val second = SavedFullScan(
+                grants = setOf("content://tree/wa"),
+                items = listOf(item("saf:2", date = 20, size = 456)),
+            )
+            assertTrue(store.save(second))
+            assertFalse(temp.exists())
+            assertEquals(second, store.load())
+
+            // Corrupt file is ignored.
+            file.writeText("{corrupt")
+            assertNull(store.load())
+
+            // Oversized file is ignored before decoding.
+            file.writeBytes(ByteArray(9_000) { ' '.code.toByte() })
+            assertNull(store.load())
+
+            // Clear drops both the cache file and any stray temp file.
+            temp.writeText("partial")
+            store.clear()
+            assertFalse(file.exists())
+            assertFalse(temp.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun gridSpanUsesThreeForVisualAndTwoForAudioDocumentsAndMixed() {
+        val image = item("img", type = MediaType.IMAGE, name = "a.jpg")
+        val video = item("vid", type = MediaType.VIDEO, name = "b.mp4")
+        val sticker = item("stk", type = MediaType.STICKER, name = "c.webp")
+        val audio = item("aud", type = MediaType.AUDIO, name = "d.mp3")
+        val voice = item("voc", type = MediaType.VOICE, name = "e.opus")
+        val doc = item("doc", type = MediaType.DOCUMENT, name = "f.pdf")
+
+        // Visual categories always use 3 columns, even when empty.
+        for (cat in listOf("Statuses", "Images", "Videos", "Stickers")) {
+            assertEquals(cat, 3, MediaLogic.gridSpan(cat, emptyList()))
+            assertEquals(cat, 3, MediaLogic.gridSpan(cat, listOf(image, video, sticker)))
+        }
+
+        // Audio, voice notes and documents always use 2 columns (never 1).
+        for (cat in listOf("Audio", "Voice notes", "Documents")) {
+            assertEquals(cat, 2, MediaLogic.gridSpan(cat, emptyList()))
+            assertEquals(cat, 2, MediaLogic.gridSpan(cat, listOf(audio, voice, doc)))
+        }
+
+        // All and Saved use 3 columns when non-empty and visual-only, 2 when mixed or empty.
+        for (cat in listOf("All", "Saved")) {
+            assertEquals("$cat visual-only", 3, MediaLogic.gridSpan(cat, listOf(image, video, sticker)))
+            assertEquals("$cat mixed image+doc", 2, MediaLogic.gridSpan(cat, listOf(image, doc)))
+            assertEquals("$cat mixed video+audio", 2, MediaLogic.gridSpan(cat, listOf(video, audio)))
+            assertEquals("$cat mixed image+voice", 2, MediaLogic.gridSpan(cat, listOf(image, voice)))
+            assertEquals("$cat non-visual", 2, MediaLogic.gridSpan(cat, listOf(audio, doc)))
+            assertEquals("$cat empty", 2, MediaLogic.gridSpan(cat, emptyList()))
+        }
+
+        // Unknown categories default to a 2-column grid.
+        assertEquals(2, MediaLogic.gridSpan("Other", listOf(image)))
     }
 }

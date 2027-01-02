@@ -183,6 +183,7 @@
   "media_wrong_folder": "اختر مجلد وسائط واتساب أو مجلد .Statuses.",
   "media_not_installed": "واتساب غير مثبت أو لا توجد وسائط.",
   "media_empty": "لا توجد وسائط هنا. اسحب للأسفل للتحديث.",
+  "media_scan_needed": "لم يُحفظ فحص للمجلدات بعد. اضغط على تحديث لفحص وسائط واتساب.",
   "media_refresh": "تحديث",
   "media_refreshing": "جارٍ التحديث…",
   "media_loading": "جارٍ تحميل الوسائط…",

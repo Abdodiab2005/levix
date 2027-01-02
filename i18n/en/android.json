@@ -183,6 +183,7 @@
   "media_wrong_folder": "Choose a WhatsApp Media or .Statuses folder.",
   "media_not_installed": "WhatsApp is not installed, or no media is available.",
   "media_empty": "No media found here. Pull down to refresh.",
+  "media_scan_needed": "No folder scan saved yet. Tap Refresh to scan WhatsApp media.",
   "media_refresh": "Refresh",
   "media_refreshing": "Refreshing…",
   "media_loading": "Loading media…",
