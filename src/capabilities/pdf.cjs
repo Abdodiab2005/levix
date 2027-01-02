@@ -297,6 +297,7 @@ function handleReorder({ signal }, { file, order, limits }) {
 }
 
 async function handleImagesToPdf({ signal }, { files, pageSize, imageFit, margin, limits }) {
+  assertIdle();
   const copies = files.map((file) => new Uint8Array(file));
   const result = await runPdfWorker({
     signal,
