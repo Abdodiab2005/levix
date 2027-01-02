@@ -37,6 +37,8 @@ const VIDEO_PRESETS = {
 const WAVEFORM_SAMPLES = 64;
 const PCM_RATE = 4000;
 const PCM_MAX_BYTES = 128 * 1024 * 1024;
+// A longer voice note keeps its audio but gets no waveform, so no PCM is decoded.
+const WAVEFORM_MAX_SECONDS = 600;
 // x264 is used where the installed FFmpeg already has it. Levix does not ship
 // it on Android.
 const H264_ENCODERS = ["libx264", "libopenh264", "h264_mediacodec"];
@@ -275,7 +277,7 @@ function waveformOf(pcm) {
 }
 
 async function voice(job) {
-  const { demux, inputPath, output, options, maxBytes } = job;
+  const { demux, inputPath, output, options, maxBytes, waveform } = job;
   const source = await probe(demux, inputPath, options);
   if (!source.hasAudio) throw new StatusMediaError(source.hasVideo ? "NO_AUDIO" : "CORRUPT");
   const { seek, length } = selection(source, job);
@@ -293,24 +295,27 @@ async function voice(job) {
     maxBytes,
     options,
   );
-  // The decoded samples give the exact length and the waveform.
-  const { buffer } = await run(
-    [
-      ...inputArgs("ogg", target),
-      ...["-map", "0:a:0", "-ac", "1", "-ar", String(PCM_RATE)],
-      ...["-c:a", "pcm_s16le", "-f", "wav", "pipe:1"],
-    ],
-    { ...options, maxOutputBytes: PCM_MAX_BYTES },
-  );
-  const at = buffer.indexOf("data");
-  const pcm = at < 0 ? Buffer.alloc(0) : buffer.subarray(at + 8);
-  const seconds = pcm.length / 2 / PCM_RATE;
-  checkLength(seconds, job);
+  // The stream header gives the length. PCM is decoded only for a waveform.
+  const { seconds } = await probe("ogg", target, options);
+  checkLength(seconds ?? 0, job);
+  let levels;
+  if (waveform && seconds <= WAVEFORM_MAX_SECONDS) {
+    const { buffer } = await run(
+      [
+        ...inputArgs("ogg", target),
+        ...["-map", "0:a:0", "-ac", "1", "-ar", String(PCM_RATE)],
+        ...["-c:a", "pcm_s16le", "-f", "wav", "pipe:1"],
+      ],
+      { ...options, maxOutputBytes: PCM_MAX_BYTES },
+    );
+    const at = buffer.indexOf("data");
+    levels = waveformOf(at < 0 ? Buffer.alloc(0) : buffer.subarray(at + 8));
+  }
   return {
     path: target,
     mimetype: VOICE_MIME,
     seconds: wholeSeconds(seconds),
-    waveform: waveformOf(pcm),
+    waveform: levels,
   };
 }
 
@@ -425,6 +430,7 @@ const PREPARERS = { voice, video, image };
 /**
  * Convert one local file. `maxSeconds` defaults to the status limit; pass null
  * or Infinity for other recipients. The caller owns and removes `path`.
+ * `waveform` decodes the 64-sample waveform of a voice note up to 10 minutes.
  * Throws StatusMediaError.
  *
  * @returns {Promise<{path: string, mimetype: string, seconds?: number,
@@ -445,6 +451,7 @@ async function prepare({
   maxSeconds = STATUS_MAX_SECONDS,
   maxBytes = MAX_OUTPUT_BYTES,
   timeoutMs = TIMEOUT_MS,
+  waveform = false,
 } = {}) {
   checkOptions({ inputPath, kind, outputDir, start, duration, maxSeconds, crop, rotate, size });
   const deadline = AbortSignal.timeout(timeoutMs);
@@ -468,6 +475,7 @@ async function prepare({
       rotate,
       size,
       maxBytes,
+      waveform,
       limit: maxSeconds ?? Infinity,
       signal: combined,
       options: { signal: combined, timeoutMs },

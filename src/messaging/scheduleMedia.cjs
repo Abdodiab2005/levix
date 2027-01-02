@@ -25,7 +25,9 @@ function toolKind(mime) {
   return type === "audio" ? "voice" : null;
 }
 
-const blank = (value) => value === undefined || value === null || value === "";
+// A string of only whitespace counts as absent.
+const blank = (value) =>
+  value === undefined || value === null || (typeof value === "string" && value.trim() === "");
 
 function flag(value) {
   if (blank(value) || value === false || value === "false") return false;
@@ -41,14 +43,19 @@ function choice(value, allowed) {
   return value;
 }
 
-/** Seconds rounded to milliseconds, so FFmpeg never sees exponent notation. */
-function seconds(value) {
+/**
+ * Seconds rounded to milliseconds, so FFmpeg never sees exponent notation.
+ * `positive` refuses a value that rounds to 0.
+ */
+function seconds(value, { positive = false } = {}) {
   if (blank(value)) return undefined;
   const number = typeof value === "string" || typeof value === "number" ? Number(value) : NaN;
   if (!(number >= 0 && number <= MAX_SECONDS_VALUE)) {
     throw new StatusMediaError("INVALID_SELECTION");
   }
-  return Math.round(number * 1000) / 1000;
+  const rounded = Math.round(number * 1000) / 1000;
+  if (positive && !(rounded > 0)) throw new StatusMediaError("INVALID_SELECTION");
+  return rounded;
 }
 
 /**
@@ -59,7 +66,7 @@ function seconds(value) {
 function parseMediaTools(fields, { mimeType, isStatus }) {
   const picked = {
     start: seconds(fields.trimStart),
-    duration: seconds(fields.trimDuration),
+    duration: seconds(fields.trimDuration, { positive: true }),
     mute: flag(fields.mute) || undefined,
     compress: flag(fields.compress) || undefined,
     voiceNote: flag(fields.voiceNote) || undefined,
@@ -105,6 +112,7 @@ async function convertUpload({
   crop,
   rotate,
   size,
+  waveform = false,
 }) {
   const dir = fs.mkdtempSync(path.join(ensureDataDir("media"), "convert-"));
   const number = (value) => (blank(value) ? undefined : Number(value));
@@ -123,6 +131,7 @@ async function convertUpload({
       crop,
       rotate,
       size,
+      waveform,
     });
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.renameSync(result.path, target);

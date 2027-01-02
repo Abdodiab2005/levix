@@ -180,7 +180,13 @@ async function prepareStatusMedia({ mimeType, caption, ...upload }) {
   if (!kind) throw new StatusPostError("STATUS_MEDIA_UNSUPPORTED_TYPE");
   if (kind === "voice" && caption) throw new StatusPostError("STATUS_VOICE_TEXT");
   try {
-    return await convertUpload({ ...upload, kind, maxSeconds: STATUS_MAX_SECONDS });
+    // A status voice is always drawn with its waveform.
+    return await convertUpload({
+      ...upload,
+      kind,
+      maxSeconds: STATUS_MAX_SECONDS,
+      waveform: kind === "voice",
+    });
   } catch (error) {
     if (error instanceof StatusMediaError) {
       throw new StatusPostError(`STATUS_MEDIA_${error.code}`, { cause: error });

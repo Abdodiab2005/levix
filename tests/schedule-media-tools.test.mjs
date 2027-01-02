@@ -79,6 +79,24 @@ for (const value of ["abc", "-1", "1e300", "Infinity", ["1"]]) {
     "INVALID_SELECTION",
   );
 }
+for (const value of ["0", "0.0004", "-0"]) {
+  equal(
+    `a trim of ${value} s is refused`,
+    await codeOf(() => parse({ trimDuration: value }, "audio/mpeg")),
+    "INVALID_SELECTION",
+  );
+}
+equal("a trim of 0 s as a start is a valid start", parse({ trimStart: "0" }, "audio/mpeg").start, 0);
+equal(
+  "whitespace-only fields are absent",
+  parse({ trimStart: "  ", trimDuration: "\t", mute: " ", crop: " " }, "video/mp4"),
+  null,
+);
+equal(
+  "whitespace-only trim beside a real choice is dropped",
+  JSON.stringify(parse({ trimDuration: " ", mute: "true" }, "video/mp4")),
+  JSON.stringify({ mute: true }),
+);
 equal(
   "a GIF is not edited",
   await codeOf(() => parse({ rotate: "90" }, "image/gif")),
@@ -272,7 +290,40 @@ try {
     "STATUS_MEDIA_INVALID_OPTIONS",
   );
   equal("a bad start", (await post({ trimStart: "abc" }, mp3)).error, "MEDIA_INVALID_SELECTION");
+  equal("a zero trim", (await post({ trimDuration: "0" }, mp3)).error, "MEDIA_INVALID_SELECTION");
   equal("refusals leave no file", files(), 0);
+
+  // The upload is read before it is saved. A schedule saved while it is read
+  // takes the last free slot, so the slow upload is refused and writes nothing.
+  const base = {
+    targetJid: "201333333333@s.whatsapp.net",
+    type: "recurring",
+    message: "kept",
+    recurrence: JSON.stringify({ kind: "daily", time: "11:00" }),
+  };
+  const form = (upload) => {
+    const f = new FormData();
+    for (const [key, value] of Object.entries(base)) f.set(key, value);
+    if (upload) f.set("file", new Blob([upload.bytes], { type: upload.type }), upload.name);
+    return f;
+  };
+  for (let i = 0; i < 2; i++) {
+    await http.call("/dashboard/api/schedules", { method: "POST", body: form(null) });
+  }
+  const slow = { bytes: Buffer.alloc(19 * 1024 * 1024), type: "application/pdf", name: "s.pdf" };
+  const quick = { bytes: Buffer.from("ID3 quick"), type: "audio/mpeg", name: "q.mp3" };
+  const [slowRes, quickRes] = await Promise.all([
+    http.call("/dashboard/api/schedules", { method: "POST", body: form(slow) }),
+    http.call("/dashboard/api/schedules", { method: "POST", body: form(quick) }),
+  ]);
+  equal("the upload read last is refused", slowRes.status, 409);
+  equal("the quick upload takes the last slot", quickRes.status, 200);
+  const listed = await (await http.call("/dashboard/api/schedules")).json();
+  equal("three schedules, not four", listed.schedules?.length, 3);
+  for (const schedule of listed.schedules ?? []) {
+    await http.call(`/dashboard/api/schedules/${schedule.id}`, { method: "DELETE" });
+  }
+  equal("the refused upload left no file", files(), 0);
 
   if (!hasFfmpeg) {
     console.log("    SKIP  ffmpeg is not available");

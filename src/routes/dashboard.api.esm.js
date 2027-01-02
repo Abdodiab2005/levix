@@ -1669,8 +1669,9 @@ router.post(
             ...upload,
             kind: toolKind(file.type),
             maxSeconds: null,
+            // The waveform is only drawn on a voice note.
+            waveform: Boolean(tools.voiceNote),
           });
-          // The waveform is only drawn on a voice note.
           media = tools.voiceNote ? { ...converted, waveform, voiceNote: true } : converted;
         }
       } catch (error) {
@@ -1691,9 +1692,18 @@ router.post(
       }
       job.media = isStatus ? { ...media, audience } : media;
     } else if (file) {
+      const bytes = await fileToBuffer(file);
+      // Reading the upload takes time: the account or the free slot may be gone.
+      const changed = accountEpoch() !== epoch;
+      if (changed || getSchedules().length >= 3) {
+        return res.status(409).json({
+          success: false,
+          error: changed ? "MEDIA_ACCOUNT_CHANGED" : "Maximum 3 scheduled messages reached",
+        });
+      }
       const mediaPath = scheduleMediaPath(id);
       fs.mkdirSync(path.dirname(mediaPath), { recursive: true });
-      fs.writeFileSync(mediaPath, await fileToBuffer(file));
+      fs.writeFileSync(mediaPath, bytes);
       job.media = {
         kind: scheduleMediaKind(file.type),
         mimeType: file.type || "application/octet-stream",
