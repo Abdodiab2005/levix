@@ -3,14 +3,25 @@ const { randomUUID } = require("node:crypto");
 const logger = require("../utils/logger.cjs");
 const { parseRecurringArgs } = require("../utils/recurrence.cjs");
 const { t } = require("../utils/i18n.cjs");
+const settings = require("../config/settings.cjs");
+const { canPostToGroupSync } = require("../utils/permissions.cjs");
 
 module.exports = {
   name: "autoschedule",
   chat: "all",
+  // Read at call time: the operator can require a group admin.
+  get userAdminRequired() {
+    return settings.get("schedule_group_admin_only");
+  },
 
-  async execute(sock, msg, args) {
+  async execute(sock, msg, args, _body, _handed, ctx) {
     const creatorJid = msg.key.participant || msg.key.remoteJid;
     const targetJid = msg.key.remoteJid;
+
+    const roster = ctx?.authGroupMetadata;
+    if (roster && !canPostToGroupSync(roster, sock)) {
+      return await sock.sendMessage(creatorJid, { text: t("bot.schedules.schedule.cannotPost") });
+    }
     const parsed = parseRecurringArgs(args);
 
     if (parsed.error) {

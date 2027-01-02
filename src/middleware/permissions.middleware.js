@@ -4,7 +4,6 @@ import {
   getSenderCandidates,
   getSenderId,
   isAdminInGroup,
-  isBotAdminInGroup,
   isBotAdminUser,
   isOwnerJid,
 } from "../utils/permissions.esm.js";
@@ -15,20 +14,18 @@ const { evaluatePermissionLevel } = require("../utils/permissionLevel.cjs");
 const logger = require("../utils/logger.cjs");
 const store = require("../db/store.cjs");
 const { canonicalJid } = require("../messaging/router.cjs");
-const { MAX_IDENTITY_ALIASES } = require("../automation/limits.cjs");
+const {
+  verifiedIdentityAliases: actorVerifiedAliases,
+  verifiedParticipant: actorVerifiedParticipant,
+} = require("../capabilities/actors.cjs");
 
 // Automation uses exact primary role rows and current authoritative mappings.
 // Roles still use the same backend roster and level evaluator.
 export function verifiedIdentityAliases(value) {
-  const jid = canonicalJid(value);
-  if (!jid || jid.endsWith("@g.us")) return [];
-  const ids = store.roleIdentityAliases(jid);
-  return ids.length <= MAX_IDENTITY_ALIASES ? ids : [];
+  return actorVerifiedAliases(value);
 }
 export function verifiedParticipant(metadata, value) {
-  const ids = verifiedIdentityAliases(value);
-  return metadata?.participants?.find((p) =>
-    [p.id, p.lid, p.phoneNumber, p.jid].some((id) => ids.includes(canonicalJid(id)))) || null;
+  return actorVerifiedParticipant(metadata, value);
 }
 export function resolveVerifiedSender(msg, groupMetadata, sock) {
   const key = msg?.key;
@@ -120,11 +117,4 @@ export function checkCommandPermission(commandName, msg, groupMetadata, sock) {
     isSenderAdmin: sender.isSenderAdmin,
     isBotAdmin: sender.isBotAdmin,
   };
-}
-
-/**
- * Check if bot has admin role in the given group.
- */
-export function checkBotAdmin(groupMetadata, sock) {
-  return isBotAdminInGroup(groupMetadata, sock);
 }

@@ -215,7 +215,15 @@ async function listRoles() {
   return m.listRoles();
 }
 
+// An admins-only group accepts a message from the linked account only when it is
+// an admin there.
+function canPostToGroupSync(groupMetadata, sock) {
+  const restricted = groupMetadata?.announce === true || groupMetadata?.isCommunityAnnounce;
+  return !restricted || isBotAdminInGroupSync(groupMetadata, sock);
+}
+
 module.exports = {
+  canPostToGroupSync,
   primePermissions,
   isOwnerJid,
   isAdminInGroup,

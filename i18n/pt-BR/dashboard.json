@@ -2297,5 +2297,7 @@
   "leaveJobTitle": "Sair desta tela?",
   "leaveJobBody": "Se você sair agora, o trabalho em andamento será cancelado e excluído.",
   "leaveJobStay": "Ficar",
-  "leaveJobConfirm": "Sair e excluir"
+  "leaveJobConfirm": "Sair e excluir",
+  "scheduleAdminOnly": "Só administradores agendam em grupos",
+  "scheduleAdminOnlyDesc": "Desativado: o dono do bot e os administradores do bot podem agendar em um grupo sem serem administradores dele."
 }

@@ -49,12 +49,12 @@ Approving the plan with these answers unblocks every step.
 
 | ID | Recommended answer | What users notice |
 |---|---|---|
-| A0-1 | The bot owner may run admin commands without being a group admin | `!setrules` works for the owner. This widens a permission. |
-| A0-2 | `!group <sub>` obeys the sub-command's chat scope | A clear refusal in a private chat |
+| A0-1 | An admin command in a group needs a WhatsApp group admin, bot owner and bot admins included. In a private chat the owner may run it | The owner is refused in a group where they are not admin |
+| A0-2 | `!group <sub>` runs in a group only | A clear refusal in a private chat |
 | A0-3 | Typed replies keep their current speed | Nothing |
 | A0-4 | A schedule pauses when its creator loses the role | The panel shows the reason |
 | A0-5 | A typed command from a non-admin is ignored in an admins-only group | Nothing in normal use |
-| A0-6 | Members may use `!note` | `!note` opens to members |
+| A0-6 | `!note` stays for admins and the owner by default, and the panel can open it to members | Nothing |
 | A0-7 | npm, exact versions | Done |
 | A0-8 | 50 scheduled messages for every entry point | The panel goes from 3 to 50, and `!autoschedule` gets a limit. Nobody loses a schedule. |
 | A0-9 | No downloaded code in the Play build | Nothing |

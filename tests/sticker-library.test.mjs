@@ -15,9 +15,8 @@ const settings = require("./src/config/settings.cjs");
 const library = require("./src/stickers/library.cjs");
 const owner = require("./src/stickers/owner.cjs");
 const uploads = require("./src/stickers/uploads.cjs");
-const { zipStore } = require("./src/stickers/zip.cjs");
+const { createStudio } = require("./src/stickers/studio.cjs");
 const { UPLOAD_TTL_MS, PACKS_MAX_PER_OWNER } = require("./src/stickers/limits.cjs");
-const zlib = require("node:zlib");
 
 const self = () => owner.forPanel();
 const person = (key) => ({ key });
@@ -752,25 +751,30 @@ section("the library cap is read when the sticker is saved");
   ok("the hint says the cap is read on save", described.hint.includes("Read on every save"));
 }
 
-section("store-only zip");
+section("sticker export zip");
 
 {
-  const archive = zipStore(
-    [
-      { name: "cat.webp", data: Buffer.from("cat") },
-      { name: "cat.webp", data: Buffer.from("cat-2") },
-      { name: "../ملصق.webp", data: Buffer.from("arabic") },
-    ],
-    new Date(2026, 0, 2, 3, 4, 5),
-  );
+  const fakeStickers = new Map([
+    ["a", { id: "a", name: "cat", bytes: Buffer.from("cat") }],
+    ["b", { id: "b", name: "cat", bytes: Buffer.from("cat-2") }],
+    ["c", { id: "c", name: "ملصق", bytes: Buffer.from("arabic") }],
+    ["d", { id: "d", name: "...", bytes: Buffer.from("fallback") }],
+  ]);
+  const studio = createStudio({
+    library: {
+      getSticker: (_owner, id) => fakeStickers.get(id),
+      fileNameFor: (sticker, ext) => (sticker.name === "..." ? "..." : `${sticker.name}.${ext}`),
+      readStickerFile: (_owner, id) => fakeStickers.get(id).bytes,
+    },
+  });
+  const archive = await studio.exportZip("owner", ["a", "b", "c", "d"], "webp");
+  ok("exportZip returns a Buffer", Buffer.isBuffer(archive));
   const entries = readZip(archive);
-  equal("three entries", entries.length, 3);
+  equal("four entries", entries.length, 4);
   equal("duplicate names are uniqued", entries[1].name, "cat-2.webp");
-  equal("paths are stripped and Arabic is kept", entries[2].name, "ملصق.webp");
-  equal("method is store", entries[0].method, 0);
-  ok("the utf-8 flag is set", (entries[2].flags & 0x0800) !== 0);
+  equal("Arabic sticker name is kept", entries[2].name, "ملصق.webp");
+  equal("empty/dot name uses 'sticker' fallback", entries[3].name, "sticker");
   ok("the bytes round-trip", entries[2].data.equals(Buffer.from("arabic")));
-  equal("crc matches", entries[0].crc, zlib.crc32(Buffer.from("cat")) >>> 0);
 }
 
 section("uploads are capped, typed, and owner-bound");

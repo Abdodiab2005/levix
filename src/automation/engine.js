@@ -549,12 +549,19 @@ export function createReactionAutomation(
             msg: synthetic,
             isGroup,
             accountEpoch: job.accountEpoch,
-            options: { routeMode: mode, senderJid: requester.jid, requester },
+            options: {
+              source: "reaction",
+              signal: job.controller.signal,
+              routeMode: mode,
+              senderJid: requester.jid,
+              requester,
+            },
           },
           job.metadata,
         );
         if (gate.status === "denied" || gate.status === "disabled") fail("REACTION_COMMAND_DENIED");
         if (gate.status === "stale") fail("REACTION_STALE");
+        if (gate.status === "cancelled") fail("REACTION_CANCELLED");
         if (gate.status === "failed") fail(gate.reason || "REACTION_DELIVERY_REFUSED");
         const final = delivery(job);
         if (final.destination !== planned.destination || final.quote !== planned.quote)
@@ -580,12 +587,19 @@ export function createReactionAutomation(
             msg: synthetic,
             isGroup,
             accountEpoch: job.accountEpoch,
-            options: { routeMode: mode, senderJid: requester.jid, requester },
+            options: {
+              source: "reaction",
+              signal: job.controller.signal,
+              routeMode: mode,
+              senderJid: requester.jid,
+              requester,
+            },
           },
           job.metadata,
         );
         if (gate.status === "denied" || gate.status === "disabled") fail("REACTION_COMMAND_DENIED");
         if (gate.status === "stale") fail("REACTION_STALE");
+        if (gate.status === "cancelled") fail("REACTION_CANCELLED");
         if (gate.status === "failed") fail(gate.reason || "REACTION_DELIVERY_REFUSED");
         const final = plannedRoute(job);
         if (final.destination !== planned.destination || final.quote !== planned.quote)
@@ -627,6 +641,7 @@ export function createReactionAutomation(
     if (!result) return "ACTION_FAILED";
     if (result.status === "executed" || result.status === "ready") return "DELIVERED";
     if (result.status === "stale") return "REACTION_STALE";
+    if (result.status === "cancelled") return "REACTION_CANCELLED";
     if (result.status === "failed") return result.reason || "REACTION_COMMAND_FAILED";
     if (result.status === "denied" || result.status === "disabled")
       return "REACTION_COMMAND_DENIED";
@@ -687,6 +702,8 @@ export function createReactionAutomation(
           isGroup: invocation.isGroup,
           accountEpoch: job.accountEpoch,
           options: {
+            source: "reaction",
+            signal: job.controller.signal,
             routeMode: invocation.options?.routeMode,
             senderJid: requester?.jid,
             requester,
@@ -697,6 +714,7 @@ export function createReactionAutomation(
       if (gate.status === "denied" || gate.status === "disabled")
         throw coded("REACTION_COMMAND_DENIED");
       if (gate.status === "stale") throw coded("REACTION_STALE");
+      if (gate.status === "cancelled") throw coded("REACTION_CANCELLED");
       if (gate.status !== "ready") throw coded(gate.reason || "REACTION_DELIVERY_REFUSED");
       const event = job.event;
       const verdict = store.claimDestructiveReaction(

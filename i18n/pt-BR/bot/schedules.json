@@ -18,7 +18,7 @@
   "schedule.wrongFormat": "Formato errado. Use:\n`!schedule \"HH:mm DD-MM-YYYY\" \"sua mensagem\"`",
   "schedule.wrongTime": "Formato de horário errado. Use `HH:mm DD-MM-YYYY` (por exemplo `22:30 07-06-2025`).",
   "schedule.pastDate": "Essa data ou esse horário é inválido ou está no passado. Use `HH:mm DD-MM-YYYY` com uma data futura.",
-  "schedule.full":"Há mensagens agendadas demais ({count}). Apague uma antes de agendar outra.",
+  "schedule.full": "Há mensagens agendadas demais ({count}). Apague uma antes de agendar outra.",
   "schedule.couldNotSchedule": "Não consegui agendar essa mensagem. Confira o horário e tente de novo.",
   "deleteschedule.missingId": "Informe o ID da mensagem agendada a apagar. `!listschedules` mostra os IDs.",
   "deleteschedule.notFound": "⚠️ Nenhuma mensagem agendada tem o ID `{id}`",
@@ -47,5 +47,6 @@
   "recurrence.errorWeekdays": "Selecione pelo menos um dia da semana",
   "recurrence.errorDayOfMonth": "O dia do mês deve estar entre 1 e 31",
   "recurrence.errorEveryHours": "As horas devem ser 1, 2, 3, 4, 6, 8 ou 12",
-  "recurrence.errorInvalid": "Repetição inválida"
+  "recurrence.errorInvalid": "Repetição inválida",
+  "schedule.cannotPost": "Não consigo enviar mensagens para este grupo: só os administradores podem escrever e eu não sou um."
 }

@@ -361,7 +361,7 @@ equal("warn protection does not attempt a kick", kicks, 0);
 
 section("page text drops scripts whatever the end tag looks like");
 {
-  const { stripHtml } = require("./src/utils/textDecode.cjs");
+  const { stripHtml } = require("@leviro/toolkit-text");
   for (const end of ["</script>", "</script >", "</script\n>", "</SCRIPT foo>"])
     ok(`script body removed before ${JSON.stringify(end)}`,
       !stripHtml(`<p>before</p><script>steal()${end}after`).includes("steal"));
@@ -370,7 +370,7 @@ section("page text drops scripts whatever the end tag looks like");
 
 section("page text costs linear time, whatever the page leaves open");
 {
-  const { stripHtml } = require("./src/utils/textDecode.cjs");
+  const { stripHtml } = require("@leviro/toolkit-text");
   // fetch_url reads up to 3 MB. The previous regular expressions rescanned the
   // rest of the page from every unclosed tag: 640 KB of `<script ` took 34 s.
   for (const [name, page] of [

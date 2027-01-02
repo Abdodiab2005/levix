@@ -10,7 +10,7 @@ const { resolveSender, resolveVerifiedSender } = await import(
   "../src/middleware/permissions.middleware.js"
 );
 const { resolveCaller, authorize } = require("./src/services/aiToolAuth.cjs");
-const group = require("./src/commands/group.cjs");
+const { actorFromMessage, rolesOf } = require("./src/capabilities/actors.cjs");
 const moderation = require("./src/utils/moderationAction.cjs");
 const GROUP = "120363075004@g.us";
 const PN = "201234567890@s.whatsapp.net";
@@ -73,7 +73,7 @@ for (const role of ["owner", "admin"]) {
         authorize({ command: "memory", role: "botPrivileged" }, caller).allowed,
         false,
       );
-      const nested = group.senderFor(msg(stranger), sock, metadata);
+      const nested = rolesOf(actorFromMessage(msg(stranger), sock), metadata, { sock });
       equal(`${label}: nested denies owner`, nested.isOwner, false);
       equal(`${label}: nested denies admin`, nested.isBotAdmin, false);
       equal(
@@ -179,7 +179,7 @@ for (const role of ["owner", "admin"]) {
   rosterCache.setCached(GROUP, metadata);
   const sender = resolveSender(msg(lid), metadata, sock);
   ok(`${role}: dispatcher accepts roster pair`, sender.isOwner || sender.isBotAdmin);
-  const nested = group.senderFor(msg(lid), sock, metadata);
+  const nested = rolesOf(actorFromMessage(msg(lid), sock), metadata, { sock });
   ok(`${role}: nested accepts roster pair`, nested.isOwner || nested.isBotAdmin);
   ok(
     `${role}: roster pair protects privileged target`,
@@ -189,9 +189,9 @@ for (const role of ["owner", "admin"]) {
     groupId: GROUP,
     targetCandidates: [MEMBER],
     requesterCandidates: [lid],
-    requesterRule: "nested",
   });
-  ok(`${role}: roster pair admits requester`, kick.kicked);
+  // A bot role is not a WhatsApp group admin.
+  equal(`${role}: a bot role alone cannot kick`, kick.error, "requester-not-admin");
   const caller = await resolveCaller({ msg: msg(lid), sock, groupMetadata: metadata });
   const access = { command: "memory", role: "botPrivileged" };
   ok(`${role}: AI accepts roster pair`, authorize(access, caller).allowed);
