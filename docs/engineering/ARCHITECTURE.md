@@ -229,7 +229,33 @@ logger.debug('Debug info');
 
 **Configuration**: Set via Baileys config or logger initialization
 
+## Capabilities (`src/capabilities/`)
+
+Capabilities share one registry, authorization gate, worker slot, and in-memory
+artifact store (`index.cjs`, `authorize.cjs`, `actors.cjs`, `worker.cjs`,
+`artifacts.cjs`, `errors.cjs`). `invoke()` returns `{ status: "ok", artifact }`
+for single-file handlers and `{ status: "ok", artifacts }` (stored atomically
+via `putArtifacts`) for multi-file handlers.
+
+PDF capabilities (`src/capabilities/pdf.cjs`, `src/capabilities/pdf-worker.cjs`)
+delegate all PDF work to `@leviro/toolkit-pdf` inside the single worker thread
+(bundled as the `pdf-worker.cjs` SEA asset) under `permissionKey: "pdf"` and
+live limits derived from `pdf_merge_max_mb` (`maxFiles: 20`, `maxPages: 1000`,
+per-file/total/output/worker memory caps) and share one in-process busy lock:
+
+- `pdf.merge` — `{ files: Buffer[] }` (2..`maxFiles`) → `merged.pdf` (`artifact`)
+- `pdf.split` — `{ file: Buffer, ranges: string[] }` (1..`maxFiles` 1-based range specs) → `split-1.pdf`..`split-N.pdf` (`artifacts`; cumulative pages ≤ `maxPages`, cumulative bytes ≤ `maxOutputBytes`)
+- `pdf.extract` — `{ file: Buffer, ranges: string }` (1-based range spec) → `extracted.pdf` (`artifact`)
+- `pdf.rotate` — `{ file: Buffer, degrees: number, ranges?: string }` (safe-integer multiple of 90; all pages when `ranges` omitted) → `rotated.pdf` (`artifact`)
+- `pdf.reorder` — `{ file: Buffer, order: number[] }` (1..`maxPages` 1-based page numbers) → `reordered.pdf` (`artifact`)
+
+Only `pdf.merge` is wired to chat (`!pdf`), panel (`/dashboard/api/pdf/*`), and
+AI (`merge_pdfs`) today; `pdf.split`, `pdf.extract`, `pdf.rotate`, and
+`pdf.reorder` are backend-only until exposure is decided.
+
 ## Important Files Reference
+
+- **Capabilities**: `src/capabilities/` (`index.cjs`, `authorize.cjs`, `artifacts.cjs`, `worker.cjs`, `pdf.cjs`, `pdf-worker.cjs`, `pdf-inputs.cjs`)
 
 - **CLI**: `src/cli.js` (`bin/levix.js` is a wrapper)
 - **Startup**: `src/bootstrap/core.js` · `src/bootstrap/panel.js` · `src/bootstrap/events.cjs`

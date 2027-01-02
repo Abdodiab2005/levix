@@ -31,7 +31,7 @@ const check = (definition, ctx, effect) => authorize(definition, ctx, { effect, 
  * @param {string} [definition.entitlement]
  * @param {string[]} [definition.effects]   - names the handler may pass to ctx.effect
  * @param {(params: unknown) => object} definition.parse
- * @param {(ctx: object, input: object) => Promise<{bytes: Buffer, mime: string, name: string}>} definition.handler
+ * @param {(ctx: object, input: object) => Promise<{bytes: Buffer, mime: string, name: string} | Array<{bytes: Buffer, mime: string, name: string}>>} definition.handler
  */
 function register(definition) {
   if (definition.schemaVersion !== 1) throw new Error("unsupported schemaVersion");
@@ -97,7 +97,7 @@ async function preflight(capabilityId, ctx) {
 /**
  * Run a capability for `actor`. Never throws.
  *
- * @returns {Promise<{status: "ok", artifact: string} | {status: string, reason: string}>}
+ * @returns {Promise<{status: "ok", artifact: string} | {status: "ok", artifacts: string[]} | {status: string, reason: string}>}
  */
 async function invoke({ capabilityId, params, source, actor, chat, sock, accountEpoch, signal }) {
   let result;
@@ -120,8 +120,21 @@ async function invoke({ capabilityId, params, source, actor, chat, sock, account
     const output = await definition.handler(ctx, definition.parse(params));
     // The account, the role or the switch may have changed while the job ran.
     check(definition, base, false);
-    const artifact = artifacts.putArtifact({ ...output, capabilityId, actor, chat, accountEpoch });
-    result = { status: "ok", artifact };
+    if (Array.isArray(output)) {
+      const stored = artifacts.putArtifacts(
+        output.map((item) => ({ ...item, capabilityId, actor, chat, accountEpoch })),
+      );
+      result = { status: "ok", artifacts: stored };
+    } else {
+      const artifact = artifacts.putArtifact({
+        ...output,
+        capabilityId,
+        actor,
+        chat,
+        accountEpoch,
+      });
+      result = { status: "ok", artifact };
+    }
   } catch (error) {
     result = signal?.aborted ? { status: "cancelled", reason: "aborted" } : answer(error);
   }

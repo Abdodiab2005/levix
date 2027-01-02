@@ -68,16 +68,16 @@ function sameOwner(left, right) {
 // One sender may only evict its own oldest entries. A panel login may also
 // reclaim chat entries so chat traffic cannot starve the operator, never
 // another panel login. Plan before deleting so a BUSY refusal drops nothing.
-function makeRoom(map, actor, incomingBytes, budgetBytes, maxEntries) {
+function makeRoom(map, actor, incomingBytes, budgetBytes, maxEntries, incomingCount = 1) {
   let total = incomingBytes;
   for (const entry of map.values()) total += entry.bytes?.length || 0;
   let count = map.size;
-  if (total <= budgetBytes && count < maxEntries) return;
+  if (total <= budgetBytes && count + incomingCount <= maxEntries) return;
 
   const victims = [];
   const reclaim = (predicate) => {
     for (const [id, entry] of map) {
-      if (total <= budgetBytes && count < maxEntries) break;
+      if (total <= budgetBytes && count + incomingCount <= maxEntries) break;
       if (!predicate(entry)) continue;
       victims.push(id);
       total -= entry.bytes?.length || 0;
@@ -86,33 +86,54 @@ function makeRoom(map, actor, incomingBytes, budgetBytes, maxEntries) {
   };
 
   reclaim((entry) => sameOwner(entry.actor, actor));
-  if (isPanelActor(actor) && (total > budgetBytes || count >= maxEntries)) {
+  if (isPanelActor(actor) && (total > budgetBytes || count + incomingCount > maxEntries)) {
     reclaim((entry) => !sameOwner(entry.actor, actor) && !isPanelActor(entry.actor));
   }
-  if (total > budgetBytes || count >= maxEntries) throw failure("BUSY");
+  if (total > budgetBytes || count + incomingCount > maxEntries) throw failure("BUSY");
   for (const id of victims) map.delete(id);
 }
 
-function putArtifact({ bytes, mime, name, ...origin }) {
-  const budget = maxBytes();
-  if (bytes.length > budget) throw failure("LIMIT_EXCEEDED");
-  dropExpired(artifacts);
-  makeRoom(artifacts, origin.actor, bytes.length, budget, MAX_ENTRIES);
+function buildArtifact({ bytes, mime, name, ...origin }, now, epoch) {
   const id = `artifact:${randomUUID()}`;
   const digest = createHash("sha256").update(bytes).digest("hex");
   const entry = {
-    accountEpoch: accountEpoch(),
+    accountEpoch: epoch,
     ...origin,
     id,
     bytes,
     mime,
     name,
     digest,
-    expires: Date.now() + TTL_MS,
+    expires: now + TTL_MS,
   };
   if (isPanelActor(origin.actor)) entry.panelPasswordEpoch = panelPasswordEpoch(origin.actor);
-  artifacts.set(id, Object.freeze(entry));
-  return id;
+  return Object.freeze(entry);
+}
+
+function putArtifacts(items) {
+  if (!Array.isArray(items) || items.length === 0) throw failure("INVALID_INPUT");
+  const budget = maxBytes();
+  let totalBytes = 0;
+  for (const item of items) {
+    totalBytes += item.bytes.length;
+    if (totalBytes > budget) throw failure("LIMIT_EXCEEDED");
+  }
+  if (items.length > MAX_ENTRIES) throw failure("LIMIT_EXCEEDED");
+  dropExpired(artifacts);
+  makeRoom(artifacts, items[0].actor, totalBytes, budget, MAX_ENTRIES, items.length);
+  const now = Date.now();
+  const epoch = accountEpoch();
+  const ids = [];
+  for (const item of items) {
+    const entry = buildArtifact(item, now, epoch);
+    artifacts.set(entry.id, entry);
+    ids.push(entry.id);
+  }
+  return ids;
+}
+
+function putArtifact(item) {
+  return putArtifacts([item])[0];
 }
 
 function getArtifact(id) {
@@ -155,6 +176,7 @@ function clear() {
 
 module.exports = {
   putArtifact,
+  putArtifacts,
   getArtifact,
   dropArtifact,
   putApproval,

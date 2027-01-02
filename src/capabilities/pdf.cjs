@@ -1,4 +1,4 @@
-// PDF merge is local and free. Chat, dashboard and AI enter through the same gate.
+// PDF operations are local and free. Chat, dashboard and AI enter through the same gate.
 const sea = require("node:sea");
 const { assetPath } = require("../config/paths.cjs");
 const settings = require("../config/settings.cjs");
@@ -10,6 +10,7 @@ const { failure } = require("./errors.cjs");
 const MiB = 1024 * 1024;
 const MAX_FILES = 20;
 const MAX_PAGES = 1000;
+const MAX_RANGE_CHARS = MAX_PAGES * 16;
 
 function readTotalMb() {
   const mobile = process.env.LEVIX_ANDROID === "1";
@@ -65,30 +66,82 @@ const LIMITS = Object.freeze({
   },
 });
 
-function parse(params) {
+function assertPdfBuffer(file, limits) {
+  if (!Buffer.isBuffer(file)) throw failure("INVALID_INPUT");
+  if (file.length > limits.maxFileBytes) throw failure("LIMIT_EXCEEDED");
+  if (!file.subarray(0, 1024).includes("%PDF-")) throw failure("INVALID_INPUT");
+}
+
+function assertRangeString(value) {
+  if (typeof value !== "string" || !value.trim()) throw failure("INVALID_INPUT");
+  if (value.length > MAX_RANGE_CHARS) throw failure("LIMIT_EXCEEDED");
+  return value;
+}
+
+function parseMerge(params) {
   const limits = getLimits();
   const files = params?.files;
   if (!Array.isArray(files) || files.length < 2) throw failure("INVALID_INPUT");
   if (files.length > limits.maxFiles) throw failure("LIMIT_EXCEEDED");
   let total = 0;
   for (const file of files) {
-    if (!Buffer.isBuffer(file)) throw failure("INVALID_INPUT");
+    assertPdfBuffer(file, limits);
     total += file.length;
-    if (file.length > limits.maxFileBytes || total > limits.maxTotalBytes)
-      throw failure("LIMIT_EXCEEDED");
-    if (!file.subarray(0, 1024).includes("%PDF-")) throw failure("INVALID_INPUT");
+    if (total > limits.maxTotalBytes) throw failure("LIMIT_EXCEEDED");
   }
-  return { files, limits };
+  return { files: [...files], limits };
+}
+
+function parseSplit(params) {
+  const limits = getLimits();
+  const file = params?.file;
+  const ranges = params?.ranges;
+  assertPdfBuffer(file, limits);
+  if (!Array.isArray(ranges) || ranges.length === 0) throw failure("INVALID_INPUT");
+  if (ranges.length > limits.maxFiles) throw failure("LIMIT_EXCEEDED");
+  return { file, ranges: ranges.map(assertRangeString), limits };
+}
+
+function parseExtract(params) {
+  const limits = getLimits();
+  const file = params?.file;
+  assertPdfBuffer(file, limits);
+  const ranges = assertRangeString(params?.ranges);
+  return { file, ranges, limits };
+}
+
+function parseRotate(params) {
+  const limits = getLimits();
+  const file = params?.file;
+  const degrees = params?.degrees;
+  assertPdfBuffer(file, limits);
+  if (typeof degrees !== "number" || !Number.isSafeInteger(degrees) || degrees % 90 !== 0)
+    throw failure("INVALID_INPUT");
+  const ranges = params?.ranges === undefined ? undefined : assertRangeString(params.ranges);
+  return { file, degrees, ranges, limits };
+}
+
+function parseReorder(params) {
+  const limits = getLimits();
+  const file = params?.file;
+  const order = params?.order;
+  assertPdfBuffer(file, limits);
+  if (!Array.isArray(order) || order.length === 0) throw failure("INVALID_INPUT");
+  if (order.length > limits.maxPages) throw failure("LIMIT_EXCEEDED");
+  for (const page of order) {
+    if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1)
+      throw failure("INVALID_INPUT");
+  }
+  return { file, order: [...order], limits };
 }
 
 // Bound retained input buffers as well as running workers. Do not copy a
 // pooled Buffer's entire backing store or detach a caller's selected files.
-let merging = false;
-async function handler({ signal }, { files, limits }) {
-  if (merging) throw failure("BUSY");
-  merging = true;
+let running = false;
+async function runPdfWorker({ signal, limits, data, transfer }) {
+  if (running) throw failure("BUSY");
+  running = true;
   try {
-    const copies = files.map((file) => new Uint8Array(file));
     const engine = sea.isSea()
       ? { source: sea.getAsset("pdf-worker.cjs", "utf8") }
       : { file: assetPath("src", "capabilities", "pdf-worker.cjs") };
@@ -97,41 +150,149 @@ async function handler({ signal }, { files, limits }) {
       maxFileBytes: limits.maxFileBytes,
       maxTotalBytes: limits.maxTotalBytes,
       maxOutputBytes: limits.maxOutputBytes,
+      maxTotalOutputBytes: limits.maxOutputBytes,
       maxPages: limits.maxPages,
     };
-    const result = await runInWorker({
+    return await runInWorker({
       ...engine,
-      data: { files: copies, limits: workerLimits },
-      transfer: copies.map((copy) => copy.buffer),
+      data: { ...data, limits: workerLimits },
+      transfer,
       signal,
       heapMb: limits.workerHeapMb,
       // A crafted file of a few hundred KB can expand to gigabytes.
       growthMb: limits.workerGrowthMb,
     });
-    if (!result?.length || result.length > limits.maxOutputBytes) throw failure("LIMIT_EXCEEDED");
-    return {
-      bytes: Buffer.from(result.buffer, result.byteOffset, result.length),
-      name: "merged.pdf",
-      mime: "application/pdf",
-    };
   } finally {
-    merging = false;
+    running = false;
   }
 }
 
-const capabilityId = "pdf.merge";
-register({ id: capabilityId, permissionKey: "pdf", schemaVersion: 1, parse, handler });
+function toPdfArtifact(bytes, name, limits) {
+  if (!bytes?.length || bytes.length > limits.maxOutputBytes) throw failure("LIMIT_EXCEEDED");
+  return {
+    bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length),
+    name,
+    mime: "application/pdf",
+  };
+}
 
-function checkPdf(ctx) {
+async function runSinglePdf({ signal, limits, op, file, extra, name }) {
+  const copy = new Uint8Array(file);
+  const result = await runPdfWorker({
+    signal,
+    limits,
+    data: { op, file: copy, ...extra },
+    transfer: [copy.buffer],
+  });
+  return toPdfArtifact(result, name, limits);
+}
+
+async function handleMerge({ signal }, { files, limits }) {
+  const copies = files.map((file) => new Uint8Array(file));
+  const result = await runPdfWorker({
+    signal,
+    limits,
+    data: { op: "merge", files: copies },
+    transfer: copies.map((copy) => copy.buffer),
+  });
+  return toPdfArtifact(result, "merged.pdf", limits);
+}
+
+async function handleSplit({ signal }, { file, ranges, limits }) {
+  const copy = new Uint8Array(file);
+  const parts = await runPdfWorker({
+    signal,
+    limits,
+    data: { op: "split", file: copy, ranges },
+    transfer: [copy.buffer],
+  });
+  if (!Array.isArray(parts) || parts.length !== ranges.length) throw failure("LIMIT_EXCEEDED");
+  let totalOut = 0;
+  return parts.map((part, index) => {
+    const artifact = toPdfArtifact(part, `split-${index + 1}.pdf`, limits);
+    totalOut += artifact.bytes.length;
+    if (totalOut > limits.maxOutputBytes) throw failure("LIMIT_EXCEEDED");
+    return artifact;
+  });
+}
+
+function handleExtract({ signal }, { file, ranges, limits }) {
+  return runSinglePdf({
+    signal,
+    limits,
+    op: "extract",
+    file,
+    extra: { ranges },
+    name: "extracted.pdf",
+  });
+}
+
+function handleRotate({ signal }, { file, degrees, ranges, limits }) {
+  return runSinglePdf({
+    signal,
+    limits,
+    op: "rotate",
+    file,
+    extra: { degrees, ranges },
+    name: "rotated.pdf",
+  });
+}
+
+function handleReorder({ signal }, { file, order, limits }) {
+  return runSinglePdf({
+    signal,
+    limits,
+    op: "reorder",
+    file,
+    extra: { order },
+    name: "reordered.pdf",
+  });
+}
+
+const CAPABILITIES = Object.freeze({
+  merge: "pdf.merge",
+  split: "pdf.split",
+  extract: "pdf.extract",
+  rotate: "pdf.rotate",
+  reorder: "pdf.reorder",
+});
+
+for (const [id, parse, handler] of [
+  [CAPABILITIES.merge, parseMerge, handleMerge],
+  [CAPABILITIES.split, parseSplit, handleSplit],
+  [CAPABILITIES.extract, parseExtract, handleExtract],
+  [CAPABILITIES.rotate, parseRotate, handleRotate],
+  [CAPABILITIES.reorder, parseReorder, handleReorder],
+]) {
+  register({ id, permissionKey: "pdf", schemaVersion: 1, parse, handler });
+}
+
+function checkPdf(ctx, capabilityId = CAPABILITIES.merge) {
   return preflight(capabilityId, ctx);
 }
 
-function pdfGuard(ctx) {
+function pdfGuard(ctx, capabilityId = CAPABILITIES.merge) {
   return createGuard(capabilityId, ctx);
 }
 
 function mergePdf({ files, ...ctx }) {
-  return invoke({ ...ctx, capabilityId, params: { files } });
+  return invoke({ ...ctx, capabilityId: CAPABILITIES.merge, params: { files } });
+}
+
+function splitPdf({ file, ranges, ...ctx }) {
+  return invoke({ ...ctx, capabilityId: CAPABILITIES.split, params: { file, ranges } });
+}
+
+function extractPdf({ file, ranges, ...ctx }) {
+  return invoke({ ...ctx, capabilityId: CAPABILITIES.extract, params: { file, ranges } });
+}
+
+function rotatePdf({ file, degrees, ranges, ...ctx }) {
+  return invoke({ ...ctx, capabilityId: CAPABILITIES.rotate, params: { file, degrees, ranges } });
+}
+
+function reorderPdf({ file, order, ...ctx }) {
+  return invoke({ ...ctx, capabilityId: CAPABILITIES.reorder, params: { file, order } });
 }
 
 function sendPdf(ctx) {
@@ -141,4 +302,16 @@ function sendPdf(ctx) {
   });
 }
 
-module.exports = { LIMITS, getLimits, deriveLimits, checkPdf, pdfGuard, mergePdf, sendPdf };
+module.exports = {
+  LIMITS,
+  getLimits,
+  deriveLimits,
+  checkPdf,
+  pdfGuard,
+  mergePdf,
+  splitPdf,
+  extractPdf,
+  rotatePdf,
+  reorderPdf,
+  sendPdf,
+};
