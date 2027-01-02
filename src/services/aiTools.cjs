@@ -114,6 +114,7 @@ async function searchDuckDuckGo(query, limit) {
   const response = await axios.get("https://html.duckduckgo.com/html/", {
     params: { q: query },
     responseType: "arraybuffer",
+    maxContentLength: MAX_FETCH_BYTES,
     timeout: 20000,
     headers: {
       "User-Agent": UA,

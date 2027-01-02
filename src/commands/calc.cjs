@@ -59,7 +59,8 @@ function translateCalcError(error) {
 
 function evaluate(expression) {
   try {
-    return evaluateExpression(String(expression || ""));
+    // An expression is at most 300 characters, so it cannot nest deeper.
+    return evaluateExpression(String(expression || ""), { maxDepth: 300 });
   } catch (error) {
     if (isToolkitError(error)) {
       throw new CalcError(translateCalcError(error));
