@@ -200,6 +200,27 @@ account".
   JSON API: `GET/POST /dashboard/api/auto-delete/rules`,
   `PATCH/DELETE /dashboard/api/auto-delete/rules/:id`,
   `POST .../rules/:id/reset`, `GET/DELETE /dashboard/api/auto-delete/log`.
+- **`!pdf`** (`src/commands/pdf.cjs`, `src/capabilities/pdf-inputs.cjs`,
+  `src/capabilities/pdf.cjs`) — local PDF tools under the single `pdf`
+  permission and enable gate, with reply-router delivery and `createStatus()`
+  progress for single-file ops. Reactions never trigger it, and files stay
+  pinned to the source chat.
+  - Multi-file merge (unchanged): `!pdf add` (reply to or caption each PDF,
+    at least 2 within 10 minutes), `!pdf merge`, `!pdf clear`.
+  - Single-file ops work strictly on the replied-to PDF or the PDF captioned
+    with the command (no listing, picking, or re-reading prior files), accept
+    Arabic-Indic digits in page numbers, and share input download, size/page
+    limits (`pdf_merge_max_mb`), delivery guards, and error mapping:
+    - `!pdf split <ranges...>` — splits into up to `pdf_split_max_files` parts
+      (default 5, range 1–20); `pdf_split_delivery` chooses `files` (default)
+      or `zip` (`split.zip` via `createStoreZip`). Ranges are space-separated
+      or `|`-separated.
+    - `!pdf extract <ranges>` — extracts selected 1-based pages/ranges into
+      `extracted.pdf`.
+    - `!pdf rotate <90|180|270> [ranges]` — rotates all pages or selected
+      ranges into `rotated.pdf`.
+    - `!pdf reorder <pages>` — reorders every page of the PDF exactly once
+      into `reordered.pdf` (dropping pages uses `extract`).
 - **`!translate`** (`src/commands/translate.cjs`, aliases `tr`, `ترجم`, `ترجمة`)
   — Arabic ↔ English by default, or into a chosen language. AI (default, the
   active provider) or Google Translate (`!translate google`). Options:

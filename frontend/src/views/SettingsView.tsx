@@ -552,6 +552,8 @@ export const SettingsView: React.FC = () => {
   const maxFetch = useSavedValue(Number(settings["max_fetch_bytes"] || 524288));
   const stickerLimit = useSavedValue(Number(settings["sticker_library_limit"] || 1000));
   const pdfMergeMaxMb = useSavedValue(Number(settings.pdf_merge_max_mb || pdfLimitMeta.default));
+  const pdfSplitMaxFiles = useSavedValue(Number(settings.pdf_split_max_files || 5));
+  const pdfSplitDelivery = useSavedValue(String(settings.pdf_split_delivery || "files"));
   const autoDeleteKeep = useSavedValue(Number(settings["auto_delete_keep_days"] || 30));
   const delayForm = useDirtyForm({
     min: Number(settings["bot_min_delay_ms"] ?? 400),
@@ -1405,6 +1407,54 @@ export const SettingsView: React.FC = () => {
                 value={pdfMergeMaxMb.value}
                 onChange={(e) => pdfMergeMaxMb.setValue(Number(e.target.value))}
               />
+            </SaveField>
+
+            <SaveField
+              label={t("pdfSplitMaxFiles")}
+              htmlFor="pdf-split-max-files"
+              description={t("pdfSplitMaxFilesDesc")}
+              dirty={pdfSplitMaxFiles.dirty}
+              saving={pdfSplitMaxFiles.status === "saving"}
+              justSaved={pdfSplitMaxFiles.status === "saved"}
+              error={pdfSplitMaxFiles.error}
+              onSave={() =>
+                pdfSplitMaxFiles.save((next) => persistSetting("pdf_split_max_files", next))
+              }
+              onRevert={pdfSplitMaxFiles.revert}
+              {...labels.field}
+            >
+              <Input
+                id="pdf-split-max-files"
+                type="number"
+                min={1}
+                max={20}
+                value={pdfSplitMaxFiles.value}
+                onChange={(e) => pdfSplitMaxFiles.setValue(Number(e.target.value))}
+              />
+            </SaveField>
+
+            <SaveField
+              label={t("pdfSplitDelivery")}
+              htmlFor="pdf-split-delivery"
+              description={t("pdfSplitDeliveryDesc")}
+              dirty={pdfSplitDelivery.dirty}
+              saving={pdfSplitDelivery.status === "saving"}
+              justSaved={pdfSplitDelivery.status === "saved"}
+              error={pdfSplitDelivery.error}
+              onSave={() =>
+                pdfSplitDelivery.save((next) => persistSetting("pdf_split_delivery", next))
+              }
+              onRevert={pdfSplitDelivery.revert}
+              {...labels.field}
+            >
+              <Select
+                id="pdf-split-delivery"
+                value={pdfSplitDelivery.value}
+                onChange={(e) => pdfSplitDelivery.setValue(e.target.value)}
+              >
+                <option value="files">{t("pdfSplitDeliveryFiles")}</option>
+                <option value="zip">{t("pdfSplitDeliveryZip")}</option>
+              </Select>
             </SaveField>
 
             <SaveField
