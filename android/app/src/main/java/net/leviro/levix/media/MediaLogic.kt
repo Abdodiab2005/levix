@@ -1,5 +1,10 @@
 package net.leviro.levix.media
 
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -11,6 +16,22 @@ enum class MediaSource { WHATSAPP, WHATSAPP_BUSINESS, LEVIX_SAVED }
 enum class MediaScope { STATUSES, ALL }
 enum class MediaFilter { ALL, TODAY, YESTERDAY, THIS_WEEK, LARGE, SAVED, FAVORITES }
 enum class MediaSort { NEWEST, OLDEST, LARGEST, SMALLEST }
+
+/** What started a Media Hub refresh. Only explicit rescans or grants walk the full SAF tree. */
+enum class ScanTrigger {
+    OPEN,
+    VIEW_CHANGE,
+    PULL_TO_REFRESH,
+    MEDIA_STORE_CHANGE,
+    REFRESH_BUTTON,
+    GRANT_RESULT,
+}
+
+/** Persisted result of the last completed full SAF walk, storing only list fields. */
+data class SavedFullScan(
+    val grants: Set<String>,
+    val items: List<MediaItem>,
+)
 
 data class MediaItem(
     val id: String,
@@ -35,6 +56,22 @@ object MediaLogic {
     private val FOLDERS = listOf(
         "images", "video", "audio", "voice notes", "animated gifs", "stickers", "documents",
     )
+    private val VISUAL_TYPES = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.STICKER)
+    private val THREE_COLUMN_CATEGORIES = setOf("Statuses", "Images", "Videos", "Stickers")
+    private val MIXED_CATEGORIES = setOf("All", "Saved")
+
+    /**
+     * Grid column count for Media Hub. Every view is a grid: 3 columns for
+     * visual categories (and non-empty All/Saved lists containing only visual
+     * items), 2 columns for audio, voice notes, documents and mixed lists.
+     */
+    fun gridSpan(category: String, items: List<MediaItem>): Int = when {
+        category in THREE_COLUMN_CATEGORIES -> 3
+        category in MIXED_CATEGORIES &&
+            items.isNotEmpty() &&
+            items.all { it.mediaType in VISUAL_TYPES } -> 3
+        else -> 2
+    }
 
     fun source(path: String): MediaSource? {
         val normalized = path.lowercase(Locale.ROOT).replace('\\', '/')
@@ -98,6 +135,180 @@ object MediaLogic {
     /** Documents need the tree even inside the STATUSES segment. */
     fun needsFullWalk(scope: MediaScope, category: String): Boolean =
         scope == MediaScope.ALL || category == "Documents"
+
+    /**
+     * Only the Refresh button and a folder/permission grant result may walk the
+     * full SAF tree, and only when the current view needs one. Opening the
+     * screen, changing tab/scope/category, pull-to-refresh and MediaStore
+     * updates never start a full walk.
+     */
+    fun shouldFullWalk(trigger: ScanTrigger, scope: MediaScope, category: String): Boolean =
+        needsFullWalk(scope, category) &&
+            (trigger == ScanTrigger.REFRESH_BUTTON || trigger == ScanTrigger.GRANT_RESULT)
+
+    /**
+     * True when the current view relies on a full SAF scan, a folder grant is
+     * active (not revoked), and no completed full scan is loaded yet.
+     */
+    fun needsFullScanPrompt(
+        scope: MediaScope,
+        category: String,
+        hasFullScan: Boolean,
+        hasGrantedTree: Boolean,
+        hasRevokedTree: Boolean,
+        loading: Boolean,
+    ): Boolean = !loading &&
+        !hasFullScan &&
+        hasGrantedTree &&
+        !hasRevokedTree &&
+        needsFullWalk(scope, category)
+
+    const val SCAN_CACHE_VERSION = 1
+    const val MAX_SCAN_CACHE_ITEMS = 20_000
+    const val MAX_SCAN_CACHE_BYTES = 4 * 1024 * 1024
+
+    /**
+     * A saved full scan stays valid only while the active folder grants still
+     * match the grants that produced it. Removing a grant invalidates it.
+     */
+    fun isScanCacheValid(cachedGrants: Set<String>, activeGrants: Set<String>): Boolean =
+        cachedGrants.isNotEmpty() && cachedGrants == activeGrants
+
+    /**
+     * Encodes a completed full scan as bounded UTF-8 JSON storing only the
+     * metadata fields the list needs (no file content) plus its tree grant URIs.
+     * When over [maxItems] or [maxBytes], keeps the newest items that fit.
+     */
+    fun encodeScanCache(
+        scan: SavedFullScan,
+        maxItems: Int = MAX_SCAN_CACHE_ITEMS,
+        maxBytes: Int = MAX_SCAN_CACHE_BYTES,
+    ): ByteArray? {
+        if (maxItems < 0 || maxBytes <= 0) return null
+        val grants = scan.grants.filter { it.isNotBlank() }.sorted()
+        val header = buildString {
+            append("{\"v\":")
+            append(SCAN_CACHE_VERSION)
+            append(",\"grants\":")
+            append(JSONArray(grants).toString())
+            append(",\"items\":[")
+        }
+        val footer = "]}"
+        val headerBytes = header.toByteArray(Charsets.UTF_8)
+        val footerBytes = footer.toByteArray(Charsets.UTF_8)
+        if (headerBytes.size + footerBytes.size > maxBytes) return null
+
+        val ordered = scan.items.sortedWith(
+            compareByDescending<MediaItem> {
+                it.dateModified.takeIf { date -> date > 0 } ?: it.dateAdded
+            }.thenBy { it.id },
+        )
+        val out = StringBuilder(minOf(maxBytes, 64 * 1024))
+        out.append(header)
+        var used = headerBytes.size + footerBytes.size
+        var count = 0
+        for (item in ordered) {
+            if (count >= maxItems) break
+            val encoded = JSONObject()
+                .put("id", item.id)
+                .put("uri", item.uri)
+                .put("name", item.displayName)
+                .put("mime", item.mimeType)
+                .put("type", item.mediaType.name)
+                .put("size", item.size)
+                .put("added", item.dateAdded)
+                .put("mod", item.dateModified)
+                .put("dur", item.duration)
+                .put("src", item.source.name)
+                .put("path", item.relativePath)
+                .put("status", item.isStatus)
+                .put("saved", item.isSaved)
+                .toString()
+            val extra = encoded.toByteArray(Charsets.UTF_8).size + if (count > 0) 1 else 0
+            if (used + extra > maxBytes) break
+            if (count > 0) out.append(',')
+            out.append(encoded)
+            used += extra
+            count++
+        }
+        out.append(footer)
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Parses a persisted full scan, returning null when the payload is corrupt,
+     * oversized, has an unknown version, or contains malformed entries.
+     */
+    fun decodeScanCache(
+        raw: ByteArray,
+        maxItems: Int = MAX_SCAN_CACHE_ITEMS,
+        maxBytes: Int = MAX_SCAN_CACHE_BYTES,
+    ): SavedFullScan? {
+        if (raw.isEmpty() || raw.size > maxBytes || maxItems < 0) return null
+        return try {
+            val root = JSONObject(String(raw, Charsets.UTF_8))
+            if (jsonLong(root, "v") != SCAN_CACHE_VERSION.toLong()) return null
+
+            val grantsArray = root.opt("grants") as? JSONArray ?: return null
+            val grants = LinkedHashSet<String>(grantsArray.length())
+            for (i in 0 until grantsArray.length()) {
+                val uri = grantsArray.opt(i) as? String ?: return null
+                if (uri.isBlank()) return null
+                grants.add(uri)
+            }
+
+            val itemsArray = root.opt("items") as? JSONArray ?: return null
+            if (itemsArray.length() > maxItems) return null
+            val items = ArrayList<MediaItem>(itemsArray.length())
+            for (i in 0 until itemsArray.length()) {
+                val entry = itemsArray.opt(i) as? JSONObject ?: return null
+                val id = jsonString(entry, "id")?.takeIf { it.isNotBlank() } ?: return null
+                val uri = jsonString(entry, "uri")?.takeIf { it.isNotBlank() } ?: return null
+                val name = jsonString(entry, "name") ?: return null
+                val mime = jsonString(entry, "mime") ?: return null
+                val typeName = jsonString(entry, "type") ?: return null
+                val mediaType = MediaType.entries.firstOrNull { it.name == typeName } ?: return null
+                val size = jsonLong(entry, "size")?.takeIf { it >= 0 } ?: return null
+                val added = jsonLong(entry, "added") ?: return null
+                val mod = jsonLong(entry, "mod") ?: return null
+                val dur = jsonLong(entry, "dur")?.takeIf { it >= 0 } ?: return null
+                val srcName = jsonString(entry, "src") ?: return null
+                val source = MediaSource.entries.firstOrNull { it.name == srcName } ?: return null
+                val path = jsonString(entry, "path") ?: return null
+                val isStatus = entry.opt("status") as? Boolean ?: return null
+                val isSaved = entry.opt("saved") as? Boolean ?: return null
+                items.add(
+                    MediaItem(
+                        id = id,
+                        uri = uri,
+                        displayName = name,
+                        mimeType = mime,
+                        mediaType = mediaType,
+                        size = size,
+                        dateAdded = added,
+                        dateModified = mod,
+                        duration = dur,
+                        source = source,
+                        relativePath = path,
+                        isStatus = isStatus,
+                        isSaved = isSaved,
+                        isFavorite = false,
+                    ),
+                )
+            }
+            SavedFullScan(grants = grants, items = items)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun jsonString(obj: JSONObject, key: String): String? = obj.opt(key) as? String
+
+    private fun jsonLong(obj: JSONObject, key: String): Long? = when (val value = obj.opt(key)) {
+        is Long -> value
+        is Int -> value.toLong()
+        else -> null
+    }
 
     /** Stable order that visits ".Statuses" (and anything under it) first. */
     fun <T> statusFirst(entries: List<T>, pathOf: (T) -> String): List<T> =
@@ -341,5 +552,73 @@ class SelectionState {
 
     fun prune(items: List<MediaItem>) {
         ids.retainAll(items.mapTo(hashSetOf()) { it.id })
+    }
+}
+
+/**
+ * App-private file store for the last completed full SAF scan. Writes
+ * atomically via a sibling temp file, enforces [maxBytes]/[maxItems], and
+ * ignores missing or corrupt files.
+ */
+class ScanCacheStore(
+    private val file: File,
+    private val maxItems: Int = MediaLogic.MAX_SCAN_CACHE_ITEMS,
+    private val maxBytes: Int = MediaLogic.MAX_SCAN_CACHE_BYTES,
+) {
+    @Synchronized
+    fun load(): SavedFullScan? {
+        if (!file.isFile) return null
+        val length = file.length()
+        if (length <= 0L || length > maxBytes.toLong()) return null
+        return try {
+            MediaLogic.decodeScanCache(file.readBytes(), maxItems = maxItems, maxBytes = maxBytes)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Synchronized
+    fun save(scan: SavedFullScan): Boolean {
+        val bytes = MediaLogic.encodeScanCache(scan, maxItems = maxItems, maxBytes = maxBytes)
+            ?: return false
+        val parent = file.parentFile ?: return false
+        val temp = File(parent, "${file.name}.tmp")
+        return try {
+            if (!parent.exists() && !parent.mkdirs()) return false
+            FileOutputStream(temp).use { out ->
+                out.write(bytes)
+                out.flush()
+                try {
+                    out.fd.sync()
+                } catch (_: IOException) {
+                    // Atomic rename still protects against partial writes if fsync is unsupported.
+                }
+            }
+            if (temp.renameTo(file)) {
+                true
+            } else {
+                temp.delete()
+                false
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+    @Synchronized
+    fun clear() {
+        try {
+            if (file.exists()) file.delete()
+        } catch (_: Exception) {
+            // Best-effort cleanup.
+        }
+        try {
+            val parent = file.parentFile ?: return
+            val temp = File(parent, "${file.name}.tmp")
+            if (temp.exists()) temp.delete()
+        } catch (_: Exception) {
+            // Best-effort cleanup.
+        }
     }
 }

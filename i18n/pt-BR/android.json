@@ -183,6 +183,7 @@
   "media_wrong_folder": "Escolha uma pasta WhatsApp Media ou .Statuses.",
   "media_not_installed": "O WhatsApp não está instalado ou não há mídia disponível.",
   "media_empty": "Nenhuma mídia encontrada aqui. Puxe para baixo para atualizar.",
+  "media_scan_needed": "Nenhuma verificação de pastas salva ainda. Toque em Atualizar para verificar as mídias do WhatsApp.",
   "media_refresh": "Atualizar",
   "media_refreshing": "Atualizando…",
   "media_loading": "Carregando mídias…",

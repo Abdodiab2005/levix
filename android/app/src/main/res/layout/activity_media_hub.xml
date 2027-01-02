@@ -35,6 +35,12 @@
             android:text="@string/media_hub_title" />
 
         <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/mediaRefresh"
+            style="@style/Widget.Levix.MediaIconButton"
+            android:contentDescription="@string/media_refresh"
+            android:src="@drawable/ic_media_refresh" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/mediaSort"
             style="@style/Widget.Levix.MediaIconButton"
             android:contentDescription="@string/media_sort"

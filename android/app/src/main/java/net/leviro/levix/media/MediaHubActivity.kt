@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -78,9 +79,10 @@ class MediaHubActivity : AppCompatActivity() {
 
     private val permissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
+    ) { grants ->
         render()
-        model.refresh(repo, scope, category, force = true)
+        val trigger = if (grants.values.any { it }) ScanTrigger.GRANT_RESULT else ScanTrigger.OPEN
+        model.refresh(repo, scope, category, trigger)
     }
 
     private val treePicker = registerForActivityResult(
@@ -108,7 +110,7 @@ class MediaHubActivity : AppCompatActivity() {
             contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             val source = if (business) MediaSource.WHATSAPP_BUSINESS else MediaSource.WHATSAPP
             repo.rememberTree(source, tree)
-            model.refresh(repo, scope, category, force = true)
+            model.refresh(repo, scope, category, ScanTrigger.GRANT_RESULT)
         } catch (_: Exception) {
             toast(R.string.media_access_removed)
         }
@@ -132,7 +134,8 @@ class MediaHubActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left + dp(16), bars.top, bars.right + dp(16), maxOf(bars.bottom, ime.bottom))
+            val gutter = resources.getDimensionPixelSize(R.dimen.screen_gutter)
+            view.setPadding(bars.left + gutter, bars.top, bars.right + gutter, maxOf(bars.bottom, ime.bottom))
             insets
         }
         repo = MediaRepository(this)
@@ -149,10 +152,11 @@ class MediaHubActivity : AppCompatActivity() {
             resolver = contentResolver,
             scope = lifecycleScope,
             selection = model.selection,
-            spanCount = { (gallery.layoutManager as? GridLayoutManager)?.spanCount ?: 1 },
             onTap = ::onItem,
             onLongPress = { toggleSelection(it.id) },
         )
+        gallery.layoutManager = GridLayoutManager(this, MediaLogic.gridSpan(category, emptyList()))
+        gallery.addItemDecoration(GridSpacingDecoration(resources.getDimensionPixelSize(R.dimen.space_2)))
         gallery.adapter = adapter
         bindControls()
         render()
@@ -161,6 +165,10 @@ class MediaHubActivity : AppCompatActivity() {
 
     private fun bindControls() {
         findViewById<View>(R.id.mediaBack).setOnClickListener { finish() }
+        findViewById<View>(R.id.mediaRefresh).apply {
+            tooltipText = getString(R.string.media_refresh)
+            setOnClickListener { manualRefresh() }
+        }
         findViewById<View>(R.id.mediaInsights).setOnClickListener { showInsights() }
         val scopes = findViewById<TabLayout>(R.id.mediaScope)
         scopes.addTab(scopes.newTab().setText(R.string.media_scope_statuses))
@@ -282,7 +290,7 @@ class MediaHubActivity : AppCompatActivity() {
                     MotionEvent.ACTION_DOWN -> touchY = event.y
                     MotionEvent.ACTION_UP -> {
                         if (!rv.canScrollVertically(-1) && event.y - touchY > dp(90)) {
-                            model.refresh(repo, scope, category, force = true)
+                            model.refresh(repo, scope, category, ScanTrigger.PULL_TO_REFRESH)
                             toast(R.string.media_refreshing)
                         }
                     }
@@ -294,8 +302,15 @@ class MediaHubActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.items.collect { render() } }
                 launch { model.loading.collect { render() } }
+                launch { model.hasFullScan.collect { render() } }
+                launch { model.grants.collect { render() } }
             }
         }
+    }
+
+    private fun manualRefresh() {
+        model.refresh(repo, scope, category, ScanTrigger.REFRESH_BUTTON)
+        toast(R.string.media_refreshing)
     }
 
     override fun onStart() {
@@ -434,12 +449,14 @@ class MediaHubActivity : AppCompatActivity() {
         shown = MediaLogic.visible(
             all, category, scope, source, filter, sort, query, Instant.now(), ZoneId.systemDefault(),
         )
-        val visualOnly = shown.all { it.mediaType in setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.STICKER) }
-        val grid = category in setOf("Statuses", "Images", "Videos", "Stickers") ||
-            category in setOf("All", "Saved") && visualOnly
-        val span = if (grid) 3 else 1
-        if ((gallery.layoutManager as? GridLayoutManager)?.spanCount != span) {
+        val span = MediaLogic.gridSpan(category, shown)
+        val layoutManager = gallery.layoutManager as? GridLayoutManager
+        if (layoutManager == null) {
             gallery.layoutManager = GridLayoutManager(this, span)
+        } else if (layoutManager.spanCount != span) {
+            layoutManager.spanCount = span
+            gallery.recycledViewPool.clear()
+            gallery.invalidateItemDecorations()
         }
         adapter.submitList(shown)
         val count = resources.getQuantityString(R.plurals.media_count, shown.size, shown.size)
@@ -462,6 +479,9 @@ class MediaHubActivity : AppCompatActivity() {
     private fun showBanner(all: List<MediaItem>) {
         banner.visibility = View.VISIBLE
         bannerOther.visibility = View.GONE
+        val grants = model.grants.value
+        val hasGrantedTree = grants.hasGrant(source)
+        val hasRevokedTree = grants.hasRevoked(source)
         when {
             access() == "denied" &&
                 (category != "Audio" && category != "Voice notes" || !hasAnyAccess()) -> {
@@ -487,6 +507,23 @@ class MediaHubActivity : AppCompatActivity() {
                 bannerOther.setText(R.string.media_settings)
                 bannerOther.setOnClickListener { settings() }
             }
+            hasRevokedTree -> {
+                bannerText.setText(R.string.media_access_removed)
+                bannerAction.setText(R.string.media_enable_status)
+                bannerAction.setOnClickListener { tree() }
+            }
+            MediaLogic.needsFullScanPrompt(
+                scope = scope,
+                category = category,
+                hasFullScan = model.hasFullScan.value,
+                hasGrantedTree = hasGrantedTree,
+                hasRevokedTree = hasRevokedTree,
+                loading = model.loading.value,
+            ) -> {
+                bannerText.setText(R.string.media_scan_needed)
+                bannerAction.setText(R.string.media_refresh)
+                bannerAction.setOnClickListener { manualRefresh() }
+            }
             category == "Statuses" || category == "Documents" || scope == MediaScope.STATUSES ->
                 showStatusBanner(all)
             shown.isEmpty() && !model.loading.value -> {
@@ -498,19 +535,14 @@ class MediaHubActivity : AppCompatActivity() {
                     },
                 )
                 bannerAction.setText(R.string.media_refresh)
-                bannerAction.setOnClickListener { model.refresh(repo, scope, category, force = true) }
+                bannerAction.setOnClickListener { manualRefresh() }
             }
             else -> banner.visibility = View.GONE
         }
     }
 
     private fun showStatusBanner(all: List<MediaItem>) {
-        val targetSources = if (source == null) {
-            listOf(MediaSource.WHATSAPP, MediaSource.WHATSAPP_BUSINESS)
-        } else {
-            listOf(source!!)
-        }
-        val revoked = targetSources.any { it in repo.brokenTrees }
+        val revoked = model.grants.value.hasRevoked(source)
         val wantsStatuses = category == "Statuses" || scope == MediaScope.STATUSES
         val missing = !model.loading.value && all.none { item ->
             (source == null || item.source == source) &&
@@ -829,6 +861,30 @@ class MediaHubActivity : AppCompatActivity() {
     })
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private class GridSpacingDecoration(private val spacing: Int) : RecyclerView.ItemDecoration() {
+        override fun getItemOffsets(
+            outRect: Rect,
+            view: View,
+            parent: RecyclerView,
+            state: RecyclerView.State,
+        ) {
+            val spanCount = (parent.layoutManager as? GridLayoutManager)?.spanCount ?: return
+            if (spanCount <= 1) return
+            val position = parent.getChildAdapterPosition(view)
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: parent.getChildLayoutPosition(view)
+            if (position == RecyclerView.NO_POSITION) return
+            val column = position % spanCount
+            val start = column * spacing / spanCount
+            val end = spacing - (column + 1) * spacing / spanCount
+            val rtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            outRect.left = if (rtl) end else start
+            outRect.right = if (rtl) start else end
+            outRect.top = if (position >= spanCount) spacing else 0
+            outRect.bottom = 0
+        }
+    }
 
     private companion object {
         val CATEGORY_KEYS = listOf(

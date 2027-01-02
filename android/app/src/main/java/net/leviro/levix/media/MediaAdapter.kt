@@ -2,12 +2,15 @@ package net.leviro.levix.media
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Outline
 import android.os.Build
 import android.text.TextUtils
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -28,19 +31,17 @@ class MediaAdapter(
     resolver: ContentResolver,
     private val scope: CoroutineScope,
     private val selection: SelectionState,
-    private val spanCount: () -> Int,
     private val onTap: (MediaItem) -> Unit,
     private val onLongPress: (MediaItem) -> Unit,
 ) : ListAdapter<MediaItem, MediaAdapter.Holder>(DIFF) {
     private val loader = MediaThumbnails(context, resolver)
+    private val strokeInset = context.resources.getDimensionPixelSize(R.dimen.stroke_focus)
 
     init {
         setHasStableIds(true)
     }
 
     override fun getItemId(position: Int): Long = getItem(position).id.hashCode().toLong()
-
-    override fun getItemViewType(position: Int): Int = if (spanCount() == 3) 1 else 0
 
     fun notifySelectionChanged(id: String) {
         val position = currentList.indexOfFirst { it.id == id }
@@ -61,22 +62,41 @@ class MediaAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        val visual = viewType == 1
+        val res = parent.context.resources
+        val cornerRadius = res.getDimensionPixelSize(R.dimen.radius_control)
+        val space1 = res.getDimensionPixelSize(R.dimen.space_1)
+        val space2 = res.getDimensionPixelSize(R.dimen.space_2)
         val root = LinearLayout(parent.context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_card_media)
             // Keep the thumbnail inside the card's widest (selected) stroke.
             // Without this inset it paints over the border around the image.
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(strokeInset, strokeInset, strokeInset, strokeInset)
             clipToOutline = true
             isClickable = true
             isFocusable = true
         }
         val frame = FrameLayout(parent.context).apply {
-            if (!visual) setBackgroundColor(ContextCompat.getColor(context, R.color.levix_panel_raised))
+            setBackgroundColor(ContextCompat.getColor(context, R.color.levix_panel_raised))
+            // Match the card's corner radius on the top corners so the preview
+            // stays strictly inside the rounded selection stroke with a flat
+            // bottom edge meeting the label.
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width <= 0 || view.height <= 0) return
+                    outline.setRoundRect(
+                        0,
+                        0,
+                        view.width,
+                        view.height + cornerRadius,
+                        cornerRadius.toFloat(),
+                    )
+                }
+            }
+            clipToOutline = true
         }
         val picture = ImageView(parent.context).apply {
-            scaleType = if (visual) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER
+            scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = context.getString(R.string.media_preview)
         }
         val badge = ImageView(parent.context).apply {
@@ -89,20 +109,21 @@ class MediaAdapter(
         }
         val label = TextView(parent.context).apply {
             setTextColor(ContextCompat.getColor(context, R.color.levix_text))
-            textSize = 12f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.home_caption))
+            minLines = 2
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            if (visual) minHeight = dp(44)
-            setPadding(dp(8), dp(6), dp(8), dp(8))
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPaddingRelative(space2, space1, space2, space2)
         }
         frame.addView(
             picture,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         frame.addView(badge, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
-            setMargins(dp(6), dp(6), dp(6), dp(6))
+            setMargins(space2, space2, space2, space2)
         })
-        root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (visual) 115 else 64)))
+        root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(112)))
         root.addView(
             label,
             LinearLayout.LayoutParams(
@@ -113,9 +134,7 @@ class MediaAdapter(
         root.layoutParams = RecyclerView.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            setMargins(dp(4), dp(4), dp(4), dp(4))
-        }
+        )
         return Holder(root, picture, badge, label)
     }
 
@@ -134,6 +153,7 @@ class MediaAdapter(
         bindSelection(holder, item)
 
         val visual = item.mediaType in VISUAL_TYPES
+        holder.picture.scaleType = if (visual) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER
         val cached = if (visual) loader.thumbnail(item.id) else null
         if (cached != null) holder.picture.setImageBitmap(cached)
         if (!visual) {
@@ -155,8 +175,10 @@ class MediaAdapter(
             if (visual) {
                 val bitmap = loaded.thumbnail
                 if (bitmap != null) {
+                    holder.picture.scaleType = ImageView.ScaleType.CENTER_CROP
                     holder.picture.setImageBitmap(bitmap)
                 } else {
+                    holder.picture.scaleType = ImageView.ScaleType.CENTER
                     holder.picture.setImageResource(android.R.drawable.ic_dialog_alert)
                 }
             }
@@ -197,6 +219,7 @@ class MediaAdapter(
         holder.root.setBackgroundResource(
             if (selected) R.drawable.bg_card_media_selected else R.drawable.bg_card_media,
         )
+        holder.root.setPadding(strokeInset, strokeInset, strokeInset, strokeInset)
         holder.badge.visibility = if (selected) View.VISIBLE else View.GONE
         val date = DateFormat.format(
             "yyyy-MM-dd HH:mm",
@@ -211,6 +234,7 @@ class MediaAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         holder.job?.cancel()
+        holder.job = null
         holder.picture.tag = null
         holder.picture.setImageDrawable(null)
         super.onViewRecycled(holder)

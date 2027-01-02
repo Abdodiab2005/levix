@@ -185,6 +185,7 @@
     <string name="media_wrong_folder">اختر مجلد وسائط واتساب أو مجلد .Statuses.</string>
     <string name="media_not_installed">واتساب غير مثبت أو لا توجد وسائط.</string>
     <string name="media_empty">لا توجد وسائط هنا. اسحب للأسفل للتحديث.</string>
+    <string name="media_scan_needed">لم يُحفظ فحص للمجلدات بعد. اضغط على تحديث لفحص وسائط واتساب.</string>
     <string name="media_refresh">تحديث</string>
     <string name="media_refreshing">جارٍ التحديث…</string>
     <string name="media_loading">جارٍ تحميل الوسائط…</string>

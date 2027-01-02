@@ -24,16 +24,16 @@
     "sha256": "a31e15af23912ccfc51b5d54847660f6ce53ad88e3c17d095aaadb51507be5ee"
   },
   "pt-BR/android": {
-    "status": "reviewed",
-    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified",
-    "date": "2026-11-02",
-    "sha256": "88a812eb17d27488a50b7799c9c21ef0e6d0a0f4466d05f2880260315044ce4f"
+    "status": "draft",
+    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed",
+    "date": "2027-01-02",
+    "sha256": "894765c4f7229f5dc9fbbcb88c6e97d50569609684bf70ea969620cb8ac0248e"
   },
   "es-419/android": {
-    "status": "reviewed",
-    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified",
-    "date": "2026-11-02",
-    "sha256": "1d392cbcbdfe2ceafd3664155532322059526f306f8d65c110dd9f53ed447d14"
+    "status": "draft",
+    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed",
+    "date": "2027-01-02",
+    "sha256": "b077c6e9be49e3b8296f2728c3ecd6bcc81f59c69c8dda7b5ab0b00e4ed04b92"
   },
   "pt-BR/commands": {
     "status": "draft",
