@@ -9,6 +9,7 @@ const { ensureDataDir } = require("./src/config/paths.cjs");
 const storage = require("./src/utils/storage.cjs");
 const { detectLang, withLang, t } = require("./src/utils/i18n.cjs");
 const normalizeJid = require("./src/utils/normalizeJid.cjs");
+const { STATUS_JID, buildStatusPost, resolveAudience } = require("./src/messaging/statusPost.cjs");
 
 // الجدولة كانت في config/schedule.json: الداشبورد مش شايفاه، وكراش وسط
 // الكتابة كان ممكن يقصّه. دلوقتي جدول في نفس قاعدة البيانات زي أي حاجة تانية.
@@ -256,6 +257,25 @@ function buildScheduledPayloads(job) {
   }
 }
 
+/**
+ * Post a status job. The audience is read now, which takes seconds, so the
+ * account is checked again right before the relay.
+ */
+async function deliverStatus(sock, job, stale) {
+  const statusJidList = await resolveAudience(job.media?.audience, sock);
+  const { content, options } = buildStatusPost(job, fs.readFileSync(scheduleMediaPath(job.id)));
+  await sock.sendMessage(STATUS_JID, content, {
+    ...options,
+    statusJidList,
+    deliveryGuard: {
+      refresh: async () => {},
+      assert() {
+        if (stale()) throw new Error("STALE_DELIVERY");
+      },
+    },
+  });
+}
+
 async function deliverScheduledJob(job) {
   const generation = scheduleGeneration;
   // Captured once: every payload of this attempt goes through the same socket,
@@ -268,10 +288,19 @@ async function deliverScheduledJob(job) {
 
   deliveriesInFlight.set(job.id, generation);
   const runAt = Date.now();
+  const epoch = storage.accountEpoch();
+  const stale = () => staleDelivery(job.id, generation) || storage.accountEpoch() !== epoch;
 
   try {
-    if (staleDelivery(job.id, generation)) return { ok: false, reason: "stale", skipped: true };
+    if (stale()) return { ok: false, reason: "stale", skipped: true };
     if (!sock) throw new Error("No live WhatsApp connection");
+    if (job.targetJid === STATUS_JID) {
+      await deliverStatus(sock, job, stale);
+      if (stale()) return { ok: false, reason: "stale", skipped: true };
+      recordDelivery(job.id, "sent", runAt);
+      logger.info(`[Scheduler] Executed job ${job.id}`);
+      return { ok: true, reason: "sent" };
+    }
     // No message is being answered here, so the header follows the scheduled
     // text itself (in "auto"), or the bot's language.
     const payloads = withLang(detectLang(job.message || " "), () => buildScheduledPayloads(job));
@@ -284,7 +313,7 @@ async function deliverScheduledJob(job) {
     logger.info(`[Scheduler] Executed job ${job.id}`);
     return { ok: true, reason: "sent" };
   } catch (error) {
-    if (staleDelivery(job.id, generation)) return { ok: false, reason: "stale", skipped: true };
+    if (stale()) return { ok: false, reason: "stale", skipped: true };
     const message = deliveryErrorMessage(error);
     recordDelivery(job.id, "failed", runAt, message);
     logger.error({ err: error, jobId: job.id }, "[Scheduler] failed to send scheduled message");

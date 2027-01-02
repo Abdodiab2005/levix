@@ -164,6 +164,14 @@ export interface DashboardRecipient {
   nameSource?: RecipientNameSource;
 }
 
+export type StatusAudienceMode = "all" | "except" | "only";
+
+export interface StatusContact {
+  id: string;
+  name: string;
+  phone: string;
+}
+
 export interface ScheduleItem {
   id: string;
   type: "recurring" | "once";
@@ -187,6 +195,8 @@ export interface ScheduleItem {
   lastDeliveryStatus?: "success" | "failed";
   lastError?: string;
   media?: ScheduleMedia;
+  /** Status posts only. Null once an unlink removed the audience. */
+  audience?: { mode: StatusAudienceMode; count: number } | null;
 }
 
 /** The effective per-group moderation policy (POLICY-DESIGN section 1). */

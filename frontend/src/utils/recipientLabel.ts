@@ -25,7 +25,7 @@ export interface RecipientLike {
 export interface RecipientParts {
   title: string;
   subtitle: string;
-  kind: "group" | "contact";
+  kind: "group" | "contact" | "status";
   distinguisher: string;
 }
 

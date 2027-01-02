@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Radio,
   Search,
   Trash2,
   User,
@@ -47,6 +48,7 @@ import {
   PageHeader,
   Pagination,
   RadioGroup,
+  SegmentedControl,
   Select,
   SortMenu,
   Spinner,
@@ -60,7 +62,12 @@ import {
 import { useI18n } from "../context/I18nContext";
 import { intlLocale, pickLocalized } from "../i18n/locale";
 import type { Language, MessageKey } from "../i18n/translations";
-import type { DashboardRecipient, RecipientNameSource, ScheduleItem } from "../types";
+import type {
+  DashboardRecipient,
+  RecipientNameSource,
+  ScheduleItem,
+  StatusAudienceMode,
+} from "../types";
 import { fill } from "../utils/fill";
 import {
   canHostUploadForm,
@@ -77,6 +84,7 @@ import {
   type RecipientLike,
   type RecipientParts,
 } from "../utils/recipientLabel";
+import { StatusAudienceFields, StatusTrimFields } from "./schedules/StatusFields";
 
 type RepeatKind = "daily" | "weekly" | "monthly" | "hourly";
 
@@ -103,6 +111,7 @@ const WEEKDAY_FULL_KEYS = [
 ] as const satisfies readonly MessageKey[];
 
 const HOURLY_INTERVALS = [1, 2, 3, 4, 6, 8, 12];
+const STATUS_JID = "status@broadcast";
 
 type ScheduleCopy = (key: MessageKey) => string;
 
@@ -176,7 +185,7 @@ function RecipientKindIcon({
   kind: RecipientParts["kind"];
   size?: "sm" | "md";
 }) {
-  const Icon = kind === "group" ? Users : User;
+  const Icon = kind === "group" ? Users : kind === "status" ? Radio : User;
   const tone = kind === "group" ? "bg-brand-blue/10 text-brand-cyan" : "bg-ok/10 text-ok";
   const box = size === "md" ? "size-10" : "size-9";
   return (
@@ -258,6 +267,20 @@ function scheduleAsRecipient(s: ScheduleItem): RecipientLike {
     targetPhone: s.targetPhone,
     targetNameSource: s.targetNameSource,
   };
+}
+
+/** A status post has no chat: its row names the audience instead. */
+function statusParts(s: ScheduleItem, t: ScheduleCopy): RecipientParts {
+  const audience = s.audience;
+  const subtitle = !audience
+    ? t("statusAudienceCleared")
+    : audience.mode === "all"
+      ? t("statusAudienceAll")
+      : fill(
+          t(audience.mode === "only" ? "statusAudienceOnlyCount" : "statusAudienceExceptCount"),
+          { count: audience.count },
+        );
+  return { title: t("scheduleStatus"), subtitle, kind: "status", distinguisher: "" };
 }
 
 function matchesSchedule(s: ScheduleItem, query: string, filters: ScheduleFilters): boolean {
@@ -394,12 +417,23 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const [scheduleMediaHost, setScheduleMediaHost] = useState<HostSource | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
 
+  // A status post replaces the recipient with an audience.
+  const [toStatus, setToStatus] = useState(false);
+  const [audienceMode, setAudienceMode] = useState<StatusAudienceMode>("all");
+  const [audienceIds, setAudienceIds] = useState<string[]>([]);
+  const [trimStart, setTrimStart] = useState("");
+  const [trimLength, setTrimLength] = useState("");
+
   // Row details modal
   const [detailSchedule, setDetailSchedule] = useState<ScheduleItem | null>(null);
 
   const MAX_SCHEDULES = 3;
-  const MEDIA_MAX_BYTES = 20 * 1024 * 1024;
-  const MEDIA_MAX_MB = 20;
+  // A long status video is uploaded whole and trimmed by the backend.
+  const MEDIA_MAX_MB = toStatus ? 64 : 20;
+  const MEDIA_MAX_BYTES = MEDIA_MAX_MB * 1024 * 1024;
+  const mediaType = (scheduleMediaHost?.mime || scheduleMedia?.type || "").split("/")[0];
+  const hasMedia = Boolean(scheduleMedia || scheduleMediaHost);
+  const voiceStatus = toStatus && mediaType === "audio";
   const isLimitReached = schedules.length >= MAX_SCHEDULES;
 
   const zoneName = timezoneLongName(timezone || "UTC", intlLocale(language));
@@ -472,7 +506,10 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       (key) => t(key as MessageKey),
       language,
     );
-    const rows = filtered.map((schedule, index) => ({ schedule, parts: parts[index] }));
+    const rows = filtered.map((schedule, index) => ({
+      schedule,
+      parts: schedule.targetKind === "status" ? statusParts(schedule, t) : parts[index],
+    }));
     return sortLabeled(rows, sort, language);
   }, [schedules, query, filters, sort, language, t]);
 
@@ -610,11 +647,18 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     setOneOffTime("");
     setScheduleMedia(null);
     setScheduleMediaHost(null);
+    setToStatus(false);
+    setAudienceMode("all");
+    setAudienceIds([]);
+    setTrimStart("");
+    setTrimLength("");
   };
 
   const clearScheduleMedia = () => {
     setScheduleMedia(null);
     setScheduleMediaHost(null);
+    setTrimStart("");
+    setTrimLength("");
   };
 
   const pickHostMedia = async () => {
@@ -653,9 +697,12 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
   const collectMissing = () => {
     const items: string[] = [];
-    if (!selectedRecipient) items.push(t("schedulesMissingRecipient"));
-    if (!message.trim() && !scheduleMedia && !scheduleMediaHost) {
-      items.push(t("schedulesMissingMessage"));
+    if (toStatus) {
+      if (!hasMedia) items.push(t("statusMissingMedia"));
+      if (audienceMode !== "all" && !audienceIds.length) items.push(t("statusMissingContacts"));
+    } else {
+      if (!selectedRecipient) items.push(t("schedulesMissingRecipient"));
+      if (!message.trim() && !hasMedia) items.push(t("schedulesMissingMessage"));
     }
     if (scheduleType === "once") {
       const when = oneOffTime ? new Date(oneOffTime).getTime() : 0;
@@ -675,16 +722,23 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       );
       return;
     }
-    if (!selectedRecipient) return;
+    const targetJid = toStatus ? STATUS_JID : selectedRecipient?.id;
+    if (!targetJid) return;
 
     setCreating(true);
     const payload: Record<string, unknown> = {
-      targetJid: selectedRecipient.id,
-      message: message.trim(),
+      targetJid,
+      message: voiceStatus ? "" : message.trim(),
       type: scheduleType,
     };
 
-    if (selectedRecipient.type === "contact") {
+    if (toStatus) {
+      payload.audience = { mode: audienceMode, jids: audienceMode === "all" ? [] : audienceIds };
+      if (mediaType !== "image") {
+        payload.trimStart = trimStart;
+        payload.trimDuration = trimLength;
+      }
+    } else if (selectedRecipient?.type === "contact") {
       const source: RecipientNameSource | undefined = selectedRecipient.nameSource;
       const targetName =
         personName(selectedRecipient.savedName) ||
@@ -712,10 +766,10 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
     try {
       // Multipart fields arrive as text parts: plain strings, except the
-      // structured recurrence object which the backend JSON-parses.
+      // structured objects which the backend JSON-parses.
       const fields: Record<string, string> = {};
       for (const [key, value] of Object.entries(payload)) {
-        fields[key] = key === "recurrence" ? JSON.stringify(value) : String(value);
+        fields[key] = typeof value === "object" ? JSON.stringify(value) : String(value);
       }
       if (scheduleMediaHost) {
         // Android host: the native bridge streams the file; the fields ride
@@ -753,6 +807,9 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const selectedParts = selectedRecipient
     ? recipientParts(selectedRecipient, (key) => t(key as MessageKey), language)
     : null;
+  const summaryParts: RecipientParts | null = toStatus
+    ? { title: t("scheduleStatus"), subtitle: "", kind: "status", distinguisher: "" }
+    : selectedParts;
   const formMissing = collectMissing();
   const whenText = scheduleType === "recurring" ? recurrencePreview : onceLabel;
   const clockLabel = (() => {
@@ -771,10 +828,20 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   })();
   const detailParts = detailSchedule
     ? (visible.find((row) => row.schedule.id === detailSchedule.id)?.parts ??
-      recipientParts(scheduleAsRecipient(detailSchedule), (key) => t(key as MessageKey), language))
+      (detailSchedule.targetKind === "status"
+        ? statusParts(detailSchedule, t)
+        : recipientParts(
+            scheduleAsRecipient(detailSchedule),
+            (key) => t(key as MessageKey),
+            language,
+          )))
     : null;
   const kindWord = (kind: RecipientParts["kind"]) =>
-    kind === "group" ? t("recipientGroup") : t("recipientContact");
+    kind === "group"
+      ? t("recipientGroup")
+      : kind === "status"
+        ? t("scheduleStatus")
+        : t("recipientContact");
 
   const renderRowActions = (s: ScheduleItem, includeDetails: boolean) => (
     <>
@@ -1109,114 +1176,134 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         <div className="flex flex-col gap-4 py-1">
           {/* Target Recipient Selector (No raw JIDs!) */}
           <div className="space-y-1.5">
-            <FieldLabel>
-              {t("selectRecipient")} <span className="text-danger">*</span>
-            </FieldLabel>
-
-            {selectedParts ? (
-              <ListRow
-                variant="raised"
-                className="border border-brand-cyan/30 bg-selected"
-                leading={<RecipientKindIcon kind={selectedParts.kind} />}
-                title={
-                  <UserText
-                    lines={1}
-                    dir={selectedParts.title.startsWith("+") ? "ltr" : "auto"}
-                  >
-                    {selectedParts.title}
-                  </UserText>
-                }
-                titleLines={1}
-                meta={
-                  selectedParts.subtitle ? (
-                    <span className="flex flex-wrap items-center gap-x-1.5">
-                      <BidiText text={selectedParts.subtitle} />
-                      <span>· {kindWord(selectedParts.kind)}</span>
-                    </span>
-                  ) : (
-                    kindWord(selectedParts.kind)
-                  )
-                }
-                trailing={
-                  <IconButton
-                    label={t("changeChat")}
-                    variant="ghost"
-                    icon={<X size={16} />}
-                    onClick={() => setSelectedRecipient(null)}
-                  />
-                }
-              />
-            ) : (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="relative min-w-0 flex-1">
-                    <Search
-                      size={16}
-                      className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted"
-                    />
-                    <Input
-                      type="search"
-                      value={searchRecipient}
-                      onChange={(e) => setSearchRecipient(e.target.value)}
-                      placeholder={t("searchRecipients")}
-                      aria-label={t("searchRecipients")}
-                      className="ps-9"
-                    />
-                  </div>
-                  {hasPhoneBookPicker() && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="shrink-0"
-                      icon={<BookUser size={15} />}
-                      onClick={handlePickPhoneContact}
-                      title={t("pickPhoneContactHint")}
-                    >
-                      <span className="sr-only sm:not-sr-only">{t("pickPhoneContact")}</span>
-                    </Button>
-                  )}
-                </div>
-
-                {!loadingRecipients && (
-                  <p className="text-xs text-muted" aria-live="polite">
-                    {fill(t("recipientResultCount"), { count: filteredRecipients.length })}
-                  </p>
-                )}
-                <div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-panel-raised px-2">
-                  {loadingRecipients ? (
-                    <div className="flex justify-center p-4">
-                      <Spinner label={t("loading")} />
-                    </div>
-                  ) : filteredRecipients.length === 0 ? (
-                    <EmptyState className="px-4 py-4" text={t("noRecipientsFound")} />
-                  ) : (
-                    filteredRecipients.map((rec, index) => {
-                      const row = filteredParts[index];
-                      return (
-                        <ListRow
-                          key={rec.id}
-                          variant="default"
-                          selected={false}
-                          onClick={() => setSelectedRecipient(rec)}
-                          leading={<RecipientKindIcon kind={row.kind} />}
-                          title={
-                            <UserText
-                              lines={1}
-                              dir={row.title.startsWith("+") ? "ltr" : "auto"}
-                            >
-                              {row.title}
-                            </UserText>
-                          }
-                          titleLines={1}
-                          meta={row.subtitle ? <BidiText text={row.subtitle} /> : undefined}
-                        />
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
+            <FieldLabel>{t("scheduleDestination")}</FieldLabel>
+            <SegmentedControl
+              aria-label={t("scheduleDestination")}
+              value={toStatus ? "status" : "chat"}
+              onChange={(next) => {
+                setToStatus(next === "status");
+                // The two accept different files and sizes.
+                clearScheduleMedia();
+              }}
+              options={[
+                { value: "chat", label: t("scheduleDestinationChat") },
+                { value: "status", label: t("scheduleStatus") },
+              ]}
+            />
           </div>
+
+          {toStatus ? (
+            <StatusAudienceFields
+              mode={audienceMode}
+              onModeChange={setAudienceMode}
+              selected={audienceIds}
+              onSelectedChange={setAudienceIds}
+            />
+          ) : (
+            <div className="space-y-1.5">
+              <FieldLabel>
+                {t("selectRecipient")} <span className="text-danger">*</span>
+              </FieldLabel>
+
+              {selectedParts ? (
+                <ListRow
+                  variant="raised"
+                  className="border border-brand-cyan/30 bg-selected"
+                  leading={<RecipientKindIcon kind={selectedParts.kind} />}
+                  title={
+                    <UserText lines={1} dir={selectedParts.title.startsWith("+") ? "ltr" : "auto"}>
+                      {selectedParts.title}
+                    </UserText>
+                  }
+                  titleLines={1}
+                  meta={
+                    selectedParts.subtitle ? (
+                      <span className="flex flex-wrap items-center gap-x-1.5">
+                        <BidiText text={selectedParts.subtitle} />
+                        <span>· {kindWord(selectedParts.kind)}</span>
+                      </span>
+                    ) : (
+                      kindWord(selectedParts.kind)
+                    )
+                  }
+                  trailing={
+                    <IconButton
+                      label={t("changeChat")}
+                      variant="ghost"
+                      icon={<X size={16} />}
+                      onClick={() => setSelectedRecipient(null)}
+                    />
+                  }
+                />
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <Search
+                        size={16}
+                        className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted"
+                      />
+                      <Input
+                        type="search"
+                        value={searchRecipient}
+                        onChange={(e) => setSearchRecipient(e.target.value)}
+                        placeholder={t("searchRecipients")}
+                        aria-label={t("searchRecipients")}
+                        className="ps-9"
+                      />
+                    </div>
+                    {hasPhoneBookPicker() && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0"
+                        icon={<BookUser size={15} />}
+                        onClick={handlePickPhoneContact}
+                        title={t("pickPhoneContactHint")}
+                      >
+                        <span className="sr-only sm:not-sr-only">{t("pickPhoneContact")}</span>
+                      </Button>
+                    )}
+                  </div>
+
+                  {!loadingRecipients && (
+                    <p className="text-xs text-muted" aria-live="polite">
+                      {fill(t("recipientResultCount"), { count: filteredRecipients.length })}
+                    </p>
+                  )}
+                  <div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-panel-raised px-2">
+                    {loadingRecipients ? (
+                      <div className="flex justify-center p-4">
+                        <Spinner label={t("loading")} />
+                      </div>
+                    ) : filteredRecipients.length === 0 ? (
+                      <EmptyState className="px-4 py-4" text={t("noRecipientsFound")} />
+                    ) : (
+                      filteredRecipients.map((rec, index) => {
+                        const row = filteredParts[index];
+                        return (
+                          <ListRow
+                            key={rec.id}
+                            variant="default"
+                            selected={false}
+                            onClick={() => setSelectedRecipient(rec)}
+                            leading={<RecipientKindIcon kind={row.kind} />}
+                            title={
+                              <UserText lines={1} dir={row.title.startsWith("+") ? "ltr" : "auto"}>
+                                {row.title}
+                              </UserText>
+                            }
+                            titleLines={1}
+                            meta={row.subtitle ? <BidiText text={row.subtitle} /> : undefined}
+                          />
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <Field label={t("scheduleType")} htmlFor="schedule-type">
             <Select
@@ -1363,22 +1450,22 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             </Field>
           )}
 
-          {selectedParts && whenText ? (
+          {summaryParts && whenText ? (
             <p
               className="rounded-lg border border-line bg-bg-soft px-3 py-2 text-xs text-text-main"
               dir="auto"
             >
               <span>{t("schedulesSummaryTo")}</span>{" "}
               <UserText
-                dir={selectedParts.title.startsWith("+") ? "ltr" : "auto"}
+                dir={summaryParts.title.startsWith("+") ? "ltr" : "auto"}
                 className="font-semibold"
               >
-                {selectedParts.title}
+                {summaryParts.title}
               </UserText>
-              {selectedParts.subtitle ? (
+              {summaryParts.subtitle ? (
                 <>
                   {" "}
-                  <BidiText text={`(${selectedParts.subtitle})`} />
+                  <BidiText text={`(${summaryParts.subtitle})`} />
                 </>
               ) : null}
               <span>{t("schedulesSummarySep")}</span>
@@ -1394,27 +1481,31 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             </StatusText>
           )}
 
-          <Field
-            label={
-              <>
-                {t("messageText")}{" "}
-                {!scheduleMedia && !scheduleMediaHost && <span className="text-danger">*</span>}
-              </>
-            }
-            htmlFor="schedule-message"
-          >
-            <Textarea
-              id="schedule-message"
-              rows={3}
-              placeholder={t("messagePlaceholder")}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-          </Field>
+          {!voiceStatus && (
+            <Field
+              label={
+                <>
+                  {toStatus ? t("statusCaption") : t("messageText")}{" "}
+                  {!toStatus && !hasMedia && <span className="text-danger">*</span>}
+                </>
+              }
+              htmlFor="schedule-message"
+            >
+              <Textarea
+                id="schedule-message"
+                rows={3}
+                placeholder={toStatus ? undefined : t("messagePlaceholder")}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+              />
+            </Field>
+          )}
 
           {/* Optional media — image, video, audio or document */}
           <div className="space-y-1.5">
-            <FieldLabel>{t("scheduleAttachMedia")}</FieldLabel>
+            <FieldLabel>
+              {t("scheduleAttachMedia")} {toStatus && <span className="text-danger">*</span>}
+            </FieldLabel>
             <div className="flex flex-wrap items-center gap-2">
               {scheduleMediaHost || scheduleMedia ? (
                 <Chip
@@ -1441,13 +1532,17 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                 </Button>
               )}
               <span className="text-xs text-muted">
-                {t("scheduleMediaHint").replace("{max}", String(MEDIA_MAX_MB))}
+                {t(toStatus ? "statusMediaHint" : "scheduleMediaHint").replace(
+                  "{max}",
+                  String(MEDIA_MAX_MB),
+                )}
               </span>
             </div>
             {!canHostUploadForm() && (
               <FileInput
                 ref={mediaInputRef}
                 aria-label={t("scheduleAttachMedia")}
+                accept={toStatus ? "image/*,video/*,audio/*" : undefined}
                 onFiles={([file]) => {
                   if (!file) return;
                   if (file.size > MEDIA_MAX_BYTES) {
@@ -1462,6 +1557,15 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
               />
             )}
           </div>
+
+          {toStatus && (mediaType === "video" || mediaType === "audio") && (
+            <StatusTrimFields
+              start={trimStart}
+              length={trimLength}
+              onStartChange={setTrimStart}
+              onLengthChange={setTrimLength}
+            />
+          )}
         </div>
       </Dialog>
 
@@ -1568,7 +1672,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             {detailSchedule.lastError && (
               <DetailRow label={t("detailError")}>
                 <span className="text-danger break-words" dir="auto">
-                  {userErrorMessage(t, detailSchedule.lastError, "scheduleDeliveryError")}
+                  {userErrorMessage(t, { code: detailSchedule.lastError }, "scheduleDeliveryError")}
                 </span>
               </DetailRow>
             )}
