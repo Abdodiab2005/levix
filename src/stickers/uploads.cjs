@@ -244,6 +244,19 @@ function get(owner, id) {
   return record;
 }
 
+/** Discard one upload if it belongs to `owner`. Returns true when removed. */
+function discard(owner, id) {
+  const record = uploads.get(id);
+  if (!record || !sameOwner(record, owner)) return false;
+  uploads.delete(id);
+  try {
+    fs.rmSync(record.path, { force: true });
+  } catch (error) {
+    logger.warn({ err: error }, "[Stickers] failed to discard an upload file");
+  }
+  return true;
+}
+
 sweepStale();
 const sweepTimer = setInterval(() => {
   try {
@@ -257,6 +270,7 @@ sweepTimer.unref();
 module.exports = {
   acceptStream,
   get,
+  discard,
   sweepStale,
   discardAll,
   setMedia,

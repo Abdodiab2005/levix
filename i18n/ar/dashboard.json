@@ -2246,5 +2246,9 @@
   "shareActionMergePdfs": "دمج ملفات PDF",
   "shareSendNowTitle": "إرسال الآن عبر WhatsApp",
   "shareSentSuccess": "تم الإرسال عبر WhatsApp",
-  "shareSendFailed": "تعذر الإرسال الآن. حاول مرة أخرى."
+  "shareSendFailed": "تعذر الإرسال الآن. حاول مرة أخرى.",
+  "leaveJobTitle": "مغادرة هذه الشاشة؟",
+  "leaveJobBody": "سيتم إلغاء العمل الجاري وحذفه إذا غادرت الآن.",
+  "leaveJobStay": "البقاء",
+  "leaveJobConfirm": "مغادرة وحذف"
 }

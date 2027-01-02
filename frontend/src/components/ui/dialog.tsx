@@ -38,6 +38,8 @@ export interface DialogProps {
   maxWidth?: string;
   description?: ReactNode;
   className?: string;
+  /** Extra classes on the fixed backdrop wrapper, e.g. stacking above a loading overlay. */
+  overlayClassName?: string;
   /** mobileFullscreen fills the screen below 640px. The default is a bottom sheet below md. */
   variant?: DialogVariant;
 }
@@ -51,6 +53,7 @@ export function Dialog({
   maxWidth,
   description,
   className,
+  overlayClassName,
   variant = "default",
 }: DialogProps) {
   const { t } = useI18n();
@@ -66,7 +69,7 @@ export function Dialog({
   const styles = dialogVariants[variant];
 
   return createPortal(
-    <div className={cn("fixed inset-0 z-50 flex justify-center", styles.overlay)}>
+    <div className={cn("fixed inset-0 z-50 flex justify-center", styles.overlay, overlayClassName)}>
       <Scrim className="fixed" label={t("close")} onClick={onClose} />
       <div
         ref={panelRef}
@@ -182,6 +185,7 @@ export interface ConfirmDialogProps {
   loading?: boolean;
   children?: ReactNode;
   maxWidth?: string;
+  overlayClassName?: string;
 }
 
 /** Dialog plus the cancel / confirm pair. Destructive confirms use variant "danger". */
@@ -197,6 +201,7 @@ export function ConfirmDialog({
   loading = false,
   children,
   maxWidth,
+  overlayClassName,
 }: ConfirmDialogProps) {
   return (
     <Dialog
@@ -205,6 +210,7 @@ export function ConfirmDialog({
       title={title}
       description={description}
       maxWidth={maxWidth}
+      overlayClassName={overlayClassName}
       footer={
         <DialogActions
           cancelLabel={cancelLabel}

@@ -50,6 +50,7 @@ export {
   StatusText,
   type StatusTone,
 } from "./feedback";
+export { LoadingOverlay, type LoadingOverlayProps } from "./loading-overlay";
 export {
   Checkbox,
   type CheckboxProps,

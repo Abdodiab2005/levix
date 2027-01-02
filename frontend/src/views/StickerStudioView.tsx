@@ -7,6 +7,7 @@ import { Callout, PageHeader, Tabs } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import type { Capabilities, Sticker } from "../types";
 import { canPickHostSource } from "../utils/hostBridge";
+import { allowGuardedHashChange, runWithLeaveGuard } from "../utils/leaveGuard";
 import { explainError, stickerErrorMessage } from "../utils/stickerErrors";
 import { CreateView } from "./stickers/CreateView";
 import {
@@ -67,14 +68,19 @@ export const StickerStudioView: React.FC<StickerStudioViewProps> = ({ isConnecte
   }, [loadCaps, capsTick]);
 
   const changeTab = useCallback((tab: TabId) => {
-    setActiveTab(tab);
-    if (tab === "create") setCreateMounted(true);
-    const next = `stickers/${tab}`;
-    if (window.location.hash.replace(/^#/, "") !== next) window.location.hash = next;
+    runWithLeaveGuard(() => {
+      setActiveTab(tab);
+      if (tab === "create") setCreateMounted(true);
+      const next = `stickers/${tab}`;
+      if (window.location.hash.replace(/^#/, "") !== next) window.location.hash = next;
+    });
   }, []);
 
   useEffect(() => {
-    const onHash = () => setActiveTab(parseTab());
+    const onHash = () => {
+      if (!allowGuardedHashChange()) return;
+      setActiveTab(parseTab());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -170,7 +176,10 @@ export const StickerStudioView: React.FC<StickerStudioViewProps> = ({ isConnecte
         <Callout tone="warn">{t("stickerErr_ENCODER_MISSING")}</Callout>
       )}
 
-      <div className="-mx-4 overflow-x-auto no-scrollbar px-4 sm:mx-0 sm:px-0" data-tour="stickers-tabs">
+      <div
+        className="-mx-4 overflow-x-auto no-scrollbar px-4 sm:mx-0 sm:px-0"
+        data-tour="stickers-tabs"
+      >
         <Tabs
           aria-label={t("stickers")}
           className="min-w-max"
