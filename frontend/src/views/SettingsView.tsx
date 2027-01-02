@@ -304,7 +304,6 @@ function RecoveryEmailCard() {
       description={t("recoveryEmailDesc")}
       className="max-w-xl"
     >
-
       <p className="text-xs text-muted">{t("recoveryEmailTokenPolicy")}</p>
       {needsVerification && <StatusText tone="warn">{t("recoveryEmailReverify")}</StatusText>}
 
@@ -484,6 +483,7 @@ export const SettingsView: React.FC = () => {
     window.location.hash = `settings/${tab}`;
   };
   const [settings, setSettings] = useState<Record<string, any>>({});
+  const [pdfLimitMeta, setPdfLimitMeta] = useState({ min: 10, max: 200, default: 40 });
   const [configuredKeys, setConfiguredKeys] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
@@ -541,6 +541,7 @@ export const SettingsView: React.FC = () => {
   const forwardTtl = useSavedValue(Number(settings["forward_score_ttl_days"] || 30));
   const maxFetch = useSavedValue(Number(settings["max_fetch_bytes"] || 524288));
   const stickerLimit = useSavedValue(Number(settings["sticker_library_limit"] || 1000));
+  const pdfMergeMaxMb = useSavedValue(Number(settings.pdf_merge_max_mb || pdfLimitMeta.default));
   const autoDeleteKeep = useSavedValue(Number(settings["auto_delete_keep_days"] || 30));
   const delayForm = useDirtyForm({
     min: Number(settings["bot_min_delay_ms"] ?? 400),
@@ -638,6 +639,14 @@ export const SettingsView: React.FC = () => {
         const { values, configured } = splitSettings(res.settings);
         setSettings(values);
         setConfiguredKeys(configured);
+        const pdfMeta = res.settings.find((row: any) => row.key === "pdf_merge_max_mb");
+        if (pdfMeta) {
+          setPdfLimitMeta({
+            min: Number(pdfMeta.min) || 10,
+            max: Number(pdfMeta.max) || 200,
+            default: Number(pdfMeta.default) || 40,
+          });
+        }
       }
       if (res?.prefix) {
         setPrefix(res.prefix);
@@ -741,7 +750,6 @@ export const SettingsView: React.FC = () => {
             }
             data-tour="settings-general"
           >
-
             <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
               <div className="flex min-w-0 flex-col gap-1.5 sm:max-w-72">
                 <span className="text-xs font-semibold text-muted">{t("prefixPresets")}</span>
@@ -811,7 +819,6 @@ export const SettingsView: React.FC = () => {
           </Section>
 
           <Section divided title={t("settingsBehaviorTitle")}>
-
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SaveField
                 label={t("interfaceLanguage")}
@@ -1141,7 +1148,6 @@ export const SettingsView: React.FC = () => {
           }
           className="gap-5"
         >
-
           <form
             className="flex flex-col gap-4"
             onSubmit={(event) => {
@@ -1294,7 +1300,6 @@ export const SettingsView: React.FC = () => {
           description={t("storageDesc")}
           className="gap-5"
         >
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SaveField
               label={t("forwardTtl")}
@@ -1359,6 +1364,31 @@ export const SettingsView: React.FC = () => {
                 max={100000}
                 value={stickerLimit.value}
                 onChange={(e) => stickerLimit.setValue(Number(e.target.value))}
+              />
+            </SaveField>
+
+            <SaveField
+              label={t("pdfMergeMaxMb")}
+              htmlFor="pdf-merge-max-mb"
+              description={fill(t("pdfMergeMaxMbDesc"), {
+                min: pdfLimitMeta.min,
+                max: pdfLimitMeta.max,
+              })}
+              dirty={pdfMergeMaxMb.dirty}
+              saving={pdfMergeMaxMb.status === "saving"}
+              justSaved={pdfMergeMaxMb.status === "saved"}
+              error={pdfMergeMaxMb.error}
+              onSave={() => pdfMergeMaxMb.save((next) => persistSetting("pdf_merge_max_mb", next))}
+              onRevert={pdfMergeMaxMb.revert}
+              {...labels.field}
+            >
+              <Input
+                id="pdf-merge-max-mb"
+                type="number"
+                min={pdfLimitMeta.min}
+                max={pdfLimitMeta.max}
+                value={pdfMergeMaxMb.value}
+                onChange={(e) => pdfMergeMaxMb.setValue(Number(e.target.value))}
               />
             </SaveField>
 

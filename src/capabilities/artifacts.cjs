@@ -3,10 +3,31 @@
 // both (core/session.js).
 
 const { createHash, randomUUID } = require("node:crypto");
+const settings = require("../config/settings.cjs");
+const { isPanelActor, isSameActor } = require("./actors.cjs");
 const { failure } = require("./errors.cjs");
 
+const MiB = 1024 * 1024;
 const TTL_MS = 10 * 60_000;
-const MAX_BYTES = 64 * 1024 * 1024;
+const MIN_MAX_BYTES = 64 * MiB;
+const MAX_ENTRIES = 256;
+
+function pdfTotalMb() {
+  const mobile = process.env.LEVIX_ANDROID === "1";
+  const maxMb = mobile ? 48 : 200;
+  const fallback = mobile ? 12 : 40;
+  const raw = Number(settings.get("pdf_merge_max_mb"));
+  const value = Number.isFinite(raw) ? Math.trunc(raw) : fallback;
+  return Math.min(maxMb, Math.max(10, value));
+}
+
+function deriveMaxBytes(totalMb) {
+  return Math.max(MIN_MAX_BYTES, Math.ceil((Math.trunc(totalMb) * 8) / 5) * MiB);
+}
+
+function maxBytes() {
+  return deriveMaxBytes(pdfTotalMb());
+}
 
 const artifacts = new Map();
 const approvals = new Map();
@@ -22,17 +43,44 @@ function dropExpired(map, now = Date.now()) {
   for (const [id, entry] of map) if (entry.expires <= now) map.delete(id);
 }
 
-function putArtifact({ bytes, mime, name, ...origin }) {
-  if (bytes.length > MAX_BYTES) throw failure("LIMIT_EXCEEDED");
-  dropExpired(artifacts);
-  let total = bytes.length;
-  for (const artifact of artifacts.values()) total += artifact.bytes.length;
-  // The oldest go first. A Map keeps the order of insertion.
-  for (const [id, artifact] of artifacts) {
-    if (total <= MAX_BYTES && artifacts.size < 256) break;
-    total -= artifact.bytes.length;
-    artifacts.delete(id);
+function sameOwner(left, right) {
+  if (!left && !right) return true;
+  return Boolean(left && right && isSameActor(left, right));
+}
+
+// One sender may only evict its own oldest entries. A panel login may also
+// reclaim chat entries so chat traffic cannot starve the operator, never
+// another panel login. Plan before deleting so a BUSY refusal drops nothing.
+function makeRoom(map, actor, incomingBytes, budgetBytes, maxEntries) {
+  let total = incomingBytes;
+  for (const entry of map.values()) total += entry.bytes?.length || 0;
+  let count = map.size;
+  if (total <= budgetBytes && count < maxEntries) return;
+
+  const victims = [];
+  const reclaim = (predicate) => {
+    for (const [id, entry] of map) {
+      if (total <= budgetBytes && count < maxEntries) break;
+      if (!predicate(entry)) continue;
+      victims.push(id);
+      total -= entry.bytes?.length || 0;
+      count -= 1;
+    }
+  };
+
+  reclaim((entry) => sameOwner(entry.actor, actor));
+  if (isPanelActor(actor) && (total > budgetBytes || count >= maxEntries)) {
+    reclaim((entry) => !sameOwner(entry.actor, actor) && !isPanelActor(entry.actor));
   }
+  if (total > budgetBytes || count >= maxEntries) throw failure("BUSY");
+  for (const id of victims) map.delete(id);
+}
+
+function putArtifact({ bytes, mime, name, ...origin }) {
+  const budget = maxBytes();
+  if (bytes.length > budget) throw failure("LIMIT_EXCEEDED");
+  dropExpired(artifacts);
+  makeRoom(artifacts, origin.actor, bytes.length, budget, MAX_ENTRIES);
   const id = `artifact:${randomUUID()}`;
   const digest = createHash("sha256").update(bytes).digest("hex");
   artifacts.set(
@@ -47,9 +95,11 @@ function getArtifact(id) {
   return artifacts.get(id) || null;
 }
 
+const dropArtifact = (id) => artifacts.delete(id);
+
 function putApproval(approval) {
   dropExpired(approvals);
-  if (approvals.size >= 256) approvals.delete(approvals.keys().next().value);
+  makeRoom(approvals, approval.actor, 0, maxBytes(), MAX_ENTRIES);
   const id = randomUUID();
   approvals.set(id, { ...approval, approved: false });
   return id;
@@ -67,10 +117,14 @@ function clear() {
 module.exports = {
   putArtifact,
   getArtifact,
+  dropArtifact,
   putApproval,
   getApproval,
   dropApproval,
   clear,
-  MAX_BYTES,
+  maxBytes,
+  deriveMaxBytes,
+  MAX_ENTRIES,
   TTL_MS,
 };
+Object.defineProperty(module.exports, "MAX_BYTES", { enumerable: true, get: maxBytes });

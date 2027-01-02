@@ -79,9 +79,34 @@ export function PdfMergeView({ isConnected }: { isConnected: boolean }) {
   const [action, setAction] = useState<Action | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const android = hasHostBridge();
-  const limits = android ? { count: 8, each: 8, total: 12 } : { count: 20, each: 20, total: 40 };
+  const [limits, setLimits] = useState(() =>
+    android ? { count: 8, each: 8, total: 12 } : { count: 20, each: 20, total: 40 },
+  );
   const busy = action !== null;
   const hint = fill(t("pdfLimits"), limits);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<{ ok?: boolean; count?: number; each?: number; total?: number }>("/pdf/limits")
+      .then((res) => {
+        if (!active || !res?.ok) return;
+        const each = Number(res.each);
+        const total = Number(res.total);
+        const count = Number(res.count);
+        if (Number.isFinite(each) && Number.isFinite(total) && each > 0 && total > 0) {
+          setLimits((prev) => ({
+            count: android ? prev.count : Number.isFinite(count) && count > 0 ? count : prev.count,
+            each,
+            total,
+          }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [android]);
 
   useEffect(() => {
     if (!approval || action === "send") return;

@@ -494,6 +494,20 @@ const SETTINGS = [
     label: "Sticker library size",
     hint: "How many stickers one person can keep in Sticker Studio. Read on every save, so a change applies without a restart. A full library refuses new stickers until some are deleted.",
   },
+  {
+    key: "pdf_merge_max_mb",
+    type: "int",
+    get default() {
+      return process.env.LEVIX_ANDROID === "1" ? 12 : 40;
+    },
+    min: 10,
+    get max() {
+      return process.env.LEVIX_ANDROID === "1" ? 48 : 200;
+    },
+    group: "media",
+    label: "PDF merge size limit (MB)",
+    hint: "Maximum combined size of PDFs in one merge. Read at call time; also scales per-file, output, artifact-store, staging and worker memory budgets.",
+  },
 
   // --- WhatsApp proxy ----------------------------------------------------
   //

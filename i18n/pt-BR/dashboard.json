@@ -955,6 +955,8 @@
   "stickerErr_CANCELLED": "A conversão foi cancelada.",
   "stickerLibraryLimit": "Limite da biblioteca de figurinhas",
   "stickerLibraryLimitDesc": "Quantas figurinhas uma pessoa pode guardar no Estúdio de Figurinhas.",
+  "pdfMergeMaxMb": "Limite de tamanho para mesclar PDFs (MB)",
+  "pdfMergeMaxMbDesc": "Tamanho total máximo dos PDFs em uma mesclagem ({min}–{max} MB). Aplica na hora.",
   "autoDeleteKeepDays": "Cópias da exclusão automática mantidas (dias)",
   "autoDeleteKeepDaysDesc": "Por quanto tempo as cópias de texto opcionais das regras de exclusão automática são mantidas.",
   "stickerUploadInfo": "{kind} · {size} KB",
