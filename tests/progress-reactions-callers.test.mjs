@@ -118,6 +118,7 @@ async function dispatch(fromMe, hide, id) {
       return {
         id: jid,
         subject: "Test",
+        announce: false,
         participants: [{ id: self, admin: "superadmin" }, { id: other }],
       };
     },

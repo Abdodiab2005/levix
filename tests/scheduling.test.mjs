@@ -753,4 +753,53 @@ section("restored schedules resume only by explicit action");
   ok("restored schedules expose a resume control", source.includes("api.resumeSchedule(id)"));
 }
 
+section("scheduling in a group respects posting rights");
+
+{
+  const { isDeepStrictEqual } = await import("node:util");
+  const settings = harnessRequire("./src/config/settings.cjs");
+  const schedule = harnessRequire("./src/commands/schedule.cjs");
+  const { canPostToGroupSync } = harnessRequire("./src/utils/permissions.cjs");
+  // The sync helpers answer false until the permission module is loaded.
+  await harnessRequire("./src/utils/permissions.cjs").primePermissions();
+  const linked = { user: { id: "201000000001@s.whatsapp.net" } };
+  const roster = (announce, admin) => ({
+    announce,
+    participants: [{ id: linked.user.id, admin }],
+  });
+  ok(
+    "only an admins-only group without the linked admin is refused",
+    isDeepStrictEqual(
+      [roster(false, null), roster(true, "admin"), roster(true, null)].map((meta) =>
+        canPostToGroupSync(meta, linked),
+      ),
+      [true, true, false],
+    ),
+  );
+  equal("group admin not required by default", schedule.userAdminRequired, false);
+  equal("same for recurring", autoschedule.userAdminRequired, false);
+  settings.set("schedule_group_admin_only", true);
+  equal("the setting requires a group admin", schedule.userAdminRequired, true);
+  equal("and for recurring", autoschedule.userAdminRequired, true);
+  settings.set("schedule_group_admin_only", false);
+
+  const job = {
+    id: "admins-only-group",
+    type: "once",
+    targetJid: "120000000000000009@g.us",
+    creatorJid: "201000000000@s.whatsapp.net",
+    message: "into a closed group",
+    date: new Date(Date.now() + 60_000).toISOString(),
+    status: "failed",
+  };
+  scheduler.saveScheduledJob(job);
+  const sent = [];
+  bindRaw(async (jid) => sent.push(jid));
+  rawSock.groupMetadata = async () => ({ id: job.targetJid, ...roster(true, null) });
+  const result = await scheduler.retryScheduledJob({ async sendMessage() {} }, job.id);
+  delete rawSock.groupMetadata;
+  equal("delivery fails", result.ok, false);
+  equal("nothing is sent", sent.length, 0);
+}
+
 finish();

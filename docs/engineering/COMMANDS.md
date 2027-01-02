@@ -51,12 +51,14 @@ module.exports = {
 };
 ```
 
-### 1c. Bot roles (`!perm`)
+### 1c. Bot roles (`!perm`) and authorization (`src/capabilities/authorize.cjs`)
 
 Two bot-level roles, stored in `user_metadata` (`is_owner`, `is_admin`) and
 mirrored in an in-memory roster so a grant works on the very next message:
 
-- **owner** — everything, including `OWNER_ONLY` commands.
+- **owner** — everything, including `OWNER_ONLY` commands. In a group,
+  `userAdminRequired` commands still need a WhatsApp group admin: a bot role
+  never substitutes. In a private chat the owner or a bot admin runs them.
 - **admin** — satisfies `ADMINS_ONLY` / `ADMINS_OWNER` in *any* chat (even DMs,
   where there is no group roster), never `OWNER_ONLY`.
 
@@ -64,7 +66,16 @@ Granted three ways: the panel's Roles screen, the `!perm` command
 (`!perm add admin @user`, `!perm add owner <number>`, `!perm remove ...`,
 `!perm list`), or by asking the AI ("خلي فلان أدمن") — owner only in every case
 for the owner role. The account that scanned the QR is an owner from the start.
-`src/utils/permissions.esm.js` is the single source of truth.
+`src/utils/permissions.esm.js` holds the role rosters; `src/capabilities/authorize.cjs`
+is the single authorization gate for typed commands, `!group <sub>`, reactions,
+and capabilities:
+
+- The whole `!group` family runs in a group only: in a private chat it answers
+  with the group-only message. The direct `!deletenote` still works there.
+- In admins-only groups (`announce: true`, community announcements, or unknown
+  posting rights), typed and `!group` commands from non-group-admins are ignored
+  (and reactions are refused).
+- `botAdminRequired` commands also need the linked account to be a group admin.
 
 ### 2. Message Scheduling (`scheduler.cjs`)
 
@@ -75,6 +86,11 @@ for the owner role. The account that scanned the QR is an owner from the start.
 **Creation is silent by design**: `!schedule` / `!autoschedule` confirm with a
 ✅ reaction on the command message, not a separate "message scheduled" bubble.
 Errors still reply as messages.
+
+**Scheduling in a group**: the setting `schedule_group_admin_only` (off by
+default) makes `!schedule` and `!autoschedule` require a WhatsApp group admin.
+Both refuse an admins-only group where the linked account is not an admin, and
+delivery checks this again.
 
 **Commands**:
 - `!schedule` - Create new schedule
@@ -271,3 +287,5 @@ The AI agent's `fetch_url` tool runs every page it opens through these.
 - Parse args: `const arg1 = args[0]` (args array from `body.split(/ +/)`)
 - Reply: `await sock.sendMessage(chatId, { text: "..." })`
 - Quote reply: Add `quoted: msg` to message object
+
+When group metadata is unavailable, typed commands and `!group` still run commands that need no group role; role requirements stay closed. Reactions are refused.

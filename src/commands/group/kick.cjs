@@ -90,8 +90,6 @@ module.exports = {
           groupMetadata,
           targetCandidates,
           requesterCandidates: senderCandidates(msg, sock),
-          requesterFromMe: Boolean(msg.key?.fromMe),
-          requesterRule: ctx?.nested === true ? "nested" : "direct",
           accountEpoch: ctx?.accountEpoch,
           effectGuard: ctx?.effectGuard,
         });

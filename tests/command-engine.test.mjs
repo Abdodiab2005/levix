@@ -17,6 +17,8 @@ timing.sleep = async () => {};
 const parser = require("./src/messaging/parser.cjs");
 const { parseCommandText, isCommandName } = parser;
 const { evaluatePermissionLevel } = require("./src/utils/permissionLevel.cjs");
+const { actorFromMessage } = require("./src/capabilities/actors.cjs");
+const { authorize } = require("./src/capabilities/authorize.cjs");
 const group = require("./src/commands/group.cjs");
 
 section("parser v2");
@@ -172,24 +174,80 @@ section("permission matrix");
   equal("status stays owner only", live.status, "OWNER_ONLY");
   equal("block alias does not replace the block command", getAliasIndex().get("block"), undefined);
 
-  const member = { isGroup: true, isOwner: false, isBotAdmin: false, isSenderAdmin: false };
-  const botAdmin = { isGroup: true, isOwner: false, isBotAdmin: true, isSenderAdmin: true };
-  const owner = { isGroup: true, isOwner: true, isBotAdmin: false, isSenderAdmin: false };
-  const stranger = { isGroup: false, isOwner: false, isBotAdmin: false, isSenderAdmin: false };
-  ok("a member cannot kick", group.subCommandAccess("kick", member).hasPermission === false);
-  equal("a member cannot configure anti-forward", group.subCommandAccess("antiforward", member).hasPermission, false);
-  ok(
-    "a bot admin can use the group form of kick",
-    group.subCommandAccess("kick", botAdmin).hasPermission,
+  const store = require("./src/db/store.cjs");
+  const permSync = require("./src/utils/permissions.cjs");
+  await permSync.primePermissions();
+  const perms = await import("../src/utils/permissions.esm.js");
+  const botId = "201070000099@s.whatsapp.net";
+  const memberId = "201070000001@s.whatsapp.net";
+  const botAdminId = "201070000003@s.whatsapp.net";
+  const ownerId = "201070000004@s.whatsapp.net";
+  const testGroup = "120363000000000099@g.us";
+  perms.grantRole(botAdminId, "admin");
+  perms.grantRole(ownerId, "owner");
+  const authSock = { user: { id: botId } };
+  const roster = {
+    id: testGroup,
+    announce: false,
+    participants: [
+      { id: botId, admin: "admin" },
+      { id: memberId, admin: null },
+      { id: botAdminId, admin: null },
+      { id: ownerId, admin: null },
+    ],
+  };
+  const checkGroup = (sub, jid, chat = testGroup, opts = {}) => {
+    const isGroup = chat.endsWith("@g.us");
+    const actor = actorFromMessage(
+      { key: { remoteJid: chat, id: "m", fromMe: false, ...(isGroup ? { participant: jid } : {}) } },
+      authSock,
+    );
+    try {
+      authorize(
+        {
+          permissionKey: `group:${sub}`,
+          chat: opts.chat || "group",
+          userAdminRequired: opts.userAdminRequired ?? true,
+          botAdminRequired: opts.botAdminRequired ?? false,
+        },
+        {
+          actor,
+          chat,
+          sourceChat: chat,
+          source: "group",
+          sock: authSock,
+          accountEpoch: store.accountEpoch(),
+          authMetadata: isGroup ? roster : null,
+        },
+        { effect: true, privateBotAdmin: false },
+      );
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: error.reason };
+    }
+  };
+  equal("a member cannot kick", checkGroup("kick", memberId).ok, false);
+  equal("a member cannot configure anti-forward", checkGroup("antiforward", memberId).ok, false);
+  equal("a bot admin who is not a group admin cannot kick", checkGroup("kick", botAdminId).reason, "admin");
+  equal("an owner who is not a group admin cannot kick", checkGroup("kick", ownerId).reason, "admin");
+  equal(
+    "a private chat refuses group-only kick with scope (A0-2)",
+    checkGroup("kick", ownerId, ownerId).reason,
+    "scope",
   );
-  ok("the owner can use the group form", group.subCommandAccess("kick", owner).hasPermission);
-  ok(
-    "a private chat does not gain kick",
-    group.subCommandAccess("kick", stranger).hasPermission === false,
+  equal(
+    "group:deletenote in private does not widen to bot admin",
+    checkGroup("deletenote", botAdminId, botAdminId, { chat: "all" }).reason,
+    "permission",
   );
   ok(
     "direct kick uses the same level",
-    evaluatePermissionLevel("ADMINS_OWNER", botAdmin).hasPermission,
+    evaluatePermissionLevel("ADMINS_OWNER", {
+      isGroup: true,
+      isOwner: false,
+      isBotAdmin: true,
+      isSenderAdmin: true,
+    }).hasPermission,
   );
 }
 
@@ -199,18 +257,27 @@ section("dispatcher");
   const { handleCommand } = await import(join(ROOT, "src/handlers/command.handler.js"));
   const GROUP = "120363000000000001@g.us";
   const ADMIN = "201111111111@s.whatsapp.net";
+  const BOT = "201999999999@s.whatsapp.net";
 
   function sock() {
     const sent = [];
     return {
       sent,
+      user: { id: BOT },
       async sendMessage(jid, content) {
         sent.push({ jid, content });
         return { key: { id: `m${sent.length}`, remoteJid: jid } };
       },
       async sendPresenceUpdate() {},
       async groupMetadata(jid) {
-        return { id: jid, participants: [{ id: ADMIN, admin: "admin" }] };
+        return {
+          id: jid,
+          announce: false,
+          participants: [
+            { id: ADMIN, admin: "admin" },
+            { id: BOT, admin: null },
+          ],
+        };
       },
     };
   }
@@ -477,7 +544,14 @@ section("a command failure never puts a secret in the chat (F-7dc7ed18cc)");
       },
       async sendPresenceUpdate() {},
       async groupMetadata(jid) {
-        return { id: jid, participants: [{ id: MEMBER, admin: null }] };
+        return {
+          id: jid,
+          announce: false,
+          participants: [
+            { id: "201111111111@s.whatsapp.net", admin: null },
+            { id: MEMBER, admin: null },
+          ],
+        };
       },
     };
     const msg = {

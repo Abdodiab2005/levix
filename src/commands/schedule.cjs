@@ -4,20 +4,31 @@ const { scheduleNewJob, saveScheduledJob, getScheduledJobs } = require("../../sc
 const { zonedTimeToDate } = require("../utils/datetime.cjs");
 const logger = require("../utils/logger.cjs");
 const { t } = require("../utils/i18n.cjs");
+const settings = require("../config/settings.cjs");
+const { canPostToGroupSync } = require("../utils/permissions.cjs");
 
 const DATETIME_RE = /^(\d{1,2}):(\d{2})\s+(\d{1,2})-(\d{1,2})-(\d{4})$/;
 
 module.exports = {
   name: "schedule",
   chat: "all",
+  // Read at call time: the operator can require a group admin.
+  get userAdminRequired() {
+    return settings.get("schedule_group_admin_only");
+  },
   // Any group admin could grow the owner's DB unboundedly and queue unlimited
   // future posts from the owner's account (security audit X-9085c2d30a).
   MAX_JOBS: 50,
   MAX_MESSAGE_CHARS: 2000,
 
-  async execute(sock, msg, args) {
+  async execute(sock, msg, args, _body, _handed, ctx) {
     const creatorJid = msg.key.participant || msg.key.remoteJid;
     const targetJid = msg.key.remoteJid;
+
+    const roster = ctx?.authGroupMetadata;
+    if (roster && !canPostToGroupSync(roster, sock)) {
+      return await sock.sendMessage(creatorJid, { text: t("bot.schedules.schedule.cannotPost") });
+    }
 
     // We expect the format: !schedule "HH:mm DD-MM-YYYY" "Your message here"
     const commandBody = args.join(" ");

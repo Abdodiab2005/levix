@@ -9,6 +9,8 @@ const { ensureDataDir } = require("./src/config/paths.cjs");
 const storage = require("./src/utils/storage.cjs");
 const { detectLang, withLang, t } = require("./src/utils/i18n.cjs");
 const normalizeJid = require("./src/utils/normalizeJid.cjs");
+const { resolveGroupMetadata } = require("./src/utils/groupMetadataCache.cjs");
+const { canPostToGroupSync } = require("./src/utils/permissions.cjs");
 const { STATUS_JID, buildStatusPost, resolveAudience } = require("./src/messaging/statusPost.cjs");
 
 // الجدولة كانت في config/schedule.json: الداشبورد مش شايفاه، وكراش وسط
@@ -324,6 +326,11 @@ async function deliverScheduledJob(job) {
     }
     // No message is being answered here, so the header follows the scheduled
     // text itself (in "auto"), or the bot's language.
+    if (job.targetJid.endsWith("@g.us")) {
+      const roster = await resolveGroupMetadata(sock, job.targetJid, { fresh: true });
+      if (roster && !canPostToGroupSync(roster, sock))
+        throw new Error("The linked account cannot send messages to this group");
+    }
     const payloads = withLang(detectLang(job.message || " "), () => buildScheduledPayloads(job));
     for (const payload of payloads) {
       if (staleDelivery(job.id, generation)) return { ok: false, reason: "stale", skipped: true };
