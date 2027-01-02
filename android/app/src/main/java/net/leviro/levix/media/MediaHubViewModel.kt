@@ -39,7 +39,21 @@ class MediaHubViewModel : ViewModel() {
 
     /** SAF rows from the last completed scan, kept in partial results until the end. */
     private var previousSaf: List<MediaItem> = emptyList()
+    @Volatile
+    private var liveItems: List<MediaItem> = emptyList()
+    @Volatile
+    private var favoriteCopies: List<FavoriteStatusCopy> = emptyList()
     private var pendingStoreChange = false
+
+    fun liveItems(): List<MediaItem> = liveItems
+
+    private data class InitialLoad(
+        val grants: MediaRepository.GrantState,
+        val cache: SavedFullScan?,
+        val store: List<MediaItem>,
+        val favorites: Set<String>,
+        val copies: List<FavoriteStatusCopy>,
+    )
 
     /**
      * Runs a Media Hub scan according to [trigger]. Only [ScanTrigger.REFRESH_BUTTON]
@@ -149,15 +163,19 @@ class MediaHubViewModel : ViewModel() {
                     } else {
                         null
                     }
-                    Triple(
-                        currentGrants,
-                        cache,
-                        repo.queryMediaStore() to repo.favorites(),
+                    InitialLoad(
+                        grants = currentGrants,
+                        cache = cache,
+                        store = repo.queryMediaStore(),
+                        favorites = repo.favorites(),
+                        copies = repo.favoriteStatusCopies(),
                     )
                 }
-                val currentGrants = initial.first
-                val loadedCache = initial.second
-                val (store, favorites) = initial.third
+                val currentGrants = initial.grants
+                val loadedCache = initial.cache
+                val store = initial.store
+                val favorites = initial.favorites
+                favoriteCopies = initial.copies
                 mutableGrants.value = currentGrants
 
                 if (!loadedCacheFromDisk) {
@@ -180,9 +198,13 @@ class MediaHubViewModel : ViewModel() {
                 val priorSaf = if (previousSaf.isNotEmpty()) previousSaf else cached
                 // MediaStore rows plus the last saved full scan land before any SAF walk starts.
                 val initialSaf = cached.filter { !it.isStatus }
-                mutableItems.value = MediaLogic.withFavorites(
-                    MediaLogic.mergeScan(store, initialSaf),
-                    favorites,
+                val initialLive = MediaLogic.mergeScan(store, initialSaf)
+                liveItems = initialLive
+                mutableItems.value = MediaLogic.mergeFavorites(
+                    liveItems = initialLive,
+                    markedFavorites = favorites,
+                    statusCopies = favoriteCopies,
+                    copyUri = repo::favoriteCopyUri,
                 )
 
                 val accumulator = MediaLogic.ScanAccumulator(store)
@@ -198,9 +220,13 @@ class MediaHubViewModel : ViewModel() {
                     } else {
                         MediaLogic.reuseTree(cached, accumulator.current())
                     }
-                    mutableItems.value = MediaLogic.withFavorites(
-                        MediaLogic.mergePartial(store, fresh, priorSaf),
-                        favorites,
+                    val partialLive = MediaLogic.mergePartial(store, fresh, priorSaf)
+                    liveItems = partialLive
+                    mutableItems.value = MediaLogic.mergeFavorites(
+                        liveItems = partialLive,
+                        markedFavorites = favorites,
+                        statusCopies = favoriteCopies,
+                        copyUri = repo::favoriteCopyUri,
                     )
                 }
 
@@ -220,7 +246,18 @@ class MediaHubViewModel : ViewModel() {
                 } else {
                     MediaLogic.reuseTree(cachedTree.orEmpty(), walked)
                 }
-                val combined = MediaLogic.withFavorites(MediaLogic.mergeScan(store, saf), favorites)
+                val (latestFavorites, latestCopies) = withContext(Dispatchers.IO) {
+                    repo.favorites() to repo.favoriteStatusCopies()
+                }
+                favoriteCopies = latestCopies
+                val finalLive = MediaLogic.mergeScan(store, saf)
+                liveItems = finalLive
+                val combined = MediaLogic.mergeFavorites(
+                    liveItems = finalLive,
+                    markedFavorites = latestFavorites,
+                    statusCopies = latestCopies,
+                    copyUri = repo::favoriteCopyUri,
+                )
                 mutableItems.value = combined
                 if (fullWalk && walk.broken.isEmpty() && walk.walkedGrants.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
@@ -248,9 +285,14 @@ class MediaHubViewModel : ViewModel() {
         }
     }
 
-    fun updateFavorites(favorites: Set<String>) {
-        mutableItems.value = mutableItems.value.map { item ->
-            item.copy(isFavorite = item.id in favorites)
-        }
+    fun updateFavorites(
+        favorites: Set<String>,
+        copies: List<FavoriteStatusCopy>,
+        copyUri: (FavoriteStatusCopy) -> String,
+    ) {
+        favoriteCopies = copies
+        val merged = MediaLogic.mergeFavorites(liveItems, favorites, copies, copyUri)
+        mutableItems.value = merged
+        selection.prune(merged)
     }
 }

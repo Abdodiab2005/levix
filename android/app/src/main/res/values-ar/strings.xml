@@ -185,6 +185,10 @@
     <string name="media_wrong_folder">اختر مجلد وسائط واتساب أو مجلد .Statuses.</string>
     <string name="media_not_installed">واتساب غير مثبت أو لا توجد وسائط.</string>
     <string name="media_empty">لا توجد وسائط هنا. اسحب للأسفل للتحديث.</string>
+    <string name="media_no_results">لا توجد عناصر مطابقة.</string>
+    <string name="media_clear_search">مسح البحث</string>
+    <string name="media_clear_filter">مسح التصفية</string>
+    <string name="media_favorites_empty">لا توجد مفضلات بعد. تبقى الحالات المفضلة محفوظة هنا حتى بعد إزالتها من واتساب.</string>
     <string name="media_scan_needed">لم يُحفظ فحص للمجلدات بعد. اضغط على تحديث لفحص وسائط واتساب.</string>
     <string name="media_refresh">تحديث</string>
     <string name="media_refreshing">جارٍ التحديث…</string>
@@ -200,6 +204,9 @@
     <string name="media_sticker_unsupported">الصور وملفات GIF والفيديو فقط هي التي يمكن أن تصبح ملصقات.</string>
     <string name="media_favorite">المفضلة</string>
     <string name="media_remove_favorite">إزالة من المفضلة</string>
+    <string name="media_favorite_no_space">لا توجد مساحة تخزين كافية للاحتفاظ بنسخة من هذه الحالة.</string>
+    <string name="media_favorite_failed">تعذّر تحديث نسخة الحالة المفضلة.</string>
+    <string name="media_favorite_remove_last_title">إزالة الحالة المفضلة؟</string>
     <string name="media_selected_state">محدد</string>
     <string name="media_delete_saved_copy">حذف النسخة المحفوظة</string>
     <string name="media_delete">حذف</string>
@@ -225,10 +232,14 @@
     <string name="media_choose_app">اختر تطبيق واتساب</string>
     <string name="media_viewer_title">%1$s · %2$s · %3$s</string>
     <string name="media_more">إجراءات إضافية</string>
-    <string name="media_more_glyph">⋮</string>
-    <string name="media_back_glyph">‹</string>
-    <string name="media_insights_glyph">◫</string>
-    <string name="media_sort_glyph">↕</string>
+    <plurals name="media_favorite_remove_last_confirm">
+        <item quantity="zero">%1$d حالة مفضلة لم تعد موجودة في واتساب. إزالتها ستحذف النسخة الأخيرة على هذا الهاتف نهائياً.</item>
+        <item quantity="one">%1$d حالة مفضلة لم تعد موجودة في واتساب. إزالتها ستحذف النسخة الأخيرة على هذا الهاتف نهائياً.</item>
+        <item quantity="two">%1$d حالتان مفضلتان لم تعودا موجودتين في واتساب. إزالتهما ستحذف النسختين الأخيرتين على هذا الهاتف نهائياً.</item>
+        <item quantity="few">%1$d حالات مفضلة لم تعد موجودة في واتساب. إزالتها ستحذف النسخ الأخيرة على هذا الهاتف نهائياً.</item>
+        <item quantity="many">%1$d حالة مفضلة لم تعد موجودة في واتساب. إزالتها ستحذف النسخ الأخيرة على هذا الهاتف نهائياً.</item>
+        <item quantity="other">%1$d حالة مفضلة لم تعد موجودة في واتساب. إزالتها ستحذف النسخ الأخيرة على هذا الهاتف نهائياً.</item>
+    </plurals>
     <plurals name="media_count">
         <item quantity="zero">%1$d عنصر</item>
         <item quantity="one">%1$d عنصر</item>

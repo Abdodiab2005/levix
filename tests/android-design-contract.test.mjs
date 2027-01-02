@@ -347,14 +347,18 @@ for (const name of ["MainActivity.kt", "SettingsActivity.kt", "CoachMarkOverlay.
   ok(`${name} routes animations through Motion`, /\bMotion\.(enabled|riseIn)\b/.test(src));
 }
 
-section("native screens use shared LevixHeader outside ScrollView");
-for (const layout of ["activity_main.xml", "activity_settings.xml"]) {
+section("native screens use shared LevixHeader outside scrolling content");
+for (const [layout, scroller] of [
+  ["activity_main.xml", "ScrollView"],
+  ["activity_settings.xml", "ScrollView"],
+  ["activity_media_hub.xml", "androidx.recyclerview.widget.RecyclerView"],
+]) {
   // Tags start their own line, so a tag named inside a comment does not match.
   const xml = read(join(RES_DIR, "layout", layout));
   const headerAt = xml.search(/^\s*<net\.leviro\.levix\.ui\.LevixHeader\b/m);
-  const scrollAt = xml.search(/^\s*<ScrollView\b/m);
+  const scrollAt = xml.search(new RegExp(`^\\s*<${scroller.replaceAll(".", "\\.")}\\b`, "m"));
   ok(`${layout} declares LevixHeader`, headerAt !== -1);
-  ok(`${layout} places LevixHeader outside ScrollView`, headerAt !== -1 && scrollAt !== -1 && headerAt < scrollAt);
+  ok(`${layout} places LevixHeader outside ${scroller}`, headerAt !== -1 && scrollAt !== -1 && headerAt < scrollAt);
 }
 
 // --- 8. Arabic typography & docs contract ----------------------------------

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import java.io.File
@@ -122,13 +123,20 @@ fun mediaAvailable(reader: ReadableMedia, uri: String): Boolean = try {
 }
 
 class MediaRepository(context: Context) {
-    private val resolver = context.contentResolver
-    private val prefs = context.getSharedPreferences("media_hub", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val resolver = appContext.contentResolver
+    private val prefs = appContext.getSharedPreferences("media_hub", Context.MODE_PRIVATE)
     private val scanCache = ScanCacheStore(
-        File(File(context.filesDir, "media_hub"), "last_scan.json"),
+        File(File(appContext.filesDir, "media_hub"), "last_scan.json"),
+    )
+    private val favoriteStatuses = FavoriteStatusStore(
+        dir = File(appContext.noBackupFilesDir, "levix-fav"),
+        indexFile = File(appContext.noBackupFilesDir, "levix-fav-index.json"),
     )
     private val favoriteIds get() = prefs.getStringSet("favorites", emptySet()).orEmpty()
     private val savedKeys get() = prefs.getStringSet("saved_keys", emptySet()).orEmpty()
+
+    enum class FavoriteResult { ADDED, REMOVED, NO_SPACE, FAILED }
 
     data class GrantState(
         val activeGrants: Map<MediaSource, String> = emptyMap(),
@@ -169,6 +177,22 @@ class MediaRepository(context: Context) {
 
     fun favorites(): Set<String> = favoriteIds.toSet()
 
+    fun favoriteStatusCopies(): List<FavoriteStatusCopy> = favoriteStatuses.load()
+
+    fun favoriteCopyUri(copy: FavoriteStatusCopy): String {
+        val file = favoriteStatuses.fileFor(copy) ?: return ""
+        if (!file.isFile) return ""
+        return try {
+            FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                file,
+            ).toString()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     /** The segment last picked at the top of Media Hub. Statuses is the default. */
     fun scope(): MediaScope = MediaLogic.parseScope(prefs.getString("scope", null))
 
@@ -176,11 +200,55 @@ class MediaRepository(context: Context) {
         prefs.edit { putString("scope", scope.name) }
     }
 
-    fun toggleFavorite(id: String) {
-        val next = favoriteIds.toMutableSet()
-        if (!next.add(id)) next.remove(id)
-        prefs.edit { putStringSet("favorites", next) }
+    /**
+     * Marks a normal media item or copies a `.Statuses` item atomically to
+     * `noBackupFilesDir/levix-fav`. Must be called off the main thread.
+     */
+    fun addFavorite(item: MediaItem): FavoriteResult = when (MediaLogic.favoriteAction(item)) {
+        FavoriteAction.COPY_STATUS -> {
+            val (outcome, _) = favoriteStatuses.copyStatus(
+                item = item,
+                openInput = { resolver.openInputStream(item.uri.toUri()) },
+            )
+            when (outcome) {
+                FavoriteStatusStore.CopyOutcome.COPIED,
+                FavoriteStatusStore.CopyOutcome.ALREADY_EXISTS -> FavoriteResult.ADDED
+                FavoriteStatusStore.CopyOutcome.NO_SPACE -> FavoriteResult.NO_SPACE
+                FavoriteStatusStore.CopyOutcome.FAILED -> FavoriteResult.FAILED
+            }
+        }
+        FavoriteAction.MARK_ONLY -> {
+            val next = favoriteIds.toMutableSet()
+            next.add(item.id)
+            prefs.edit { putStringSet("favorites", next) }
+            FavoriteResult.ADDED
+        }
     }
+
+    /**
+     * Removes a favorite mark and deletes any stored status copy under
+     * `noBackupFilesDir/levix-fav`. Must be called off the main thread.
+     */
+    fun removeFavorite(item: MediaItem): FavoriteResult {
+        val copies = favoriteStatuses.load()
+        val copy = MediaLogic.findStatusCopy(item, copies)
+        if (copy != null && !favoriteStatuses.remove(copy.id)) {
+            return FavoriteResult.FAILED
+        }
+        val next = favoriteIds.toMutableSet()
+        var changed = next.remove(item.id)
+        if (copy != null && next.remove(copy.originalId)) changed = true
+        if (changed) prefs.edit { putStringSet("favorites", next) }
+        return FavoriteResult.REMOVED
+    }
+
+    fun isReadable(uri: String): Boolean = mediaAvailable(
+        object : ReadableMedia {
+            override fun open(uri: String): java.io.InputStream? =
+                resolver.openInputStream(uri.toUri())
+        },
+        uri,
+    )
 
     fun savedTree(source: MediaSource): Uri? {
         val raw = prefs.getString("tree_${source.name}", null) ?: return null

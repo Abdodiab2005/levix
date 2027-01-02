@@ -12,18 +12,23 @@ import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.content.withStyledAttributes
+import androidx.core.view.ViewCompat
 import net.leviro.levix.R
 
 /**
- * The one screen header. Brand sits left and actions sit right in every
- * language, so switching between Arabic and English moves nothing. Put it
- * outside the scrolling content.
+ * The one screen header. Brand (or navigation button) sits left and actions sit
+ * right in every language, so switching between Arabic and English moves
+ * nothing. Put it outside the scrolling content.
  */
 class LevixHeader @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
+    private val navigationButton: ImageButton
     private val brandMark: ImageView
+    private val textGroup: LinearLayout
+    private val titleView: TextView
+    private val subtitleView: TextView
     private val actions: LinearLayout
     private val horizontalPadding = resources.getDimensionPixelSize(R.dimen.screen_gutter)
     private val verticalPadding = resources.getDimensionPixelSize(R.dimen.space_3)
@@ -34,12 +39,29 @@ class LevixHeader @JvmOverloads constructor(
         setBackgroundResource(R.drawable.bg_header)
         setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
         LayoutInflater.from(context).inflate(R.layout.view_levix_header, this, true)
+        navigationButton = findViewById(R.id.headerNavigation)
         brandMark = findViewById(R.id.headerBrandMark)
+        textGroup = findViewById(R.id.headerTextGroup)
+        titleView = findViewById(R.id.headerTitle)
+        subtitleView = findViewById(R.id.headerSubtitle)
         actions = findViewById(R.id.headerActions)
         context.withStyledAttributes(attrs, R.styleable.LevixHeader) {
-            findViewById<TextView>(R.id.headerSubtitle).text =
-                getText(R.styleable.LevixHeader_headerSubtitle)
-                    ?: context.getText(R.string.brand_tagline)
+            val customTitle = getText(R.styleable.LevixHeader_headerTitle)
+            val customSubtitle = getText(R.styleable.LevixHeader_headerSubtitle)
+            if (customTitle != null) {
+                titleView.text = customTitle
+                if (!customSubtitle.isNullOrBlank()) {
+                    subtitleView.text = customSubtitle
+                    subtitleView.visibility = View.VISIBLE
+                } else {
+                    subtitleView.visibility = View.GONE
+                    ViewCompat.setAccessibilityHeading(titleView, true)
+                }
+            } else {
+                titleView.setText(R.string.app_name)
+                subtitleView.text = customSubtitle ?: context.getText(R.string.brand_tagline)
+                subtitleView.visibility = View.VISIBLE
+            }
         }
     }
 
@@ -59,6 +81,26 @@ class LevixHeader @JvmOverloads constructor(
         (brandMark.drawable as? Animatable)?.start()
     }
 
+    /** Replaces the brand mark with a leading navigation button (always physical left). */
+    fun setNavigationAction(
+        @DrawableRes icon: Int,
+        @StringRes description: Int,
+        onClick: (View) -> Unit,
+    ): ImageButton {
+        brandMark.visibility = View.GONE
+        navigationButton.visibility = View.VISIBLE
+        navigationButton.setImageResource(icon)
+        val label = context.getString(description)
+        navigationButton.contentDescription = label
+        navigationButton.tooltipText = label
+        navigationButton.setOnClickListener(onClick)
+        (textGroup.layoutParams as? MarginLayoutParams)?.let { lp ->
+            lp.marginStart = resources.getDimensionPixelSize(R.dimen.space_1)
+            textGroup.layoutParams = lp
+        }
+        return navigationButton
+    }
+
     fun addAction(
         @DrawableRes icon: Int,
         @StringRes description: Int,
@@ -66,8 +108,16 @@ class LevixHeader @JvmOverloads constructor(
     ): ImageButton {
         val button = LayoutInflater.from(context)
             .inflate(R.layout.view_header_action, actions, false) as ImageButton
+        if (actions.childCount == 0) {
+            (button.layoutParams as? MarginLayoutParams)?.let { lp ->
+                lp.marginStart = 0
+                button.layoutParams = lp
+            }
+        }
         button.setImageResource(icon)
-        button.contentDescription = context.getString(description)
+        val label = context.getString(description)
+        button.contentDescription = label
+        button.tooltipText = label
         button.setOnClickListener(onClick)
         actions.addView(button)
         return button

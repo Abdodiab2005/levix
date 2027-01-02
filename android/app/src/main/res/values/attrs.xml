@@ -6,6 +6,7 @@
     <attr name="coachMarkAccent" format="color" />
 
     <declare-styleable name="LevixHeader">
+        <attr name="headerTitle" format="string" />
         <attr name="headerSubtitle" format="string" />
     </declare-styleable>
 
