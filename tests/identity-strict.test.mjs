@@ -189,9 +189,9 @@ for (const role of ["owner", "admin"]) {
     groupId: GROUP,
     targetCandidates: [MEMBER],
     requesterCandidates: [lid],
-    requesterRule: "nested",
   });
-  ok(`${role}: roster pair admits requester`, kick.kicked);
+  // A bot role is not a WhatsApp group admin.
+  equal(`${role}: a bot role alone cannot kick`, kick.error, "requester-not-admin");
   const caller = await resolveCaller({ msg: msg(lid), sock, groupMetadata: metadata });
   const access = { command: "memory", role: "botPrivileged" };
   ok(`${role}: AI accepts roster pair`, authorize(access, caller).allowed);

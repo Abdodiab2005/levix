@@ -85,7 +85,6 @@ const COMMAND_PERMISSIONS = Object.freeze({
       warns: "ADMINS_OWNER",
       clearwarns: "ADMINS_ONLY",
       rules: "MEMBERS",
-      note: "MEMBERS",
       notes: "MEMBERS",
       members: "MEMBERS",
       tagadmins: "ADMINS_ONLY",

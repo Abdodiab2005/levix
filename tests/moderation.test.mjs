@@ -1031,17 +1031,7 @@ section("anti-forward exemptions and enforcement");
   settings.set("bot_language", "en");
   try {
     const cmdGroup = "120363000000962@g.us";
-    const cmdSock = makeSock({
-      metadata: {
-        ...memberRoster(),
-        id: cmdGroup,
-        announce: false,
-        participants: [
-          ...memberRoster().participants,
-          { id: OTHER_LID, phoneNumber: OTHER_PN, admin: null },
-        ],
-      },
-    });
+    const cmdSock = makeSock();
     cache(cmdGroup, cmdSock.meta);
     store.saveGroupSettings(cmdGroup, { antiforward: { enabled: true } });
     const pingMsg = (id, sender) => ({
@@ -2053,8 +2043,8 @@ section("kickGroupMember re-reads the roster; the caller's snapshot does not dec
   });
   equal("an empty requester is refused", anonymous.error, "requester-not-admin");
 
-  // The re-check applies the gate that admitted the command: the dispatcher
-  // ("direct") or `!group kick` ("nested", which also admits an owner).
+  // The re-check is the same on both entry points, `!kick` ("direct") and
+  // `!group kick` ("nested"): the requester is still a WhatsApp group admin.
   const kickMsg = (groupId, participant, fromMe = false) => ({
     key: { remoteJid: groupId, participant, fromMe },
     message: { extendedTextMessage: { contextInfo: { mentionedJid: [USER_PN] } } },
@@ -2070,60 +2060,25 @@ section("kickGroupMember re-reads the roster; the caller's snapshot does not dec
     return run;
   };
 
-  // An owner who is not a group admin.
+  // A bot owner who is not a group admin gets no exception.
   await permissions.grantRole(OTHER_PN, "owner");
   try {
-    const ownerNested = await runKick("120363-kick-owner-nested@g.us", memberRoster(), OTHER_PN, "nested");
-    equal("a non-admin owner kicks through !group kick", ownerNested.kicks.length, 1);
-    equal("the owner's kick removes the roster id", ownerNested.kicks[0]?.users[0], USER_LID);
-    ok("the owner's kick has no failure line", !texts(ownerNested.sent).includes(failedLine));
+    for (const path of ["nested", "direct"]) {
+      const owner = await runKick(`120363-kick-owner-${path}@g.us`, memberRoster(), OTHER_PN, path);
+      equal(`a non-admin owner is refused on the ${path} path`, owner.kicks.length, 0);
+      ok(`the owner's ${path} refusal keeps the failure line`, texts(owner.sent).includes(failedLine));
+    }
 
-    // A0-1: the bot owner may run admin commands without being a group admin on every path.
-    const ownerDirect = await runKick("120363-kick-owner-direct@g.us", memberRoster(), OTHER_PN, "direct");
-    equal("a non-admin owner kicks on the direct path (A0-1)", ownerDirect.kicks.length, 1);
-    ok("the owner direct kick has no failure line (A0-1)", !texts(ownerDirect.sent).includes(failedLine));
-
-    const ownerRuleId = "120363-kick-owner-rule@g.us";
-    const ownerRule = makeSock();
-    cache(ownerRuleId, memberRoster());
-    const base = { groupId: ownerRuleId, targetCandidates: [USER_PN], requesterCandidates: [OTHER_PN] };
-    equal(
-      "kickGroupMember admits an owner on the default direct rule (A0-1)",
-      (await kickGroupMember(ownerRule.sock, base)).kicked,
-      true,
-    );
-    equal(
-      "kickGroupMember admits an owner on the reaction rule (A0-1)",
-      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "reaction" })).kicked,
-      true,
-    );
-    equal(
-      "the direct rule admits an owner who is not a group admin (A0-1)",
-      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "direct" })).kicked,
-      true,
-    );
-    equal("the nested rule admits the owner roster", (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "nested" })).kicked, true);
-    equal("owner kicks succeed on all four paths", ownerRule.kicks.length, 4);
-
-    // A0-1: fromMe is an owner on every path; WhatsApp admin is still checked on the bot.
     const fromMeSock = makeSock();
     cache("120363-kick-fromme@g.us", memberRoster());
-    const fromMeBase = {
+    const refused = await kickGroupMember(fromMeSock.sock, {
       groupId: "120363-kick-fromme@g.us",
       targetCandidates: [USER_PN],
       requesterCandidates: [],
       requesterFromMe: true,
-    };
-    equal(
-      "the direct rule admits fromMe (A0-1)",
-      (await kickGroupMember(fromMeSock.sock, { ...fromMeBase, requesterRule: "direct" })).kicked,
-      true,
-    );
-    equal(
-      "the nested rule admits fromMe",
-      (await kickGroupMember(fromMeSock.sock, { ...fromMeBase, requesterRule: "nested" })).kicked,
-      true,
-    );
+    });
+    equal("the linked account with no group role is refused", refused.error, "requester-not-admin");
+    equal("no remove call for the refused requester", fromMeSock.kicks.length, 0);
   } finally {
     await permissions.revokeRole(OTHER_PN, "owner");
   }
@@ -2177,7 +2132,7 @@ section("kickGroupMember re-reads the roster; the caller's snapshot does not dec
   equal("a caller with no requester still kicks", panelResult.kicked, true);
   equal("one remove call for the panel path", panel.kicks.length, 1);
 
-  // A bot admin who is not a group admin passes the same rule as the dispatcher.
+  // A Levix bot admin who is not a group admin is refused like anybody else.
   await permissions.grantRole(OTHER_PN, "admin");
   try {
     const botAdminId = "120363-kick-botadmin@g.us";
@@ -2188,7 +2143,7 @@ section("kickGroupMember re-reads the roster; the caller's snapshot does not dec
       targetCandidates: [USER_PN],
       requesterCandidates: [OTHER_PN],
     });
-    equal("a bot admin requester kicks", botAdminResult.kicked, true);
+    equal("a bot admin requester is refused", botAdminResult.error, "requester-not-admin");
   } finally {
     await permissions.revokeRole(OTHER_PN, "admin");
   }
@@ -2310,7 +2265,6 @@ section("manual kick keeps the admitting gate and the entry epoch");
       direct.meta,
       { invokedName: "kick", accountEpoch: entry },
     );
-    equal("direct kick passes the direct rule", seen[0]?.requesterRule, "direct");
     equal("direct kick passes the entry epoch", seen[0]?.accountEpoch, entry);
 
     const nestedId = "120363-kick-epoch-nested@g.us";
@@ -2324,7 +2278,6 @@ section("manual kick keeps the admitting gate and the entry epoch");
       nested.meta,
       { nested: true, accountEpoch: entry },
     );
-    equal("nested kick passes the nested rule", seen[1]?.requesterRule, "nested");
     equal("nested kick passes the entry epoch", seen[1]?.accountEpoch, entry);
 
     const announceId = "120363-kick-announce-epoch@g.us";

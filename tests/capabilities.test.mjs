@@ -195,10 +195,10 @@ same(
   "admin",
 );
 same(
-  "an admin command from the owner (A0-1)",
+  "an admin command from an owner who is not a group admin",
   await call({ capabilityId: "test.group", actor: owner, ...inGroup }),
-  "ok",
-  undefined,
+  "denied",
+  "admin",
 );
 same(
   "the linked account is admin",
@@ -830,13 +830,13 @@ section("authorize refusal reasons and LID/PN aliases");
     "admin",
   );
   same(
-    "A0-1: owner passes admin on reaction",
+    "reason: admin (owner on reaction)",
     checkAuth(
       { permissionKey: "group:kick", userAdminRequired: true, botAdminRequired: true },
       { actor: owner, source: "reaction" },
     ),
-    "ok",
-    undefined,
+    "denied",
+    "admin",
   );
   same(
     "reason: botAdmin",
@@ -849,7 +849,7 @@ section("authorize refusal reasons and LID/PN aliases");
           announce: false,
           participants: [
             { id: BOT, admin: null },
-            { id: OWNER, admin: null },
+            { id: OWNER, admin: "admin" },
           ],
         },
       },
@@ -878,12 +878,12 @@ section("authorize refusal reasons and LID/PN aliases");
       announce: false,
       participants: [
         { id: botLid, admin: "admin" },
-        { id: aliasPn, admin: null },
+        { id: aliasPn, admin: "admin" },
         { id: fakeSameDigitsLid, admin: null },
       ],
     };
     same(
-      "verified LID alias matches PN owner and bot LID participant (A0-1)",
+      "verified LID alias matches the PN admin and the bot LID participant",
       checkAuth(
         { permissionKey: "group:kick", userAdminRequired: true, botAdminRequired: true },
         { actor: from(aliasLid, GROUP), source: "reaction", authMetadata: aliasRoster },

@@ -56,15 +56,11 @@ module.exports = {
 Two bot-level roles, stored in `user_metadata` (`is_owner`, `is_admin`) and
 mirrored in an in-memory roster so a grant works on the very next message:
 
-- **owner** — everything, including `OWNER_ONLY` commands and `userAdminRequired`
-  admin commands without being a WhatsApp group admin (including via reactions,
-  such as removing a member). Where WhatsApp requires the linked account to be a
-  group admin (`botAdminRequired`, admins-only groups), that requirement still
-  applies.
+- **owner** — everything, including `OWNER_ONLY` commands. In a group,
+  `userAdminRequired` commands still need a WhatsApp group admin: a bot role
+  never substitutes. In a private chat the owner or a bot admin runs them.
 - **admin** — satisfies `ADMINS_ONLY` / `ADMINS_OWNER` in *any* chat (even DMs,
-  where there is no group roster), never `OWNER_ONLY`. In group reactions, a
-  bot-admin role does not substitute for a WhatsApp group admin on
-  `userAdminRequired` commands.
+  where there is no group roster), never `OWNER_ONLY`.
 
 Granted three ways: the panel's Roles screen, the `!perm` command
 (`!perm add admin @user`, `!perm add owner <number>`, `!perm remove ...`,
@@ -81,7 +77,7 @@ and capabilities:
 - In admins-only groups (`announce: true`, community announcements, or unknown
   posting rights), typed and `!group` commands from non-group-admins are ignored
   (and reactions are refused).
-- `!note` (`group:note`) defaults to `MEMBERS`.
+- `botAdminRequired` commands also need the linked account to be a group admin.
 
 ### 2. Message Scheduling (`scheduler.cjs`)
 

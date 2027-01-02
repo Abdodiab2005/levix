@@ -18,12 +18,7 @@ const {
   markModerationNotice,
   markModerationKicked,
 } = require("./storage.cjs");
-const {
-  isUserBotAdmin,
-  isUserOwner,
-  roleIdentityAliases,
-  canonicalWarningUserId,
-} = require("../db/store.cjs");
+const { roleIdentityAliases, canonicalWarningUserId } = require("../db/store.cjs");
 const {
   getSenderCandidatesSync,
   hasBotPrivilegesSync,
@@ -212,22 +207,11 @@ function dismissMemberFlag(groupId, userId) {
 }
 
 /**
- * The `userAdminRequired` rule on a fresh roster (A0-1).
- *
- * The bot owner may run admin commands without being a group admin on every
- * path, including reactions. On `"reaction"`, a Levix bot-admin role still
- * does not substitute for a WhatsApp group admin.
+ * The `userAdminRequired` rule on a fresh roster: the requester is still a
+ * WhatsApp group admin. No bot role substitutes, as in capabilities/authorize.cjs.
  */
-function requesterStillAdmin(meta, candidates, fromMe, rule = "direct") {
-  const isOwner =
-    Boolean(fromMe) ||
-    candidates.some((candidate) => isOwnerJidSync(candidate, meta) || isUserOwner(candidate));
-  const isBotAdmin =
-    !isOwner &&
-    candidates.some((candidate) => isBotAdminUserSync(candidate, meta) || isUserBotAdmin(candidate));
-  const isGroupAdmin = candidates.some((candidate) => isAdminInGroupSync(meta, candidate));
-  if (rule === "reaction") return isGroupAdmin || isOwner;
-  return isBotAdmin || isGroupAdmin || isOwner;
+function requesterStillAdmin(meta, candidates) {
+  return candidates.some((candidate) => isAdminInGroupSync(meta, candidate));
 }
 
 /**
@@ -264,18 +248,7 @@ async function kickGroupMember(sock, opts) {
   if (!meta) return { kicked: false, error: "metadata-unavailable" };
   if (opts.requesterCandidates) {
     const requester = opts.requesterCandidates.filter(Boolean);
-    const rule =
-      opts.requesterRule === "reaction"
-        ? "reaction"
-        : opts.requesterRule === "nested"
-          ? "nested"
-          : "direct";
-    // A0-1: the linked account (fromMe) is always an owner on every path.
-    const ownAccount = Boolean(opts.requesterFromMe);
-    if (
-      !ownAccount &&
-      (!requester.length || !requesterStillAdmin(meta, requester, opts.requesterFromMe, rule))
-    ) {
+    if (!requester.length || !requesterStillAdmin(meta, requester)) {
       return { kicked: false, error: "requester-not-admin" };
     }
   }

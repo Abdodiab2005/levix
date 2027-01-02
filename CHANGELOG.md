@@ -14,11 +14,10 @@
 - **Stickers:** Creating a sticker shows a loading screen. Leaving asks first, then deletes the unfinished work.
 - **PDFs:** Set your own merge size limit. Another chat member can no longer push your waiting files out, and an oversized PDF no longer closes the app.
 - **Feedback:** A phone number or email address is now required, so the developer can reply.
-- **Permissions:** Typed commands, `!group <sub>`, and reaction commands now share one authorization check (`authorize`):
-  - Bot owners can run admin commands without being a WhatsApp group admin, including through reactions such as removing a member (the linked account must still be a group admin where WhatsApp requires it).
-  - `!group <sub>` enforces each sub-command's chat scope and refuses group-only sub-commands clearly in private chats.
-  - Typed commands from non-admins are ignored in admins-only groups.
-  - Group members can use `!note` by default.
+- **Permissions:** Typed commands, `!group <sub>` and reactions share one permission check.
+  - Admin commands in a group need the sender to be a WhatsApp group admin. The bot owner and bot admins are no exception.
+  - `!group <sub>` refuses group-only sub-commands in private chats.
+  - The owner can manage schedules and notes from a private chat.
 - **PDFs:** Signing out of the control panel or changing the panel password now clears temporary merged PDF files immediately instead of leaving the next sign-in busy.
 
 ## 6.0.0-beta.1

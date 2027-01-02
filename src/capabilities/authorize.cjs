@@ -124,13 +124,11 @@ function authorize(definition, ctx, options = {}) {
 
   if (isGroup && !roster && !rosterOptional) throw new Refused("denied", "roster");
 
-  // A0-1: the bot owner may run admin commands without being a group admin,
-  // including via reactions. In a group reaction, a Levix bot-admin role still
-  // cannot substitute for a WhatsApp group admin on userAdminRequired commands.
-  const canRunAdmin =
-    isGroup && isReaction
-      ? roles.isGroupAdmin || roles.isOwner
-      : roles.isSenderAdmin || roles.isOwner;
+  // In a group, an admin command needs a WhatsApp group admin: neither the bot
+  // owner nor a Levix bot-admin role substitutes, so the bot never moderates for
+  // somebody WhatsApp would not let do it. A private chat has no group admins,
+  // so there the owner or a bot admin runs it.
+  const canRunAdmin = isGroup ? roles.isGroupAdmin : roles.isSenderAdmin || roles.isOwner;
   if (definition.userAdminRequired && !canRunAdmin) throw new Refused("denied", "admin");
 
   if (definition.botAdminRequired && !linkedIsAdmin) throw new Refused("denied", "botAdmin");

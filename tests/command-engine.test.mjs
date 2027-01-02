@@ -102,8 +102,7 @@ const LEVELS = {
   "group:kick": "ADMINS_OWNER",
   "group:media": "ADMINS_ONLY",
   "group:members": "MEMBERS",
-  // A0-6: members may use !note.
-  "group:note": "MEMBERS",
+  "group:note": "ADMINS_OWNER",
   "group:policy": "ADMINS_ONLY",
   "group:promote": "ADMINS_OWNER",
   "group:removeall": "OWNER_ONLY",
@@ -229,8 +228,8 @@ section("permission matrix");
   };
   equal("a member cannot kick", checkGroup("kick", memberId).ok, false);
   equal("a member cannot configure anti-forward", checkGroup("antiforward", memberId).ok, false);
-  ok("a bot admin can use the group form of kick", checkGroup("kick", botAdminId).ok);
-  ok("the owner can use the group form (A0-1)", checkGroup("kick", ownerId).ok);
+  equal("a bot admin who is not a group admin cannot kick", checkGroup("kick", botAdminId).reason, "admin");
+  equal("an owner who is not a group admin cannot kick", checkGroup("kick", ownerId).reason, "admin");
   equal(
     "a private chat refuses group-only kick with scope (A0-2)",
     checkGroup("kick", ownerId, ownerId).reason,
