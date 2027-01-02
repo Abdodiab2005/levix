@@ -345,4 +345,8 @@
     <string name="wa_reason_unlink_incomplete">لم يكتمل إلغاء الربط السابق — افتح الاتصال وأعد إلغاء الربط</string>
     <string name="wa_reason_retry_exhausted">فشلت إعادة الاتصال التلقائية بعد عدة محاولات</string>
     <string name="wa_reason_unknown">انقطع الاتصال بواتساب</string>
+    <string name="share_target_label">مشاركة إلى Levix</string>
+    <string name="share_too_many">يمكنك مشاركة ما يصل إلى 10 عناصر في المرة الواحدة.</string>
+    <string name="share_too_large">يجب ألا يتجاوز حجم كل ملف مشترك 64 MiB.</string>
+    <string name="share_unsupported">تعذرت قراءة العنصر المشترك.</string>
 </resources>

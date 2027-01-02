@@ -24,6 +24,7 @@ import type { MessageKey } from "../i18n/translations";
 import { formatByteSize } from "../utils/byteSize";
 import { fill } from "../utils/fill";
 import { type HostSource, hasHostBridge, pickHostFile, uploadHostForm } from "../utils/hostBridge";
+import { consumePdfShareDraft } from "../utils/shareHandoff";
 import { formatPhone } from "../utils/recipientLabel";
 import { deliverHost, saveBlob } from "../utils/stickerFiles";
 
@@ -82,6 +83,11 @@ export function PdfMergeView({ isConnected }: { isConnected: boolean }) {
   const limits = android ? { count: 8, each: 8, total: 12 } : { count: 20, each: 20, total: 40 };
   const busy = action !== null;
   const hint = fill(t("pdfLimits"), limits);
+
+  useEffect(() => {
+    const draft = consumePdfShareDraft();
+    if (draft?.length) append(draft);
+  }, []);
 
   useEffect(() => {
     if (!approval || action === "send") return;

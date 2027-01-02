@@ -60,8 +60,14 @@ section("every activity is edge-to-edge and pads from insets");
 
 const manifest = read(join(SRC, "AndroidManifest.xml"));
 const activities = [...manifest.matchAll(/<activity\s+android:name="([^"]+)"/g)].map((m) => m[1]);
-ok("manifest declares three activities", activities.length === 3);
-for (const name of activities) {
+ok("manifest declares four activities", activities.length === 4);
+const uiActivities = activities.filter((name) => name !== ".ShareTargetActivity");
+ok(
+  "ShareTargetActivity is a headless trampoline",
+  !read(join(SRC, "java/net/leviro/levix/ShareTargetActivity.kt")).includes("setContentView") &&
+    read(join(SRC, "java/net/leviro/levix/ShareTargetActivity.kt")).includes("finish()"),
+);
+for (const name of uiActivities) {
   const file = join(
     SRC,
     "java/net/leviro/levix",

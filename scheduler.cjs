@@ -81,7 +81,9 @@ function saveScheduledJob(job) {
 const runningTasks = new Map();
 const deliveriesInFlight = new Map();
 let scheduleGeneration = 0;
-function bumpScheduleGeneration() { scheduleGeneration += 1; }
+function bumpScheduleGeneration() {
+  scheduleGeneration += 1;
+}
 function staleDelivery(jobId, generation) {
   if (generation === scheduleGeneration) return false;
   logger.debug({ jobId }, "[Scheduler] Stale delivery stopped after account activation");
@@ -222,27 +224,19 @@ function recordDelivery(jobId, status, runAt, error = null) {
 }
 
 /**
- * What sendMessage receives for one job, in order: the text, or the stored
- * media with the text as its caption. Audio and stickers take no caption, so
- * their text follows as a message of its own instead of being dropped. Runs
- * inside withLang() so t() picks the right header.
+ * Build WhatsApp sendMessage payload(s) for one media item. Shared by scheduled
+ * deliveries and immediate share-to-Levix sends so both use one media path.
  */
-function buildScheduledPayloads(job) {
-  const header = t("bot.schedules.scheduler.header");
-  const text = job.message ? `${header}\n\n${job.message}` : header;
-  if (!job.media) return [{ text }];
-
-  const buffer = fs.readFileSync(scheduleMediaPath(job.id));
-  const mimetype = job.media.mimeType || "application/octet-stream";
-  const caption = job.message ? text : undefined;
-  const followUp = job.message ? [{ text }] : [];
-  switch (job.media.kind) {
+function buildMediaPayloads({ buffer, media, caption, followUpText }) {
+  const mimetype = media.mimeType || "application/octet-stream";
+  const followUp = followUpText ? [{ text: followUpText }] : [];
+  switch (media.kind) {
     case "image":
       return [{ image: buffer, mimetype, caption }];
     case "video":
       return [{ video: buffer, mimetype, caption }];
     case "audio": {
-      const { voiceNote, seconds, waveform } = job.media;
+      const { voiceNote, seconds, waveform } = media;
       // A voice note only when the operator chose one.
       const note = voiceNote
         ? { ptt: true, seconds, waveform: Buffer.from(waveform || "", "base64") }
@@ -256,11 +250,32 @@ function buildScheduledPayloads(job) {
         {
           document: buffer,
           mimetype,
-          fileName: job.media.fileName || undefined,
+          fileName: media.fileName || undefined,
           caption,
         },
       ];
   }
+}
+
+/**
+ * What sendMessage receives for one job, in order: the text, or the stored
+ * media with the text as its caption. Audio and stickers take no caption, so
+ * their text follows as a message of its own instead of being dropped. Runs
+ * inside withLang() so t() picks the right header.
+ */
+function buildScheduledPayloads(job) {
+  const header = t("bot.schedules.scheduler.header");
+  const text = job.message ? `${header}\n\n${job.message}` : header;
+  if (!job.media) return [{ text }];
+
+  const buffer = fs.readFileSync(scheduleMediaPath(job.id));
+  const caption = job.message ? text : undefined;
+  return buildMediaPayloads({
+    buffer,
+    media: job.media,
+    caption,
+    followUpText: job.message ? text : null,
+  });
 }
 
 /**
@@ -477,6 +492,7 @@ function scheduleJobNow(job) {
 
 module.exports = {
   SCHEDULE_MEDIA_MAX_BYTES,
+  buildMediaPayloads,
   initializeScheduledJobs,
   stopAllScheduledJobs,
   bumpScheduleGeneration,

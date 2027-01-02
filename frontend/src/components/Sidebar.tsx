@@ -45,6 +45,7 @@ export type ViewTab =
   | "autodelete"
   | "reactions"
   | "schedules"
+  | "share"
   | "plus"
   | "settings"
   | "logs"

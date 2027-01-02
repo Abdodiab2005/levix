@@ -321,4 +321,8 @@
     <string name="wa_reason_unlink_incomplete">La desvinculación anterior no terminó — abre Conexión y desvincula de nuevo</string>
     <string name="wa_reason_retry_exhausted">La reconexión automática falló tras varios intentos</string>
     <string name="wa_reason_unknown">Se interrumpió la conexión con WhatsApp</string>
+    <string name="share_target_label">Compartir en Levix</string>
+    <string name="share_too_many">Puedes compartir hasta 10 elementos a la vez.</string>
+    <string name="share_too_large">Cada archivo compartido debe pesar 64 MiB o menos.</string>
+    <string name="share_unsupported">No se pudo leer el elemento compartido.</string>
 </resources>

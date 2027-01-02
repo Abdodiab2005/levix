@@ -310,5 +310,9 @@
   "wa_reason_activation_unsafe": "Account recovery is incomplete — restart the assistant before connecting",
   "wa_reason_unlink_incomplete": "Previous unlink did not finish — open Connection and unlink again",
   "wa_reason_retry_exhausted": "Automatic reconnection failed after several attempts",
-  "wa_reason_unknown": "Connection to WhatsApp was interrupted"
+  "wa_reason_unknown": "Connection to WhatsApp was interrupted",
+  "share_target_label": "Share to Levix",
+  "share_too_many": "You can share up to 10 items at once.",
+  "share_too_large": "Each shared file must be 64 MiB or smaller.",
+  "share_unsupported": "Could not read the shared item."
 }

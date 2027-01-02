@@ -324,4 +324,8 @@
     <string name="wa_reason_unlink_incomplete">Previous unlink did not finish — open Connection and unlink again</string>
     <string name="wa_reason_retry_exhausted">Automatic reconnection failed after several attempts</string>
     <string name="wa_reason_unknown">Connection to WhatsApp was interrupted</string>
+    <string name="share_target_label">Share to Levix</string>
+    <string name="share_too_many">You can share up to 10 items at once.</string>
+    <string name="share_too_large">Each shared file must be 64 MiB or smaller.</string>
+    <string name="share_unsupported">Could not read the shared item.</string>
 </resources>

@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
     private var batteryRestricted: Boolean? = null
     private var requestedAt = 0L
     private var renderedState: HomePresentation.State? = null
+    private var openedShare: PendingShare? = null
     private var unsubscribe: (() -> Unit)? = null
     private val timeout = Runnable { render(HostState.snapshot) }
 
@@ -207,10 +208,14 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
     }
 
     private fun maybeShowOnboarding(intent: Intent?): Boolean {
-        if (!OnboardingGate.shouldShow(intent?.action,
-                intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true,
-                intent?.getBooleanExtra(EXTRA_OPEN_PANEL, false) == true,
-                OnboardingGate.completed(this))) return false
+        val shareWaiting = PendingShares.peek() != null
+        val shouldStart = OnboardingGate.shouldShow(
+            intent?.action,
+            intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true,
+            intent?.getBooleanExtra(EXTRA_OPEN_PANEL, false) == true,
+            OnboardingGate.completed(this),
+        ) || (shareWaiting && !OnboardingGate.completed(this))
+        if (!shouldStart) return false
         startCoachMarks(0)
         return true
     }
@@ -263,12 +268,42 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
     }
 
     private fun openPanel() {
+        val pending = PendingShares.peek()
+        if (pending != null) {
+            openPendingShare(pending)
+            return
+        }
         val url = HostState.snapshot.panelUrl ?: "http://127.0.0.1:3001/"
         startActivity(
             Intent(this, PanelActivity::class.java)
                 .putExtra(PanelActivity.EXTRA_URL, url)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
+    }
+
+    private fun openPendingShare(share: PendingShare) {
+        openedShare = share
+        val panel = Intent(this, PanelActivity::class.java)
+            .putExtra(
+                PanelActivity.EXTRA_URL,
+                PanelActivity.urlForHash(HostState.snapshot.panelUrl, ShareIncoming.PANEL_HASH),
+            )
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val clip = ShareTargetActivity.clipDataFor(share.items)
+        if (clip != null) {
+            panel.clipData = clip
+            panel.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(panel)
+    }
+
+    private fun maybeOpenPendingShare(snapshot: HostState.Snapshot) {
+        val share = PendingShares.peek() ?: return
+        if (share === openedShare) return
+        if (coachMarks != null || !OnboardingGate.completed(this)) return
+        if (!snapshot.running || !snapshot.levixReady) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        openPendingShare(share)
     }
 
     // ---- Home tour ---------------------------------------------------------
@@ -333,6 +368,7 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
             View.IMPORTANT_FOR_ACCESSIBILITY_AUTO,
         )
         if (completed) OnboardingGate.markCompleted(this)
+        maybeOpenPendingShare(HostState.snapshot)
     }
 
     private fun isDescendantOf(target: View, container: View): Boolean {
@@ -425,6 +461,7 @@ class MainActivity : AppCompatActivity(), CoachMarkOverlay.Host {
         // 5. Battery Guard
         renderBatteryCard()
         maybePromptForCrash(snapshot)
+        maybeOpenPendingShare(snapshot)
         coachMarks?.refresh()
     }
 

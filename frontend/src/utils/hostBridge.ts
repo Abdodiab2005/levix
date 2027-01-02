@@ -19,6 +19,8 @@ interface LevixHost {
   plusPendingPurchases?(id: string): string;
   plusManage?(): string;
   takePendingSticker?(): string;
+  takePendingShare?(): string;
+  hasPendingShare?(): boolean;
   pickStickerSource?(id: string): string;
   pickFile?(id: string): string;
   uploadBackup?(id: string, token: string, maxBytes: number): string;
@@ -292,6 +294,10 @@ export interface HostSource {
 export interface PendingSticker extends HostSource {
   intent: "create" | "save";
 }
+export interface PendingShare {
+  items: HostSource[];
+  text: string | null;
+}
 export function canPickHostSource(): boolean {
   return typeof host()?.pickStickerSource === "function";
 }
@@ -310,6 +316,39 @@ export function takePendingSticker(): PendingSticker | null {
     return result?.ok && result.token && result.url && ["create", "save"].includes(result.intent)
       ? result
       : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A login redirect drops the #share hash, so the panel asks after it loads. */
+export function hasPendingShare(): boolean {
+  try {
+    return host()?.hasPendingShare?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+export function takePendingShare(): PendingShare | null {
+  try {
+    const h = host();
+    const result = h?.takePendingShare ? JSON.parse(h.takePendingShare()) : null;
+    if (!result?.ok) return null;
+    const rawItems = Array.isArray(result.items) ? result.items : [];
+    const items: HostSource[] = rawItems.filter(
+      (item: unknown): item is HostSource =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as HostSource).token === "string" &&
+        typeof (item as HostSource).url === "string" &&
+        typeof (item as HostSource).name === "string" &&
+        typeof (item as HostSource).mime === "string" &&
+        typeof (item as HostSource).size === "number",
+    );
+    const text = typeof result.text === "string" && result.text.trim() ? result.text : null;
+    if (items.length === 0 && !text) return null;
+    return { items, text };
   } catch {
     return null;
   }

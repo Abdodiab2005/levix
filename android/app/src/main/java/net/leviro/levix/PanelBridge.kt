@@ -295,6 +295,21 @@ class PanelBridge(
     fun takePendingSticker(): String = stickerHost?.takePending()
         ?: JSONObject().put("ok", false).toString()
 
+    /** Says only that something is parked. The items need a panel session. */
+    @JavascriptInterface
+    fun hasPendingShare(): Boolean = PendingShares.peek() != null
+
+    /**
+     * One-shot Android share-sheet hand-off. Requires an authenticated panel
+     * session so the login/setup pages can never consume or read parked items.
+     */
+    @JavascriptInterface
+    fun takePendingShare(): String {
+        if (!hasPanelSession()) return JSONObject().put("ok", false).toString()
+        return stickerHost?.takePendingShare()
+            ?: JSONObject().put("ok", false).toString()
+    }
+
     @JavascriptInterface
     fun pickStickerSource(callId: String): String = stickerHost?.pick(callId)
         ?: JSONObject().put("ok", false).put("error", "host unavailable").toString()
