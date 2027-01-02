@@ -146,14 +146,19 @@ async function requestApproval({ artifact: id, actor, target, sock, ttlMs = APPR
   }
   if (!ownArtifact(id, actor)) return { status: "denied", reason: "artifact" };
   const expires = Math.min(artifact.expires, Date.now() + ttlMs);
-  const approval = artifacts.putApproval({
-    artifact: id,
-    target,
-    socket: new WeakRef(sock),
-    operation: operation(artifact, target),
-    actor,
-    expires,
-  });
+  let approval;
+  try {
+    approval = artifacts.putApproval({
+      artifact: id,
+      target,
+      socket: new WeakRef(sock),
+      operation: operation(artifact, target),
+      actor,
+      expires,
+    });
+  } catch (error) {
+    return answer(error);
+  }
   return { status: "awaiting", approval, expires };
 }
 

@@ -31,6 +31,8 @@ function reply(result, action) {
     if (action === "add") return t("bot.tools.pdf.added", { count: result.count, prefix });
     return null; // The document itself is the reply.
   }
+  if (result.status === "denied" && (result.reason === "artifact" || result.reason === "expired"))
+    return t("bot.tools.pdf.failed", { prefix });
   if (result.status !== "failed") return null;
   switch (result.reason) {
     case "BUSY":
