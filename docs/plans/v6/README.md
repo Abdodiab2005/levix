@@ -26,11 +26,8 @@ Move from WhatsApp-specific command dispatch to a local-first, cross-channel aut
 | [DATA-PAGES.md](DATA-PAGES.md) | Managing todos, debts, notes and files in the panel, and their home page summary |
 | [UX-QUALITY-MIGRATION.md](UX-QUALITY-MIGRATION.md) | Product UI, notifications, migration, testing, release gates |
 | [ROADMAP.md](ROADMAP.md) | Month target, dependency order, alpha/beta/RC scope |
-| [ORCHESTRATION.md](ORCHESTRATION.md) | Agent work packages, review, evidence, stop conditions |
 | [DECISIONS.md](DECISIONS.md) | Binding direction vs proposed design and feasibility gates |
 | [A1-PLAN.md](A1-PLAN.md) | First phase as pull requests, with the recommended decisions |
-| [evidence/a0.md](evidence/a0.md) | A0 audit, external rules, PDF prototype, work packages and owner decisions |
-| [evidence/permission-matrix.md](evidence/permission-matrix.md) | Who can run each of the 71 commands today |
 
 ## Repository boundary
 
@@ -38,4 +35,4 @@ Exactly three Levix product repositories: public levix (Core, application, marke
 
 ## Start here
 
-Run A0 from the roadmap: a source audit of the current Core, Plus, Toolbay and relevant Relay interfaces; independent architecture debate; current official platform-policy verification; and one thin vertical prototype. Resolve its findings before mass implementation. Record exact SHAs and test results in new evidence files. The old Phase 00–07 numbers are closed v5 history, not v6 phase numbers. Do not merge or release without the repository's owner approvals. Keep v5.2.x hotfixes independently supportable.
+Continue [A1-PLAN.md](A1-PLAN.md). The old Phase 00–07 numbers are closed v5 history, not v6 phase numbers. Do not merge or release without the repository's owner approvals. Keep v5.2.x hotfixes independently supportable.
