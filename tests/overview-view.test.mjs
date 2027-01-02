@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { cleanAccountName } from "../frontend/src/utils/accountCardState.ts";
 import {
   buildAttentionItems,
+  buildOverviewDestinations,
   buildQuickActions,
   countActiveSchedules,
   countOpenTodos,
+  filterOverviewDestinations,
   isActiveProviderKeyConfigured,
   isReactionOutcomeFailure,
   selectOpenTodos,
@@ -21,13 +23,17 @@ section("OverviewView section order and design contract");
   const greetingIdx = overview.indexOf("<HomeGreeting");
   const shortcutsIdx = overview.indexOf('aria-label={t("shortcuts")}');
   const attentionIdx = overview.indexOf('t("overviewNeedsAttentionTitle")');
-  const upcomingIdx = overview.indexOf('t("overviewUpcomingTitle")');
   const cardIdx = overview.indexOf("<ConnectedAccountCard");
+  const upcomingIdx = overview.indexOf('t("overviewUpcomingTitle")');
   const statsIdx = overview.indexOf('data-tour="overview-stats"');
-  const quickIdx = overview.indexOf('t("overviewQuickActionsTitle")');
 
   ok("greeting precedes shortcuts", greetingIdx > 0 && shortcutsIdx > greetingIdx);
   ok("date uses the panel locale", overview.includes("toLocaleDateString(language,"));
+  ok(
+    "greeting owns one search field with real destination filtering",
+    overview.includes('t("overviewSearchPlaceholder")') &&
+      overview.includes("filterOverviewDestinations(destinations, search)"),
+  );
   const visualSrc = readFileSync(
     join(ROOT, "frontend/src/components/levix/LevixVisual.tsx"),
     "utf8",
@@ -37,16 +43,19 @@ section("OverviewView section order and design contract");
     overview.includes("<LevixHomeScene") && /<img[^>]*\balt=""/.test(visualSrc),
   );
   ok("attention follows shortcuts", attentionIdx > shortcutsIdx);
-  ok("Up next follows attention", upcomingIdx > attentionIdx);
+  ok("compact account card follows attention", cardIdx > attentionIdx);
+  ok("Up next follows account card", upcomingIdx > cardIdx);
   ok("Up next has an empty state", overview.includes('t("overviewUpcomingEmpty")'));
-  ok("compact account card follows Up next", cardIdx > upcomingIdx);
-  ok("StatTile grid follows account card", statsIdx > cardIdx && overview.includes("<StatTile"));
+  ok("StatTile grid follows Up next", statsIdx > upcomingIdx && overview.includes("<StatTile"));
   const statsSectionIdx = overview.indexOf('title={t("overviewStatsTitle")}');
   ok(
     "stats grid is wrapped in Section with overviewStatsTitle",
-    statsSectionIdx > cardIdx && statsIdx > statsSectionIdx,
+    statsSectionIdx > upcomingIdx && statsIdx > statsSectionIdx,
   );
-  ok("remaining quick actions follow stats", quickIdx > statsIdx);
+  ok(
+    "phone stats render flat separator rows",
+    overview.includes("divide-y divide-line-soft sm:hidden"),
+  );
   ok("old duplicate sidebar nav cards are removed", !overview.includes("quickNavCards"));
   ok("uses ListRow from ui barrel", overview.includes("<ListRow"));
 }
@@ -282,6 +291,9 @@ section("OverviewView stats section header and i18n key presence in all catalogs
       "goodAfternoon",
       "goodEvening",
       "shortcuts",
+      "overviewSearchPlaceholder",
+      "overviewQuickStickers",
+      "overviewQuickAutomation",
       "pdfMerge",
       "overviewQuickAddSchedule",
       "navCommands",
@@ -289,7 +301,10 @@ section("OverviewView stats section header and i18n key presence in all catalogs
       "overviewUpcomingEmpty",
       "overviewStatsTitle",
     ]) {
-      ok(`${locale} has ${key}`, typeof catalog[key] === "string" && catalog[key].trim().length > 0);
+      ok(
+        `${locale} has ${key}`,
+        typeof catalog[key] === "string" && catalog[key].trim().length > 0,
+      );
     }
   }
   equal("the overview route is named Home", catalogs.en.overview, "Home");
@@ -393,23 +408,73 @@ section("countActiveSchedules and countOpenTodos compute full totals before boun
   equal("countOpenTodos counts 4 open tasks", countOpenTodos(todoRows), 4);
   const later = [...Array(10).fill({ tasks: [] }), { tasks: ["Next task"] }];
   equal("open tasks can follow ten empty rows", selectOpenTodos(later, 5)[0]?.text, "Next task");
-  ok("Home selects from all rows before limiting", overview.includes("selectOpenTodos(allTodos, 5)"));
+  ok(
+    "Home selects from all rows before limiting",
+    overview.includes("selectOpenTodos(allTodos, 5)"),
+  );
 }
 
-section("Home shortcuts and remaining quick actions target distinct operational routes");
+section("Home shortcuts are one row of four real operational routes");
 {
-  const shortcuts = [...overview.matchAll(/<LinkButton\s+href="(#[^"]+)"/g)].map((m) => m[1]);
-  equal("three ordered shortcut hashes", shortcuts.join(","), "#pdf,#schedules,#commands");
   const actions = buildQuickActions();
   equal(
-    "quick actions keep reaction, ai and backup and never repeat scheduling or the session",
+    "four ordered shortcut hashes",
+    actions.map((a) => a.hash).join(","),
+    "#pdf,#stickers,#schedules,#commands",
+  );
+  ok("shortcuts link to their action hash", overview.includes("href={action.hash}"));
+  equal(
+    "quick actions are the four phone destinations",
     actions.map((a) => a.id).join(","),
-    "reaction,ai,backup",
+    "pdf,stickers,schedules,commands",
   );
   equal(
-    "operational targets include the backup deep link",
-    actions.map((a) => a.hash).join(","),
-    "#reactions,#ai,#settings/backup",
+    "quick action labels stay translated",
+    actions.map((a) => a.labelKey).join(","),
+    "pdfMerge,overviewQuickStickers,overviewQuickAutomation,navCommands",
+  );
+}
+
+section("Home search filters real destinations by translated names and aliases");
+{
+  const titles = {
+    overview: "Home",
+    pdf: "Merge PDFs",
+    stickers: "Sticker Studio",
+    schedules: "Scheduled Messages",
+    commands: "Command Catalog",
+    settings: "Settings",
+  };
+  const destinations = buildOverviewDestinations(titles, [
+    { view: "pdf", label: "PDF" },
+    { view: "stickers", label: "Stickers" },
+    { view: "schedules", label: "New automation" },
+    { view: "commands", label: "Commands" },
+  ]);
+  equal(
+    "every destination points at its real hash",
+    destinations.map((d) => d.hash).join(","),
+    "#overview,#pdf,#stickers,#schedules,#commands,#settings",
+  );
+  equal("blank query returns no results", filterOverviewDestinations(destinations, "  ").length, 0);
+  equal(
+    "matches translated title",
+    filterOverviewDestinations(destinations, "home")
+      .map((d) => d.view)
+      .join(","),
+    "overview",
+  );
+  equal(
+    "matches quick-action alias case-insensitively",
+    filterOverviewDestinations(destinations, "AUTOMATION")
+      .map((d) => d.view)
+      .join(","),
+    "schedules",
+  );
+  equal(
+    "unknown query returns no results",
+    filterOverviewDestinations(destinations, "zzz").length,
+    0,
   );
 }
 

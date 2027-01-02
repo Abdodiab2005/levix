@@ -2039,5 +2039,8 @@
   "aiTabModel": "Modelo",
   "aiTabBehaviour": "Comportamiento",
   "aiTabVoiceLanguage": "Voz e idioma",
-  "aiAdvanced": "Opciones avanzadas"
+  "aiAdvanced": "Opciones avanzadas",
+  "overviewSearchPlaceholder": "Buscar en Levix",
+  "overviewQuickStickers": "Stickers",
+  "overviewQuickAutomation": "Nueva automatización"
 }

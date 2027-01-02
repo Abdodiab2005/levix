@@ -31,10 +31,16 @@ export interface OverviewAttentionItem {
 }
 
 export interface OverviewQuickAction {
-  id: "connect" | "reaction" | "ai" | "backup";
+  id: "pdf" | "stickers" | "schedules" | "commands";
   labelKey: MessageKey;
-  descKey: MessageKey;
   view: ViewTab;
+  hash: string;
+}
+
+export interface OverviewDestination {
+  view: ViewTab;
+  label: string;
+  aliases: readonly string[];
   hash: string;
 }
 
@@ -259,31 +265,45 @@ export function buildAttentionItems(input: {
   return items;
 }
 
-// The account card owns the session action. Scheduling has a Home shortcut.
+// The four phone quick actions. Every one navigates to a real screen.
 export function buildQuickActions(): OverviewQuickAction[] {
   return [
-    {
-      id: "reaction",
-      labelKey: "overviewQuickCreateReaction",
-      descKey: "overviewQuickCreateReactionDesc",
-      view: "reactions",
-      hash: "#reactions",
-    },
-    {
-      id: "ai",
-      labelKey: "overviewQuickConfigureAi",
-      descKey: "overviewQuickConfigureAiDesc",
-      view: "ai",
-      hash: "#ai",
-    },
-    {
-      id: "backup",
-      labelKey: "overviewQuickCreateBackup",
-      descKey: "overviewQuickCreateBackupDesc",
-      view: "settings",
-      hash: "#settings/backup",
-    },
+    { id: "pdf", labelKey: "pdfMerge", view: "pdf", hash: "#pdf" },
+    { id: "stickers", labelKey: "overviewQuickStickers", view: "stickers", hash: "#stickers" },
+    { id: "schedules", labelKey: "overviewQuickAutomation", view: "schedules", hash: "#schedules" },
+    { id: "commands", labelKey: "navCommands", view: "commands", hash: "#commands" },
   ];
+}
+
+/** Real destinations: the screens in viewTitles, with quick-action labels as aliases. */
+export function buildOverviewDestinations(
+  viewTitles: Record<ViewTab, string>,
+  quickActions: readonly { view: ViewTab; label: string }[],
+): OverviewDestination[] {
+  const aliases = new Map<ViewTab, string[]>();
+  for (const action of quickActions) {
+    const list = aliases.get(action.view) ?? [];
+    if (action.label && !list.includes(action.label)) list.push(action.label);
+    aliases.set(action.view, list);
+  }
+  return (Object.entries(viewTitles) as [ViewTab, string][]).map(([view, label]) => ({
+    view,
+    label,
+    aliases: aliases.get(view) ?? [],
+    hash: `#${view}`,
+  }));
+}
+
+/** Pure case-insensitive search over translated destination names and aliases. */
+export function filterOverviewDestinations(
+  destinations: readonly OverviewDestination[],
+  query: string,
+): OverviewDestination[] {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [];
+  return destinations.filter((dest) =>
+    [dest.label, ...dest.aliases].some((name) => name.toLocaleLowerCase().includes(needle)),
+  );
 }
 
 function scheduleTimestamp(item: ScheduleItem & { date?: string }): number | null {
