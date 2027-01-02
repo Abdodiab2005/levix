@@ -62,7 +62,7 @@ class PanelActivity : AppCompatActivity() {
     private lateinit var stickerHost: StickerHost
     private lateinit var billingHost: BillingHost
     private lateinit var playExperience: PlayExperience
-    private val stickerSources = StickerSources()
+    private val stickerSources = StickerSources(maxEntries = 16)
     private val stickerPickerIds = ArrayDeque<String>()
     private val backupSaveIds = ArrayDeque<String>()
     private val guard = ScreenCaptureGuard { secure -> commitScreenCapture(secure) }

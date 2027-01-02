@@ -3,7 +3,10 @@ package net.leviro.levix
 import java.security.SecureRandom
 
 /** Short-lived, activity-owned references to files granted by Android. */
-class StickerSources(private val now: () -> Long = System::currentTimeMillis) {
+class StickerSources(
+    private val maxEntries: Int = 8,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
     data class Source(val uri: String, val name: String, val mime: String, val size: Long, val picked: Boolean = false)
     private data class Entry(val source: Source, val added: Long)
     private val random = SecureRandom()
@@ -11,7 +14,7 @@ class StickerSources(private val now: () -> Long = System::currentTimeMillis) {
 
     @Synchronized fun register(uri: String, name: String, mime: String, size: Long, picked: Boolean = false): String {
         expire()
-        while (entries.size >= 8) entries.remove(entries.keys.first())
+        while (entries.size >= maxEntries) entries.remove(entries.keys.first())
         val bytes = ByteArray(16)
         var token: String
         do {

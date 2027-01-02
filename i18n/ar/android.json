@@ -343,5 +343,9 @@
   "wa_reason_activation_unsafe": "استعادة بيانات الحساب غير مكتملة — أعد تشغيل المساعد قبل الاتصال",
   "wa_reason_unlink_incomplete": "لم يكتمل إلغاء الربط السابق — افتح الاتصال وأعد إلغاء الربط",
   "wa_reason_retry_exhausted": "فشلت إعادة الاتصال التلقائية بعد عدة محاولات",
-  "wa_reason_unknown": "انقطع الاتصال بواتساب"
+  "wa_reason_unknown": "انقطع الاتصال بواتساب",
+  "share_target_label": "مشاركة إلى Levix",
+  "share_too_many": "يمكنك مشاركة ما يصل إلى 10 عناصر في المرة الواحدة.",
+  "share_too_large": "يجب ألا يتجاوز حجم كل ملف مشترك 64 MiB.",
+  "share_unsupported": "تعذرت قراءة العنصر المشترك."
 }

@@ -14,6 +14,7 @@ import { useSocket } from "./hooks/useSocket";
 import type { SessionState, SessionStatus } from "./types";
 import { mapSessionToCard } from "./utils/accountCardState";
 import { initWindowErrorHandlers } from "./utils/errorCapture";
+import { hasPendingShare } from "./utils/hostBridge";
 import { placeFor } from "./utils/panelNavigation";
 import { legacyPlusRedirect } from "./utils/plusAccess";
 import { createVisiblePoller, statusPollDelay, type VisiblePoller } from "./utils/pollSchedule";
@@ -34,6 +35,7 @@ import { TodosView } from "./views/records/TodosView";
 import { WarningsView } from "./views/records/WarningsView";
 import { SchedulesView } from "./views/SchedulesView";
 import { SettingsView } from "./views/SettingsView";
+import { ShareView } from "./views/ShareView";
 import { StickerStudioView } from "./views/StickerStudioView";
 import { PlusSettings } from "./views/settings/PlusSettings";
 
@@ -46,6 +48,7 @@ const VALID_VIEWS: ViewTab[] = [
   "autodelete",
   "reactions",
   "schedules",
+  "share",
   "plus",
   "settings",
   "logs",
@@ -65,6 +68,7 @@ function applyLegacyPlusHash() {
 
 function viewFromHash(): ViewTab {
   applyLegacyPlusHash();
+  if (hasPendingShare()) window.history.replaceState(null, "", "#share");
   const head = window.location.hash.replace(/^#/, "").split("/")[0] as ViewTab;
   return VALID_VIEWS.includes(head) ? head : "overview";
 }
@@ -128,6 +132,7 @@ const MainLayout: React.FC = () => {
   });
 
   const [initialStatus, setInitialStatus] = useState<Partial<SessionStatus> | null>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
   const [acceptedStatus, setAcceptedStatus] = useState<SessionStatus | null>(null);
   const socketAtAccept = useRef<SessionStatus | null>(null);
   const statusRequestId = useRef(0);
@@ -152,6 +157,8 @@ const MainLayout: React.FC = () => {
       }
     } catch {
       // ignore
+    } finally {
+      setSessionLoaded(true);
     }
     return null;
   }, []);
@@ -271,6 +278,7 @@ const MainLayout: React.FC = () => {
     autodelete: t("autoDelete"),
     reactions: t("reaction"),
     schedules: t("schedules"),
+    share: t("shareTitle"),
     plus: t("plusTitle"),
     settings: t("settings"),
     logs: t("logs"),
@@ -350,6 +358,14 @@ const MainLayout: React.FC = () => {
             {currentView === "commands" && <CommandsView />}
             {currentView === "schedules" && (
               <SchedulesView isConnected={isConnected} onNavigate={handleSelectView} />
+            )}
+            {currentView === "share" && (
+              <ShareView
+                isConnected={isConnected}
+                consentRequired={activeStatus?.state === "consent_required" || termsOpen}
+                sessionLoaded={sessionLoaded}
+                onNavigate={handleSelectView}
+              />
             )}
             {currentView === "groups" && <GroupsView />}
             {currentView === "autodelete" && <AutoDeleteView />}

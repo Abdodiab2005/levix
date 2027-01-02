@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import net.leviro.levix.media.PendingStickers
 import net.leviro.levix.media.StickerIntent
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -151,6 +152,37 @@ class StickerHost(
             .put("intent", if (pending.intent == StickerIntent.CREATE) "create" else "save")
             .put("name", registered.name).put("mime", registered.mime).put("size", size)
             .put("token", token).put("url", PanelHttp.ORIGIN + "/__levix-host/source/" + token).toString()
+    }
+
+    /**
+     * One-shot Android share-sheet hand-off. Registers each validated content URI
+     * into the activity-owned source table (no bytes cross the bridge).
+     */
+    fun takePendingShare(): String {
+        val pending = PendingShares.take() ?: return JSONObject().put("ok", false).toString()
+        val itemsJson = JSONArray()
+        for (item in pending.items.take(ShareIncoming.MAX_ITEMS)) {
+            if (ShareIncoming.validateUri(item.uri, context.packageName) !is UriCheck.Valid) continue
+            if (item.size !in 1..ShareIncoming.MAX_FILE_BYTES) continue
+            val token = sources.register(item.uri, item.name, item.mime, item.size, picked = true)
+            val registered = sources.get(token) ?: continue
+            itemsJson.put(
+                JSONObject()
+                    .put("token", token)
+                    .put("name", registered.name)
+                    .put("mime", registered.mime)
+                    .put("size", registered.size)
+                    .put("url", PanelHttp.ORIGIN + "/__levix-host/source/" + token),
+            )
+        }
+        if (itemsJson.length() == 0 && pending.text.isNullOrBlank()) {
+            return JSONObject().put("ok", false).toString()
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("items", itemsJson)
+            .put("text", pending.text ?: JSONObject.NULL)
+            .toString()
     }
 
     fun upload(id: String, token: String, name: String, maxBytes: Long): String {

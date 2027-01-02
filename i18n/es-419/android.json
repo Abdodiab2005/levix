@@ -319,5 +319,9 @@
   "wa_reason_activation_unsafe": "La recuperación de la cuenta está incompleta — reinicia el asistente antes de conectar",
   "wa_reason_unlink_incomplete": "La desvinculación anterior no terminó — abre Conexión y desvincula de nuevo",
   "wa_reason_retry_exhausted": "La reconexión automática falló tras varios intentos",
-  "wa_reason_unknown": "Se interrumpió la conexión con WhatsApp"
+  "wa_reason_unknown": "Se interrumpió la conexión con WhatsApp",
+  "share_target_label": "Compartir en Levix",
+  "share_too_many": "Puedes compartir hasta 10 elementos a la vez.",
+  "share_too_large": "Cada archivo compartido debe pesar 64 MiB o menos.",
+  "share_unsupported": "No se pudo leer el elemento compartido."
 }

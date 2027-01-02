@@ -41,13 +41,15 @@ object PanelFiles {
     }
 
     /**
-     * The native multipart upload bridge may only POST these two panel
-     * routes — the feedback form and scheduled messages. Everything else the
+     * The native multipart upload bridge may only POST these panel routes —
+     * feedback, scheduled messages, and share send-now. Everything else the
      * page sends must travel the WebView's own request path, so a compromised
      * page cannot turn the bridge into an arbitrary upload pipe.
      */
     fun uploadAllowed(path: String): Boolean =
-        path == "/dashboard/api/feedback" || path == "/dashboard/api/schedules"
+        path == "/dashboard/api/feedback" ||
+            path == "/dashboard/api/schedules" ||
+            path == "/dashboard/api/share/send"
 
     /**
      * What Sticker Studio can hand back out of the panel: an exported sticker,

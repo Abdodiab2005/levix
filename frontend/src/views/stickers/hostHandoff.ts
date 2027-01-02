@@ -1,6 +1,6 @@
 import { ApiError, api } from "../../api/client";
 import type { StickerJobSource } from "../../types";
-import { takePendingSticker, uploadHostSource } from "../../utils/hostBridge";
+import { type HostSource, takePendingSticker, uploadHostSource } from "../../utils/hostBridge";
 import { UPLOAD_MAX_BYTES } from "../../utils/stickerLimits";
 
 export interface CreateSeed {
@@ -81,4 +81,17 @@ export function claimCreateSeed(): CreateSeed | null {
 
 export function clearCreateSeed() {
   queuedCreate = null;
+}
+
+/** Hand a single already-registered host source (from #share) into Sticker Studio Create. */
+export function queueHostStickerCreate(source: HostSource) {
+  queuedCreate = {
+    blob: fetch(source.url).then((response) => {
+      if (!response.ok) throw new Error("source unavailable");
+      return response.blob();
+    }),
+    name: source.name || "sticker",
+    source: "PANEL_UPLOAD",
+    token: source.token,
+  };
 }

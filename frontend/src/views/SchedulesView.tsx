@@ -75,6 +75,7 @@ import {
   pickHostFile,
   uploadHostForm,
 } from "../utils/hostBridge";
+import { consumeScheduleShareDraft } from "../utils/shareHandoff";
 import {
   formatInstantInZone,
   labelRecipients,
@@ -179,9 +180,7 @@ const DetailRow: React.FC<{ label: string; children: React.ReactNode }> = ({ lab
 );
 
 function scheduleMessagePreview(item: ScheduleItem): string {
-  return item.media
-    ? `${item.media.fileName || ""} ${item.message}`.trim()
-    : item.message || "—";
+  return item.media ? `${item.media.fileName || ""} ${item.message}`.trim() : item.message || "—";
 }
 
 function RecipientKindIcon({
@@ -512,6 +511,17 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       loadRecipients();
     }
   }, [isConnected, reloadToken]);
+
+  useEffect(() => {
+    const draft = consumeScheduleShareDraft();
+    if (!draft) return;
+    resetForm();
+    setToStatus(draft.toStatus);
+    setMessage(draft.text);
+    setScheduleMediaHost(draft.file);
+    setShowAddModal(true);
+    if (isConnected && !recipients.length) loadRecipients();
+  }, []);
 
   const visible = useMemo(() => {
     const filtered = schedules.filter((s) => matchesSchedule(s, query, filters));
@@ -905,11 +915,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           tone="warn"
           title={t("schedulesDisconnectedTitle")}
           action={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onNavigate?.("connection")}
-            >
+            <Button variant="secondary" size="sm" onClick={() => onNavigate?.("connection")}>
               {t("schedulesGoToConnection")}
             </Button>
           }
@@ -1146,9 +1152,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                           {s.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
                         </Badge>
                       </td>
-                      <td className="px-4 py-4">
-                        {deliveryStatus(s)}
-                      </td>
+                      <td className="px-4 py-4">{deliveryStatus(s)}</td>
                       <td className="px-4 py-4 text-center">
                         <div
                           className="flex items-center justify-center gap-1"
@@ -1520,10 +1524,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             </FieldLabel>
             <div className="flex flex-wrap items-center gap-2">
               {scheduleMediaHost || scheduleMedia ? (
-                <Chip
-                  removeLabel={t("scheduleRemoveMedia")}
-                  onRemove={clearScheduleMedia}
-                >
+                <Chip removeLabel={t("scheduleRemoveMedia")} onRemove={clearScheduleMedia}>
                   <span className="inline-flex max-w-full items-center gap-1.5">
                     <Paperclip size={14} className="shrink-0 text-brand-cyan" aria-hidden />
                     <span className="truncate">
@@ -1559,10 +1560,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                   if (!file) return;
                   const limit = uploadLimitMb(file.type);
                   if (file.size > limit * 1024 * 1024) {
-                    toast(
-                      t("feedbackFileTooLarge").replace("{max}", String(limit)),
-                      "error",
-                    );
+                    toast(t("feedbackFileTooLarge").replace("{max}", String(limit)), "error");
                     return;
                   }
                   setScheduleMedia(file);
@@ -1677,9 +1675,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             <DetailRow label={t("thType")}>
               {detailSchedule.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
             </DetailRow>
-            <DetailRow label={t("thDelivery")}>
-              {deliveryStatus(detailSchedule)}
-            </DetailRow>
+            <DetailRow label={t("thDelivery")}>{deliveryStatus(detailSchedule)}</DetailRow>
             {detailSchedule.lastRunAt && (
               <DetailRow label={t("detailLastRun")}>
                 {new Date(detailSchedule.lastRunAt).toLocaleString(

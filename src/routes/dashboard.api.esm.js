@@ -22,6 +22,7 @@ import { getCommandCatalog, rebuildCommandIndex } from "../handlers/command.hand
 import { fileToBuffer, MultipartError, readMultipartForm } from "../utils/multipart.esm.js";
 import normalizeJid, { isLidJid } from "../utils/normalizeJid.esm.js";
 import { grantRole, listRoles, revokeRole } from "../utils/permissions.esm.js";
+import { sendBotMessage } from "../utils/sendBotMessage.esm.js";
 import {
   accountEpoch,
   countDebts,
@@ -91,7 +92,7 @@ const {
   submitFeedback,
   validateFeedback,
 } = require("../panel/feedback.cjs");
-const { stampPanelSession } = require("../panel/session-auth.cjs");
+const { isPanelSessionValid, stampPanelSession } = require("../panel/session-auth.cjs");
 const recoveryEmail = require("../panel/recovery-email.cjs");
 const { DATA_DIR } = require("../config/paths.cjs");
 const legalAssets = require("../panel/legal-assets.cjs");
@@ -103,6 +104,7 @@ const {
 } = require("../services/aiAgent.cjs");
 const {
   SCHEDULE_MEDIA_MAX_BYTES,
+  buildMediaPayloads,
   deleteScheduledJob,
   retryScheduledJob,
   resumeRestoredSchedule,
@@ -129,14 +131,11 @@ const {
   parseAudience,
   prepareStatusMedia,
 } = require("../messaging/statusPost.cjs");
-const {
-  convertUpload,
-  parseMediaTools,
-  toolKind,
-} = require("../messaging/scheduleMedia.cjs");
+const { convertUpload, parseMediaTools, toolKind } = require("../messaging/scheduleMedia.cjs");
 const { StatusMediaError } = require("../messaging/statusMedia.cjs");
 const { createAccountProfile } = require("../panel/account-profile.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
+const { canonicalJid } = require("../messaging/router.cjs");
 
 const router = Router();
 router.use("/pdf", createPdfRouter(currentSocket));
@@ -1477,6 +1476,192 @@ function scheduleMediaKind(mime) {
   return "document";
 }
 
+/**
+ * Resolve and validate a chat recipient (contact phone JID, LID, or group JID).
+ * Shared by scheduled messages and immediate share-to-Levix sends.
+ * An @lid target is resolved to its phone-number JID while the mapping is fresh;
+ * status@broadcast and malformed JIDs are rejected.
+ */
+function resolveChatRecipient(rawTarget) {
+  if (typeof rawTarget !== "string") return null;
+  const trimmed = rawTarget.trim().replace(/^\+/, "");
+  if (!trimmed || trimmed === STATUS_JID) return null;
+  let target = normalizeJid(trimmed);
+  if (isLidJid(target)) {
+    const phone = resolveUserPhone(target);
+    if (phone) target = `${phone}@s.whatsapp.net`;
+  }
+  const canonical = canonicalJid(target);
+  if (!canonical) return null;
+  if (
+    canonical.endsWith("@s.whatsapp.net") &&
+    !/^[1-9]\d{6,14}@s\.whatsapp\.net$/.test(canonical)
+  ) {
+    return null;
+  }
+  return canonical;
+}
+
+const SHARE_SEND_MAX_BYTES = STATUS_UPLOAD_MAX_BYTES;
+const SHARE_TEXT_MAX_CHARS = 16_000;
+
+function sanitizeShareFileName(raw) {
+  const cleaned = Array.from(String(raw || "").trim(), (ch) =>
+    ch.charCodeAt(0) < 32 || /[\\/:*?"<>|]/.test(ch) ? "_" : ch,
+  )
+    .join("")
+    .replace(/_{2,}/g, "_")
+    .replace(/^[._ ]+|[._ ]+$/g, "")
+    .slice(0, 120);
+  return cleaned || "file";
+}
+
+class ShareSendError extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const shareSendLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 30,
+  keyGenerator: (req) => clientKey(req),
+  legacyHeaders: false,
+  message: { success: false, error: "Too many attempts. Try again later." },
+});
+
+router.post(
+  "/share/send",
+  shareSendLimit,
+  asyncRoute(async (req, res) => {
+    if (!isPanelSessionValid(req.session)) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+    const epoch = accountEpoch();
+    const sock = currentSocket();
+    if (!sessionState().connected || !sock) {
+      return res.status(409).json({ success: false, error: "NOT_CONNECTED" });
+    }
+
+    const controller = new AbortController();
+    res.once("close", () => {
+      if (!res.writableFinished) controller.abort();
+    });
+
+    let body = req.body || {};
+    let file = null;
+    if (
+      String(req.headers["content-type"] || "")
+        .toLowerCase()
+        .startsWith("multipart/form-data")
+    ) {
+      try {
+        const parsed = await readMultipartForm(req, {
+          maxFileSize: SHARE_SEND_MAX_BYTES,
+          maxTotalSize: SHARE_SEND_MAX_BYTES + 1024 * 1024,
+        });
+        body = parsed.fields;
+        file = parsed.file;
+      } catch (error) {
+        if (error instanceof MultipartError) {
+          const tooLarge = /too large/i.test(error.message);
+          return res.status(tooLarge ? 413 : 400).json({ success: false, error: error.message });
+        }
+        throw error;
+      }
+    }
+
+    const target = resolveChatRecipient(body.targetJid);
+    if (!target) {
+      return badRequest(res, "Invalid recipient");
+    }
+
+    if (body.accountEpoch !== undefined && body.accountEpoch !== "") {
+      const expected = Number(body.accountEpoch);
+      if (!Number.isInteger(expected) || expected !== epoch) {
+        return res.status(409).json({ success: false, error: "ACCOUNT_CHANGED" });
+      }
+    }
+
+    const text = typeof body.message === "string" ? body.message.trim() : "";
+    if (text.length > SHARE_TEXT_MAX_CHARS) {
+      return badRequest(res, "Message is too long");
+    }
+    if (!file && !text) {
+      return badRequest(res, "Message or file is required");
+    }
+    if (file && file.size === 0) {
+      return badRequest(res, "Attachment is empty");
+    }
+
+    const buffer = file ? await fileToBuffer(file) : null;
+    if (file && (!buffer || buffer.length === 0)) {
+      return badRequest(res, "Attachment is empty");
+    }
+    if (buffer && buffer.length > SHARE_SEND_MAX_BYTES) {
+      return res.status(413).json({ success: false, error: "Attachment is too large" });
+    }
+
+    const kind = file ? scheduleMediaKind(file.type) : "text";
+    const mimeType = file
+      ? String(file.type || "application/octet-stream")
+          .split(";")[0]
+          .trim() || "application/octet-stream"
+      : null;
+    const fileName = file ? sanitizeShareFileName(file.name) : null;
+    const payloads = file
+      ? buildMediaPayloads({
+          buffer,
+          media: { kind, mimeType, fileName },
+          caption: text || undefined,
+          followUpText: text || null,
+        })
+      : [{ text }];
+
+    const assertDeliverable = () => {
+      if (!isPanelSessionValid(req.session)) throw new ShareSendError(401, "Unauthorized");
+      if (accountEpoch() !== epoch) throw new ShareSendError(409, "ACCOUNT_CHANGED");
+      if (!sessionState().connected || currentSocket() !== sock) {
+        throw new ShareSendError(409, "NOT_CONNECTED");
+      }
+    };
+    const deliveryGuard = {
+      async refresh() {},
+      assert: assertDeliverable,
+    };
+
+    try {
+      for (const payload of payloads) {
+        assertDeliverable();
+        await sendBotMessage(sock, target, payload, {
+          quote: false,
+          typing: false,
+          delayMs: 0,
+          signal: controller.signal,
+          deliveryGuard,
+        });
+      }
+    } catch (error) {
+      if (error instanceof ShareSendError) {
+        return res.status(error.status).json({ success: false, error: error.code });
+      }
+      if (controller.signal.aborted) {
+        return res.status(499).json({ success: false, error: "CANCELLED" });
+      }
+      logger.error({ err: error, target }, "[dashboard] Share send failed");
+      return res.status(502).json({ success: false, error: "Failed to send message" });
+    }
+
+    if (body.targetName && !target.endsWith("@g.us")) {
+      rememberSavedName(target, String(body.targetName));
+    }
+
+    res.json({ success: true, targetJid: target, kind });
+  }),
+);
+
 // The picker for "all except" and "only": the phone's contacts, read live and
 // not stored by this route.
 router.get(
@@ -1583,14 +1768,9 @@ router.post(
 
     const id = Date.now().toString();
 
-    // An @lid target is resolved to its phone-number JID while the mapping is
-    // fresh, so delivery and the label never depend on the LID still being
-    // mapped months later. Unresolvable LIDs are kept as they are.
-    // A phone JID never carries the "+" of the display label.
-    let target = normalizeJid(String(targetJid).trim().replace(/^\+/, ""));
-    if (isLidJid(target)) {
-      const phone = resolveUserPhone(target);
-      if (phone) target = `${phone}@s.whatsapp.net`;
+    const target = isStatus ? STATUS_JID : resolveChatRecipient(String(targetJid));
+    if (!target) {
+      return badRequest(res, "Invalid recipient");
     }
 
     const job = {
