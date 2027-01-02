@@ -9,6 +9,7 @@ Status: owner direction of 2027-01-02. Steps 1 to 5 below are not built yet.
 - Without that right, the send becomes a request. The owner approves or rejects it.
 - Settings choose where the request shows: panel notifications, the owner's chat with themself, and the chat the request came from.
 - This is the full feature, not a first cut.
+- What WhatsApp forbids stays blocked. No grant, setting or role allows it, for example removing a member without being a group admin.
 
 ## Model
 
@@ -20,7 +21,7 @@ Check order, first match wins:
 
 1. The bot owner has every right and no profile.
 2. A command that is switched off stays off.
-3. WhatsApp requirements still apply: a command that needs a group admin or an admin linked account is refused without one. A grant does not replace them.
+3. WhatsApp requirements are absolute: a command that needs a group admin or an admin linked account is refused without one. No grant replaces them.
 4. `OWNER_ONLY` commands cannot be granted.
 5. A profile exists for this person and scope: only its grants are allowed.
 6. No profile: today's command levels and bot-admin role apply, unchanged.
@@ -42,7 +43,3 @@ Surfaces, each a setting: panel notifications (on), the owner's own chat (on), t
 3. Approval requests, the three surfaces and their settings.
 4. Android notification with approve and reject.
 5. AI tools and schedules use the same check (A1 step 8).
-
-## Open
-
-- May a grant let a person who is not a WhatsApp group admin run moderation such as `!kick` or `!mod`? Rule 3 says no until the owner says otherwise.
