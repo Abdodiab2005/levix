@@ -4,7 +4,7 @@
   "sources": [
     {
       "file": "README.md",
-      "sha256": "df19bbadf12e21cf97fa81082221660a1de5801c918267d7d37b8666219bbea1"
+      "sha256": "1bb95163bc93fc3569725f1aecec73f1c2db13204058266874e0a437ff343c6b"
     },
     {
       "file": "SETUP.md",
@@ -41,7 +41,7 @@
       "source": "README.md",
       "title": "Introduction",
       "locale": "en",
-      "text": "Levix\n\n\n\n\n\n\n\n\n\n  Free, open-source, self-hosted WhatsApp automation that stays under your control.\n\n\n\n\n\n\n\n\n\n\n\nLevix is a personal WhatsApp bot with a growing command catalog, group moderation, scheduled\nmessages, an AI agent, media tools, and a web control panel. You run it on your\nown computer or server, keep its database and session files yourself, and can\nchange almost everything while it is running.\n\nThere is no hosted account, external database, or configuration file to\nmaintain. This repository is free under the MIT License. The Google Play build\nalso offers Levix Plus, an optional paid subscription.\n\n> [!WARNING]\n> Levix uses Baileys, an unofficial\n> WhatsApp Web client, and is not affiliated with or endorsed by WhatsApp or\n> Meta. Unofficial automation can lead to temporary restrictions or an account\n> ban. Do not use Levix for spam or unsolicited bulk messaging. If an outage or\n> account restriction is unacceptable, use the official WhatsApp Business\n> Platform instead."
+      "text": "Your own WhatsApp assistant. Free, open source, and under your control.\n\n\n\n\n\n\n\n\n\n\n\nLevix is your own WhatsApp assistant: an AI agent that can act, group\nmoderation, scheduled messages, stickers and media tools, and a web control\npanel. You run it on your phone, computer or server, keep its database and\nsession files yourself, and can change almost everything while it is running.\n\nThere is no hosted account, external database, or configuration file to\nmaintain. This repository is free under the MIT License. The Google Play build\nalso offers Levix Plus, an optional paid subscription.\n\n> [!WARNING]\n> Levix uses Baileys, an unofficial\n> WhatsApp Web client, and is not affiliated with or endorsed by WhatsApp or\n> Meta. Unofficial automation can lead to temporary restrictions or an account\n> ban. Do not use Levix for spam or unsolicited bulk messaging. If an outage or\n> account restriction is unacceptable, use the official WhatsApp Business\n> Platform instead."
     },
     {
       "id": "README.md#linux-server",
