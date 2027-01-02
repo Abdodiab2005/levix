@@ -91,6 +91,7 @@ function createQueue({
               reject(error);
               return;
             }
+            running.delete(entry);
             record.state = "done";
             record.result =
               record.kind === "create" && result?.sticker
@@ -104,6 +105,7 @@ function createQueue({
             resolve(result);
           },
           (error) => {
+            running.delete(entry);
             const failure = entry.cancelledCode ? new StickerError(entry.cancelledCode) : error;
             failRecord(record, failure);
             reject(failure);
@@ -174,6 +176,29 @@ function createQueue({
     return { id, promise };
   }
 
+  function cancel(id, code = "CANCELLED") {
+    const waitIndex = waiting.findIndex((entry) => entry.record.id === id);
+    if (waitIndex >= 0) {
+      const [entry] = waiting.splice(waitIndex, 1);
+      entry.run = null;
+      if (entry.isSender) senderWaiting -= 1;
+      const error = new StickerError(code);
+      failRecord(entry.record, error);
+      retainBriefly(entry.record);
+      entry.reject(error);
+      return true;
+    }
+    for (const entry of running) {
+      if (entry.record.id !== id) continue;
+      if (entry.cancelledCode || entry.record.state !== "running") return false;
+      entry.cancelledCode = code;
+      failRecord(entry.record, new StickerError(code));
+      entry.cancel?.(code);
+      return true;
+    }
+    return false;
+  }
+
   function cancelAll(code = "CANCELLED") {
     for (const entry of waiting.splice(0)) {
       const { record, reject } = entry;
@@ -185,6 +210,7 @@ function createQueue({
       reject(error);
     }
     for (const entry of running) {
+      if (entry.cancelledCode || entry.record.state !== "running") continue;
       entry.cancelledCode = code;
       failRecord(entry.record, new StickerError(code));
       entry.cancel?.(code);
@@ -193,6 +219,7 @@ function createQueue({
 
   return {
     submit,
+    cancel,
     cancelAll,
     get(id) {
       const record = records.get(id);
@@ -202,4 +229,10 @@ function createQueue({
 }
 
 const queue = createQueue();
-module.exports = { createQueue, submit: queue.submit, cancelAll: queue.cancelAll, get: queue.get };
+module.exports = {
+  createQueue,
+  submit: queue.submit,
+  cancel: queue.cancel,
+  cancelAll: queue.cancelAll,
+  get: queue.get,
+};

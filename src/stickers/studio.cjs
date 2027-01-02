@@ -97,24 +97,46 @@ function dropWorkFile(file) {
 }
 
 function createStudio({ media, jobs, library, uploads } = {}) {
-  const jobOwners = new Map();
+  const jobMeta = new Map();
 
   const useMedia = () => media || require("./media.cjs");
   const useJobs = () => jobs || require("./jobs.cjs");
   const useLibrary = () => library || require("./library.cjs");
   const useUploads = () => uploads || require("./uploads.cjs");
 
-  function remember(id, owner) {
-    if (jobOwners.size >= JOB_MAP_MAX) {
-      const oldest = jobOwners.keys().next().value;
-      jobOwners.delete(oldest);
+  function remember(id, meta) {
+    if (jobMeta.size >= JOB_MAP_MAX) {
+      let evict = null;
+      for (const [key, entry] of jobMeta) {
+        if (!entry.holdingUpload) {
+          evict = key;
+          break;
+        }
+      }
+      jobMeta.delete(evict ?? jobMeta.keys().next().value);
     }
-    jobOwners.set(id, owner.key);
+    jobMeta.set(id, meta);
   }
 
-  function owns(owner, id) {
-    const key = jobOwners.get(id);
-    return Boolean(key && owner?.key && key === owner.key);
+  function isStaleEpoch(lib, meta) {
+    return (
+      meta.epoch !== undefined && typeof lib.epoch === "function" && lib.epoch() !== meta.epoch
+    );
+  }
+
+  function uploadHeldByOther(ownerKey, uploadId, excludeJobId) {
+    if (!uploadId) return false;
+    const jobsMod = useJobs();
+    for (const [id, entry] of jobMeta) {
+      if (id === excludeJobId) continue;
+      if (entry.ownerKey !== ownerKey || entry.uploadId !== uploadId || !entry.holdingUpload) {
+        continue;
+      }
+      const current = jobsMod.get(id);
+      if (current && (current.state === "queued" || current.state === "running")) return true;
+      entry.holdingUpload = false;
+    }
+    return false;
   }
 
   function assertPack(owner, packId) {
@@ -182,6 +204,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
   function runCreate({
     owner,
     inputPath,
+    uploadId = null,
     sniffed,
     keepBuffer,
     options,
@@ -202,12 +225,26 @@ function createStudio({ media, jobs, library, uploads } = {}) {
     if (!SOURCES.has(src)) throw new StickerError("INVALID_OPTIONS", { field: "source" });
     assertPack(owner, packId);
     const epoch = lib.epoch?.();
+    const meta = {
+      ownerKey: owner.key,
+      uploadId,
+      inputPath: uploadId ? inputPath : null,
+      epoch,
+      cancelled: false,
+      cleaned: false,
+      holdingUpload: Boolean(uploadId),
+      uploadDiscarded: false,
+      discardedUploadPath: null,
+      saved: null,
+      addedPackId: null,
+    };
 
     let submitted;
     try {
       submitted = useJobs().submit(
         async ({ signal, progress }) => {
           try {
+            if (signal.aborted || meta.cancelled) throw new StickerError("CANCELLED");
             const produced = await produce({
               med,
               sniffed,
@@ -219,7 +256,9 @@ function createStudio({ media, jobs, library, uploads } = {}) {
               signal,
               progress,
             });
+            if (signal.aborted || meta.cancelled) throw new StickerError("CANCELLED");
             const thumb = await med.makeThumbnail(produced.buffer, { signal });
+            if (signal.aborted || meta.cancelled) throw new StickerError("CANCELLED");
             const audio =
               Buffer.isBuffer(soundBuffer) &&
               soundBuffer.length > 0 &&
@@ -228,6 +267,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
                 : opts.sound && inputPath
                   ? await med.extractAudio(inputPath, sniffed, { trim: opts.trim, signal })
                   : null;
+            if (signal.aborted || meta.cancelled) throw new StickerError("CANCELLED");
             const saved = lib.saveSticker(owner, {
               buffer: produced.buffer,
               thumbBuffer: thumb,
@@ -241,7 +281,11 @@ function createStudio({ media, jobs, library, uploads } = {}) {
               name,
               epoch,
             });
-            if (packId) lib.addToPack(owner, packId, [saved.sticker.id], { epoch });
+            meta.saved = { id: saved.sticker.id, created: saved.created };
+            if (packId) {
+              const added = lib.addToPack(owner, packId, [saved.sticker.id], { epoch });
+              if (added?.affected > 0) meta.addedPackId = packId;
+            }
             const sticker = lib.getSticker(owner, saved.sticker.id);
             return {
               sticker,
@@ -249,20 +293,24 @@ function createStudio({ media, jobs, library, uploads } = {}) {
               qualityReduced: !!produced.qualityReduced,
             };
           } finally {
+            meta.holdingUpload = false;
             if (removeInput) dropWorkFile(inputPath);
+            if (meta.discardedUploadPath) dropWorkFile(meta.discardedUploadPath);
           }
         },
         { kind: "create", owner: { owner: owner?.kind === "self" } },
       );
     } catch (error) {
+      meta.holdingUpload = false;
       if (removeInput) dropWorkFile(inputPath);
       throw error;
     }
 
-    remember(submitted.id, owner);
+    remember(submitted.id, meta);
     // The route returns 202 and does not await this. The handler keeps the
     // rejection from becoming an unhandled rejection; callers can still await.
     submitted.promise.catch((error) => {
+      meta.holdingUpload = false;
       if (removeInput) dropWorkFile(inputPath);
       logger.warn({ err: error, jobId: submitted.id }, "[Stickers] create job failed");
     });
@@ -350,6 +398,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
     return runCreate({
       owner,
       inputPath: record.path,
+      uploadId,
       sniffed,
       keepBuffer,
       options: opts,
@@ -480,9 +529,103 @@ function createStudio({ media, jobs, library, uploads } = {}) {
   }
 
   function getJob(owner, jobId) {
-    if (!owns(owner, jobId)) return null;
+    const meta = jobMeta.get(jobId);
+    if (!meta || !owner?.key || meta.ownerKey !== owner.key) return null;
+    if (isStaleEpoch(useLibrary(), meta)) return null;
     const job = useJobs().get(jobId);
-    return job || null;
+    if (!job) return null;
+    if (meta.cancelled) {
+      return {
+        ...job,
+        state: "failed",
+        result: null,
+        error: { code: "CANCELLED", details: {} },
+      };
+    }
+    return job;
+  }
+
+  function cancelJob(owner, jobId) {
+    const meta = jobMeta.get(jobId);
+    if (!meta || !owner?.key || meta.ownerKey !== owner.key) return null;
+    const lib = useLibrary();
+    const jobsMod = useJobs();
+    if (isStaleEpoch(lib, meta)) {
+      meta.cancelled = true;
+      meta.holdingUpload = false;
+      jobsMod.cancel?.(jobId, "CANCELLED");
+      return null;
+    }
+    const current = jobsMod.get(jobId);
+    if (!current) return null;
+    meta.cancelled = true;
+    meta.holdingUpload = false;
+    jobsMod.cancel?.(jobId, "CANCELLED");
+
+    const saved =
+      meta.saved ||
+      (current.result?.sticker
+        ? { id: current.result.sticker.id, created: current.result.created }
+        : null);
+    let deletedSticker = false;
+    if (saved && !meta.cleaned) {
+      meta.cleaned = true;
+      if (saved.created === true) {
+        try {
+          const removed = lib.deleteStickers(owner, [saved.id], {
+            confirm: true,
+            epoch: meta.epoch,
+          });
+          deletedSticker = Boolean(removed?.deleted?.includes(saved.id));
+        } catch (error) {
+          if (
+            !(
+              error instanceof StickerError &&
+              (error.code === "NOT_FOUND" || error.code === "CANCELLED")
+            )
+          ) {
+            throw error;
+          }
+        }
+      } else if (meta.addedPackId) {
+        try {
+          lib.removeFromPack(owner, meta.addedPackId, [saved.id], { epoch: meta.epoch });
+        } catch (error) {
+          if (
+            !(
+              error instanceof StickerError &&
+              (error.code === "NOT_FOUND" ||
+                error.code === "PACK_NOT_FOUND" ||
+                error.code === "CANCELLED")
+            )
+          ) {
+            throw error;
+          }
+        }
+      }
+    }
+
+    let discardedUpload = false;
+    if (
+      meta.uploadId &&
+      !meta.uploadDiscarded &&
+      !uploadHeldByOther(owner.key, meta.uploadId, jobId)
+    ) {
+      meta.uploadDiscarded = true;
+      const uploadsMod = useUploads();
+      if (typeof uploadsMod.discard === "function") {
+        discardedUpload = Boolean(uploadsMod.discard(owner, meta.uploadId));
+        if (discardedUpload && meta.inputPath) meta.discardedUploadPath = meta.inputPath;
+      }
+    }
+
+    return {
+      id: jobId,
+      state: "failed",
+      cancelled: true,
+      deletedSticker,
+      discardedUpload,
+    };
   }
 
   return {
@@ -493,6 +636,7 @@ function createStudio({ media, jobs, library, uploads } = {}) {
     exportZip,
     sendStickers,
     getJob,
+    cancelJob,
   };
 }
 

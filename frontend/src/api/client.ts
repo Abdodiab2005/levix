@@ -530,6 +530,17 @@ export const api = {
     source?: StickerJobSource;
   }) => api.post<{ jobId: string }>("/stickers/jobs", payload),
   getStickerJob: (id: string) => api.get<Job>(`/stickers/jobs/${encodeURIComponent(id)}`),
+  cancelStickerJob: (id: string, options?: { keepalive?: boolean }) =>
+    request<{
+      id: string;
+      state: "failed";
+      cancelled: boolean;
+      deletedSticker: boolean;
+      discardedUpload: boolean;
+    }>(`/stickers/jobs/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      ...(options?.keepalive ? { keepalive: true } : {}),
+    }),
   exportSticker: (id: string, format: "webp" | "png" | "gif") =>
     requestFile(`/stickers/${encodeURIComponent(id)}/export?format=${format}`),
   exportStickers: (ids: string[], format: "webp" | "png") =>

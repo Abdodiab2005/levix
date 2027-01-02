@@ -2251,6 +2251,10 @@ const en = {
   shareSendNowTitle: "Send now via WhatsApp",
   shareSentSuccess: "Sent via WhatsApp",
   shareSendFailed: "Could not send right now. Try again.",
+  leaveJobTitle: "Leave this screen?",
+  leaveJobBody: "Your work in progress will be cancelled and deleted if you leave now.",
+  leaveJobStay: "Stay",
+  leaveJobConfirm: "Leave and delete",
 };
 
 export type MessageKey = keyof typeof en;
@@ -4510,6 +4514,10 @@ export const translations: {
     shareSendNowTitle: "إرسال الآن عبر WhatsApp",
     shareSentSuccess: "تم الإرسال عبر WhatsApp",
     shareSendFailed: "تعذر الإرسال الآن. حاول مرة أخرى.",
+    leaveJobTitle: "مغادرة هذه الشاشة؟",
+    leaveJobBody: "سيتم إلغاء العمل الجاري وحذفه إذا غادرت الآن.",
+    leaveJobStay: "البقاء",
+    leaveJobConfirm: "مغادرة وحذف",
   },
   en,
   "pt-BR": {
@@ -6761,6 +6769,10 @@ export const translations: {
     shareSendNowTitle: "Enviar agora pelo WhatsApp",
     shareSentSuccess: "Enviado pelo WhatsApp",
     shareSendFailed: "Não foi possível enviar agora. Tente novamente.",
+    leaveJobTitle: "Sair desta tela?",
+    leaveJobBody: "Se você sair agora, o trabalho em andamento será cancelado e excluído.",
+    leaveJobStay: "Ficar",
+    leaveJobConfirm: "Sair e excluir",
   },
   "es-419": {
     antiDuplicate: "Mensajes duplicados",
@@ -9011,6 +9023,10 @@ export const translations: {
     shareSendNowTitle: "Enviar ahora por WhatsApp",
     shareSentSuccess: "Enviado por WhatsApp",
     shareSendFailed: "No se pudo enviar ahora. Inténtalo de nuevo.",
+    leaveJobTitle: "¿Salir de esta pantalla?",
+    leaveJobBody: "Si sales ahora, el trabajo en curso se cancelará y se eliminará.",
+    leaveJobStay: "Quedarse",
+    leaveJobConfirm: "Salir y eliminar",
   },
 };
 

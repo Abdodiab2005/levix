@@ -2246,5 +2246,9 @@
   "shareActionMergePdfs": "Juntar PDFs",
   "shareSendNowTitle": "Enviar agora pelo WhatsApp",
   "shareSentSuccess": "Enviado pelo WhatsApp",
-  "shareSendFailed": "Não foi possível enviar agora. Tente novamente."
+  "shareSendFailed": "Não foi possível enviar agora. Tente novamente.",
+  "leaveJobTitle": "Sair desta tela?",
+  "leaveJobBody": "Se você sair agora, o trabalho em andamento será cancelado e excluído.",
+  "leaveJobStay": "Ficar",
+  "leaveJobConfirm": "Sair e excluir"
 }

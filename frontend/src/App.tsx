@@ -15,6 +15,7 @@ import type { SessionState, SessionStatus } from "./types";
 import { mapSessionToCard } from "./utils/accountCardState";
 import { initWindowErrorHandlers } from "./utils/errorCapture";
 import { hasPendingShare } from "./utils/hostBridge";
+import { allowGuardedHashChange, runWithLeaveGuard } from "./utils/leaveGuard";
 import { placeFor } from "./utils/panelNavigation";
 import { legacyPlusRedirect } from "./utils/plusAccess";
 import { createVisiblePoller, statusPollDelay, type VisiblePoller } from "./utils/pollSchedule";
@@ -253,13 +254,16 @@ const MainLayout: React.FC = () => {
 
   // Sync hash with view
   const handleSelectView = (view: ViewTab) => {
-    setCurrentView(view);
-    window.location.hash = view;
-    window.scrollTo(0, 0);
+    runWithLeaveGuard(() => {
+      setCurrentView(view);
+      window.location.hash = view;
+      window.scrollTo(0, 0);
+    });
   };
 
   useEffect(() => {
     const handleHashChange = () => {
+      if (!allowGuardedHashChange()) return;
       applyLegacyPlusHash();
       const head = window.location.hash.replace(/^#/, "").split("/")[0] as ViewTab;
       if (!head) setCurrentView("overview");

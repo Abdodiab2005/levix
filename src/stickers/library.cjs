@@ -636,6 +636,7 @@ function updateSticker(owner, id, patch = {}) {
 }
 
 function deleteStickers(owner, ids, options = {}) {
+  assertEpoch(options.epoch);
   const bound = bind(owner);
   const list = eachId(ids);
   const rows = list.map((id) => requireStickerRow(bound, id));
@@ -731,7 +732,10 @@ function getPack(owner, id) {
   const bound = bind(owner);
   const pack = requirePack(bound, id);
   const rows = store.stickerPackItems(pack.id);
-  return { pack: packDto(pack, rows.slice(0, PACK_PREVIEW_COUNT).map(toPreview)), items: presentMany(bound, rows) };
+  return {
+    pack: packDto(pack, rows.slice(0, PACK_PREVIEW_COUNT).map(toPreview)),
+    items: presentMany(bound, rows),
+  };
 }
 
 function updatePack(owner, id, name) {
@@ -825,7 +829,8 @@ function addToPack(owner, packId, ids, options = {}) {
   );
 }
 
-function removeFromPack(owner, packId, ids) {
+function removeFromPack(owner, packId, ids, options = {}) {
+  assertEpoch(options.epoch);
   const bound = bind(owner);
   return membershipResult(bound, packId, ids, (pack, sticker) =>
     store.stickerPackRemoveItem(pack.id, sticker.id),
@@ -898,8 +903,11 @@ function mergePacks(owner, sourceId, intoPackId) {
 function resetForActivation() {
   require("./jobs.cjs").cancelAll();
   epoch++;
-  try { require("./uploads.cjs").discardAll(); }
-  catch (error) { logger.warn({ err: error }, "[Stickers] failed to discard uploads"); }
+  try {
+    require("./uploads.cjs").discardAll();
+  } catch (error) {
+    logger.warn({ err: error }, "[Stickers] failed to discard uploads");
+  }
 }
 
 function clearAll() {

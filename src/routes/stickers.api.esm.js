@@ -332,6 +332,16 @@ router.get(
   }),
 );
 
+router.delete(
+  "/stickers/jobs/:id",
+  asyncRoute(async (req, res) => {
+    if (!JOB_ID_RE.test(req.params.id)) throw new StickerError("NOT_FOUND");
+    const result = studio().cancelJob(panelOwner(), req.params.id);
+    if (!result) throw new StickerError("NOT_FOUND");
+    res.json(result);
+  }),
+);
+
 router.post(
   "/stickers/bulk",
   asyncRoute(async (req, res) => {
