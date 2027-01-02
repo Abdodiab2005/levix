@@ -6,22 +6,19 @@ import { useToast } from "../../components/Toasts";
 import {
   Button,
   Callout,
+  ConfirmDialog,
   checkerboard,
   EmptyState,
   FileInput,
   IconButton,
+  LoadingOverlay,
   LoadingState,
   MenuItem,
   OverflowMenu,
 } from "../../components/ui";
 import { useI18n } from "../../context/I18nContext";
-import type {
-  Capabilities,
-  EditOptions,
-  Pack,
-  StickerJobSource,
-  StickerUpload,
-} from "../../types";
+import { useLeaveGuard } from "../../hooks/useLeaveGuard";
+import type { Capabilities, EditOptions, Pack, StickerJobSource, StickerUpload } from "../../types";
 import { fill } from "../../utils/fill";
 import { canPickHostSource, pickHostSource, uploadHostSource } from "../../utils/hostBridge";
 import { saveOne, shareOne } from "../../utils/stickerDelivery";
@@ -191,6 +188,18 @@ export const CreateView: React.FC<CreateViewProps> = ({
     consumed.current = null;
   };
 
+  const creating = job.running && job.job?.state !== "done" && job.job?.state !== "failed";
+  const leaveGuard = useLeaveGuard({
+    active: creating,
+    onLeave: async () => {
+      await job.cancel({ keepalive: true });
+      reset();
+    },
+    onUnloadLeave: () => {
+      job.cancelOnUnload();
+    },
+  });
+
   const payload = () => {
     if (!upload) return null;
     const trimmed = name.trim();
@@ -212,6 +221,7 @@ export const CreateView: React.FC<CreateViewProps> = ({
   const create = () => {
     const body = payload();
     if (!body) return;
+    window.scrollTo(0, 0);
     void job.start(body);
   };
 
@@ -434,19 +444,6 @@ export const CreateView: React.FC<CreateViewProps> = ({
             />
           </>
         )}
-        {(job.running || job.job?.state === "queued" || job.job?.state === "running") && (
-          <div>
-            <div className="h-2 rounded-full bg-line overflow-hidden">
-              <div
-                className="h-full bg-brand-blue"
-                style={{ width: `${Math.round((job.job?.progress || 0) * 100)}%` }}
-              />
-            </div>
-            <p className="text-xs text-muted mt-1">
-              {jobStageMessage(t, job.job?.state === "queued" ? "queued" : job.job?.stage)}
-            </p>
-          </div>
-        )}
         {failed && (
           <Callout
             tone="danger"
@@ -549,6 +546,27 @@ export const CreateView: React.FC<CreateViewProps> = ({
           )}
         </div>
       </div>
+      <LoadingOverlay
+        open={creating}
+        title={t("creatingSticker")}
+        stage={jobStageMessage(t, job.job?.state === "queued" ? "queued" : job.job?.stage)}
+        progress={job.job?.progress ?? 0}
+        paused={leaveGuard.confirmOpen}
+        cancelLabel={t("cancel")}
+        onCancel={leaveGuard.requestLeave}
+      />
+      <ConfirmDialog
+        isOpen={leaveGuard.confirmOpen}
+        onClose={leaveGuard.stay}
+        onConfirm={leaveGuard.confirmLeave}
+        title={t("leaveJobTitle")}
+        description={t("leaveJobBody")}
+        cancelLabel={t("leaveJobStay")}
+        confirmLabel={t("leaveJobConfirm")}
+        variant="danger"
+        loading={leaveGuard.leaving}
+        overlayClassName="z-[65]"
+      />
     </div>
   );
 };

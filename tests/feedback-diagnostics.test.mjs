@@ -92,6 +92,7 @@ try {
   res = await http.json("/dashboard/api/feedback", {
     message: "A plain report with no diagnostics attached.",
     topic: "bug",
+    contact: "me@example.com",
   });
   equal("the plain report is accepted", res.status, 200);
   equal("exactly one request went out", received.length, before + 1);
@@ -108,6 +109,7 @@ try {
   res = await http.json("/dashboard/api/feedback", {
     message: "A report with the diagnostics box ticked and nothing else.",
     topic: "bug",
+    contact: "me@example.com",
     diagnostics: client,
   });
   equal("the report is accepted", res.status, 200);
@@ -129,6 +131,7 @@ try {
   const multipart = [
     part("message", "A multipart report with the diagnostics field."),
     part("topic", "idea"),
+    part("contact", "me@example.com"),
     part("diagnostics", JSON.stringify(client)),
     `--${boundary}--\r\n`,
   ].join("");
@@ -150,6 +153,7 @@ try {
   const wireBefore = received.length;
   res = await http.json("/dashboard/api/feedback", {
     message: "A report whose diagnostics field is broken JSON.",
+    contact: "me@example.com",
     diagnostics: "{not json",
   });
   equal("broken JSON is a bad request", res.status, 400);

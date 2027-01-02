@@ -142,7 +142,7 @@ section("connectionControls 12-state table: with/without stage, Android/desktop,
               reconnect: row.reconnect,
               stop: row.running,
               restart: !isAndroid,
-              unlink: canUnlink,
+              unlink: canUnlink && effectiveLinked,
               pairing: !row.running && !row.consent && !effectiveLinked,
             };
             const tag =
@@ -255,6 +255,14 @@ section("control invariants across transitional stages, consent, and unlink_inco
             if (!canUnlink) {
               equal("unlink is never offered without canUnlink", res.unlink, false);
             }
+            if (isUnlinked) {
+              equal("unlink is hidden when no device is linked", res.unlink, false);
+            }
+            equal(
+              "unlink offered only when canUnlink and a device is linked",
+              res.unlink,
+              canUnlink && !isUnlinked,
+            );
             equal(
               "reconnect offered only for connected and reconnecting",
               res.reconnect,
@@ -285,6 +293,46 @@ section("control invariants across transitional stages, consent, and unlink_inco
   equal("unlink_incomplete hides resume", incompleteUnlink.resume, false);
   equal("unlink_incomplete keeps unlink when canUnlink", incompleteUnlink.unlink, true);
   equal("Android hides restart", incompleteUnlink.restart, false);
+
+  const incompleteWithoutCanUnlink = connectionControls({
+    state: "error",
+    stage: "error",
+    linked: false,
+    canUnlink: false,
+    isAndroid: true,
+    consentRequired: false,
+    reason: "unlink_incomplete",
+  });
+  equal(
+    "unlink_incomplete without canUnlink hides unlink",
+    incompleteWithoutCanUnlink.unlink,
+    false,
+  );
+
+  const freshUnlinked = connectionControls({
+    state: "idle",
+    stage: "idle",
+    linked: false,
+    canUnlink: true,
+    isAndroid: true,
+    consentRequired: false,
+  });
+  equal("unlinked idle hides unlink even when canUnlink is true", freshUnlinked.unlink, false);
+  equal("unlinked idle shows pairing", freshUnlinked.pairing, true);
+
+  const loggedOutLinkedFlag = connectionControls({
+    state: "logged_out",
+    stage: "logged_out",
+    linked: true,
+    canUnlink: true,
+    isAndroid: false,
+    consentRequired: false,
+  });
+  equal(
+    "logged_out hides unlink even if linked/canUnlink are true",
+    loggedOutLinkedFlag.unlink,
+    false,
+  );
 }
 
 section("ConnectionView.tsx source checks");

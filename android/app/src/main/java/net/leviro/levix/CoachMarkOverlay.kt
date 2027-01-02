@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import net.leviro.levix.ui.Motion
 
 /**
  * A product-tour overlay drawn over the real home screen: a translucent scrim
@@ -270,7 +271,7 @@ class CoachMarkOverlay @JvmOverloads constructor(
 
     private fun startPulse() {
         if (pulseAnimator != null) return
-        if (!ValueAnimator.areAnimatorsEnabled()) {
+        if (!Motion.enabled(context)) {
             pulse = 1f
             invalidate()
             return

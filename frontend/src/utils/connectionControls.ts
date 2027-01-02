@@ -61,7 +61,7 @@ export function connectionControls({
     reconnect: isConnected || isReconnecting,
     stop: isRunning,
     restart: !isAndroid,
-    unlink: Boolean(canUnlink),
+    unlink: Boolean(canUnlink) && (isLinked || unlinkIncomplete),
     pairing: !isRunning && !isConsentRequired && !isLinked && !unlinkIncomplete,
   };
 }

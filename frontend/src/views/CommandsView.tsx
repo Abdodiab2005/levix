@@ -1,24 +1,23 @@
 // file: frontend/src/views/CommandsView.tsx
 
-import { Terminal } from "lucide-react";
+import { Settings, Terminal } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toasts";
 import {
+  Badge,
   Button,
-  Card,
+  CodeText,
   EmptyState,
   FilterButton,
-  Input,
+  LinkButton,
   PageHeader,
   PlusFeatureRow,
   RadioGroup,
-  SaveField,
+  SearchList,
   Skeleton,
   SortMenu,
-  Toolbar,
-  useSavedValue,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
 import { intlLocale } from "../i18n/locale";
@@ -57,7 +56,6 @@ export const CommandsView: React.FC = () => {
   const [commands, setCommands] = useState<CommandItem[]>([]);
   const [levels, setLevels] = useState<string[]>(FALLBACK_LEVELS);
   const [prefix, setPrefix] = useState<string>("!");
-  const prefixField = useSavedValue(prefix, "commandUpdateFailed");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<CommandFilters>(EMPTY_COMMAND_FILTERS);
   const [sort, setSort] = useState<CommandSort>("name");
@@ -87,19 +85,6 @@ export const CommandsView: React.FC = () => {
   useEffect(() => {
     loadCommands();
   }, [loadCommands]);
-
-  const savePrefix = () => {
-    const clean = prefixField.value.trim();
-    if (!clean || clean.length > 3) {
-      toast(t("prefixValidation"), "error");
-      return;
-    }
-    void prefixField.save(async () => {
-      await api.updatePrefix(clean);
-      setPrefix(clean);
-      toast(`${t("prefixUpdated")} (${clean})`, "success");
-    });
-  };
 
   const handleToggleEnabled = async (cmd: CommandItem, enabled: boolean) => {
     setCommands((prev) =>
@@ -184,28 +169,23 @@ export const CommandsView: React.FC = () => {
         description={t("commandsSub")}
       />
 
-      <SaveField
-        className="sm:max-w-xs"
-        label={t("activePrefix")}
-        htmlFor="command-prefix"
-        dirty={prefixField.dirty}
-        saving={prefixField.status === "saving"}
-        justSaved={prefixField.status === "saved"}
-        error={prefixField.error}
-        onSave={savePrefix}
-        onRevert={prefixField.revert}
-        saveLabel={t("save")}
-        savedLabel={t("saved")}
-      >
-        <Input
-          id="command-prefix"
-          technical
-          maxLength={3}
-          value={prefixField.value}
-          onChange={(event) => prefixField.setValue(event.target.value)}
-          className="font-mono"
-        />
-      </SaveField>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-3.5 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-sm font-semibold text-muted">{t("activePrefix")}</span>
+          <Badge tone="info">
+            <CodeText>{prefix}</CodeText>
+          </Badge>
+        </div>
+        <LinkButton
+          href="#settings/general/prefix"
+          variant="ghost"
+          size="sm"
+          className="text-brand-cyan"
+        >
+          <Settings size={15} aria-hidden />
+          {t("changePrefix")}
+        </LinkButton>
+      </div>
 
       <PlusFeatureRow
         tab="messages"
@@ -213,76 +193,74 @@ export const CommandsView: React.FC = () => {
         benefit={t("plusRowCommandsBenefit")}
       />
 
-      <div className="flex flex-col gap-3" data-tour="commands-list">
-        <Toolbar>
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("searchPlaceholder")}
-            aria-label={t("searchPlaceholder")}
-            className="min-w-48 flex-1"
-          />
-          <SortMenu
-            label={t("sort")}
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: "name", label: t("sortByName") },
-              { value: "status", label: t("sortStatus") },
-            ]}
-          />
-          <FilterButton
-            label={t("filter")}
-            resetLabel={t("clearFilters")}
-            activeCount={actionCount}
-            onReset={resetFilters}
-          >
-            <RadioGroup<CommandStatusFilter>
-              label={t("filterStatus")}
-              name="cmd-status"
-              value={filters.status}
-              onChange={(status) => setFilters((prev) => ({ ...prev, status }))}
-              options={statusOptions("all")}
-            />
-            <RadioGroup<CommandScopeFilter>
-              label={t("filterScope")}
-              name="cmd-scope"
-              value={filters.scope}
-              onChange={(scope) => setFilters((prev) => ({ ...prev, scope }))}
+      <SearchList
+        query={search}
+        onQueryChange={setSearch}
+        searchPlaceholder={t("searchPlaceholder")}
+        tour="commands-list"
+        surface="card"
+        meta={
+          <span aria-live="polite">
+            {!loading && !error
+              ? fill(t("resultCountOf"), { n: visible.length, total: commands.length })
+              : ""}
+          </span>
+        }
+        controls={
+          <>
+            <SortMenu
+              label={t("sort")}
+              value={sort}
+              onChange={setSort}
               options={[
-                { value: "all", label: t("statusAny") },
-                { value: "allChats", label: t("scopeAllChats") },
-                { value: "groups", label: t("scopeGroupsOnly") },
-                { value: "private", label: t("scopePrivateOnly") },
-                { value: "groupSub", label: t("scopeGroupSub") },
-                { value: "general", label: t("scopeGeneral") },
+                { value: "name", label: t("sortByName") },
+                { value: "status", label: t("sortStatus") },
               ]}
             />
-            <RadioGroup
-              label={t("filterPermission")}
-              name="cmd-permission"
-              value={filters.permission}
-              onChange={(permission) => setFilters((prev) => ({ ...prev, permission }))}
-              options={[
-                { value: "all", label: t("statusAny") },
-                ...levels.map((level) => ({ value: level, label: permissionLabel(level) })),
-                { value: "overridden", label: t("overriddenOnly") },
-                { value: "locked", label: t("lockedOnly") },
-              ]}
-            />
-          </FilterButton>
-        </Toolbar>
-
-        {!loading && !error && (
-          <p aria-live="polite" className="text-xs text-muted">
-            {fill(t("resultCountOf"), { n: visible.length, total: commands.length })}
-          </p>
-        )}
-      </div>
-
-      {loading ? (
-        <Card padded={false} className="overflow-hidden">
+            <FilterButton
+              label={t("filter")}
+              resetLabel={t("clearFilters")}
+              activeCount={actionCount}
+              onReset={resetFilters}
+            >
+              <RadioGroup<CommandStatusFilter>
+                label={t("filterStatus")}
+                name="cmd-status"
+                value={filters.status}
+                onChange={(status) => setFilters((prev) => ({ ...prev, status }))}
+                options={statusOptions("all")}
+              />
+              <RadioGroup<CommandScopeFilter>
+                label={t("filterScope")}
+                name="cmd-scope"
+                value={filters.scope}
+                onChange={(scope) => setFilters((prev) => ({ ...prev, scope }))}
+                options={[
+                  { value: "all", label: t("statusAny") },
+                  { value: "allChats", label: t("scopeAllChats") },
+                  { value: "groups", label: t("scopeGroupsOnly") },
+                  { value: "private", label: t("scopePrivateOnly") },
+                  { value: "groupSub", label: t("scopeGroupSub") },
+                  { value: "general", label: t("scopeGeneral") },
+                ]}
+              />
+              <RadioGroup
+                label={t("filterPermission")}
+                name="cmd-permission"
+                value={filters.permission}
+                onChange={(permission) => setFilters((prev) => ({ ...prev, permission }))}
+                options={[
+                  { value: "all", label: t("statusAny") },
+                  ...levels.map((level) => ({ value: level, label: permissionLabel(level) })),
+                  { value: "overridden", label: t("overriddenOnly") },
+                  { value: "locked", label: t("lockedOnly") },
+                ]}
+              />
+            </FilterButton>
+          </>
+        }
+      >
+        {loading ? (
           <div className="divide-y divide-line/40" aria-busy="true">
             {SKELETON_ROWS.map((id) => (
               <div key={id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
@@ -292,55 +270,57 @@ export const CommandsView: React.FC = () => {
               </div>
             ))}
           </div>
-        </Card>
-      ) : error && commands.length === 0 ? (
-        <EmptyState
-          kind="error"
-          description={error}
-          action={
-            <Button variant="primary" onClick={() => void loadCommands()}>
-              {t("retryLoad")}
-            </Button>
-          }
-        />
-      ) : commands.length === 0 ? (
-        <EmptyState kind="empty" />
-      ) : visible.length === 0 ? (
-        <EmptyState
-          kind="no-results"
-          description={t("noMatchingCommands")}
-          action={
-            hasNarrowing ? (
-              <Button variant="secondary" onClick={resetFilters}>
-                {t("clearFilters")}
+        ) : error && commands.length === 0 ? (
+          <EmptyState
+            kind="error"
+            className="flex-1 rounded-none bg-transparent"
+            description={error}
+            action={
+              <Button variant="primary" onClick={() => void loadCommands()}>
+                {t("retryLoad")}
               </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <Card padded={false} className="overflow-hidden">
-          <div className="md:hidden">
-            <CommandMobileList
-              commands={visible}
-              prefix={prefix}
-              levels={levels}
-              expanded={expanded}
-              onToggleDetails={toggleDetails}
-              actions={actions}
-            />
-          </div>
-          <div className="hidden md:block">
-            <CommandTable
-              commands={visible}
-              prefix={prefix}
-              levels={levels}
-              expanded={expanded}
-              onToggleDetails={toggleDetails}
-              actions={actions}
-            />
-          </div>
-        </Card>
-      )}
+            }
+          />
+        ) : commands.length === 0 ? (
+          <EmptyState kind="empty" className="flex-1 rounded-none bg-transparent" />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            kind="no-results"
+            className="flex-1 rounded-none bg-transparent"
+            description={t("noMatchingCommands")}
+            action={
+              hasNarrowing ? (
+                <Button variant="secondary" onClick={resetFilters}>
+                  {t("clearFilters")}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <div className="md:hidden">
+              <CommandMobileList
+                commands={visible}
+                prefix={prefix}
+                levels={levels}
+                expanded={expanded}
+                onToggleDetails={toggleDetails}
+                actions={actions}
+              />
+            </div>
+            <div className="hidden md:block">
+              <CommandTable
+                commands={visible}
+                prefix={prefix}
+                levels={levels}
+                expanded={expanded}
+                onToggleDetails={toggleDetails}
+                actions={actions}
+              />
+            </div>
+          </>
+        )}
+      </SearchList>
 
       <CommandAliasDialog
         command={editingAliasesCmd}

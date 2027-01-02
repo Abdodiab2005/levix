@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A flat row: press ripple and a hairline under it. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/levix_ripple">
+    <item android:gravity="bottom" android:height="@dimen/stroke_hairline">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/levix_border_soft" />
+        </shape>
+    </item>
+    <item android:id="@android:id/mask">
+        <color android:color="@color/levix_on_solid" />
+    </item>
+</ripple>

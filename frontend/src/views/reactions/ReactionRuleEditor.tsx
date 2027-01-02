@@ -1,4 +1,3 @@
-import { Search } from "lucide-react";
 import type React from "react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
@@ -19,6 +18,7 @@ import {
   ListRow,
   RadioGroup,
   type RadioOption,
+  SearchList,
   StatusText,
   Toggle,
   UserText,
@@ -36,44 +36,44 @@ import type {
 } from "../../types";
 import { fill } from "../../utils/fill";
 import {
-  DEFAULT_REACTION_COMMANDS,
-  EMOJI_PALETTE,
-  ORIGINAL_TYPES,
-  CHATS_MAX,
-  SENDERS_MAX,
-  TRANSITIONS,
-  TRIGGER_MODES,
   buildCommandPickerItems,
+  CHATS_MAX,
   clampPriority,
   classifyReactionCommand,
   commandFieldLabelKey,
+  DEFAULT_REACTION_COMMANDS,
   draftFromRule,
   draftToWrite,
+  EMOJI_PALETTE,
   emptyReactionDraft,
   isRawJid,
   isReactionEmoji,
   issueBucket,
   issueFieldName,
+  ORIGINAL_TYPES,
   peerLabel,
   previewText,
   quoteNoteKey,
+  type ReactionDraft,
+  type ReactionFieldErrorCode,
   reactionApiCode,
   reactionApiIssues,
   reactionDraftIssues,
   resolveSenderMode,
   reuseUnchangedDraftArrays,
+  SENDERS_MAX,
   selectReactionCommand,
   selectSenderMode,
+  TRANSITIONS,
+  TRIGGER_MODES,
   unsupportedReasonKey,
   validateReactionCommandArgs,
-  type ReactionDraft,
-  type ReactionFieldErrorCode,
 } from "../../utils/reactionRules";
 
 import {
   fallbackChatLabel,
-  reactionErrorMessage,
   type ReactionTFn,
+  reactionErrorMessage,
   senderModeLabel,
 } from "./helpers";
 
@@ -618,33 +618,29 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
               3. {t("reactionAction")}
             </h3>
             <Field htmlFor="rx-action" error={fieldErrors.action}>
-              <div className="relative">
-                <Search
-                  size={16}
-                  className="pointer-events-none absolute start-3 top-3 text-muted"
-                />
-                <Input
-                  id="rx-command-search"
-                  type="search"
-                  value={commandQuery}
-                  onChange={(event) => setCommandQuery(event.target.value)}
-                  placeholder={t("reactionCommandSearch")}
-                  aria-label={t("reactionCommandSearch")}
-                  className="ps-9"
-                />
-              </div>
-              <fieldset
-                id="rx-action"
-                className="min-w-0"
-                aria-labelledby="rx-action-heading"
-                aria-invalid={fieldErrors.action ? true : undefined}
-                aria-describedby={describedBy(fieldErrors.action ? "rx-action-message" : undefined)}
+              <SearchList
+                query={commandQuery}
+                onQueryChange={setCommandQuery}
+                searchId="rx-command-search"
+                searchPlaceholder={t("reactionCommandSearch")}
+                surface="scroll"
+                resultsClassName="px-2"
               >
-                {pickerItems.length === 0 ? (
-                  <p className="py-2 text-xs text-muted">{t("reactionCommandNoResults")}</p>
-                ) : (
-                  <div className="max-h-64 overflow-y-auto rounded-xl border border-line bg-panel-raised px-2">
-                    {pickerItems.map((item) => {
+                <fieldset
+                  id="rx-action"
+                  className="flex min-h-full min-w-0 flex-1 flex-col"
+                  aria-labelledby="rx-action-heading"
+                  aria-invalid={fieldErrors.action ? true : undefined}
+                  aria-describedby={describedBy(
+                    fieldErrors.action ? "rx-action-message" : undefined,
+                  )}
+                >
+                  {pickerItems.length === 0 ? (
+                    <p className="m-auto py-4 text-center text-xs text-muted">
+                      {t("reactionCommandNoResults")}
+                    </p>
+                  ) : (
+                    pickerItems.map((item) => {
                       const itemId = item.key;
                       const selected = draft.action === itemId;
                       return (
@@ -672,10 +668,10 @@ export const ReactionRuleEditor: React.FC<ReactionRuleEditorProps> = ({
                           }
                         />
                       );
-                    })}
-                  </div>
-                )}
-              </fieldset>
+                    })
+                  )}
+                </fieldset>
+              </SearchList>
             </Field>
 
             {quoteNote && <p className="text-xs text-muted">{t(quoteNote)}</p>}

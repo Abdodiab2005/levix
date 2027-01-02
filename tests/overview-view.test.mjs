@@ -54,8 +54,14 @@ section("OverviewView section order and design contract");
     statsSectionIdx > upcomingIdx && statsIdx > statsSectionIdx,
   );
   ok(
-    "phone stats render flat separator rows",
-    overview.includes("divide-y divide-line-soft sm:hidden"),
+    "stats render hierarchically with every number tappable to its page",
+    overview.includes("primaryStats") &&
+      overview.includes("secondaryStats") &&
+      overview.includes('onNavigate("connection")') &&
+      overview.includes('onNavigate("groups")') &&
+      overview.includes('onNavigate("commands")') &&
+      overview.includes('onNavigate("schedules")') &&
+      overview.includes('onNavigate("notes")'),
   );
   ok("old duplicate sidebar nav cards are removed", !overview.includes("quickNavCards"));
   ok("uses ListRow from ui barrel", overview.includes("<ListRow"));

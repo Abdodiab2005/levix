@@ -550,7 +550,7 @@ export const AIAssistantView: React.FC = () => {
         !loading ? (
           <div data-tour="ai-agent">
             <Toggle
-              label={t("aiAgentEnabled")}
+              aria-label={t("aiAgentEnabled")}
               checked={agentOn}
               onChange={(val) => updateSetting("ai_agent", val)}
             />
@@ -572,6 +572,8 @@ export const AIAssistantView: React.FC = () => {
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
       {pageHeader}
+
+      {!agentOn && <StatusText tone="muted">{t("aiAgentDisabledHint")}</StatusText>}
 
       <PlusFeatureRow
         tab="autoReply"
@@ -596,6 +598,7 @@ export const AIAssistantView: React.FC = () => {
           <SegmentedControl
             aria-label={t("aiProvider")}
             value={providerForm.draft.presetId}
+            disabled={!agentOn}
             onChange={(val) => applyPreset(val)}
             options={PRESETS.map((p) => ({
               value: p.id,
@@ -605,12 +608,15 @@ export const AIAssistantView: React.FC = () => {
           />
           <p className="text-xs text-muted">{t(selectedPreset.descKey)}</p>
 
-          {requiresApiKey && <StatusText tone="warn">{t("connectKeyFirstPrompt")}</StatusText>}
+          {agentOn && requiresApiKey && (
+            <StatusText tone="warn">{t("connectKeyFirstPrompt")}</StatusText>
+          )}
 
           <form
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
+              if (!agentOn) return;
               void providerForm.save(async (draft) => {
                 const p = PRESETS.find((item) => item.id === draft.presetId) || selectedPreset;
                 await persistSetting("ai_provider", p.provider);
@@ -625,7 +631,7 @@ export const AIAssistantView: React.FC = () => {
               });
             }}
             onKeyDown={(event) => {
-              if (event.key === "Escape") providerForm.revert();
+              if (agentOn && event.key === "Escape") providerForm.revert();
             }}
           >
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
@@ -647,6 +653,7 @@ export const AIAssistantView: React.FC = () => {
                 <PasswordInput
                   id="input-api-key"
                   className="font-mono"
+                  disabled={!agentOn}
                   value={providerForm.draft.apiKey}
                   onChange={(e) => providerForm.setField("apiKey", e.target.value)}
                   placeholder={
@@ -673,6 +680,7 @@ export const AIAssistantView: React.FC = () => {
                       <Input
                         id="input-model-name"
                         technical
+                        disabled={!agentOn}
                         className="font-mono"
                         value={providerForm.draft.model}
                         onChange={(e) => providerForm.setField("model", e.target.value)}
@@ -682,6 +690,7 @@ export const AIAssistantView: React.FC = () => {
                       <Select
                         id="input-model-name"
                         dir="ltr"
+                        disabled={!agentOn}
                         className="font-mono text-start"
                         value={currentModelVal}
                         onChange={(e) => providerForm.setField("model", e.target.value)}
@@ -714,12 +723,14 @@ export const AIAssistantView: React.FC = () => {
                     label={t("refreshModels")}
                     icon={<RefreshCw size={16} />}
                     onClick={() => handleFetchModels(true)}
+                    disabled={!agentOn || fetchingModels}
                     loading={fetchingModels}
                   />
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
+                    disabled={!agentOn}
                     onClick={() => setIsCustomModel(!isCustomModel)}
                   >
                     {isCustomModel ? t("modelListToggle") : t("modelCustomToggle")}
@@ -735,6 +746,7 @@ export const AIAssistantView: React.FC = () => {
                         size="sm"
                         icon={<RefreshCw size={14} />}
                         onClick={() => handleFetchModels(true)}
+                        disabled={!agentOn}
                         loading={fetchingModels}
                       >
                         {t("retry")}
@@ -745,9 +757,10 @@ export const AIAssistantView: React.FC = () => {
                   </Callout>
                 )}
 
-                {!fetchingModels && !isCustomModel && currentModelList.length === 0 && !requiresApiKey && (
-                  <StatusText tone="info">{t("noModelsFound")}</StatusText>
-                )}
+                {!fetchingModels &&
+                  !isCustomModel &&
+                  currentModelList.length === 0 &&
+                  !requiresApiKey && <StatusText tone="info">{t("noModelsFound")}</StatusText>}
 
                 <div className="min-w-0" title={currentModelVal}>
                   <CodeText className="break-all text-xs text-muted">{currentModelVal}</CodeText>
@@ -768,6 +781,7 @@ export const AIAssistantView: React.FC = () => {
                   <Input
                     id="input-base-url"
                     technical
+                    disabled={!agentOn}
                     className="font-mono"
                     value={providerForm.draft.baseUrl}
                     onChange={(e) => providerForm.setField("baseUrl", e.target.value)}
@@ -782,6 +796,7 @@ export const AIAssistantView: React.FC = () => {
               saving={providerForm.status === "saving"}
               justSaved={providerForm.status === "saved"}
               error={providerForm.error}
+              disabled={!agentOn}
               onDiscard={providerForm.revert}
               {...labels.form}
             />
@@ -829,6 +844,7 @@ export const AIAssistantView: React.FC = () => {
               className="flex flex-col gap-3"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!agentOn) return;
                 void globalMemoryForm.save(async (draft) => {
                   await persistSetting("ai_global_memory_read", draft.read);
                   await persistSetting("ai_global_memory_write", draft.write);
@@ -836,7 +852,7 @@ export const AIAssistantView: React.FC = () => {
                 });
               }}
               onKeyDown={(event) => {
-                if (event.key === "Escape") globalMemoryForm.revert();
+                if (agentOn && event.key === "Escape") globalMemoryForm.revert();
               }}
             >
               <Field
@@ -846,6 +862,7 @@ export const AIAssistantView: React.FC = () => {
               >
                 <Select
                   id="ai-global-memory-read"
+                  disabled={!agentOn}
                   aria-describedby="ai-global-memory-read-message"
                   value={globalMemoryForm.draft.read}
                   onChange={(e) => globalMemoryForm.setField("read", e.target.value)}
@@ -864,6 +881,7 @@ export const AIAssistantView: React.FC = () => {
               >
                 <Select
                   id="ai-global-memory-write"
+                  disabled={!agentOn}
                   aria-describedby="ai-global-memory-write-message"
                   value={globalMemoryForm.draft.write}
                   onChange={(e) => globalMemoryForm.setField("write", e.target.value)}
@@ -881,6 +899,7 @@ export const AIAssistantView: React.FC = () => {
               >
                 <Select
                   id="ai-global-memory-where"
+                  disabled={!agentOn}
                   aria-describedby="ai-global-memory-where-message"
                   value={globalMemoryForm.draft.where}
                   onChange={(e) => globalMemoryForm.setField("where", e.target.value)}
@@ -896,6 +915,7 @@ export const AIAssistantView: React.FC = () => {
                 saving={globalMemoryForm.status === "saving"}
                 justSaved={globalMemoryForm.status === "saved"}
                 error={globalMemoryForm.error}
+                disabled={!agentOn}
                 onDiscard={globalMemoryForm.revert}
                 {...labels.form}
               />
@@ -911,16 +931,18 @@ export const AIAssistantView: React.FC = () => {
               <div className="py-2 first:pt-0">
                 <Toggle
                   checked={visionLocked ? false : Boolean(settings["ai_vision_enabled"])}
-                  disabled={visionLocked}
+                  disabled={!agentOn || visionLocked}
                   onChange={(val) => {
-                    if (!visionLocked) updateSetting("ai_vision_enabled", val);
+                    if (agentOn && !visionLocked) updateSetting("ai_vision_enabled", val);
                   }}
                   label={
                     <span className="inline-flex items-center gap-2">
                       <Eye
                         size={17}
                         className={
-                          visionLocked ? "shrink-0 text-muted" : "shrink-0 text-brand-cyan"
+                          !agentOn || visionLocked
+                            ? "shrink-0 text-muted"
+                            : "shrink-0 text-brand-cyan"
                         }
                       />
                       {t("aiVision")}
@@ -938,15 +960,19 @@ export const AIAssistantView: React.FC = () => {
               <div className="py-2">
                 <Toggle
                   checked={sttLocked ? false : Boolean(settings["ai_stt_enabled"] ?? true)}
-                  disabled={sttLocked}
+                  disabled={!agentOn || sttLocked}
                   onChange={(val) => {
-                    if (!sttLocked) updateSetting("ai_stt_enabled", val);
+                    if (agentOn && !sttLocked) updateSetting("ai_stt_enabled", val);
                   }}
                   label={
                     <span className="inline-flex items-center gap-2">
                       <Mic
                         size={17}
-                        className={sttLocked ? "shrink-0 text-muted" : "shrink-0 text-brand-purple"}
+                        className={
+                          !agentOn || sttLocked
+                            ? "shrink-0 text-muted"
+                            : "shrink-0 text-brand-purple"
+                        }
                       />
                       {t("aiSttEnabled")}
                     </span>
@@ -969,6 +995,7 @@ export const AIAssistantView: React.FC = () => {
                   saving={sttProvider.status === "saving"}
                   justSaved={sttProvider.status === "saved"}
                   error={sttProvider.error}
+                  disabled={!agentOn || sttLocked}
                   onSave={() => sttProvider.save((next) => persistSetting("ai_stt_provider", next))}
                   onRevert={sttProvider.revert}
                   {...labels.field}
@@ -977,7 +1004,7 @@ export const AIAssistantView: React.FC = () => {
                     id="ai-stt-provider"
                     aria-label={t("aiStt")}
                     value={sttProvider.value}
-                    disabled={sttLocked}
+                    disabled={!agentOn || sttLocked}
                     onChange={(e) => sttProvider.setValue(e.target.value)}
                   >
                     <option value="auto">{t("sttAuto")}</option>
@@ -994,6 +1021,7 @@ export const AIAssistantView: React.FC = () => {
               id="ai-reply-language"
               field={aiReplyLang}
               persist={persistSetting}
+              disabled={!agentOn}
             />
 
             <form

@@ -5,6 +5,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -33,6 +35,44 @@ data class SavedFullScan(
     val items: List<MediaItem>,
 )
 
+/** How favoriting an item stores it: statuses copy bytes; everything else marks only. */
+enum class FavoriteAction { COPY_STATUS, MARK_ONLY }
+
+/** Metadata for one favorited WhatsApp status copied into app-private storage. */
+data class FavoriteStatusCopy(
+    val id: String,
+    val originalId: String,
+    val fileName: String,
+    val displayName: String,
+    val mimeType: String,
+    val mediaType: MediaType,
+    val size: Long,
+    val dateAdded: Long,
+    val dateModified: Long,
+    val duration: Long,
+    val source: MediaSource,
+    val relativePath: String,
+    val favoritedAt: Long,
+) {
+    fun toMediaItem(uri: String): MediaItem = MediaItem(
+        id = id,
+        uri = uri,
+        displayName = displayName,
+        mimeType = mimeType,
+        mediaType = mediaType,
+        size = size,
+        dateAdded = dateAdded,
+        dateModified = dateModified,
+        duration = duration,
+        source = source,
+        relativePath = relativePath,
+        isStatus = true,
+        isSaved = false,
+        isFavorite = true,
+        isFavoriteCopy = true,
+    )
+}
+
 data class MediaItem(
     val id: String,
     val uri: String,
@@ -48,6 +88,7 @@ data class MediaItem(
     val isStatus: Boolean,
     val isSaved: Boolean = false,
     val isFavorite: Boolean = false,
+    val isFavoriteCopy: Boolean = false,
 )
 
 /** Paths are MediaStore relative paths or SAF document IDs, never raw file paths. */
@@ -56,20 +97,17 @@ object MediaLogic {
     private val FOLDERS = listOf(
         "images", "video", "audio", "voice notes", "animated gifs", "stickers", "documents",
     )
-    private val VISUAL_TYPES = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.STICKER)
     private val THREE_COLUMN_CATEGORIES = setOf("Statuses", "Images", "Videos", "Stickers")
-    private val MIXED_CATEGORIES = setOf("All", "Saved")
+    private val SCOPE_DEPENDENT_CATEGORIES = setOf("All", "Saved")
 
     /**
-     * Grid column count for Media Hub. Every view is a grid: 3 columns for
-     * visual categories (and non-empty All/Saved lists containing only visual
-     * items), 2 columns for audio, voice notes, documents and mixed lists.
+     * Grid column count for Media Hub. Depends strictly on [category] and
+     * [scope], never on search text, filters, or which items happen to be
+     * visible — so searching or filtering never reflows or resizes thumbnails.
      */
-    fun gridSpan(category: String, items: List<MediaItem>): Int = when {
+    fun gridSpan(category: String, scope: MediaScope = MediaScope.ALL): Int = when {
         category in THREE_COLUMN_CATEGORIES -> 3
-        category in MIXED_CATEGORIES &&
-            items.isNotEmpty() &&
-            items.all { it.mediaType in VISUAL_TYPES } -> 3
+        category in SCOPE_DEPENDENT_CATEGORIES && scope == MediaScope.STATUSES -> 3
         else -> 2
     }
 
@@ -364,8 +402,158 @@ object MediaLogic {
         return result.values.toList()
     }
 
+    /**
+     * Favoriting a status (a file from `.Statuses`) copies its bytes because
+     * WhatsApp expires statuses after 24 hours. Any other photo, video or file
+     * is only marked in place.
+     */
+    fun favoriteAction(item: MediaItem): FavoriteAction =
+        if (item.isStatus || isStatus(item.relativePath)) FavoriteAction.COPY_STATUS
+        else FavoriteAction.MARK_ONLY
+
+    private fun matchesStatusCopy(item: MediaItem, copy: FavoriteStatusCopy): Boolean =
+        item.id == copy.id ||
+            item.id == copy.originalId ||
+            (
+                item.isStatus &&
+                    !item.isFavoriteCopy &&
+                    item.source == copy.source &&
+                    item.displayName.equals(copy.displayName, ignoreCase = true) &&
+                    (item.size <= 0L || copy.size <= 0L || item.size == copy.size)
+            )
+
+    fun findStatusCopy(
+        item: MediaItem,
+        copies: List<FavoriteStatusCopy>,
+    ): FavoriteStatusCopy? = copies.firstOrNull { copy -> matchesStatusCopy(item, copy) }
+
+    fun hasLiveOriginal(
+        copy: FavoriteStatusCopy,
+        liveItems: List<MediaItem>,
+    ): Boolean = liveItems.any { item -> !item.isFavoriteCopy && matchesStatusCopy(item, copy) }
+
+    /**
+     * Removing a status copy whose original is no longer present in [liveItems]
+     * would delete the last copy on this phone, so the UI must ask first.
+     */
+    fun needsRemoveFavoriteConfirmation(
+        item: MediaItem,
+        liveItems: List<MediaItem>,
+        statusCopies: List<FavoriteStatusCopy>,
+    ): Boolean {
+        val copy = findStatusCopy(item, statusCopies) ?: return false
+        return !hasLiveOriginal(copy, liveItems)
+    }
+
+    /**
+     * Merges live scanned items with mark-only favorites and stored status
+     * copies. Live items matching a stored status copy are marked favorite
+     * without duplication; stored copies whose original is gone are appended as
+     * synthetic favorite items backed by [copyUri].
+     */
+    fun mergeFavorites(
+        liveItems: List<MediaItem>,
+        markedFavorites: Set<String>,
+        statusCopies: List<FavoriteStatusCopy>,
+        copyUri: (FavoriteStatusCopy) -> String,
+    ): List<MediaItem> {
+        val result = ArrayList<MediaItem>(liveItems.size + statusCopies.size)
+        val matchedCopyIds = HashSet<String>()
+        for (item in liveItems) {
+            val copy = findStatusCopy(item, statusCopies)
+            if (copy != null) matchedCopyIds.add(copy.id)
+            val fav = item.id in markedFavorites || copy != null
+            result.add(if (item.isFavorite == fav) item else item.copy(isFavorite = fav))
+        }
+        for (copy in statusCopies) {
+            if (copy.id in matchedCopyIds) continue
+            val uri = copyUri(copy)
+            if (uri.isBlank()) continue
+            result.add(copy.toMediaItem(uri))
+        }
+        return result
+    }
+
     fun withFavorites(items: List<MediaItem>, favorites: Set<String>): List<MediaItem> =
-        items.map { it.copy(isFavorite = it.id in favorites) }
+        mergeFavorites(items, favorites, emptyList()) { "" }
+
+    const val FAVORITE_INDEX_VERSION = 1
+
+    fun encodeFavoriteCopies(copies: List<FavoriteStatusCopy>): ByteArray {
+        val array = JSONArray()
+        for (copy in copies) {
+            array.put(
+                JSONObject()
+                    .put("id", copy.id)
+                    .put("orig", copy.originalId)
+                    .put("file", copy.fileName)
+                    .put("name", copy.displayName)
+                    .put("mime", copy.mimeType)
+                    .put("type", copy.mediaType.name)
+                    .put("size", copy.size)
+                    .put("added", copy.dateAdded)
+                    .put("mod", copy.dateModified)
+                    .put("dur", copy.duration)
+                    .put("src", copy.source.name)
+                    .put("path", copy.relativePath)
+                    .put("favAt", copy.favoritedAt),
+            )
+        }
+        return JSONObject()
+            .put("v", FAVORITE_INDEX_VERSION)
+            .put("items", array)
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+    }
+
+    fun decodeFavoriteCopies(raw: ByteArray): List<FavoriteStatusCopy> {
+        if (raw.isEmpty()) return emptyList()
+        return try {
+            val root = JSONObject(String(raw, Charsets.UTF_8))
+            if (jsonLong(root, "v") != FAVORITE_INDEX_VERSION.toLong()) return emptyList()
+            val array = root.opt("items") as? JSONArray ?: return emptyList()
+            val out = ArrayList<FavoriteStatusCopy>(array.length())
+            for (i in 0 until array.length()) {
+                val entry = array.opt(i) as? JSONObject ?: continue
+                val id = jsonString(entry, "id")?.takeIf { it.isNotBlank() } ?: continue
+                val orig = jsonString(entry, "orig")?.takeIf { it.isNotBlank() } ?: continue
+                val fileName = jsonString(entry, "file")
+                    ?.takeIf { FavoriteStatusStore.isSafeFileName(it) } ?: continue
+                val name = jsonString(entry, "name") ?: continue
+                val mime = jsonString(entry, "mime") ?: continue
+                val typeName = jsonString(entry, "type") ?: continue
+                val mediaType = MediaType.entries.firstOrNull { it.name == typeName } ?: continue
+                val size = jsonLong(entry, "size")?.takeIf { it >= 0 } ?: continue
+                val added = jsonLong(entry, "added") ?: continue
+                val mod = jsonLong(entry, "mod") ?: continue
+                val dur = jsonLong(entry, "dur")?.takeIf { it >= 0 } ?: continue
+                val srcName = jsonString(entry, "src") ?: continue
+                val source = MediaSource.entries.firstOrNull { it.name == srcName } ?: continue
+                val path = jsonString(entry, "path") ?: continue
+                val favAt = jsonLong(entry, "favAt") ?: 0L
+                out.add(
+                    FavoriteStatusCopy(
+                        id = id,
+                        originalId = orig,
+                        fileName = fileName,
+                        displayName = name,
+                        mimeType = mime,
+                        mediaType = mediaType,
+                        size = size,
+                        dateAdded = added,
+                        dateModified = mod,
+                        duration = dur,
+                        source = source,
+                        relativePath = path,
+                        favoritedAt = favAt,
+                    ),
+                )
+            }
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     /**
      * On a MediaStore-only refresh, reuse the last full tree for non-status
@@ -461,7 +649,8 @@ object MediaLogic {
 
         return items.asSequence()
             .filter { source == null || it.source == source || category == "Saved" && it.isSaved }
-            .filter { scope == MediaScope.ALL || it.isStatus }
+            .filter { scope == MediaScope.ALL || category == "Favorites" || it.isStatus }
+            .filter { !it.isFavoriteCopy || category == "Favorites" || filter == MediaFilter.FAVORITES }
             .filter { item ->
                 when (category) {
                     "Statuses" -> item.isStatus
@@ -472,6 +661,7 @@ object MediaLogic {
                     "Documents" -> item.mediaType == MediaType.DOCUMENT
                     "Stickers" -> item.mediaType == MediaType.STICKER
                     "Saved" -> item.isSaved
+                    "Favorites" -> item.isFavorite
                     else -> true
                 }
             }
@@ -520,7 +710,7 @@ object MediaLogic {
     )
 
     fun insights(items: List<MediaItem>): Insights {
-        val original = items.filter { !it.isSaved }
+        val original = items.filter { !it.isSaved && !it.isFavoriteCopy }
         return Insights(
             totalBytes = original.sumOf { it.size.coerceAtLeast(0) },
             count = original.size,
@@ -619,6 +809,236 @@ class ScanCacheStore(
             if (temp.exists()) temp.delete()
         } catch (_: Exception) {
             // Best-effort cleanup.
+        }
+    }
+}
+
+/**
+ * App-private store for favorited WhatsApp statuses under
+ * `noBackupFilesDir/levix-fav`, keeping its index in a sibling file outside the
+ * FileProvider-exposed media directory. Writes media bytes and index updates
+ * atomically via sibling temp files and checks free space before copying.
+ */
+class FavoriteStatusStore(
+    private val dir: File,
+    private val indexFile: File,
+    private val minFreeBytes: Long = DEFAULT_FREE_SPACE_MARGIN_BYTES,
+) {
+    enum class CopyOutcome { COPIED, ALREADY_EXISTS, NO_SPACE, FAILED }
+
+    @Synchronized
+    fun load(): List<FavoriteStatusCopy> {
+        if (!indexFile.isFile) return emptyList()
+        val parsed = try {
+            MediaLogic.decodeFavoriteCopies(indexFile.readBytes())
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return parsed.filter { copy ->
+            isSafeFileName(copy.fileName) && File(dir, copy.fileName).isFile
+        }
+    }
+
+    fun fileFor(copy: FavoriteStatusCopy): File? {
+        if (!isSafeFileName(copy.fileName)) return null
+        return File(dir, copy.fileName)
+    }
+
+    @Synchronized
+    fun copyStatus(
+        item: MediaItem,
+        openInput: () -> InputStream?,
+        nowSeconds: Long = System.currentTimeMillis() / 1000L,
+        availableBytes: () -> Long = { defaultAvailableBytes() },
+    ): Pair<CopyOutcome, FavoriteStatusCopy?> {
+        val existing = load()
+        val already = MediaLogic.findStatusCopy(item, existing)
+        if (already != null && File(dir, already.fileName).isFile) {
+            return CopyOutcome.ALREADY_EXISTS to already
+        }
+        if (!dir.exists() && !dir.mkdirs()) return CopyOutcome.FAILED to null
+
+        val free = availableBytes()
+        if (free >= 0L && item.size > 0L && free < item.size + minFreeBytes) {
+            return CopyOutcome.NO_SPACE to null
+        }
+
+        val hash = sha256Prefix("${item.source.name}|${item.id}|${item.displayName}|${item.size}|$nowSeconds")
+        val ext = safeExtension(item.displayName, item.mimeType)
+        val fileName = "st_$hash.$ext"
+        val target = File(dir, fileName)
+        val temp = File(dir, "$fileName.tmp")
+
+        var written = 0L
+        try {
+            val input = openInput() ?: return CopyOutcome.FAILED to null
+            input.use { src ->
+                FileOutputStream(temp).use { out ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = src.read(buffer)
+                        if (read < 0) break
+                        if (read > 0) {
+                            out.write(buffer, 0, read)
+                            written += read
+                        }
+                    }
+                    out.flush()
+                    try {
+                        out.fd.sync()
+                    } catch (_: IOException) {
+                        // Atomic rename still protects against partial writes if fsync is unsupported.
+                    }
+                }
+            }
+            if (written <= 0L) {
+                temp.delete()
+                return CopyOutcome.FAILED to null
+            }
+            if (!temp.renameTo(target)) {
+                temp.delete()
+                return CopyOutcome.FAILED to null
+            }
+        } catch (error: IOException) {
+            temp.delete()
+            return if (isNoSpaceError(error, availableBytes())) {
+                CopyOutcome.NO_SPACE to null
+            } else {
+                CopyOutcome.FAILED to null
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            return CopyOutcome.FAILED to null
+        }
+
+        val copy = FavoriteStatusCopy(
+            id = "fav:$hash",
+            originalId = item.id,
+            fileName = fileName,
+            displayName = sanitizeMediaFileName(item.displayName),
+            mimeType = item.mimeType.ifBlank { mimeForExtension(ext) },
+            mediaType = item.mediaType,
+            size = written,
+            dateAdded = item.dateAdded.takeIf { it > 0 } ?: nowSeconds,
+            dateModified = item.dateModified.takeIf { it > 0 } ?: nowSeconds,
+            duration = item.duration.coerceAtLeast(0),
+            source = item.source,
+            relativePath = item.relativePath,
+            favoritedAt = nowSeconds,
+        )
+        if (!writeIndex(existing + copy)) {
+            target.delete()
+            return CopyOutcome.FAILED to null
+        }
+        return CopyOutcome.COPIED to copy
+    }
+
+    @Synchronized
+    fun remove(copyId: String): Boolean {
+        val existing = load()
+        val match = existing.firstOrNull { it.id == copyId } ?: return false
+        val remaining = existing.filter { it.id != copyId }
+        if (!writeIndex(remaining)) return false
+        try {
+            File(dir, match.fileName).delete()
+        } catch (_: Exception) {
+            // Index no longer references the file; best-effort cleanup.
+        }
+        return true
+    }
+
+    private fun writeIndex(copies: List<FavoriteStatusCopy>): Boolean {
+        val bytes = MediaLogic.encodeFavoriteCopies(copies)
+        val parent = indexFile.parentFile ?: return false
+        val temp = File(parent, "${indexFile.name}.tmp")
+        return try {
+            if (!parent.exists() && !parent.mkdirs()) return false
+            FileOutputStream(temp).use { out ->
+                out.write(bytes)
+                out.flush()
+                try {
+                    out.fd.sync()
+                } catch (_: IOException) {
+                    // Atomic rename still protects against partial writes if fsync is unsupported.
+                }
+            }
+            if (temp.renameTo(indexFile)) {
+                true
+            } else {
+                temp.delete()
+                false
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+    private fun defaultAvailableBytes(): Long =
+        if (dir.exists()) dir.usableSpace else (dir.parentFile?.takeIf { it.exists() }?.usableSpace ?: -1L)
+
+    companion object {
+        const val DEFAULT_FREE_SPACE_MARGIN_BYTES = 1024L * 1024L
+
+        fun isSafeFileName(name: String): Boolean =
+            name.isNotBlank() &&
+                !name.contains('/') &&
+                !name.contains('\\') &&
+                !name.contains("..") &&
+                !name.startsWith('.') &&
+                name.all { it.code >= 0x20 && it.code != 0x7f }
+
+        internal fun isNoSpaceError(error: Throwable, availableBytes: Long): Boolean {
+            var current: Throwable? = error
+            while (current != null) {
+                val msg = current.message?.lowercase(Locale.ROOT).orEmpty()
+                if (
+                    "enospc" in msg ||
+                    "no space left" in msg ||
+                    "not enough space" in msg ||
+                    "disk quota" in msg
+                ) {
+                    return true
+                }
+                current = current.cause
+            }
+            return availableBytes in 0L until 65_536L
+        }
+
+        private fun sha256Prefix(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }.take(24)
+        }
+
+        private fun safeExtension(displayName: String, mimeType: String): String {
+            val dot = displayName.lastIndexOf('.')
+            if (dot in 1 until displayName.length - 1) {
+                val ext = displayName.substring(dot + 1).lowercase(Locale.ROOT)
+                if (ext.length in 1..8 && ext.all { it in 'a'..'z' || it in '0'..'9' }) {
+                    return ext
+                }
+            }
+            return when (mimeType.lowercase(Locale.ROOT)) {
+                "image/jpeg", "image/jpg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/gif" -> "gif"
+                "video/mp4" -> "mp4"
+                "video/3gpp" -> "3gp"
+                "video/webm" -> "webm"
+                else -> "bin"
+            }
+        }
+
+        private fun mimeForExtension(ext: String): String = when (ext) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "mp4" -> "video/mp4"
+            "3gp" -> "video/3gpp"
+            "webm" -> "video/webm"
+            else -> "application/octet-stream"
         }
     }
 }

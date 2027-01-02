@@ -1,7 +1,7 @@
 package net.leviro.levix
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -10,29 +10,26 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * The Battery Guard title row must not give the status badge the width first.
+ * Shared ListRow text must stay legible at narrow widths and large font scales:
+ * title and subtitle live in a weighted column without mid-word hyphenation,
+ * and the status badge caps its width so it cannot starve the label column.
  * Gradle runs this with android/app as the working directory.
  */
 class BatteryCardLayoutTest {
     private val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(layoutFile())
 
-    @Test fun batteryBadgeIsNotBesideTheWeightedColumn() {
-        val card = elementById("cardBattery")
-        val column = card.elements().single { it.attr("layout_weight") == "1" }
-        val badge = elementById("batteryBadge")
-        val row = column.parentNode as Element
-        assertFalse(badge.parentNode === column.parentNode)
-        val insideColumn = badge.hasAncestor(column)
-        val belowRow = !badge.hasAncestor(row) && badge.hasAncestor(card)
-        assertTrue(insideColumn || belowRow)
+    @Test fun badgeCapsWidthOutsideTheWeightedColumn() {
+        val column = document.documentElement.elements().single { it.attr("layout_weight") == "1" }
+        val badge = elementById("rowBadge")
+        assertTrue(!badge.hasAncestor(column))
+        assertNotNull("rowBadge declares maxWidth", badge.attr("maxWidth"))
     }
 
-    @Test fun titleAndHintDoNotHyphenate() {
-        val card = elementById("cardBattery")
-        val title = card.elements().single { it.attr("text") == "@string/card_battery_title" }
-        val hint = elementById("batteryHint")
+    @Test fun titleAndSubtitleDoNotHyphenate() {
+        val title = elementById("rowTitle")
+        val subtitle = elementById("rowSubtitle")
         assertEquals("none", title.attr("hyphenationFrequency"))
-        assertEquals("none", hint.attr("hyphenationFrequency"))
+        assertEquals("none", subtitle.attr("hyphenationFrequency"))
     }
 
     private fun elementById(id: String): Element {
@@ -81,7 +78,7 @@ class BatteryCardLayoutTest {
     }
 
     private fun layoutFile(): File {
-        val file = File("src/main/res/layout/activity_main.xml")
+        val file = File("src/main/res/layout/view_list_row.xml")
         assertTrue(file.absolutePath, file.isFile)
         return file
     }

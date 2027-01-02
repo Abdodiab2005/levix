@@ -1,4 +1,3 @@
-import { userErrorMessage } from "../../utils/userError";
 // file: frontend/src/components/ui/save.tsx
 import { Check, Save } from "lucide-react";
 import {
@@ -11,8 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { cn } from "../../utils/cn";
 import { useI18n } from "../../context/I18nContext";
+import { cn } from "../../utils/cn";
+import { userErrorMessage } from "../../utils/userError";
 import { Button, IconButton } from "./button";
 import { StatusText } from "./feedback";
 import { Field } from "./field";
@@ -152,6 +152,7 @@ export function SaveField({
   saveLabel,
   savedLabel,
   actions,
+  disabled = false,
   children,
 }: {
   label?: ReactNode;
@@ -167,9 +168,11 @@ export function SaveField({
   saveLabel: string;
   savedLabel?: string;
   actions?: ReactNode;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (disabled) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (event.key === "Enter" && tag === "INPUT" && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -208,9 +211,9 @@ export function SaveField({
           label={justSaved ? (savedLabel ?? saveLabel) : saveLabel}
           icon={justSaved ? <Check size={16} /> : <Save size={16} />}
           loading={saving}
-          disabled={(!dirty && !justSaved) || saving}
+          disabled={disabled || (!dirty && !justSaved) || saving}
           onClick={() => {
-            if (dirty && !saving) onSave();
+            if (!disabled && dirty && !saving) onSave();
           }}
           className={justSaved ? "text-ok" : undefined}
         />
@@ -229,6 +232,7 @@ export function FormActions({
   discardLabel,
   unsavedLabel,
   savedLabel,
+  disabled = false,
   className,
 }: {
   dirty: boolean;
@@ -240,6 +244,7 @@ export function FormActions({
   discardLabel: string;
   unsavedLabel: string;
   savedLabel?: string;
+  disabled?: boolean;
   className?: string;
 }) {
   return (
@@ -253,14 +258,19 @@ export function FormActions({
           <StatusText tone="ok">{savedLabel}</StatusText>
         ) : null}
       </div>
-      <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={onDiscard}>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled || !dirty || saving}
+        onClick={onDiscard}
+      >
         {discardLabel}
       </Button>
       <Button
         type="submit"
         variant="primary"
         icon={<Save size={16} />}
-        disabled={!dirty}
+        disabled={disabled || !dirty}
         loading={saving}
       >
         {saveLabel}

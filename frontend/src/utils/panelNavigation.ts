@@ -40,3 +40,9 @@ export function aiTabFromHash(hash: string): AiTab {
 export function aiHash(tab: AiTab = "model"): string {
   return `ai/${tab}`;
 }
+
+/** `#settings/about` moved to the About dialog in the `?` menu. */
+export function isLegacyAboutHash(hash: string): boolean {
+  const parts = hash.replace(/^#\/?/, "").split("/");
+  return parts[0] === "settings" && parts[1] === "about";
+}

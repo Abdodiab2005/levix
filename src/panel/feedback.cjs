@@ -21,7 +21,11 @@ const fs = require("node:fs");
 const logger = require("../utils/logger.cjs");
 const settings = require("../config/settings.cjs");
 const { buildDiagnostics } = require("../diagnostics/device.cjs");
-const { readDebugTail, readDebugSnapshot, storeDebugSnapshot } = require("../diagnostics/debugLog.cjs");
+const {
+  readDebugTail,
+  readDebugSnapshot,
+  storeDebugSnapshot,
+} = require("../diagnostics/debugLog.cjs");
 
 const DEFAULT_ENDPOINT = "https://levix.leviro.net/api/feedback";
 
@@ -31,6 +35,8 @@ const TOPICS = Object.freeze(["bug", "idea", "question", "praise", "other"]);
 const MESSAGE_MIN = 10;
 const MESSAGE_MAX = 2000;
 const CONTACT_MAX = 200;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_CHARS_RE = /^\+?[\d\s().-]+$/;
 // One screenshot or log file rides along as multipart; the receiving end
 // forwards it to Telegram as a document, whose own bot-API cap is 50 MB.
 const ATTACHMENT_MAX = 20 * 1024 * 1024;
@@ -76,10 +82,33 @@ function clean(value, max) {
 }
 
 /**
+ * Accept an email address or a phone number (7 to 15 digits, optional leading
+ * '+' and common separators). Anything else is refused.
+ */
+function isValidContact(value) {
+  const text = clean(value, CONTACT_MAX);
+  if (!text) return false;
+  if (text.includes("@")) {
+    if (text.includes("..")) return false;
+    const at = text.indexOf("@");
+    if (at < 1 || at > 64 || text.indexOf("@", at + 1) !== -1) return false;
+    return EMAIL_RE.test(text);
+  }
+  if (!PHONE_CHARS_RE.test(text)) return false;
+  const digits = text.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+/**
  * Check what the panel sent.
  *
+ * The remote receiver (levix-ui: src/app/api/feedback/route.ts) requires a
+ * message of at least MESSAGE_MIN characters, so message remains required here.
+ * Whenever a message is sent, a validated phone number or email address is
+ * required so the developer can follow up.
+ *
  * @param {object} body
- * @returns {{ ok: true, value: object } | { ok: false, error: string }}
+ * @returns {{ ok: true, value: object } | { ok: false, error: string, code?: string }}
  */
 function validateFeedback(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -104,6 +133,22 @@ function validateFeedback(body) {
   }
 
   const contact = clean(body.contact, CONTACT_MAX) || null;
+  if (message.length > 0) {
+    if (!contact) {
+      return {
+        ok: false,
+        code: "FEEDBACK_CONTACT_REQUIRED",
+        error: "Enter a phone number or email address",
+      };
+    }
+    if (!isValidContact(contact)) {
+      return {
+        ok: false,
+        code: "FEEDBACK_CONTACT_INVALID",
+        error: "Enter a valid phone number or email address",
+      };
+    }
+  }
 
   return { ok: true, value: { message, topic, rating, contact } };
 }
@@ -194,7 +239,12 @@ function buildDiagnosticsAttachment(diagnosticsClient) {
  * @param {unknown} [debugLogId]
  * @returns {Promise<{ ok: true } | { ok: false, status: number, error: string }>}
  */
-async function submitFeedback(feedback, attachment = null, diagnosticsClient = undefined, debugLogId = undefined) {
+async function submitFeedback(
+  feedback,
+  attachment = null,
+  diagnosticsClient = undefined,
+  debugLogId = undefined,
+) {
   const endpoint = process.env.LEVIX_FEEDBACK_URL || DEFAULT_ENDPOINT;
   const runtime = describeRuntime();
 
@@ -290,6 +340,7 @@ module.exports = {
   MESSAGE_MAX,
   CONTACT_MAX,
   ATTACHMENT_MAX,
+  isValidContact,
   validateFeedback,
   describeRuntime,
   feedbackRetryAfter,

@@ -1,7 +1,7 @@
 import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/views/GroupsView.tsx
 
-import { Eraser, RotateCcw, ShieldAlert, Undo2, UserX, Users } from "lucide-react";
+import { Eraser, RotateCcw, ShieldAlert, Undo2, Users, UserX } from "lucide-react";
 import type React from "react";
 import { cloneElement, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
@@ -30,19 +30,19 @@ import {
   Pagination,
   RadioGroup,
   RelativeTime,
+  SearchList,
   Section,
   Select,
   SortMenu,
   Textarea,
   Toggle,
-  Toolbar,
   UserText,
   useDirtyForm,
   usePagination,
 } from "../components/ui";
 import { useI18n } from "../context/I18nContext";
-import type { MessageKey } from "../i18n/translations";
 import { pickLocalized } from "../i18n/locale";
+import type { MessageKey } from "../i18n/translations";
 import type {
   CommandItem,
   FlaggedMember,
@@ -532,8 +532,6 @@ export const GroupsView: React.FC = () => {
     setFilters(EMPTY_GROUP_FILTERS);
   };
 
-  const showToolbar = !loading && !error && groups.length > 0;
-
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -547,104 +545,108 @@ export const GroupsView: React.FC = () => {
         description={t("groupsSubtitle")}
       />
 
-      {showToolbar && (
-        <Toolbar data-tour="groups-list">
-          <Input
-            type="search"
-            name="group-search"
-            autoComplete="off"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchGroups")}
-            aria-label={t("searchGroups")}
-            className="min-w-40 flex-1"
-          />
-          <SortMenu
-            label={t("sort")}
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: "name", label: t("sortByName") },
-              { value: "members", label: t("sortByMembers") },
-            ]}
-          />
-          <FilterButton
-            label={t("filter")}
-            resetLabel={t("reset")}
-            activeCount={activeFilters}
-            onReset={() => setFilters(EMPTY_GROUP_FILTERS)}
-          >
-            <RadioGroup
-              label={t("thAntiLink")}
-              name="group-antilink"
-              value={filters.antilink}
-              onChange={(antilink) => setFilters((prev) => ({ ...prev, antilink }))}
-              options={statusOptions("any")}
-            />
-            <RadioGroup
-              label={t("thWelcome")}
-              name="group-welcome"
-              value={filters.welcome}
-              onChange={(welcome) => setFilters((prev) => ({ ...prev, welcome }))}
-              options={statusOptions("any")}
-            />
-            <RadioGroup
-              label={t("thMedia")}
-              name="group-media"
-              value={filters.media}
-              onChange={(media) => setFilters((prev) => ({ ...prev, media }))}
+      <SearchList
+        query={query}
+        onQueryChange={setQuery}
+        searchName="group-search"
+        searchPlaceholder={t("searchGroups")}
+        tour="groups-list"
+        surface="plain"
+        controls={
+          <>
+            <SortMenu
+              label={t("sort")}
+              value={sort}
+              onChange={setSort}
               options={[
-                { value: "any", label: t("statusAny") },
-                { value: "none", label: t("mediaNone") },
-                { value: "block_all", label: t("mediaBlockAll") },
-                { value: "custom", label: t("mediaCustom") },
+                { value: "name", label: t("sortByName") },
+                { value: "members", label: t("sortByMembers") },
               ]}
             />
-          </FilterButton>
-        </Toolbar>
-      )}
-
-      {loading && <CardGridSkeleton leading />}
-
-      {!loading && error && (
-        <EmptyState
-          kind="error"
-          icon={<ShieldAlert size={28} />}
-          description={error}
-          action={
-            <Button
-              variant="secondary"
-              icon={<RotateCcw size={16} />}
-              onClick={() => setReloadToken((value) => value + 1)}
+            <FilterButton
+              label={t("filter")}
+              resetLabel={t("reset")}
+              activeCount={activeFilters}
+              onReset={() => setFilters(EMPTY_GROUP_FILTERS)}
             >
-              {t("retryLoad")}
-            </Button>
-          }
-        />
-      )}
+              <RadioGroup
+                label={t("thAntiLink")}
+                name="group-antilink"
+                value={filters.antilink}
+                onChange={(antilink) => setFilters((prev) => ({ ...prev, antilink }))}
+                options={statusOptions("any")}
+              />
+              <RadioGroup
+                label={t("thWelcome")}
+                name="group-welcome"
+                value={filters.welcome}
+                onChange={(welcome) => setFilters((prev) => ({ ...prev, welcome }))}
+                options={statusOptions("any")}
+              />
+              <RadioGroup
+                label={t("thMedia")}
+                name="group-media"
+                value={filters.media}
+                onChange={(media) => setFilters((prev) => ({ ...prev, media }))}
+                options={[
+                  { value: "any", label: t("statusAny") },
+                  { value: "none", label: t("mediaNone") },
+                  { value: "block_all", label: t("mediaBlockAll") },
+                  { value: "custom", label: t("mediaCustom") },
+                ]}
+              />
+            </FilterButton>
+          </>
+        }
+        footer={
+          !loading && !error && visible.length > 0 ? (
+            <Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} />
+          ) : undefined
+        }
+      >
+        {loading && <CardGridSkeleton leading />}
 
-      {!loading && !error && groups.length === 0 && (
-        <EmptyState
-          kind="empty"
-          icon={<ShieldAlert size={28} />}
-          title={t("noGroupsTitle")}
-          description={t("noGroupsBody")}
-        />
-      )}
+        {!loading && error && (
+          <EmptyState
+            kind="error"
+            className="flex-1"
+            icon={<ShieldAlert size={28} />}
+            description={error}
+            action={
+              <Button
+                variant="secondary"
+                icon={<RotateCcw size={16} />}
+                onClick={() => setReloadToken((value) => value + 1)}
+              >
+                {t("retryLoad")}
+              </Button>
+            }
+          />
+        )}
 
-      {!loading && !error && groups.length > 0 && visible.length === 0 && (
-        <EmptyState
-          kind="no-results"
-          action={
-            <Button variant="secondary" onClick={clearFilters}>
-              {t("clearFilters")}
-            </Button>
-          }
-        />
-      )}
+        {!loading && !error && groups.length === 0 && (
+          <EmptyState
+            kind="empty"
+            className="flex-1"
+            icon={<ShieldAlert size={28} />}
+            title={t("noGroupsTitle")}
+            description={t("noGroupsBody")}
+          />
+        )}
 
-      {!loading && !error && visible.length > 0 && (
-        <>
+        {!loading && !error && groups.length > 0 && visible.length === 0 && (
+          <EmptyState
+            kind="no-results"
+            className="flex-1"
+            action={
+              <Button variant="secondary" onClick={clearFilters}>
+                {t("clearFilters")}
+              </Button>
+            }
+          />
+        )}
+
+        {!loading && !error && visible.length > 0 && (
           <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
             {pageItems.map((group) => (
               <GroupCard
@@ -658,10 +660,8 @@ export const GroupsView: React.FC = () => {
               />
             ))}
           </div>
-
-          <Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} />
-        </>
-      )}
+        )}
+      </SearchList>
     </div>
   );
 };
@@ -1086,9 +1086,14 @@ function GroupSettings({
               </LinkedField>
             </div>
 
-            {onOff(t("antiDuplicate"), group.antiduplicate?.enabled ?? false, (enabled) => ({
-              antiduplicate: { ...group.antiduplicate, enabled },
-            }), t("duplicateHelp"))}
+            {onOff(
+              t("antiDuplicate"),
+              group.antiduplicate?.enabled ?? false,
+              (enabled) => ({
+                antiduplicate: { ...group.antiduplicate, enabled },
+              }),
+              t("duplicateHelp"),
+            )}
             {group.antiduplicate?.enabled && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label={t("duplicateHours")}>
@@ -1117,7 +1122,9 @@ function GroupSettings({
                   <Select
                     aria-label={t("duplicateAction")}
                     value={form.draft.duplicateAction}
-                    onChange={(e) => form.setField("duplicateAction", e.target.value as "DELETE" | "WARN" | "KICK")}
+                    onChange={(e) =>
+                      form.setField("duplicateAction", e.target.value as "DELETE" | "WARN" | "KICK")
+                    }
                   >
                     <option value="DELETE">{t("moderationActionDelete")}</option>
                     <option value="WARN">{t("duplicateWarn")}</option>
@@ -1573,7 +1580,7 @@ function GroupSettings({
                               ? t("antiDuplicate")
                               : member.last_rule === "forward"
                                 ? t("antiForward")
-                              : member.last_rule || "—"}
+                                : member.last_rule || "—"}
                           </bdi>
                           {member.flagged_at ? (
                             <>

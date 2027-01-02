@@ -440,7 +440,7 @@ class PanelActivity : AppCompatActivity() {
 
         val url = loopbackUrl(intent.getStringExtra(EXTRA_URL))
         HostLog.event("panel open ${panelLogTarget(url)}")
-        web.loadUrl(url)
+        PanelSignIn.beforeLoad(this, sock, url, savedInstanceState != null) { web.loadUrl(url) }
 
         onBackPressedDispatcher.addCallback(
             this,

@@ -83,13 +83,19 @@ Because you are running the bot on a phone, scanning a QR code on the same scree
 
 ### The home screen
 
-- **Header** — the Levix mark and app name stay on the left; the language and appearance controls stay on the right in both languages. Tap the globe to switch **العربية** / **English**, and the sun/moon to switch Light / Dark.
-- **Start Assistant** — the large power circle is the primary action while stopped. Startup shows progress, pairing offers **Connect WhatsApp**, and a connected assistant shows a compact ready card with **Open Control Panel**. **Stop Assistant** is a separate action. Contextual guidance also explains reconnecting, offline pauses, expired sessions, and engine errors.
-- **Battery Guard** — appears below activation guidance. Restrictions show a warning and **Enable Battery Guard**; an exemption shows a compact healthy card. Android or device restrictions can still interrupt background operation.
-- **WhatsApp & Bot Engine tiles** — tap the WhatsApp tile for the read-only connection sheet: state, since when, error, network and engine.
-- **Media Hub** — browses the statuses and WhatsApp media stored on this phone.
-- **Show guide again** — replays the guided tour, highlighting each control on the home screen in turn. Controls that are hidden in the current state are skipped.
-- **Diagnostics** — tap the card for **Save & open** (writes `Downloads/Levix/levix-host-<timestamp>.log` and opens it in your viewer) or **Share logs** (Android's share sheet). Nothing leaves the phone until you pick one.
+- **Header** — fixed above the scroll with the Levix mark and app name on the left and the language and settings controls on the right in both LTR and RTL. Tap the globe to pick the app language, and the gear to open **Settings** (fingerprint sign-in, auto-start after restart or update, animations, language, theme, and battery protection).
+- **Power circle & panel action** — the power circle starts, shows starting progress, and stops the assistant. Below it, the state title, activation steps, guidance, and the full-width primary action (**Open Control Panel**, **Connect WhatsApp**, **Review Terms**, or **Diagnostics**) adapt to engine and WhatsApp state.
+- **Status & tools rows** — flat divided rows (no nested cards): **WhatsApp** (opens the read-only connection sheet), **Bot Engine**, **Battery protection** (tapping when restricted opens Android's unrestricted-battery request), **Media Hub**, **Logs** (save & open or share), and **Show guide again** (replays the guided tour).
+
+### UI pattern
+
+Native Android screens follow one fixed pattern with no extra UI dependencies:
+
+- **`LevixHeader`** sits outside the `ScrollView` so it stays fixed, keeps brand-left/actions-right in both LTR and RTL, and absorbs top/horizontal system bar insets.
+- **`Widget.Levix.SectionLabel`** titles row groups; **`ListRow`** renders every status, navigation, and switch row (icon tile, title, subtitle, and badge, chevron, or `MaterialSwitch`).
+- **`PowerButton`** renders the off, starting, and running host circle; **`ScreenControls`** holds pickers and row binders shared across screens (language picker, battery protection row).
+- **`Motion`** gates every native animation on both the in-app **Animations** switch (`UiPrefs.animations`) and Android's `ValueAnimator.areAnimatorsEnabled()`.
+- Colors and fonts come only from `res/values` and `res/values-night` so light and dark themes share the same layout.
 
 ---
 

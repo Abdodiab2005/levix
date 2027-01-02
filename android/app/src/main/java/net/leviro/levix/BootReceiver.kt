@@ -5,23 +5,30 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Restarts the host after reboot only if the user had left it running.
- * A previous Stop is sticky across reboot.
+ * Restarts the host after a reboot or an app update, only if the user had left
+ * it running and the matching start option is on. [StartPolicy] decides.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED &&
-            action != ACTION_QUICKBOOT
-        ) {
-            return
-        }
+        if (!StartPolicy.handles(action)) return
+        val source = if (action == Intent.ACTION_MY_PACKAGE_REPLACED) "update" else "boot"
         HostLog.init(context)
-        if (!HostPrefs.wantedRunning(context)) {
-            HostLog.event("boot: skip, user had stopped the host")
+        val wanted = HostPrefs.wantedRunning(context)
+        if (!StartPolicy.shouldStart(
+                action,
+                wanted,
+                HostPrefs.startAfterRestart(context),
+                HostPrefs.startAfterUpdate(context),
+            )
+        ) {
+            HostLog.event(
+                "$source: skip, " +
+                    if (wanted) "start option is off" else "user had stopped the host",
+            )
             return
         }
-        HostLog.event("boot: starting host")
+        HostLog.event("$source: starting host")
         try {
             LevixHostService.start(context)
         } catch (error: IllegalStateException) {
@@ -29,12 +36,7 @@ class BootReceiver : BroadcastReceiver() {
             // can send it. Android 12+ refuses a foreground-service start from
             // a broadcast it does not exempt, and an uncaught refusal here would
             // crash the process that runs the bot.
-            HostLog.event("boot: start refused (${error.javaClass.simpleName})")
+            HostLog.event("$source: start refused (${error.javaClass.simpleName})")
         }
-    }
-
-    companion object {
-        // Xiaomi / some OEMs fire this instead of (or as well as) BOOT_COMPLETED.
-        private const val ACTION_QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
     }
 }

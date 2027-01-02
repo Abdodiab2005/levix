@@ -338,9 +338,27 @@ for (const file of walk(join(RES_DIR, "drawable"), ".xml")) {
 }
 equal("every AVD target exists in its vector drawable", avdErrors.join("; "), "");
 
-for (const name of ["MainActivity.kt", "PanelActivity.kt", "CoachMarkOverlay.kt"]) {
+for (const name of ["ui/Motion.kt", "PanelActivity.kt"]) {
   const src = read(join(JAVA_DIR, "net/leviro/levix", name));
   ok(`${name} checks ValueAnimator.areAnimatorsEnabled()`, src.includes("ValueAnimator.areAnimatorsEnabled()"));
+}
+for (const name of ["MainActivity.kt", "SettingsActivity.kt", "CoachMarkOverlay.kt", "ui/PowerButton.kt"]) {
+  const src = read(join(JAVA_DIR, "net/leviro/levix", name));
+  ok(`${name} routes animations through Motion`, /\bMotion\.(enabled|riseIn)\b/.test(src));
+}
+
+section("native screens use shared LevixHeader outside scrolling content");
+for (const [layout, scroller] of [
+  ["activity_main.xml", "ScrollView"],
+  ["activity_settings.xml", "ScrollView"],
+  ["activity_media_hub.xml", "androidx.recyclerview.widget.RecyclerView"],
+]) {
+  // Tags start their own line, so a tag named inside a comment does not match.
+  const xml = read(join(RES_DIR, "layout", layout));
+  const headerAt = xml.search(/^\s*<net\.leviro\.levix\.ui\.LevixHeader\b/m);
+  const scrollAt = xml.search(new RegExp(`^\\s*<${scroller.replaceAll(".", "\\.")}\\b`, "m"));
+  ok(`${layout} declares LevixHeader`, headerAt !== -1);
+  ok(`${layout} places LevixHeader outside ${scroller}`, headerAt !== -1 && scrollAt !== -1 && headerAt < scrollAt);
 }
 
 // --- 8. Arabic typography & docs contract ----------------------------------

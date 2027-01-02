@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/lockContent"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/levix_bg"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="@dimen/space_8">
+
+    <ImageView
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginTop="64dp"
+        android:contentDescription="@string/app_name"
+        android:src="@drawable/ic_levix_mark" />
+
+    <TextView
+        style="@style/Widget.Levix.ScreenTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_4"
+        android:accessibilityHeading="true"
+        android:text="@string/lock_title" />
+
+    <TextView
+        style="@style/Widget.Levix.Body"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:gravity="center"
+        android:text="@string/lock_subtitle" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <ImageButton
+        android:id="@+id/lockFingerprint"
+        android:layout_width="132dp"
+        android:layout_height="132dp"
+        android:background="@drawable/bg_lock_circle"
+        android:contentDescription="@string/lock_action"
+        android:padding="34dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_fingerprint"
+        app:tint="@color/levix_primary_bright" />
+
+    <TextView
+        style="@style/Widget.Levix.CardTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_4"
+        android:importantForAccessibility="no"
+        android:text="@string/lock_action" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <Button
+        android:id="@+id/lockUseDevice"
+        style="@style/Widget.Levix.MaterialButton.Primary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/lock_use_device" />
+</LinearLayout>

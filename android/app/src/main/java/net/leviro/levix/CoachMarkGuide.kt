@@ -5,10 +5,9 @@ package net.leviro.levix
  *
  * Kept free of Android view types: the overlay reports what it can learn about
  * each target, and [availableSteps] decides which stops are worth showing. A
- * step whose control is hidden by the current host state (the panel button
- * while the assistant is stopped, for instance) is skipped instead of
- * spotlighting a hole in an empty card. Nothing here looks at layout
- * direction, so the order is identical in Arabic and in English.
+ * step whose control is hidden by the current host state is skipped instead of
+ * spotlighting a hole in an empty area. Nothing here looks at layout direction,
+ * so the order is identical in Arabic and in English.
  */
 object CoachMarkGuide {
     /** One tour stop: the view it points at and the two strings it says. */
@@ -18,14 +17,14 @@ object CoachMarkGuide {
     data class Target(val present: Boolean, val visible: Boolean, val laidOut: Boolean)
 
     val steps: List<Step> = listOf(
-        Step(R.id.btnPrimaryAction, R.string.guide_start_title, R.string.guide_start_body),
-        Step(R.id.cardBattery, R.string.guide_battery_title, R.string.guide_battery_body),
+        Step(R.id.powerCircle, R.string.guide_start_title, R.string.guide_start_body),
         Step(R.id.panelButton, R.string.guide_panel_title, R.string.guide_panel_body),
-        Step(R.id.cardWhatsApp, R.string.guide_link_title, R.string.guide_link_body),
-        Step(R.id.cardMediaHub, R.string.guide_media_title, R.string.guide_media_body),
-        Step(R.id.cardDiagnostics, R.string.guide_privacy_title, R.string.guide_privacy_body),
-        Step(R.id.headerLanguageControl, R.string.guide_header_title, R.string.guide_header_body),
-        Step(R.id.cardShowGuide, R.string.guide_again_title, R.string.guide_again_sub),
+        Step(R.id.rowWhatsApp, R.string.guide_link_title, R.string.guide_link_body),
+        Step(R.id.rowBattery, R.string.guide_battery_title, R.string.guide_battery_body),
+        Step(R.id.rowMediaHub, R.string.guide_media_title, R.string.guide_media_body),
+        Step(R.id.rowDiagnostics, R.string.guide_privacy_title, R.string.guide_privacy_body),
+        Step(R.id.headerActions, R.string.guide_header_title, R.string.guide_header_body),
+        Step(R.id.rowShowGuide, R.string.guide_again_title, R.string.guide_again_sub),
     )
 
     /**

@@ -69,7 +69,7 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 - **Rhythm**: 4px. Items sit 8, 12 or 16px apart (`gap-2`, `gap-3`, `gap-4`). Sections sit 24, 32 or 48px apart.
 - **Width**: Layouts work at 320 px width without horizontal scrolling, clipped badges or overflowing tables, including large text. The custom scrollbar applies only on hover/fine-pointer devices; phones keep native overlay scrollbars so no bar takes width.
 - **Page padding**: the shell owns it. A view does not add its own.
-- **Grid layouts**: 1 column on mobile (`grid-cols-1`), 2 from `sm:` or `xl:`. Stat grids use `grid grid-cols-2 gap-3 sm:grid-cols-4`; on Home, phone stats are flat divided rows below `sm` and `StatTile` cards from `sm`. The phone bottom bar uses `grid-cols-4` with equal columns.
+- **Grid layouts**: 1 column on mobile (`grid-cols-1`), 2 from `sm:` or `xl:`. Stat grids use `StatTile` directly on the page (`Section`, never nested inside a `Card`); on Home, live metrics sit in a 2-column row above compact 3-column count tiles, each tappable to its screen. The phone bottom bar uses `grid-cols-4` with equal columns.
 - **Breakpoints**: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px).
 
 ### Button hierarchy
@@ -113,9 +113,9 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 ### Navigation, tabs, toolbars, page headers
 
 - **Page header**: [PageHeader](#card--panel--cardheader--pageheader--section) standardizes titles, descriptions, status icons, and top-level action toolbars. `CardHeader` stays a single horizontal row with wrap below `md`; actions sit alongside the title when they fit.
-- **Phone top bar and bottom bar**: On phones the top bar is quiet: `LevixMark` plus the brand name at the start and three borderless icon tools at the end; no hamburger. The bottom bar has four equal columns (Home, Workspace, Automations, More); "More" opens the navigation drawer with every screen. From `md`, the desktop sidebar and framed header icons apply unchanged.
-- **Tabs & segments**: Use [Tabs](#tabs--segmentedcontrol) for one horizontally scrollable pill row with visible labels at every width (no wrapping, no icon-only compact mode). Use [SegmentedControl](#tabs--segmentedcontrol) for compact, enclosed view switches with roving keyboard navigation.
-- **Toolbars**: [Toolbar](#toolbar) wraps search [Input](#field-input-textarea-select-checkbox-radiogroup-toggle) (`flex-1 min-w-48`), [FilterButton](#filterbutton) (R3: single filter dropdown/sheet), [SortMenu](#sortmenu) (R4: single sort dropdown), and [OverflowMenu](#menu--menuitem--overflowmenu). Below `md` the toolbar stays on one row and its search input shrinks (`min-w-0`) so filter and sort buttons stay visible.
+- **Phone top bar and bottom bar**: On phones the top bar stays in fixed LTR geometry (brand left, four borderless icon tools right: page help, help menu, language, theme) while text inside reads in its language; no hamburger. The bottom bar has four equal columns (Home, Workspace, Automations, More); "More" opens the navigation drawer with every screen. From `md`, the desktop sidebar and framed header icons apply unchanged.
+- **Tabs & segments**: Use [Tabs](#tabs--segmentedcontrol) for one horizontally scrollable pill row with visible labels at every width (no wrapping, no icon-only compact mode). Use [SegmentedControl](#tabs--segmentedcontrol) for compact, enclosed view switches with roving keyboard navigation (`equalWidth` gives equal-width columns; `disabled` locks selection).
+- **Toolbars & search lists**: [SearchList](#searchlist) wraps [Toolbar](#toolbar) (search [Input](#field-input-textarea-select-checkbox-radiogroup-toggle), [FilterButton](#filterbutton), [SortMenu](#sortmenu), [OverflowMenu](#menu--menuitem--overflowmenu)) above a min-height/fixed-height results region so typing, loading, and empty states never resize or move the search row, container, or thumbnails. Below `md` the toolbar stays on one row and its search input shrinks (`min-w-0`) so filter and sort buttons stay visible.
 
 ### Accessibility
 
@@ -426,7 +426,7 @@ One `ArrowUpDown` button. `options` is `{ value, label }[]`. The current value g
 
 ### Tabs / SegmentedControl
 
-Both take `value`, `onChange`, `options` (`{ value, label, icon? }`), and `aria-label`. `SegmentedControl` is one enclosed, horizontally scrolling single row (source switch, short modes). Both controls support Arrow Left/Right (following RTL), Home/End and roving keyboard focus. `Tabs` is one horizontally scrolling pill row; every tab keeps a visible label on phones, with no wrapping or icon-only mode.
+Both take `value`, `onChange`, `options` (`{ value, label, icon? }`), and `aria-label`. `SegmentedControl` is one enclosed, horizontally scrolling single row (source switch, short modes); pass `equalWidth` to split options into equal columns and `disabled` to disable switching. Both controls support Arrow Left/Right (following RTL), Home/End and roving keyboard focus. `Tabs` is one horizontally scrolling pill row; every tab keeps a visible label on phones, with no wrapping or icon-only mode.
 
 ### Chip / ChipInput
 
@@ -475,7 +475,7 @@ A `<time>` whose text comes from `Intl.RelativeTimeFormat` in the active languag
 
 `EmptyState` accepts `visual` (`LevixVisualName`), `markState` (`LevixMarkState`), `icon`, `title`, `description` (and `text` for a single muted line), plus an `action`. Use the `visual` prop on `EmptyState` for screens with a matching illustration (`schedule`, `reactions`, `autodelete`, `allclear`, `connect`, `merge`, `stickers`) instead of per-screen image markup. When `visual` is omitted, `EmptyState` renders `LevixMark` (`error` for `kind="error"`, `success` for `kind="success"`, `markState` if given, or `idle` when no custom `icon` is passed).
 
-`Spinner` is the inline indicator (`label` makes it a status); `size="lg"` (or `size-6` and larger) renders `LevixMark` in its `loading` state, while default `sm` stays a compact ring for buttons and dense rows. `LoadingState` renders a centred `LevixMark` (`loading`, 56px) with optional `text` and `className`. `Skeleton` is the pulse block.
+`Spinner` is the inline indicator (`label` makes it a status); `size="lg"` (or `size-6` and larger) renders `LevixMark` in its `loading` state, while default `sm` stays a compact ring for buttons and dense rows. `LoadingState` renders a centred `LevixMark` (`loading`, 56px) with optional `text` and `className`. `LoadingOverlay` is a full-screen portal (`z-[60]`) above the header, sidebar and bottom navigation for long jobs: it scrolls to the top on open, traps focus (`paused` while a stacked `ConfirmDialog` sits above it with `overlayClassName="z-[65]"`), renders `LevixMark` (`loading`, 72px), stage, and progress bar, and respects reduced motion. Pair it with `useLeaveGuard`. `Skeleton` is the pulse block.
 
 Set `kind="empty"` for no records, `kind="no-results"` for an empty search/filter, `kind="error"` for a failed load, or `kind="success"` for a completed state. Each of the first three has a translated default title; `title` overrides it. Pass at most one `action` (Create, Clear filters, or Retry). Render the empty state outside any min-width table wrapper so it fits mobile screens.
 
@@ -530,6 +530,22 @@ Class strings for the transparency backdrop: `tile` (16px), `preview` (20px), `c
 ### Toolbar
 
 One row below `md` (`flex-nowrap`, search `min-w-0`), wrapping from `md`. Put the search `Input` first (`className="min-w-48 flex-1"`), then `FilterButton`, `SortMenu`, and `OverflowMenu`.
+
+### SearchList
+
+The shared frame for every list or picker with search. Renders `Toolbar` (search `Input` plus optional `controls`) above the results container, never inside it, with an optional fixed-height `meta` row and `banner` above the results and `footer` below. `surface`: `plain` (transparent `min-h-72` container for card or tile grids), `card` (`Card padded={false}` with `min-h-72` for flush lists and tables), or `scroll` (fixed `h-64` scrollable container for dialogs and inline pickers). Empty and loading states fill the reserved area so typing never shifts or resizes the search row, container, or thumbnails.
+
+```tsx
+<SearchList
+  query={query}
+  onQueryChange={setQuery}
+  searchPlaceholder={t("searchGroups")}
+  surface="plain"
+  controls={<><SortMenu ... /><FilterButton ... /></>}
+>
+  {results}
+</SearchList>
+```
 
 ### CrownIcon / PlusBadge / PlusFeatureRow
 

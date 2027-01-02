@@ -18,9 +18,9 @@ import {
   Button,
   Dialog,
   EmptyState,
-  Input,
   ListRow,
   LoadingState,
+  SearchList,
   StatusText,
   UserText,
 } from "./ui";
@@ -148,62 +148,69 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
         </Button>
       }
     >
-      <div className="flex flex-col gap-3">
-        <Input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("searchRecipients")}
-          aria-label={t("searchRecipients")}
-        />
-        {loading && <LoadingState text={t("loading")} />}
-        {error && <StatusText>{error}</StatusText>}
-        {!loading && !error && shown.length === 0 && (
-          <EmptyState text={emptyText ?? t("noRecipients")} />
-        )}
-        {!loading && !error && shown.length > 0 && (
-          <p className="text-xs text-muted" aria-live="polite">
-            {fill(t("recipientResultCount"), { count: shown.length })}
-          </p>
-        )}
-        <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-1">
-          {shown.map((item, index) => {
-            const row = parts[index];
-            const selected = selectedIds?.includes(item.id) ?? false;
-            return (
-              <ListRow
-                as="li"
-                key={item.id}
-                leading={<KindIcon kind={row.kind} />}
-                titleLines={1}
-                title={
-                  <>
-                    <UserText lines={1} className="block">
-                      {row.title}
-                    </UserText>
-                    {selected && <span className="sr-only">{t("contactAdded")}</span>}
-                  </>
-                }
-                meta={
-                  row.subtitle ? (
-                    <BidiText text={row.subtitle} className="block truncate text-xs" />
-                  ) : undefined
-                }
-                selected={selected}
-                disabled={busy || (selected && !multiSelect)}
-                onClick={() => {
-                  if (selected && multiSelect && onToggle) {
-                    onToggle(item.id, item, row.title);
-                    return;
+      <SearchList
+        query={query}
+        onQueryChange={setQuery}
+        searchPlaceholder={t("searchRecipients")}
+        surface="scroll"
+        resultsClassName="h-72 p-1"
+        meta={
+          <span aria-live="polite">
+            {!loading && !error ? fill(t("recipientResultCount"), { count: shown.length }) : ""}
+          </span>
+        }
+        footer={busy ? <p className="text-xs text-muted">{t("sending")}</p> : undefined}
+      >
+        {loading ? (
+          <LoadingState text={t("loading")} className="flex-1 py-6" />
+        ) : error ? (
+          <div className="m-auto p-4 text-center">
+            <StatusText>{error}</StatusText>
+          </div>
+        ) : shown.length === 0 ? (
+          <EmptyState
+            className="flex-1 bg-transparent py-6"
+            text={emptyText ?? t("noRecipients")}
+          />
+        ) : (
+          <ul className="m-0 flex list-none flex-col p-0">
+            {shown.map((item, index) => {
+              const row = parts[index];
+              const selected = selectedIds?.includes(item.id) ?? false;
+              return (
+                <ListRow
+                  as="li"
+                  key={item.id}
+                  leading={<KindIcon kind={row.kind} />}
+                  titleLines={1}
+                  title={
+                    <>
+                      <UserText lines={1} className="block">
+                        {row.title}
+                      </UserText>
+                      {selected && <span className="sr-only">{t("contactAdded")}</span>}
+                    </>
                   }
-                  onPick(item.id, item, row.title);
-                }}
-              />
-            );
-          })}
-        </ul>
-        {busy && <p className="text-xs text-muted">{t("sending")}</p>}
-      </div>
+                  meta={
+                    row.subtitle ? (
+                      <BidiText text={row.subtitle} className="block truncate text-xs" />
+                    ) : undefined
+                  }
+                  selected={selected}
+                  disabled={busy || (selected && !multiSelect)}
+                  onClick={() => {
+                    if (selected && multiSelect && onToggle) {
+                      onToggle(item.id, item, row.title);
+                      return;
+                    }
+                    onPick(item.id, item, row.title);
+                  }}
+                />
+              );
+            })}
+          </ul>
+        )}
+      </SearchList>
     </Dialog>
   );
 };

@@ -9,7 +9,15 @@
 //
 // The panel sections use a local stub for both endpoints. No outside network.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import {
@@ -211,7 +219,10 @@ const tail = readDebugTail();
 ok("the read tail is re-sanitized: no e-mail", !tail.includes("me@example.com"));
 ok("the read tail is re-sanitized: no JID", !tail.includes("s.whatsapp.net"));
 ok("re-reading does not re-measure a length marker", tail.includes("[redacted 18 chars]"));
-ok("the read tail returns JSON records", tail.split("\n").every((line) => !line || !!JSON.parse(line)));
+ok(
+  "the read tail returns JSON records",
+  tail.split("\n").every((line) => !line || !!JSON.parse(line)),
+);
 
 section("14 days on the device, then swept");
 
@@ -289,6 +300,7 @@ try {
   res = await http.json("/dashboard/api/feedback", {
     message: "A plain report with no diagnostics attached.",
     topic: "bug",
+    contact: "me@example.com",
   });
   equal("the plain report is accepted", res.status, 200);
   const plain = feedback.at(-1);
@@ -306,10 +318,14 @@ try {
   ok("the diagnostics preview has the diagnostics", !!preview.diagnostics);
   equal("the preview has a debugLog string", typeof preview.debugLog, "string");
 
-  ok("the preview returns a snapshot id", typeof preview.debugLogId === "string" && preview.debugLogId.length > 0);
+  ok(
+    "the preview returns a snapshot id",
+    typeof preview.debugLogId === "string" && preview.debugLogId.length > 0,
+  );
   res = await http.json("/dashboard/api/feedback", {
     message: "A report with the diagnostics box ticked.",
     topic: "bug",
+    contact: "me@example.com",
     diagnostics: diagnosticsClient,
     debugLogId: preview.debugLogId,
   });
@@ -328,6 +344,7 @@ try {
   res = await http.json("/dashboard/api/feedback", {
     message: "A second report still using the previewed snapshot.",
     topic: "bug",
+    contact: "me@example.com",
     diagnostics: diagnosticsClient,
     debugLogId: preview.debugLogId,
   });
@@ -338,6 +355,7 @@ try {
   res = await http.json("/dashboard/api/feedback", {
     message: "A report whose snapshot id is missing.",
     topic: "bug",
+    contact: "me@example.com",
     diagnostics: diagnosticsClient,
   });
   equal("the report without a snapshot is accepted", res.status, 200);
@@ -358,16 +376,17 @@ try {
   ok("the preview has the stored report", !!listed);
   equal("the crash preview carries a debugLog string", typeof listed.debugLog, "string");
 
-  ok("the crash preview returns a snapshot id", typeof listed.debugLogId === "string" && listed.debugLogId.length > 0);
-  res = await http.json(`/dashboard/api/crash-reports/${id}/send`, { debugLogId: listed.debugLogId });
+  ok(
+    "the crash preview returns a snapshot id",
+    typeof listed.debugLogId === "string" && listed.debugLogId.length > 0,
+  );
+  res = await http.json(`/dashboard/api/crash-reports/${id}/send`, {
+    debugLogId: listed.debugLogId,
+  });
   equal("the send succeeds", res.status, 200);
   const wire = crashes.at(-1);
   equal("the crash upload carries debugLog", typeof wire.debugLog, "string");
-  equal(
-    "the crash preview and the send carry the same debug log",
-    wire.debugLog,
-    listed.debugLog,
-  );
+  equal("the crash preview and the send carry the same debug log", wire.debugLog, listed.debugLog);
   ok("the crash upload is still a report", wire.id === id && wire.schema === 1);
 
   section("an expired snapshot uploads no debug log");
@@ -430,7 +449,10 @@ try {
   });
   equal("the snapshotted crash send succeeds", res.status, 200);
   equal("the crash send keeps the previewed debug log", crashes.at(-1).debugLog, listed.debugLog);
-  ok("a newer debug record is not in the crash upload", !crashes.at(-1).debugLog.includes(crashUnseen));
+  ok(
+    "a newer debug record is not in the crash upload",
+    !crashes.at(-1).debugLog.includes(crashUnseen),
+  );
 
   res = await http.json("/dashboard/api/crash-reports", {
     category: "web-error",

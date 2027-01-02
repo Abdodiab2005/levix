@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.LinearLayout">
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/headerNavigation"
+        style="@style/Widget.Levix.HeaderIconButton"
+        android:layout_gravity="center_vertical"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/headerBrandMark"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="center_vertical"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_levix_mark" />
+
+    <LinearLayout
+        android:id="@+id/headerTextGroup"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_marginStart="@dimen/space_3"
+        android:layout_marginEnd="@dimen/space_2"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/header_text_min_height"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/headerTitle"
+            style="@style/Widget.Levix.ScreenTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/app_name"
+            android:textAlignment="viewStart"
+            android:textDirection="locale" />
+
+        <TextView
+            android:id="@+id/headerSubtitle"
+            style="@style/Widget.Levix.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textAlignment="viewStart"
+            android:textDirection="locale" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/headerActions"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/touch_min"
+        android:layout_gravity="center_vertical"
+        android:orientation="horizontal" />
+</merge>

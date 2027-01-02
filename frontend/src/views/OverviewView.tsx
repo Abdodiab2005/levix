@@ -123,8 +123,10 @@ function HomeGreeting({
   }, [now, hour]);
 
   return (
-    <Card className="relative overflow-hidden p-4 sm:flex sm:min-h-44 sm:items-center sm:p-6 md:p-8">
-      <LevixHomeScene hour={hour} />
+    <Card className="relative p-4 sm:flex sm:min-h-44 sm:items-center sm:p-6 md:p-8">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+        <LevixHomeScene hour={hour} />
+      </div>
       <div className="relative w-full min-w-0">
         <time
           className="text-xs font-semibold text-text-main sm:text-sm"
@@ -135,7 +137,7 @@ function HomeGreeting({
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-text-main lg:text-4xl">
           {greeting}
         </h1>
-        <div className="mt-4 max-w-md">
+        <div className="relative mt-4 max-w-md">
           <Input
             ref={searchRef}
             type="search"
@@ -146,9 +148,9 @@ function HomeGreeting({
             aria-label={t("overviewSearchPlaceholder")}
           />
           {showResults && (
-            <div className="mt-2">
+            <div className="absolute inset-x-0 top-full z-20 mt-1.5">
               {results.length > 0 ? (
-                <ul className="flex max-h-56 flex-col divide-y divide-line-soft overflow-y-auto rounded-xl border border-line bg-panel">
+                <ul className="flex max-h-56 flex-col divide-y divide-line-soft overflow-y-auto rounded-xl border border-line bg-panel-solid">
                   {results.map((dest, index) => (
                     <li key={dest.view}>
                       <LinkButton
@@ -182,7 +184,9 @@ function HomeGreeting({
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted">{t("emptyMatches")}</p>
+                <p className="rounded-xl border border-line bg-panel-solid px-3.5 py-2.5 text-sm text-muted">
+                  {t("emptyMatches")}
+                </p>
               )}
             </div>
           )}
@@ -403,24 +407,15 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
     return item.targetLabel;
   };
 
-  const statRows = [
-    {
-      id: "groups",
-      label: t("totalGroups"),
-      value: loading ? "—" : (stats?.totalGroups ?? 0),
-      icon: <Users size={16} />,
-    },
-    {
-      id: "commands",
-      label: t("commandCount"),
-      value: loading ? "—" : (stats?.commandCount ?? 0),
-      icon: <Terminal size={16} />,
-    },
+  // What matters now first (live uptime + active schedules), then counts.
+  // Every tile is tappable to its owning screen.
+  const primaryStats = [
     {
       id: "uptime",
       label: t("uptime"),
       value: loading ? "—" : formatUptime(stats?.uptime || 0),
       icon: <Clock size={16} />,
+      onClick: () => onNavigate("connection"),
     },
     {
       id: "schedules",
@@ -428,6 +423,23 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
       value: loading ? "—" : activeSchedulesCount,
       icon: <Calendar size={16} />,
       onClick: () => onNavigate("schedules"),
+    },
+  ];
+
+  const secondaryStats = [
+    {
+      id: "groups",
+      label: t("totalGroups"),
+      value: loading ? "—" : (stats?.totalGroups ?? 0),
+      icon: <Users size={16} />,
+      onClick: () => onNavigate("groups"),
+    },
+    {
+      id: "commands",
+      label: t("commandCount"),
+      value: loading ? "—" : (stats?.commandCount ?? 0),
+      icon: <Terminal size={16} />,
+      onClick: () => onNavigate("commands"),
     },
     {
       id: "notes",
@@ -668,24 +680,24 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
           />
         }
       >
-        <div data-tour="overview-stats">
-          <div className="flex flex-col divide-y divide-line-soft sm:hidden">
-            {statRows.map((row) => (
-              <div key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="flex min-w-0 items-center gap-2 text-muted">
-                  <span aria-hidden className="shrink-0">
-                    {row.icon}
-                  </span>
-                  <span className="truncate">{row.label}</span>
-                </span>
-                <span className="shrink-0 font-bold text-text-main">{row.value}</span>
-              </div>
-            ))}
-          </div>
-          <div className="hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-3 lg:grid-cols-5">
-            {statRows.map((row) => (
+        <div data-tour="overview-stats" className="flex flex-col gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            {primaryStats.map((row) => (
               <StatTile
                 key={row.id}
+                label={row.label}
+                value={row.value}
+                icon={row.icon}
+                onClick={row.onClick}
+              />
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            {secondaryStats.map((row) => (
+              <StatTile
+                key={row.id}
+                variant="raised"
+                className="p-2.5 sm:p-3.5"
                 label={row.label}
                 value={row.value}
                 icon={row.icon}

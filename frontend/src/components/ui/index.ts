@@ -1,5 +1,7 @@
 // file: frontend/src/components/ui/index.ts
 
+export { LevixMark, type LevixMarkState } from "../levix/LevixMark";
+export { LevixHomeScene, LevixVisual, type LevixVisualName } from "../levix/LevixVisual";
 export { Avatar } from "./avatar";
 export { Badge, type BadgeProps, type BadgeTone, StatusDot, StatusPill } from "./badge";
 export {
@@ -9,10 +11,11 @@ export {
   type ButtonVariant,
   buttonVariants,
   IconButton,
+  type IconButtonProps,
   LinkButton,
   type LinkButtonProps,
-  type IconButtonProps,
 } from "./button";
+export { Callout, type CalloutProps, type CalloutTone } from "./callout";
 export {
   Card,
   CardHeader,
@@ -22,6 +25,7 @@ export {
   Section,
   type SectionProps,
 } from "./card";
+export { checkerboard } from "./checkerboard";
 export {
   Chip,
   ChipInput,
@@ -29,7 +33,7 @@ export {
   type ChipProps,
   type ChipRejectReason,
 } from "./chip";
-export { checkerboard } from "./checkerboard";
+export { CodeText, type CodeTextProps } from "./code-text";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
@@ -50,6 +54,7 @@ export {
   StatusText,
   type StatusTone,
 } from "./feedback";
+export { LoadingOverlay, type LoadingOverlayProps } from "./loading-overlay";
 export {
   Checkbox,
   type CheckboxProps,
@@ -57,9 +62,9 @@ export {
   type ColorInputProps,
   Field,
   FieldLabel,
-  fieldClass,
   FileInput,
   type FileInputProps,
+  fieldClass,
   Input,
   type InputProps,
   inputClass,
@@ -75,6 +80,7 @@ export {
 export { FilterButton, type FilterButtonProps } from "./filter";
 export { useFocusTrap } from "./focus";
 export { InfoTip, type InfoTipProps } from "./info-tip";
+export { ListRow, type ListRowProps, type ListRowVariant } from "./list-row";
 export {
   Menu,
   MenuItem,
@@ -87,7 +93,6 @@ export {
 } from "./menu";
 export { Pagination, type PaginationProps, usePagination } from "./pagination";
 export { PasswordInput, type PasswordInputProps } from "./password-input";
-export { Popover, type PopoverProps } from "./popover";
 export {
   CrownIcon,
   PlusBadge,
@@ -95,6 +100,7 @@ export {
   PlusFeatureRow,
   type PlusFeatureRowProps,
 } from "./plus";
+export { Popover, type PopoverProps } from "./popover";
 export { RelativeTime, type RelativeTimeProps } from "./relative-time";
 export {
   FormActions,
@@ -103,15 +109,15 @@ export {
   useDirtyForm,
   useSavedValue,
 } from "./save";
-export { SortMenu, type SortMenuProps, type SortOption } from "./sort";
 export { Scrim } from "./scrim";
+export {
+  SearchList,
+  type SearchListProps,
+  type SearchListSurface,
+} from "./search-list";
+export { SortMenu, type SortMenuProps, type SortOption } from "./sort";
+export { StatTile, type StatTileProps, type StatTileVariant } from "./stat-tile";
 export { SegmentedControl, type TabOption, Tabs } from "./tabs";
 export { Toolbar } from "./toolbar";
 export { Spotlight, Tour, type TourLabels, type TourProps, type TourStep } from "./tour";
-export { CodeText, type CodeTextProps } from "./code-text";
 export { UserText, type UserTextProps } from "./user-text";
-export { Callout, type CalloutProps, type CalloutTone } from "./callout";
-export { ListRow, type ListRowProps, type ListRowVariant } from "./list-row";
-export { StatTile, type StatTileProps, type StatTileVariant } from "./stat-tile";
-export { LevixMark, type LevixMarkState } from "../levix/LevixMark";
-export { LevixHomeScene, LevixVisual, type LevixVisualName } from "../levix/LevixVisual";

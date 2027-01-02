@@ -9,6 +9,7 @@ class LevixApp : Application() {
     override fun onCreate() {
         super.onCreate()
         UiPrefs.restore(this)
+        AppLock.register(this)
         HostLog.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

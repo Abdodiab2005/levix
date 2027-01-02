@@ -4,4 +4,20 @@
          the tour follows the active light or dark palette, like every other
          surface in the app. -->
     <attr name="coachMarkAccent" format="color" />
+
+    <declare-styleable name="LevixHeader">
+        <attr name="headerTitle" format="string" />
+        <attr name="headerSubtitle" format="string" />
+    </declare-styleable>
+
+    <declare-styleable name="ListRow">
+        <attr name="rowIcon" format="reference" />
+        <attr name="rowTitle" format="string" />
+        <attr name="rowSubtitle" format="string" />
+        <attr name="rowEnd" format="enum">
+            <enum name="none" value="0" />
+            <enum name="chevron" value="1" />
+            <enum name="toggle" value="2" />
+        </attr>
+    </declare-styleable>
 </resources>

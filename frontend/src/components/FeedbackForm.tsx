@@ -19,6 +19,7 @@ import { api, type FeedbackMeta, type FeedbackTopic } from "../api/client";
 import { useI18n } from "../context/I18nContext";
 import { formatByteSize } from "../utils/byteSize";
 import { getClientDiagnostics } from "../utils/diagnostics";
+import { isValidFeedbackContact } from "../utils/feedbackValidation";
 import type { HostSource } from "../utils/hostBridge";
 import { canHostUploadForm, pickHostFile, uploadHostForm } from "../utils/hostBridge";
 import { DiagnosticsData } from "./DebugLogPreview";
@@ -86,6 +87,7 @@ export const FeedbackForm: React.FC = () => {
   const [message, setMessage] = useState("");
   const [rating, setRating] = useState(0);
   const [contact, setContact] = useState("");
+  const [contactTouched, setContactTouched] = useState(false);
   const [attachment, setAttachment] = useState<File | null>(null);
   const [hostFile, setHostFile] = useState<HostSource | null>(null);
   const [attachDiagnostics, setAttachDiagnostics] = useState(false);
@@ -145,6 +147,16 @@ export const FeedbackForm: React.FC = () => {
   const attachmentMaxMb = Math.round(attachmentMax / (1024 * 1024));
   const trimmed = message.trim();
   const missing = Math.max(0, messageMin - trimmed.length);
+  const trimmedContact = contact.trim();
+  const contactValid = isValidFeedbackContact(trimmedContact);
+  const contactError =
+    trimmedContact.length === 0
+      ? contactTouched || trimmed.length >= messageMin
+        ? t("feedbackContactRequired")
+        : null
+      : contactValid
+        ? null
+        : t("feedbackContactInvalid");
 
   /** Chip caption for the chosen file: `screenshot.png · 1.2 MB`. */
   const formatFileSize = (bytes: number): string => formatByteSize(bytes, t);
@@ -172,7 +184,12 @@ export const FeedbackForm: React.FC = () => {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (missing > 0 || sending) return;
+    if (sending) return;
+    if (!contactValid) {
+      setContactTouched(true);
+      return;
+    }
+    if (missing > 0) return;
 
     setSending(true);
     setProgress(hostFile ? 0 : null);
@@ -181,7 +198,7 @@ export const FeedbackForm: React.FC = () => {
       message: trimmed,
       topic,
       rating: rating || null,
-      contact: contact.trim() || null,
+      contact: trimmedContact,
       ...(clientDiag ? { diagnostics: clientDiag } : {}),
       ...(clientDiag && previewDebugLogId ? { debugLogId: previewDebugLogId } : {}),
     };
@@ -218,6 +235,7 @@ export const FeedbackForm: React.FC = () => {
   const reset = () => {
     setMessage("");
     setContact("");
+    setContactTouched(false);
     setRating(0);
     setTopic("bug");
     setAttachment(null);
@@ -356,13 +374,18 @@ export const FeedbackForm: React.FC = () => {
         </fieldset>
 
         {/* contact */}
-        <Field label={t("feedbackContactLabel")} htmlFor="feedback-contact">
+        <Field label={t("feedbackContactLabel")} htmlFor="feedback-contact" error={contactError}>
           <Input
             id="feedback-contact"
             type="text"
+            technical
+            required
             maxLength={200}
+            aria-invalid={contactError ? true : undefined}
+            aria-describedby={contactError ? "feedback-contact-message" : undefined}
             value={contact}
             onChange={(e) => setContact(e.target.value)}
+            onBlur={() => setContactTouched(true)}
             placeholder={t("feedbackContactPlaceholder")}
           />
         </Field>
@@ -432,7 +455,7 @@ export const FeedbackForm: React.FC = () => {
             <Button
               type="submit"
               variant="primary"
-              disabled={missing > 0}
+              disabled={missing > 0 || !contactValid}
               loading={sending}
               icon={<Send size={16} />}
               className="w-full sm:w-auto"
