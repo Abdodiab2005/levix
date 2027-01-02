@@ -279,6 +279,20 @@ for (const [name, options, code] of [
     { source: "const a = []; for (;;) a.push(new Array(1e5).fill({}));", heapMb: 16 },
     "ERR_WORKER_OUT_OF_MEMORY",
   ],
+  [
+    // The heap limit does not count these, as with decompressed PDF streams.
+    "a job that fills buffers",
+    {
+      source: `const held = [];
+        const pause = new Int32Array(new SharedArrayBuffer(4));
+        while (held.length < 64) {
+          held.push(Buffer.alloc(8 << 20, 1));
+          Atomics.wait(pause, 0, 0, 20);
+        }`,
+      growthMb: 96,
+    },
+    "LIMIT_EXCEEDED",
+  ],
 ]) {
   equal(name, await runInWorker(options).catch((error) => error.code), code);
 }
