@@ -46,6 +46,8 @@ async function handler({ signal }, files) {
       data: { files: copies, limits: LIMITS },
       transfer: copies.map((copy) => copy.buffer),
       signal,
+      // A crafted file of a few hundred KB can expand to gigabytes.
+      growthMb: mobile ? 192 : 384,
     });
     if (!result?.length || result.length > LIMITS.maxOutputBytes) throw failure("LIMIT_EXCEEDED");
     return {

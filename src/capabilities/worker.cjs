@@ -2,12 +2,17 @@
 // WhatsApp session. One job runs at a time in the whole process.
 //
 // The thread limits memory and time. It is not a sandbox for untrusted code.
+// The heap limit does not count ArrayBuffers, where decompressed data lives, so
+// the job also ends when the process grows too much while it runs.
 
 const { Worker } = require("node:worker_threads");
 const { failure } = require("./errors.cjs");
 
 const waiting = [];
 let busy = false;
+
+const MiB = 1024 * 1024;
+const MEMORY_CHECK_MS = 50;
 
 function acquire(signal) {
   if (signal?.aborted) return Promise.reject(failure("ABORTED"));
@@ -49,18 +54,20 @@ async function runInWorker({
   signal,
   timeoutMs = 30_000,
   heapMb = 96,
+  growthMb = 384,
 }) {
   await acquire(signal);
   try {
-    return await run({ source, file, data, transfer, signal, timeoutMs, heapMb });
+    return await run({ source, file, data, transfer, signal, timeoutMs, heapMb, growthMb });
   } finally {
     release();
   }
 }
 
-function run({ source, file, data, transfer, signal, timeoutMs, heapMb }) {
+function run({ source, file, data, transfer, signal, timeoutMs, heapMb, growthMb }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(failure("ABORTED"));
+    const ceiling = process.memoryUsage.rss() + growthMb * MiB;
     const worker = new Worker(file ?? source, {
       eval: file == null,
       // No credentials from the environment reach the job.
@@ -75,12 +82,16 @@ function run({ source, file, data, transfer, signal, timeoutMs, heapMb }) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearInterval(memory);
       signal?.removeEventListener("abort", onAbort);
       await worker.terminate();
       settle();
     };
     const onAbort = () => finish(() => reject(failure("ABORTED")));
     const timer = setTimeout(() => finish(() => reject(failure("TIMEOUT"))), timeoutMs);
+    const memory = setInterval(() => {
+      if (process.memoryUsage.rss() > ceiling) finish(() => reject(failure("LIMIT_EXCEEDED")));
+    }, MEMORY_CHECK_MS);
     signal?.addEventListener("abort", onAbort, { once: true });
     worker.on("message", (message) =>
       finish(() => (message.ok ? resolve(message.result) : reject(failure(message.code)))),

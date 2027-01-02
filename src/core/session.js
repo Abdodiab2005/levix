@@ -141,6 +141,8 @@ function clearAccountScopedState() {
   // Files made for this account, and the approvals to send them.
   require("../capabilities/artifacts.cjs").clear();
   require("../capabilities/pdf-inputs.cjs").clear();
+  // Choices the previous account was waiting for.
+  require("../messaging/interactive.cjs").clear();
   try {
     groupMetadataCache.flushAll();
   } catch {}

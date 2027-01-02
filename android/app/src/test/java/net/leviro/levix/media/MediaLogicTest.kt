@@ -515,4 +515,94 @@ class MediaLogicTest {
         // A refused pick leaves nothing parked for a later panel visit.
         assertNull(PendingStickers.take())
     }
+
+    @Test
+    fun statusesWalkOnlyReachesStatuses() {
+        val whatsapp = "primary:Android/media/com.whatsapp/WhatsApp"
+        assertTrue(MediaLogic.walkable("$whatsapp/Media", MediaScope.STATUSES))
+        assertTrue(MediaLogic.walkable("$whatsapp/Media/.Statuses", MediaScope.STATUSES))
+        assertTrue(MediaLogic.walkable("$whatsapp/Media/.Statuses/2026-01", MediaScope.STATUSES))
+        assertFalse(MediaLogic.walkable("$whatsapp/Media/WhatsApp Images", MediaScope.STATUSES))
+        assertFalse(MediaLogic.walkable("$whatsapp/Media/WhatsApp Images/Sent", MediaScope.STATUSES))
+        assertFalse(MediaLogic.walkable("$whatsapp/Media/WhatsApp Documents", MediaScope.STATUSES))
+        assertFalse(MediaLogic.walkable("$whatsapp/Databases", MediaScope.STATUSES))
+        val business = "primary:Android/media/com.whatsapp.w4b/WhatsApp Business"
+        assertTrue(MediaLogic.walkable("$business/Media", MediaScope.STATUSES))
+        assertTrue(MediaLogic.walkable("$business/Media/.Statuses", MediaScope.STATUSES))
+        assertFalse(MediaLogic.walkable("$business/Media/WhatsApp Business Video", MediaScope.STATUSES))
+        // ALL still covers every WhatsApp media folder.
+        assertTrue(MediaLogic.walkable("$whatsapp/Media/WhatsApp Images/Sent", MediaScope.ALL))
+        assertFalse(MediaLogic.walkable("$whatsapp/Databases", MediaScope.ALL))
+    }
+
+    @Test
+    fun fullWalkNeededForAllAndDocuments() {
+        assertFalse(MediaLogic.needsFullWalk(MediaScope.STATUSES, "Statuses"))
+        assertFalse(MediaLogic.needsFullWalk(MediaScope.STATUSES, "Images"))
+        assertTrue(MediaLogic.needsFullWalk(MediaScope.STATUSES, "Documents"))
+        assertTrue(MediaLogic.needsFullWalk(MediaScope.ALL, "All"))
+        assertTrue(MediaLogic.needsFullWalk(MediaScope.ALL, "Statuses"))
+    }
+
+    @Test
+    fun statusFoldersAreVisitedFirst() {
+        val root = "primary:Android/media/com.whatsapp/WhatsApp/Media"
+        val paths = listOf(
+            "$root/WhatsApp Images",
+            "$root/.Statuses",
+            "$root/WhatsApp Video/Sent",
+            "$root/.Statuses/2026-01",
+        )
+        assertEquals(
+            listOf("$root/.Statuses", "$root/.Statuses/2026-01", "$root/WhatsApp Images", "$root/WhatsApp Video/Sent"),
+            MediaLogic.statusFirst(paths) { it },
+        )
+    }
+
+    @Test
+    fun scanMergeDedupesAcrossBatchesAndKeepsFavorites() {
+        val store = listOf(item("ms:1", name = "one.jpg"), item("ms:2", name = "gone.jpg"))
+        val batch1 = listOf(item("saf:1", name = "one.jpg"), item("saf:2", name = "two.jpg"))
+        val batch2 = listOf(item("saf:2", name = "two.jpg"), item("saf:3", name = "three.jpg"))
+        val progressive = MediaLogic.mergeScan(MediaLogic.mergeScan(store, batch1), batch2)
+        assertEquals(MediaLogic.mergeScan(store, batch1 + batch2), progressive)
+        assertEquals(listOf("ms:1", "ms:2", "saf:2", "saf:3"), progressive.map { it.id })
+        val favorites = MediaLogic.withFavorites(progressive, setOf("ms:1", "saf:3"))
+        assertEquals(listOf("ms:1", "saf:3"), favorites.filter { it.isFavorite }.map { it.id })
+    }
+
+    @Test
+    fun reusedTreeDropsStaleStatusesAndKeepsCachedFiles() {
+        val cachedStatus = item("saf:stale", 1, type = MediaType.VIDEO, name = "old.mp4")
+            .copy(isStatus = true)
+        val cachedDocument = item("saf:doc", 2, type = MediaType.DOCUMENT, name = "doc.pdf")
+        val freshStatus = item("saf:fresh", 3, type = MediaType.VIDEO, name = "new.mp4")
+            .copy(isStatus = true)
+        assertEquals(
+            listOf("saf:fresh", "saf:doc"),
+            MediaLogic.reuseTree(listOf(cachedStatus, cachedDocument), listOf(freshStatus))
+                .map { it.id },
+        )
+    }
+
+    @Test
+    fun scanAccumulatorDedupesIncrementallyAndMergePartialKeepsPreviousRows() {
+        val store = listOf(item("ms:1", name = "one.jpg"))
+        val accumulator = MediaLogic.ScanAccumulator(store)
+        accumulator.addBatch(listOf(item("saf:1", name = "one.jpg"), item("saf:2", name = "two.jpg")))
+        assertEquals(listOf("saf:2"), accumulator.current().map { it.id })
+        accumulator.addBatch(listOf(item("saf:2", name = "two.jpg"), item("saf:3", name = "three.jpg")))
+        assertEquals(listOf("saf:2", "saf:3"), accumulator.current().map { it.id })
+
+        val previousSaf = listOf(item("saf:2", name = "two.jpg"), item("saf:old", name = "gone.jpg"))
+        assertEquals(
+            listOf("ms:1", "saf:2", "saf:3", "saf:old"),
+            MediaLogic.mergePartial(store, accumulator.current(), previousSaf).map { it.id },
+        )
+        // The completed result keeps only MediaStore + this scan's SAF rows.
+        assertEquals(
+            listOf("ms:1", "saf:2", "saf:3"),
+            MediaLogic.mergeScan(store, accumulator.current()).map { it.id },
+        )
+    }
 }

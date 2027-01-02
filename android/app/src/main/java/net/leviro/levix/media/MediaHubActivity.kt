@@ -74,13 +74,13 @@ class MediaHubActivity : AppCompatActivity() {
     private var searchJob: Job? = null
     private var observer: ContentObserver? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val scanLater = Runnable { model.refresh(repo, true) }
+    private val scanLater = Runnable { model.onMediaStoreChanged(repo, scope, category) }
 
     private val permissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         render()
-        model.refresh(repo, true)
+        model.refresh(repo, scope, category, force = true)
     }
 
     private val treePicker = registerForActivityResult(
@@ -108,7 +108,7 @@ class MediaHubActivity : AppCompatActivity() {
             contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             val source = if (business) MediaSource.WHATSAPP_BUSINESS else MediaSource.WHATSAPP
             repo.rememberTree(source, tree)
-            model.refresh(repo, true)
+            model.refresh(repo, scope, category, force = true)
         } catch (_: Exception) {
             toast(R.string.media_access_removed)
         }
@@ -117,7 +117,7 @@ class MediaHubActivity : AppCompatActivity() {
     private val deleteConsent = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) {
-        model.refresh(repo, true)
+        model.onMediaStoreChanged(repo, scope, category)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,7 +156,7 @@ class MediaHubActivity : AppCompatActivity() {
         gallery.adapter = adapter
         bindControls()
         render()
-        model.refresh(repo)
+        model.refresh(repo, scope, category)
     }
 
     private fun bindControls() {
@@ -176,6 +176,7 @@ class MediaHubActivity : AppCompatActivity() {
                 // of leaving an empty grid behind.
                 normalizeCategory()
                 repo.rememberScope(scope)
+                model.onViewChanged(repo, scope, category)
                 render()
             }
 
@@ -205,6 +206,7 @@ class MediaHubActivity : AppCompatActivity() {
                 ) { dialog, index ->
                     category = CATEGORY_KEYS[index]
                     dialog.dismiss()
+                    model.onViewChanged(repo, scope, category)
                     render()
                 }.show()
         }
@@ -280,7 +282,7 @@ class MediaHubActivity : AppCompatActivity() {
                     MotionEvent.ACTION_DOWN -> touchY = event.y
                     MotionEvent.ACTION_UP -> {
                         if (!rv.canScrollVertically(-1) && event.y - touchY > dp(90)) {
-                            model.refresh(repo, true)
+                            model.refresh(repo, scope, category, force = true)
                             toast(R.string.media_refreshing)
                         }
                     }
@@ -312,7 +314,7 @@ class MediaHubActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::repo.isInitialized) model.refresh(repo)
+        if (::repo.isInitialized) model.refresh(repo, scope, category)
     }
 
     override fun onStop() {
@@ -440,12 +442,12 @@ class MediaHubActivity : AppCompatActivity() {
             gallery.layoutManager = GridLayoutManager(this, span)
         }
         adapter.submitList(shown)
-        val countText = if (model.loading.value) {
-            getString(R.string.media_loading)
+        val count = resources.getQuantityString(R.plurals.media_count, shown.size, shown.size)
+        findViewById<TextView>(R.id.mediaCount).text = if (model.loading.value) {
+            "$count · ${getString(R.string.media_loading)}"
         } else {
-            resources.getQuantityString(R.plurals.media_count, shown.size, shown.size)
+            count
         }
-        findViewById<TextView>(R.id.mediaCount).text = countText
         renderSelectionBar()
         showBanner(all)
     }
@@ -496,7 +498,7 @@ class MediaHubActivity : AppCompatActivity() {
                     },
                 )
                 bannerAction.setText(R.string.media_refresh)
-                bannerAction.setOnClickListener { model.refresh(repo, true) }
+                bannerAction.setOnClickListener { model.refresh(repo, scope, category, force = true) }
             }
             else -> banner.visibility = View.GONE
         }
@@ -649,7 +651,7 @@ class MediaHubActivity : AppCompatActivity() {
             }
             toast(feedback)
             model.selection.clear()
-            model.refresh(repo, true)
+            model.onMediaStoreChanged(repo, scope, category)
         }
         dialog.setOnCancelListener { bulkJob?.cancel() }
     }
@@ -777,7 +779,7 @@ class MediaHubActivity : AppCompatActivity() {
             progressDialog = null
             if (failed) toast(R.string.media_delete_failed)
             model.selection.clear()
-            model.refresh(repo, true)
+            model.onMediaStoreChanged(repo, scope, category)
         }
         progress.setOnCancelListener { bulkJob?.cancel() }
     }

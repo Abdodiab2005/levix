@@ -24,12 +24,13 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
 export const Panel = Card;
 
 const headingClasses = {
-  page: "text-[1.75rem] font-extrabold leading-tight md:text-3xl",
+  page: "text-xl font-extrabold leading-tight sm:text-2xl md:text-3xl",
   section: "text-lg font-bold md:text-xl",
 } as const;
 
 const iconBoxClasses = {
-  page: "size-12 rounded-2xl md:size-14 [&>svg]:size-6 md:[&>svg]:size-7",
+  // Hide the page icon box on phones so long titles do not wrap.
+  page: "max-md:hidden size-12 rounded-2xl md:size-14 [&>svg]:size-6 md:[&>svg]:size-7",
   section: "size-10 rounded-xl",
 } as const;
 
@@ -50,14 +51,13 @@ export function CardHeader({
 }) {
   const Heading = level === "page" ? "h1" : "h2";
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-        className,
-      )}
-    >
+    <div className={cn("flex flex-row flex-wrap items-center justify-between gap-3", className)}>
       <div
-        className={cn("flex min-w-0 items-center", level === "page" ? "gap-3.5 md:gap-4" : "gap-3")}
+        className={cn(
+          // A wide action drops under the title instead of squeezing it.
+          "flex min-w-0 items-center max-md:flex-[1_1_14rem]",
+          level === "page" ? "gap-3.5 md:gap-4" : "gap-3",
+        )}
       >
         {icon && (
           <div
@@ -78,7 +78,9 @@ export function CardHeader({
           {description && <p className="mt-1 text-sm text-muted">{description}</p>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex flex-wrap items-center gap-2 max-md:shrink-0">{actions}</div>
+      )}
     </div>
   );
 }
@@ -119,11 +121,7 @@ export function Section({
 }: SectionProps) {
   return (
     <section
-      className={cn(
-        "flex flex-col gap-4",
-        divided && "border-t border-line pt-6",
-        className,
-      )}
+      className={cn("flex flex-col gap-4", divided && "border-t border-line pt-6", className)}
       {...props}
     >
       {title && (
