@@ -41,6 +41,7 @@ const brand = require("../config/brand.cjs");
 const { sendBotMessage } = require("../utils/sendBotMessage.cjs");
 const { withLang, detectLang, t } = require("../utils/i18n.cjs");
 const normalizeJid = require("../utils/normalizeJid.esm.js").default;
+const { buildInteractive } = require("../messaging/interactive.cjs");
 const { assertSelfDelivery } = require("../messaging/router.cjs");
 const recoveryEmail = require("./recovery-email.cjs");
 const {
@@ -126,14 +127,15 @@ function noteRecoveryAddress(address) {
 // The code stays in the body: a client that drops the button still shows it.
 // `pageLang` is the language of the page that asked for the code.
 function codeMessage(code, pageLang) {
-  return withLang(pageLang || detectLang(""), () => ({
-    interactive: {
-      body: t("bot.core.passwordReset.codeMessage", { brandName: brand.name, code }),
-      nativeFlow: {
-        buttons: [{ type: "cta_copy", text: t("bot.core.passwordReset.copyButton"), code }],
-      },
-    },
-  }));
+  return withLang(
+    pageLang || detectLang(""),
+    () =>
+      buildInteractive({
+        type: "buttons",
+        body: t("bot.core.passwordReset.codeMessage", { brandName: brand.name, code }),
+        buttons: [{ kind: "copy", label: t("bot.core.passwordReset.copyButton"), code }],
+      }).content,
+  );
 }
 
 function resolveChannel(channel) {
@@ -216,12 +218,10 @@ async function requestResetCode(peer, options = {}) {
   } else {
     try {
       const self = assertSelfDelivery(normalizeJid(sock.user.id), normalizeJid(sock.user.id));
-      await sendBotMessage(
-        sock,
-        self,
-        codeMessage(generated.code, opts.lang ? lang : null),
-        { typing: false, delayMs: 0 },
-      );
+      await sendBotMessage(sock, self, codeMessage(generated.code, opts.lang ? lang : null), {
+        typing: false,
+        delayMs: 0,
+      });
     } catch (error) {
       throttle.release(gate.reservation);
       logger.error({ err: error }, "[reset] failed to send the reset code over WhatsApp");
