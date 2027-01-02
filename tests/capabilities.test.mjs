@@ -133,6 +133,31 @@ cap.register({
   },
 });
 
+cap.register({
+  id: "test.data",
+  schemaVersion: 1,
+  permissionKey: "ping",
+  resultType: "data",
+  parse(params) {
+    if (typeof params?.value !== "number") throw failure("INVALID_INPUT");
+    return params;
+  },
+  async handler(_ctx, input) {
+    if (input.wait) await sleep(input.wait);
+    if (input.fail) throw failure(input.fail);
+    return { doubled: input.value * 2 };
+  },
+});
+cap.register({
+  id: "test.data.plus",
+  schemaVersion: 1,
+  permissionKey: "ping",
+  resultType: "data",
+  entitlement: "plus",
+  parse: (params) => params,
+  handler: async () => ({ ok: true }),
+});
+
 const parts = [Buffer.from("one "), Buffer.from("two")];
 const call = (overrides = {}) =>
   cap.invoke({
@@ -153,6 +178,9 @@ section("the registry");
 throws("the same id twice", () => cap.register(definition));
 throws("an unknown schema version", () =>
   cap.register({ ...definition, id: "test.v2", schemaVersion: 2 }),
+);
+throws("an unknown resultType", () =>
+  cap.register({ ...definition, id: "test.badResult", resultType: "stream" }),
 );
 
 section("every source takes the same path");
@@ -649,6 +677,94 @@ section("the account changes");
   artifacts.clear();
   equal("cleared files are gone", cap.ownArtifact(file.artifact, user), null);
   equal("and their approvals", artifacts.getApproval(approval), null);
+}
+
+section("data result type");
+{
+  const callData = (overrides = {}) =>
+    call({ capabilityId: "test.data", params: { value: 21 }, ...overrides });
+
+  // Running a data capability neither stores an artifact nor evicts existing ones.
+  const kept = [];
+  for (let i = 0; i < artifacts.MAX_FILES_PER_ACTOR; i += 1) {
+    kept.push(
+      artifacts.putArtifact({
+        bytes: Buffer.from(`keep-${i}`),
+        mime: "text/plain",
+        name: `keep-${i}.txt`,
+        actor: user,
+        chat: USER,
+      }),
+    );
+  }
+  const okData = await callData();
+  equal("data invoke succeeds", okData.status, "ok");
+  equal("data payload returned", okData.data?.doubled, 42);
+  equal("no artifact id returned", okData.artifact, undefined);
+  equal("no artifacts array returned", okData.artifacts, undefined);
+  equal(
+    "existing sender artifacts untouched",
+    kept.filter((id) => artifacts.getArtifact(id)).length,
+    artifacts.MAX_FILES_PER_ACTOR,
+  );
+  artifacts.clear();
+
+  // Same gate, auth, entitlement, parse, failure, cancel, revocation, and account epoch checks.
+  same("data invalid input", await callData({ params: { value: "x" } }), "failed", "INVALID_INPUT");
+  same(
+    "data handler failure",
+    await callData({ params: { value: 1, fail: "BOOM" } }),
+    "failed",
+    "BOOM",
+  );
+  same("data forged actor", await callData({ actor: { id: OWNER } }), "denied", "actor");
+  same("data missing epoch", await callData({ accountEpoch: undefined }), "stale", "account");
+  same(
+    "data entitlement refused on Free",
+    await call({ capabilityId: "test.data.plus", params: {} }),
+    "denied",
+    "entitlement",
+  );
+
+  runtime.setEnabled("ping", false);
+  same("data disabled command", await callData(), "disabled", "disabled");
+  runtime.setEnabled("ping", true);
+
+  runtime.setPermission("ping", "OWNER_ONLY");
+  same("data permission denied", await callData(), "denied", "permission");
+  runtime.setPermission("ping", "MEMBERS");
+
+  // Mid-flight permission revocation suppresses data return.
+  {
+    const job = callData({ params: { value: 7, wait: 60 } });
+    await sleep(15);
+    runtime.setPermission("ping", "OWNER_ONLY");
+    const revoked = await job;
+    same("data mid-flight permission revoke", revoked, "denied", "permission");
+    equal("revoked data result has no data", revoked.data, undefined);
+    runtime.setPermission("ping", "MEMBERS");
+  }
+
+  // Mid-flight cancellation suppresses data return.
+  {
+    const controller = new AbortController();
+    const job = callData({ params: { value: 7, wait: 60 }, signal: controller.signal });
+    await sleep(15);
+    controller.abort();
+    const aborted = await job;
+    same("data mid-flight cancel", aborted, "cancelled", "aborted");
+    equal("cancelled data result has no data", aborted.data, undefined);
+  }
+
+  // Mid-flight account epoch change returns stale with no data.
+  {
+    const job = callData({ params: { value: 7, wait: 60 } });
+    await sleep(15);
+    store.advanceAccountEpoch();
+    const stale = await job;
+    same("data mid-flight account epoch change", stale, "stale", "account");
+    equal("stale data result has no data", stale.data, undefined);
+  }
 }
 
 finish();
