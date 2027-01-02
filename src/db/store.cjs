@@ -330,6 +330,13 @@ function advanceAccountEpoch() {
   return accountEpochValue;
 }
 
+function clearPermissionProfiles() {
+  withImmediateTransaction(() => {
+    q("DELETE FROM permission_grants").run();
+    q("DELETE FROM permission_profiles").run();
+  });
+}
+
 /** Drop WhatsApp-derived directory data after unlink / logged-out. */
 function clearWhatsAppDirectory() {
   clearReactionAccountState();
@@ -338,6 +345,7 @@ function clearWhatsAppDirectory() {
   clearUserMetadata();
   clearLidMappings();
   clearAllModerationFlags();
+  clearPermissionProfiles();
   clearAccountUserRows();
 }
 
@@ -3350,6 +3358,7 @@ module.exports = {
   clearGroupSettings,
   clearUserMetadata,
   clearLidMappings,
+  clearPermissionProfiles,
   accountEpoch,
   advanceAccountEpoch,
   clearWhatsAppDirectory,

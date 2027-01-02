@@ -9,12 +9,21 @@ const runtimeConfig = require("../config/runtime-config.cjs");
 const { accountEpoch } = require("../db/store.cjs");
 const { canonicalJid } = require("../messaging/router.cjs");
 const { getCached, isRosterStale } = require("../utils/groupMetadataCache.cjs");
+const { t } = require("../utils/i18n.cjs");
 const logger = require("../utils/logger.cjs");
 const { evaluatePermissionLevel } = require("../utils/permissionLevel.cjs");
-const { isActor, isOwnChat, linkedParticipant, rolesOf } = require("./actors.cjs");
+const {
+  isActor,
+  isOwnChat,
+  linkedParticipant,
+  rolesOf,
+  verifiedAliasesOf,
+} = require("./actors.cjs");
 const { Refused } = require("./errors.cjs");
+const { PRIVATE_SCOPE, resolveProfileForAliases } = require("./permissionProfiles.cjs");
 
 const isGroupJid = (jid) => typeof jid === "string" && jid.endsWith("@g.us");
+const PROFILE_ELIGIBLE_LEVELS = new Set(["MEMBERS", "ALL", "ADMINS_ONLY", "ADMINS_OWNER"]);
 
 /** A socket that is still the live one and has finished starting. */
 function isReady(sock) {
@@ -117,16 +126,41 @@ function authorize(definition, ctx, options = {}) {
     throw new Refused("denied", "scope", { expected: "private" });
 
   const level = runtimeConfig.getPermission(permissionKey);
-  const verdict = evaluatePermissionLevel(level, { ...roles, isGroup });
-  if (verdict.unknownLevel) {
-    logger.warn(`Unknown permission level: ${level} for command: ${permissionKey}`);
-  }
-  if (!verdict.hasPermission) {
-    throw new Refused("denied", "permission", {
-      level,
-      message: verdict.reason,
-      unknownLevel: verdict.unknownLevel,
-    });
+  // Check order (docs/plans/v6/PERMISSIONS.md):
+  //   1. Owner has every right and ignores profiles.
+  //   2. Disabled commands stayed off above.
+  //   3. WhatsApp requirements (admins-only above; roster, group-admin and
+  //      bot-admin below) still apply; a grant never replaces them.
+  //   4. OWNER_ONLY commands cannot be granted (not in PROFILE_ELIGIBLE_LEVELS).
+  //   5. A profile exists for this person and scope: only its grants are allowed.
+  //   6. No profile: command levels and bot-admin role apply unchanged.
+  const profileScope = isGroup ? canonicalJid(chat) : PRIVATE_SCOPE;
+  const profile =
+    !roles.isOwner && PROFILE_ELIGIBLE_LEVELS.has(level) && profileScope
+      ? resolveProfileForAliases(verifiedAliasesOf(actor), profileScope)
+      : null;
+
+  if (profile) {
+    if (!profile.grants.has(`command:${permissionKey}`)) {
+      throw new Refused("denied", "permission", {
+        level,
+        profile: profile.id,
+        message: t("bot.group.group.noPermission"),
+        unknownLevel: false,
+      });
+    }
+  } else {
+    const verdict = evaluatePermissionLevel(level, { ...roles, isGroup });
+    if (verdict.unknownLevel) {
+      logger.warn(`Unknown permission level: ${level} for command: ${permissionKey}`);
+    }
+    if (!verdict.hasPermission) {
+      throw new Refused("denied", "permission", {
+        level,
+        message: verdict.reason,
+        unknownLevel: verdict.unknownLevel,
+      });
+    }
   }
 
   if (isGroup && !roster && !rosterOptional) throw new Refused("denied", "roster");

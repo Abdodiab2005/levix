@@ -76,6 +76,18 @@ and capabilities:
   posting rights), typed and `!group` commands from non-group-admins are ignored
   (and reactions are refused).
 - `botAdminRequired` commands also need the linked account to be a group admin.
+- Per-person, per-scope permission profiles (`permission_profiles` /
+  `permission_grants`, `src/capabilities/permissionProfiles.cjs`) scope grants
+  (`command:<name>`, `command:group:<sub>`, `action:send_elsewhere`,
+  `action:schedule`, `action:ai`) to one person and one group JID or `private`.
+  Matching uses shared identity helpers and verified `lid_mapping` rows only.
+  Check order: (1) owners ignore profiles; (2) disabled commands stay off;
+  (3) WhatsApp requirements (`adminsOnly`, `userAdminRequired`,
+  `botAdminRequired`) still apply and are never replaced by a grant;
+  (4) `OWNER_ONLY` commands cannot be granted; (5) when a profile exists for
+  that person and scope, only its grants are allowed (including over `MEMBERS`
+  commands); (6) with no profile, command levels and bot-admin roles apply
+  unchanged.
 
 ### 2. Message Scheduling (`scheduler.cjs`)
 

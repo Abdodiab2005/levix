@@ -817,6 +817,28 @@ const MIGRATIONS = [
       CREATE INDEX idx_duplicate_expiry ON duplicate_fingerprints(expires_at);
     `);
   },
+  // v16 — per-person, per-scope permission profiles and grants (PERMISSIONS.md step 1).
+  // Account-scoped: backed up with the account and cleared on unlink.
+  (database) => {
+    database.exec(`
+      CREATE TABLE permission_profiles (
+        id         TEXT PRIMARY KEY,
+        person_jid TEXT NOT NULL CHECK (length(person_jid) > 0),
+        scope      TEXT NOT NULL CHECK (scope = 'private' OR scope LIKE '%@g.us'),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (person_jid, scope)
+      );
+      CREATE INDEX idx_permission_profiles_scope ON permission_profiles (scope);
+
+      CREATE TABLE permission_grants (
+        profile_id TEXT NOT NULL,
+        grant_name TEXT NOT NULL CHECK (length(grant_name) > 0),
+        PRIMARY KEY (profile_id, grant_name),
+        FOREIGN KEY (profile_id) REFERENCES permission_profiles (id) ON DELETE CASCADE
+      );
+    `);
+  },
 ];
 
 // Settings the code no longer reads. Deleting them on open needs no schema
