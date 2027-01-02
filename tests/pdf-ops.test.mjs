@@ -182,7 +182,7 @@ section("pdf.rotate: rotate all pages or selected page ranges");
   artifacts.clear();
 }
 
-section("pdf.reorder: reorder, drop and duplicate pages (1-based)");
+section("pdf.reorder: every page exactly once (1-based)");
 {
   const reordered = await reorderPdf({ ...ctx(), file: fourPages, order: [4, 2, 1, 3] });
   equal("reorder succeeds", reordered.status, "ok");
@@ -195,15 +195,18 @@ section("pdf.reorder: reorder, drop and duplicate pages (1-based)");
     "403,401,400,402",
   );
 
-  const dropDup = await reorderPdf({ ...ctx(), file: fourPages, order: [3, 1, 3] });
-  equal("reorder drop+duplicate succeeds", dropDup.status, "ok");
-  equal(
-    "drop+duplicate widths",
-    (await inspectPdf(cap.ownArtifact(dropDup.artifact, user).bytes)).pages
-      .map((p) => p.width)
-      .join(","),
-    "402,400,402",
-  );
+  for (const [name, order] of [
+    ["a repeated page", [3, 1, 3, 2]],
+    ["a missing page", [2, 1, 3]],
+    ["a page past the end", [1, 2, 3, 5]],
+  ]) {
+    same(
+      `reorder refuses ${name}`,
+      await reorderPdf({ ...ctx(), file: fourPages, order }),
+      "failed",
+      "INVALID_INPUT",
+    );
+  }
   artifacts.clear();
 }
 

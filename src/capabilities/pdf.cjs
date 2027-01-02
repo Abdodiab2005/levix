@@ -132,6 +132,8 @@ function parseReorder(params) {
     if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1)
       throw failure("INVALID_INPUT");
   }
+  // Reorder keeps every page once. Dropping pages is what extract does.
+  if (new Set(order).size !== order.length) throw failure("INVALID_INPUT");
   return { file, order: [...order], limits };
 }
 

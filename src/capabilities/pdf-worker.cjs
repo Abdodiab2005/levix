@@ -74,6 +74,9 @@ async function run() {
   }
 
   if (op === "reorder") {
+    const info = await inspectReadable(workerData.file, limits);
+    if (workerData.order.length !== info.pageCount || Math.max(...workerData.order) > info.pageCount)
+      throw codeError("INVALID_INPUT");
     const order = workerData.order.map((page) => page - 1);
     const bytes = await organizePdf(workerData.file, { order }, { limits });
     return { result: bytes, transfer: [bytes.buffer] };

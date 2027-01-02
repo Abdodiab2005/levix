@@ -247,7 +247,7 @@ per-file/total/output/worker memory caps) and share one in-process busy lock:
 - `pdf.split` — `{ file: Buffer, ranges: string[] }` (1..`maxFiles` 1-based range specs) → `split-1.pdf`..`split-N.pdf` (`artifacts`; cumulative pages ≤ `maxPages`, cumulative bytes ≤ `maxOutputBytes`)
 - `pdf.extract` — `{ file: Buffer, ranges: string }` (1-based range spec) → `extracted.pdf` (`artifact`)
 - `pdf.rotate` — `{ file: Buffer, degrees: number, ranges?: string }` (safe-integer multiple of 90; all pages when `ranges` omitted) → `rotated.pdf` (`artifact`)
-- `pdf.reorder` — `{ file: Buffer, order: number[] }` (1..`maxPages` 1-based page numbers) → `reordered.pdf` (`artifact`)
+- `pdf.reorder` — `{ file: Buffer, order: number[] }` (every page exactly once, 1-based) → `reordered.pdf` (`artifact`)
 
 Only `pdf.merge` is wired to chat (`!pdf`), panel (`/dashboard/api/pdf/*`), and
 AI (`merge_pdfs`) today; `pdf.split`, `pdf.extract`, `pdf.rotate`, and
