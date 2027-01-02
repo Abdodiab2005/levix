@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Android home and settings:** A new home screen with one power button, and a Settings screen. The header keeps its positions in Arabic and English.
+- **Fingerprint:** Sign in to the panel with your fingerprint, and optionally lock the app. Turn either off at any time.
+- **Start options:** Choose whether Levix starts after a phone restart or after an app update.
+- **Share to Levix:** Share photos, videos, files or text from another app, then send them, schedule them, post them to your status or make a sticker.
+- **Media Hub:** Opens at once as a grid and scans folders only when you press Refresh. A favorite status is copied into Levix, so it stays after it expires. Searching no longer resizes the grid.
+- **Status scheduling:** Schedule photos, videos and voice notes to your WhatsApp status and choose who sees them.
+- **Scheduled attachments:** Trim, mute, compress, crop and rotate before scheduling. Android cannot yet compress a video or cut its beginning.
+- **Records:** Add, edit and delete debts, tasks, notes and warnings in the panel. The home page shows what is unpaid.
+- **Panel on phones:** A new layout with search on the home page. A page help button explains each screen. Search stays above its results.
+- **Stickers:** Creating a sticker shows a loading screen. Leaving asks first, then deletes the unfinished work.
+- **PDFs:** Set your own merge size limit. Another chat member can no longer push your waiting files out, and an oversized PDF no longer closes the app.
+- **Feedback:** A phone number or email address is now required, so the developer can reply.
+
 ## 6.0.0-beta.1
 
 Test release for Google Play Closed testing.
