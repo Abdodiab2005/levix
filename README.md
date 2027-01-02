@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="public/brand/banner.webp" alt="Levix - Personal WhatsApp Bot" width="100%">
+  <img src="assets/brand/source/levix-2027/levix-icon.svg" alt="" width="132">
 </p>
+
+<h1 align="center">Levix</h1>
 
 <p align="center">
   <a href="https://github.com/Abdodiab2005/levix/actions/workflows/ci.yml"><img src="https://github.com/Abdodiab2005/levix/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -15,6 +17,7 @@
 
 <p align="center">
   <a href="https://levix.leviro.net">Website</a> ·
+  <a href="https://play.google.com/store/apps/details?id=net.leviro.levix">Google Play</a> ·
   <a href="SETUP.md">Setup guide</a> ·
   <a href="https://levix.leviro.net/docs/contributing">Contribute</a> ·
   <a href="https://github.com/Abdodiab2005/levix/releases/latest">Downloads</a> ·
@@ -26,8 +29,9 @@ messages, an AI agent, media tools, and a web control panel. You run it on your
 own computer or server, keep its database and session files yourself, and can
 change almost everything while it is running.
 
-There is no paid tier, hosted account, external database, or configuration file
-to maintain. Levix is released under the MIT License.
+There is no hosted account, external database, or configuration file to
+maintain. This repository is free under the MIT License. The Google Play build
+also offers Levix Plus, an optional paid subscription.
 
 > [!WARNING]
 > Levix uses [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial
@@ -70,7 +74,7 @@ docker compose logs levix
 
 ### Android phone (No server required)
 
-Run Levix directly on an Android device (Android 10+, ARM64 or ARMv7) as a self-contained background companion:
+Run Levix directly on an Android device (Android 10+, ARM64 or ARMv7) as a self-contained background companion. Install it from [Google Play](https://play.google.com/store/apps/details?id=net.leviro.levix), or install the APK:
 
 1. Download **`levix-android-arm64.apk`** (64-bit phones) or **`levix-android-armv7.apk`** (32-bit phones) from [Releases](https://github.com/Abdodiab2005/levix/releases).
 2. Install the APK and tap **Start Assistant** — the big circle on the home screen.
@@ -101,7 +105,7 @@ proxies, headless mode, backups, and troubleshooting.
 | --- | --- |
 | Commands | Utilities, notes, reminders, polls, media, speech, weather, prayer times, and more — configurable from the panel |
 | Translation | `!translate` between Arabic and English, or into a language you name, with your active AI provider or Google translation (the official API with a key, or Google's public endpoint without one), plus summary, tone, explain, and detect options |
-| Group moderation | Welcome messages, anti-link, anti-spam, opt-in blocking of forwarded messages, media rules, and forbidden words in one linked pipeline with a shared warning counter per member — at the limit the group removes the member automatically or flags them for admin review, guided by a per-group policy (Relaxed / Standard / Strict presets, warning limit, per-feature actions, warning expiry); warnings, roles, rules, and notes too |
+| Group moderation | Welcome messages, anti-link, anti-spam, opt-in blocking of forwarded and duplicate messages, media rules, and forbidden words in one linked pipeline with a shared warning counter per member — at the limit the group removes the member automatically or flags them for admin review, guided by a per-group policy (Relaxed / Standard / Strict presets, warning limit, per-feature actions, warning expiry); warnings, roles, rules, and notes too |
 | AI agent | Pick Google Gemini, OpenAI / any OpenAI-compatible server, or Anthropic from the panel; each provider has its own endpoint, API key, and model, with tools for web search, page reading, memory, and role management |
 | Scheduling | One-off, daily, and weekly messages with durable jobs, delivery status, and manual retry |
 | Control panel | Live connection state, command settings, roles, permissions, keys, memory, schedules, and logs |
@@ -243,8 +247,8 @@ start.
   is not officially supported.
 - **Baileys v7** for the WhatsApp protocol engine, LID support, and phone pairing codes.
 - **`node:sqlite`** for a zero-dependency, single-file datastore.
-- **React + Vite Control Panel** (`frontend/`) with TypeScript, native RTL Arabic / English internationalization, Lucide icons, responsive drawer, modal dialogs, and real-time Socket.IO synchronization.
-- **Express + EJS Gateways** for lightweight setup, login, and pairing QR gateway screens.
+- **React + Vite Control Panel** (`frontend/`) with TypeScript, four languages (English, Arabic with RTL, Brazilian Portuguese, Latin American Spanish), Lucide icons, responsive drawer, modal dialogs, and real-time Socket.IO synchronization.
+- **Express** serving the panel API and the setup, login and pairing screens.
 - **Pluggable AI providers** — Google Gemini, OpenAI / any OpenAI-compatible endpoint, or
   Anthropic — each with its own endpoint, API key, and model in the control panel, no env file.
 - **Biome** for fast formatting and linting across the codebase.
