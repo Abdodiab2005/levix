@@ -51,7 +51,12 @@ for (const view of manageViews(true)) {
   equal(`#${view} has no daily tabs`, placeFor(view), undefined);
 }
 const routes = app.match(/const VALID_VIEWS[^=]*= \[([\s\S]*?)\];/)?.[1] ?? "";
-const valid = [...routes.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
+// #share is opened by the Android share sheet only, so no navigation lists it.
+const HANDOFF_VIEWS = ["share"];
+const valid = [...routes.matchAll(/"(\w+)"/g)]
+  .map((match) => match[1])
+  .filter((view) => !HANDOFF_VIEWS.includes(view))
+  .sort();
 const reachable = [...dailyPlaces.flatMap((place) => place.views), ...manageViews(true)];
 equal(
   "each hash has exactly one navigation destination",
