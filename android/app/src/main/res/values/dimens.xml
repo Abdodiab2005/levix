@@ -39,4 +39,6 @@
     <dimen name="row_min">64dp</dimen>
     <dimen name="power_circle">168dp</dimen>
     <dimen name="power_area">232dp</dimen>
+    <!-- Fits two lines in Arabic, so the header is as tall in every language. -->
+    <dimen name="header_text_min_height">52dp</dimen>
 </resources>
