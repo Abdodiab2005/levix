@@ -174,8 +174,14 @@ function parseImagesToPdf(params) {
 // Bound retained input buffers as well as running workers. Do not copy a
 // pooled Buffer's entire backing store or detach a caller's selected files.
 let running = false;
-async function runPdfWorker({ signal, limits, data, transfer }) {
+
+// Called before an input is copied, so a refused job allocates nothing.
+function assertIdle() {
   if (running) throw failure("BUSY");
+}
+
+async function runPdfWorker({ signal, limits, data, transfer }) {
+  assertIdle();
   running = true;
   try {
     const engine = sea.isSea()
@@ -215,6 +221,7 @@ function toPdfArtifact(bytes, name, limits) {
 }
 
 async function runSinglePdf({ signal, limits, op, file, extra, name }) {
+  assertIdle();
   const copy = new Uint8Array(file);
   const result = await runPdfWorker({
     signal,
@@ -226,6 +233,7 @@ async function runSinglePdf({ signal, limits, op, file, extra, name }) {
 }
 
 async function handleMerge({ signal }, { files, limits }) {
+  assertIdle();
   const copies = files.map((file) => new Uint8Array(file));
   const result = await runPdfWorker({
     signal,
@@ -237,6 +245,7 @@ async function handleMerge({ signal }, { files, limits }) {
 }
 
 async function handleSplit({ signal }, { file, ranges, limits }) {
+  assertIdle();
   const copy = new Uint8Array(file);
   const parts = await runPdfWorker({
     signal,
