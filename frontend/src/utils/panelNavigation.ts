@@ -4,7 +4,7 @@ import type { MessageKey } from "../i18n/translations";
 // Places group existing routes. Their first view is the navigation target.
 export const dailyPlaces = [
   { label: "overview", views: ["overview"] },
-  { label: "workspace", views: ["pdf", "stickers"] },
+  { label: "workspace", views: ["pdf", "stickers", "todos", "debts", "notes", "warnings"] },
   { label: "automations", views: ["schedules", "reactions", "autodelete"] },
 ] as const satisfies readonly { label: MessageKey; views: readonly [ViewTab, ...ViewTab[]] }[];
 

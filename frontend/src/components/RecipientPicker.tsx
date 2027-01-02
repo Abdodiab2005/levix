@@ -1,4 +1,3 @@
-import { userErrorMessage } from "../utils/userError";
 import { User, Users } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -10,10 +9,11 @@ import { fill } from "../utils/fill";
 import {
   bidiRuns,
   labelRecipients,
-  recipientMatches,
   type RecipientParts,
+  recipientMatches,
 } from "../utils/recipientLabel";
 import { explainError, stickerErrorKey } from "../utils/stickerErrors";
+import { userErrorMessage } from "../utils/userError";
 import {
   Button,
   Dialog,
@@ -36,6 +36,8 @@ interface RecipientPickerProps {
   title?: string;
   /** Stickers offer groups. Auto-delete passes false and keeps contacts only. */
   includeGroups?: boolean;
+  /** Notes pass false to keep groups only. */
+  includeContacts?: boolean;
   /** Already chosen ids stay visible and are not offered again unless multiSelect is true. */
   selectedIds?: readonly string[];
   /** When true, selected items stay clickable so the operator can toggle them off. */
@@ -81,6 +83,7 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
   onPick,
   title,
   includeGroups = true,
+  includeContacts = true,
   selectedIds,
   multiSelect = false,
   onToggle,
@@ -119,11 +122,15 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
   }, [open, t]);
 
   const shown = useMemo(() => {
-    const pool = includeGroups ? items : items.filter((item) => item.type === "contact");
+    const pool = items.filter((item) => {
+      if (!includeGroups && item.type === "group") return false;
+      if (!includeContacts && item.type === "contact") return false;
+      return true;
+    });
     const needle = query.trim();
     if (!needle) return pool;
     return pool.filter((item) => recipientMatches(item, needle));
-  }, [includeGroups, items, query]);
+  }, [includeGroups, includeContacts, items, query]);
 
   const parts = useMemo(
     () => labelRecipients(shown, (key) => t(key as MessageKey), language),

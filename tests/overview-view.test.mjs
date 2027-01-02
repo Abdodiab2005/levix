@@ -13,6 +13,7 @@ import {
   isReactionOutcomeFailure,
   selectOpenTodos,
   selectUpcomingSchedules,
+  summarizeHomeDebts,
 } from "../frontend/src/views/overview/overviewData.ts";
 import { equal, finish, ok, ROOT, section } from "./harness.mjs";
 
@@ -557,6 +558,73 @@ section("Upcoming schedules and open todos cap at 3 and 5 and omit raw JIDs");
     "selected todos do not expose user_id JIDs",
     todos.every((item) => !("user_id" in item) && !item.text.includes("@")),
   );
+}
+
+section("Home debts summary shows unsettled totals per currency, 3 latest, and notes count");
+{
+  const summary = summarizeHomeDebts(
+    [
+      {
+        id: 1,
+        amount: 100,
+        currency: "USD",
+        description: "Old",
+        created_at: 10,
+        settled: false,
+        debtorName: "Alice",
+      },
+      {
+        id: 2,
+        amount: 50,
+        currency: "USD",
+        description: "Settled",
+        created_at: 20,
+        settled: true,
+        debtorName: "Bob",
+      },
+      {
+        id: 3,
+        amount: 250,
+        currency: "EGP",
+        description: "Rent",
+        created_at: 30,
+        settled: false,
+        debtorName: "201111111111@s.whatsapp.net",
+      },
+      {
+        id: 4,
+        amount: 25,
+        currency: "USD",
+        description: "Coffee",
+        created_at: 40,
+        settled: false,
+        debtorName: "Carol",
+      },
+      {
+        id: 5,
+        amount: 15,
+        currency: "EUR",
+        description: "Lunch",
+        created_at: 50,
+        settled: false,
+        debtorName: "Dave",
+      },
+    ],
+    null,
+    3,
+  );
+  equal("groups unsettled totals by currency", summary.totals.length, 3);
+  equal("EGP total excludes nothing", summary.totals.find((t) => t.currency === "EGP")?.total, 250);
+  equal(
+    "USD total excludes settled debt",
+    summary.totals.find((t) => t.currency === "USD")?.total,
+    125,
+  );
+  equal("caps latest unsettled debts at 3", summary.latest.length, 3);
+  equal("orders latest newest first", summary.latest.map((d) => d.id).join(","), "5,4,3");
+  equal("strips raw JID from debtorName", summary.latest[2].debtorName, null);
+  ok("OverviewView renders debts summary section", overview.includes('t("overviewDebtsTitle")'));
+  ok("OverviewView renders notes count from stats", overview.includes("stats?.totalNotes"));
 }
 
 finish();

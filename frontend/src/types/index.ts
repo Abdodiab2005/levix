@@ -105,6 +105,10 @@ export interface LegalTermsResponse {
 export interface DashboardStats {
   totalGroups: number;
   totalUsers: number;
+  totalNotes?: number;
+  totalDebts?: number;
+  totalTodos?: number;
+  totalWarnings?: number;
   commandCount: number;
   uptime: number;
   activeSchedules: number;
@@ -189,7 +193,16 @@ export interface ScheduleItem {
   when: string;
   whenAr?: string;
   whenByLocale?: Partial<Record<Language, string>>;
-  status: "active" | "pending" | "paused" | "paused_restored" | "sent" | "failed" | "expired" | "invalid" | "completed";
+  status:
+    | "active"
+    | "pending"
+    | "paused"
+    | "paused_restored"
+    | "sent"
+    | "failed"
+    | "expired"
+    | "invalid"
+    | "completed";
   createdAt?: number;
   lastRunAt?: number;
   lastDeliveryStatus?: "success" | "failed";
@@ -256,7 +269,12 @@ export interface GroupItem {
   antilink: { enabled: boolean; mode: string; allowed_domains: string[]; action?: string };
   antispam: { enabled: boolean; time_window: number; message_count: number; action?: string };
   media_control: { enabled: boolean; blocked_types: string[]; action?: string };
-  antiduplicate: { enabled: boolean; hours: number; minLength: number; action: "DELETE" | "WARN" | "KICK" };
+  antiduplicate: {
+    enabled: boolean;
+    hours: number;
+    minLength: number;
+    action: "DELETE" | "WARN" | "KICK";
+  };
   antiforward: { enabled: boolean; action?: string };
   welcome_system: { enabled: boolean; messages: string[] };
   warn_system: { max_warnings: number; action: string };
@@ -539,13 +557,10 @@ export interface ReactionIssue {
   code: string;
 }
 
-export type ReactionRuleWrite = (
-  | { scope: "all" }
-  | { scope: "selected"; chatJids: string[] }
-) & {
+export type ReactionRuleWrite = ({ scope: "all" } | { scope: "selected"; chatJids: string[] }) & {
   priority: number;
   definition: ReactionDefinition;
-}
+};
 
 export interface ReactionOverview {
   latest?: { code: string; at: number; reason: string | null } | null;
@@ -669,4 +684,103 @@ export interface SentCrashReportItem {
   sentAt: string;
   category: string;
   type: string;
+}
+
+export interface TodoRow {
+  user_id: string;
+  ownerName?: string | null;
+  tasks: Array<
+    string | { text?: string; task?: string; title?: string; done?: boolean; completed?: boolean }
+  >;
+}
+
+export interface TodosResponse {
+  success: boolean;
+  accountEpoch: number;
+  selfLinked: boolean;
+  limits: {
+    maxTasks: number;
+    maxTaskChars: number;
+  };
+  todos: TodoRow[];
+}
+
+export interface DebtItem {
+  id: number;
+  group_id: string;
+  debtor_id: string;
+  creditor_id: string;
+  debtorName?: string | null;
+  creditorName?: string | null;
+  chatName?: string | null;
+  amount: number;
+  currency: string;
+  description: string | null;
+  created_at: number;
+  settled: boolean;
+  settled_at: number | null;
+}
+
+export interface DebtCurrencyTotal {
+  currency: string;
+  total: number;
+  count: number;
+}
+
+export interface DebtsResponse {
+  success: boolean;
+  accountEpoch: number;
+  selfLinked: boolean;
+  limits: {
+    maxDebtsPerChat: number;
+    maxDescriptionChars: number;
+    maxCurrencyChars: number;
+  };
+  debts: DebtItem[];
+  summary?: {
+    unsettledTotals: DebtCurrencyTotal[];
+    latestUnsettled: DebtItem[];
+  };
+}
+
+export interface NoteItem {
+  group_id: string;
+  groupName?: string | null;
+  keyword: string;
+  note_text: string;
+}
+
+export interface NotesResponse {
+  success: boolean;
+  accountEpoch: number;
+  total: number;
+  limits: {
+    maxKeywordChars: number;
+    maxTextChars: number;
+  };
+  notes: NoteItem[];
+}
+
+export interface WarningEntry {
+  reason?: string;
+  by?: string;
+  byName?: string | null;
+  date?: string;
+  points?: number;
+  rules?: string[];
+  messageId?: string;
+}
+
+export interface WarningRow {
+  group_id: string;
+  groupName?: string | null;
+  user_id: string;
+  userName?: string | null;
+  warnings: WarningEntry[];
+}
+
+export interface WarningsResponse {
+  success: boolean;
+  accountEpoch: number;
+  warnings: WarningRow[];
 }
