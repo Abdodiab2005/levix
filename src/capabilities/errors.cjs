@@ -1,9 +1,10 @@
-/** A check said no. `status` and `reason` go back to the caller as they are. */
+/** A check said no. `status`, `reason` and optional structured `detail` go back to the caller. */
 class Refused extends Error {
-  constructor(status, reason) {
+  constructor(status, reason, detail = null) {
     super(reason);
     this.status = status;
     this.reason = reason;
+    if (detail) this.detail = detail;
   }
 }
 

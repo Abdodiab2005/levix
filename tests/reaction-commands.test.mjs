@@ -952,6 +952,43 @@ try {
     equal("no destructive claim", count("reaction_executions"), 0);
   }
 
+  section("A0-1: bot owner may remove a member by reaction when the linked account is group admin");
+  {
+    const f = await fixture({
+      rules: [{ id: "kick", definition: commandDefinition("group:kick", { emoji: "🫰" }) }],
+    });
+    store.saveUserMetadata({ jid: reactor, isOwner: true, isAdmin: false });
+    markAdmins(f, [bot]);
+    receive(f, remember(f), "🫰", reactor);
+    equal("non-admin bot owner kick reaction delivers", await completed(f), "DELIVERED");
+    equal("owner kick removes once", f.state.updates.length, 1);
+    equal("owner kick removes the original author", f.state.updates[0].ids[0], author);
+
+    const noBotAdmin = await fixture({
+      rules: [{ id: "kick", definition: commandDefinition("group:kick", { emoji: "🫰" }) }],
+    });
+    store.saveUserMetadata({ jid: reactor, isOwner: true, isAdmin: false });
+    receive(noBotAdmin, remember(noBotAdmin), "🫰", reactor);
+    equal(
+      "owner kick reaction still requires linked account group admin",
+      await completed(noBotAdmin),
+      "REACTION_COMMAND_DENIED",
+    );
+    equal("no removal without bot group admin", noBotAdmin.state.updates.length, 0);
+
+    const ownerLid = "700000901@lid";
+    const lidKick = await fixture({
+      rules: [{ id: "kick", definition: commandDefinition("group:kick", { emoji: "🫰" }) }],
+    });
+    store.saveUserMetadata({ jid: ownerUser, isOwner: true, isAdmin: false });
+    store.storeLidPnMapping(ownerLid, ownerUser);
+    lidKick.state.participants.push({ id: ownerUser });
+    markAdmins(lidKick, [bot]);
+    receive(lidKick, remember(lidKick), "🫰", ownerLid);
+    equal("owner LID alias kick reaction delivers", await completed(lidKick), "DELIVERED");
+    equal("owner LID alias removes once", lidKick.state.updates.length, 1);
+  }
+
   {
     const f = await fixture({ rules: [{ id: "kick", definition: commandDefinition("group:kick") }] });
     markAdmins(f);

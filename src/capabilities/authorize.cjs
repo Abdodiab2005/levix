@@ -1,19 +1,20 @@
-// The one ordered list of checks. A caller names its source. It cannot skip a
-// check. Step 5 of docs/plans/v6/A1-PLAN.md moves commands, `!group` and
-// reactions onto it.
+// The one ordered list of checks for commands, `!group`, reactions and
+// capabilities (docs/plans/v6/A1-PLAN.md, step 5). A caller names its source
+// and cannot skip a check.
 //
 // It is synchronous on purpose: called right before a send, nothing can change
 // between the check and the send.
 
 const runtimeConfig = require("../config/runtime-config.cjs");
 const { accountEpoch } = require("../db/store.cjs");
+const { canonicalJid } = require("../messaging/router.cjs");
 const { getCached, isRosterStale } = require("../utils/groupMetadataCache.cjs");
+const logger = require("../utils/logger.cjs");
 const { evaluatePermissionLevel } = require("../utils/permissionLevel.cjs");
-const { isBotAdminInGroupSync } = require("../utils/permissions.cjs");
-const { isActor, isOwnChat, rolesOf } = require("./actors.cjs");
+const { isActor, isOwnChat, linkedParticipant, rolesOf } = require("./actors.cjs");
 const { Refused } = require("./errors.cjs");
 
-const isGroupJid = (jid) => jid.endsWith("@g.us");
+const isGroupJid = (jid) => typeof jid === "string" && jid.endsWith("@g.us");
 
 /** A socket that is still the live one and has finished starting. */
 function isReady(sock) {
@@ -25,28 +26,44 @@ function isReady(sock) {
   );
 }
 
-function rosterOf(chat) {
-  const roster = isRosterStale(chat) ? null : getCached(chat);
-  if (!Array.isArray(roster?.participants) || roster.id !== chat)
-    throw new Refused("denied", "roster");
-  return roster;
+function isValidRoster(roster, chat) {
+  return Boolean(
+    roster &&
+      Array.isArray(roster.participants) &&
+      canonicalJid(roster.id) === canonicalJid(chat),
+  );
+}
+
+function resolveRoster(ctx, chat) {
+  const raw = Object.hasOwn(ctx, "authMetadata")
+    ? ctx.authMetadata
+    : isRosterStale(chat)
+      ? null
+      : getCached(chat);
+  return isValidRoster(raw, chat) ? raw : null;
 }
 
 /**
- * @param {object} definition - the registered capability
+ * @param {object} definition - the registered capability or command shape
  * @param {object} ctx
- * @param {object} ctx.actor        - from actors.cjs
- * @param {string} ctx.chat         - where the work happens; for a send, the destination
- * @param {string} [ctx.sourceChat] - where the person asked, when `chat` is a destination
- * @param {number} ctx.accountEpoch - captured when the work started
+ * @param {object} ctx.actor             - from actors.cjs
+ * @param {string} ctx.chat              - where the work happens; for a send, the destination
+ * @param {string} [ctx.sourceChat]      - where the person asked, when `chat` is a destination
+ * @param {string} [ctx.source]          - "text" | "group" | "reaction" | "command" | "ai" | "dashboard"
+ * @param {number} ctx.accountEpoch      - captured when the work started
  * @param {object} [ctx.sock]
  * @param {AbortSignal} [ctx.signal]
- * @param {object} options
- * @param {boolean} options.effect  - something leaves this device
- * @param {(name: string) => boolean} options.entitled
+ * @param {object|null} [ctx.authMetadata] - caller's verified roster (undefined falls back to fresh cache)
+ * @param {object} [options]
+ * @param {boolean} [options.effect=false] - something leaves this device
+ * @param {(name: string) => boolean} [options.entitled]
+ * @param {boolean} [options.rosterOptional=false] - typed commands: without a roster, commands that
+ *   need no group role still run; role requirements stay closed
+ * @param {boolean} [options.privateBotAdmin=true] - false for `!group <sub>` so private-chat access does not widen
  */
-function authorize(definition, ctx, { effect = false, entitled }) {
-  const { actor, chat, sock, signal } = ctx;
+function authorize(definition, ctx, options = {}) {
+  const { effect = false, entitled, privateBotAdmin = true, rosterOptional = false } = options;
+  const { actor, chat, sock, signal, source } = ctx;
   if (!isActor(actor)) throw new Refused("denied", "actor");
   if (signal?.aborted) throw new Refused("cancelled", "aborted");
   if (accountEpoch() !== ctx.accountEpoch) throw new Refused("stale", "account");
@@ -58,34 +75,81 @@ function authorize(definition, ctx, { effect = false, entitled }) {
     throw new Refused("disabled", "disabled");
 
   const isGroup = isGroupJid(chat);
-  if (definition.chat === "group" && !isGroup) throw new Refused("denied", "scope");
-  if (definition.chat === "private" && isGroup) throw new Refused("denied", "scope");
+  const chatScope = (definition.chat || "all").toLowerCase();
+  // A0-2: chat scope is enforced uniformly across typed commands, `!group <sub>` and reactions.
+  if (chatScope === "group" && !isGroup)
+    throw new Refused("denied", "scope", { expected: "group" });
 
-  const roster = isGroup ? rosterOf(chat) : null;
-  const roles = rolesOf(actor, roster);
-  const level = runtimeConfig.getPermission(permissionKey);
-  if (!evaluatePermissionLevel(level, { ...roles, isGroup }).hasPermission)
-    throw new Refused("denied", "permission");
-  // A0-1: the bot owner may run admin commands without being a group admin.
-  if (definition.userAdminRequired && !roles.isSenderAdmin && !roles.isOwner)
-    throw new Refused("denied", "admin");
+  const roster = isGroup ? resolveRoster(ctx, chat) : null;
+  const isReaction = source === "reaction";
+  const rawRoles = rolesOf(actor, roster, { sock, strict: isReaction });
+  const roles =
+    !isGroup && !privateBotAdmin
+      ? { ...rawRoles, isBotAdmin: false, isSenderAdmin: false }
+      : rawRoles;
+  const bot = isGroup && roster ? linkedParticipant(roster, sock) : null;
+  const linkedIsAdmin =
+    Boolean(bot) && (bot.admin === "admin" || bot.admin === "superadmin");
 
-  if (isGroup) {
-    const linkedIsAdmin = isBotAdminInGroupSync(roster, sock);
-    if (definition.botAdminRequired && !linkedIsAdmin) throw new Refused("denied", "botAdmin");
-    if (!roles.isParticipant) throw new Refused("denied", "destination");
-    // Only WhatsApp admins can write here. A role in Levix does not change that.
+  if (isGroup && roster) {
+    if (!bot) throw new Refused("denied", "destination", { why: "botParticipant" });
+    if (!roles.isParticipant) throw new Refused("denied", "destination", { why: "participant" });
+    // A0-5: only WhatsApp group admins can write in an admins-only group.
+    // A role in Levix does not change WhatsApp posting restrictions.
     if (roster.announce !== false || roster.isCommunityAnnounce) {
-      if (!roles.isGroupAdmin || (effect && !linkedIsAdmin))
-        throw new Refused("denied", "adminsOnly");
+      if (!roles.isGroupAdmin || (effect && !linkedIsAdmin)) {
+        throw new Refused("denied", "adminsOnly", {
+          isGroupAdmin: roles.isGroupAdmin,
+          linkedIsAdmin,
+        });
+      }
     }
-  } else if (effect && chat !== ctx.sourceChat && !isOwnChat(actor, chat) && !roles.isOwner) {
-    // Somebody else's private chat. Only the owner can write to people there.
-    throw new Refused("denied", "destination");
   }
 
-  if (definition.entitlement && !entitled(definition.entitlement))
+  if (chatScope === "private" && isGroup)
+    throw new Refused("denied", "scope", { expected: "private" });
+
+  const level = runtimeConfig.getPermission(permissionKey);
+  const verdict = evaluatePermissionLevel(level, { ...roles, isGroup });
+  if (verdict.unknownLevel) {
+    logger.warn(`Unknown permission level: ${level} for command: ${permissionKey}`);
+  }
+  if (!verdict.hasPermission) {
+    throw new Refused("denied", "permission", {
+      level,
+      message: verdict.reason,
+      unknownLevel: verdict.unknownLevel,
+    });
+  }
+
+  if (isGroup && !roster && !rosterOptional) throw new Refused("denied", "roster");
+
+  // A0-1: the bot owner may run admin commands without being a group admin,
+  // including via reactions. In a group reaction, a Levix bot-admin role still
+  // cannot substitute for a WhatsApp group admin on userAdminRequired commands.
+  const canRunAdmin =
+    isGroup && isReaction
+      ? roles.isGroupAdmin || roles.isOwner
+      : roles.isSenderAdmin || roles.isOwner;
+  if (definition.userAdminRequired && !canRunAdmin) throw new Refused("denied", "admin");
+
+  if (definition.botAdminRequired && !linkedIsAdmin) throw new Refused("denied", "botAdmin");
+
+  if (
+    !isGroup &&
+    effect &&
+    chat !== ctx.sourceChat &&
+    !isOwnChat(actor, chat) &&
+    !roles.isOwner
+  ) {
+    // Somebody else's private chat. Only the owner can write to people there.
+    throw new Refused("denied", "destination", { why: "privateChat" });
+  }
+
+  if (definition.entitlement && !entitled?.(definition.entitlement))
     throw new Refused("denied", "entitlement");
+
+  return { roles, roster, bot, linkedIsAdmin };
 }
 
 module.exports = { authorize, isGroupJid };

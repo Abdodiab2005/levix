@@ -335,7 +335,10 @@ memory, the WhatsApp link.
 ## Two things worth knowing
 
 **Whoever scans the QR owns the bot.** That account is the owner and can run
-every command. You can add more owners and admins from **Roles** in the panel.
+every command, including admin commands in groups without being a group admin
+(the linked account still needs group admin where WhatsApp requires it, such as
+removing members or posting in admins-only groups). You can add more owners and
+admins from **Roles** in the panel.
 
 **The panel has no HTTPS of its own.** On your own machine that's fine. On a
 server reachable from the internet, run `sudo levix domain bot.example.com` —

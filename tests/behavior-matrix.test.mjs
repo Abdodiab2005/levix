@@ -1,10 +1,25 @@
-// Records who can run what, through every door, before v6 moves the checks
-// into one place (docs/plans/v6/A1-PLAN.md, step 1).
+// Records who can run what, through every door, across commands, `!group`,
+// reactions and AI tools (docs/plans/v6/A1-PLAN.md, step 1 & step 5).
 //
 // The expected answers live in fixtures/behavior-matrix.json. A change there is
 // a change of permissions and needs the owner's approval. After approval:
 //
 //   UPDATE_BEHAVIOR_MATRIX=1 node tests/behavior-matrix.test.mjs
+//
+// Approved step 5 cell moves in fixtures/behavior-matrix.json:
+//   - A0-1: owner (and linked) may run `userAdminRequired` commands without
+//     being a group admin across typed commands and reactions (including kick
+//     when the linked account is a group admin; `botAdminRequired` still refuses
+//     when the linked account is not a group admin).
+//   - A0-2: `!group <sub>` enforces `sub.chat`, refusing all 25 `chat: "group"`
+//     sub-commands in private chat with the group-only message. `group:deletenote`
+//     keeps `chat: "all"` and does not widen `!group deletenote` to botAdmin in
+//     private chat.
+//   - A0-5: typed and `!group` commands from non-group-admins (`member`,
+//     `botAdmin`, `owner`) are ignored (`silent`) in admins-only groups;
+//     reactions report structured `adminsOnly` (replacing `groupPermission`).
+//   - A0-6: `group:note` defaults to `MEMBERS` across typed, `!group` and
+//     reaction doors.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";

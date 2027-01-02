@@ -18,7 +18,12 @@ const {
   markModerationNotice,
   markModerationKicked,
 } = require("./storage.cjs");
-const { roleIdentityAliases, canonicalWarningUserId } = require("../db/store.cjs");
+const {
+  isUserBotAdmin,
+  isUserOwner,
+  roleIdentityAliases,
+  canonicalWarningUserId,
+} = require("../db/store.cjs");
 const {
   getSenderCandidatesSync,
   hasBotPrivilegesSync,
@@ -207,22 +212,22 @@ function dismissMemberFlag(groupId, userId) {
 }
 
 /**
- * The `userAdminRequired` rule of the gate that admitted this invocation, on a
- * roster the caller picks.
+ * The `userAdminRequired` rule on a fresh roster (A0-1).
  *
- * "direct" (default): the dispatcher's rule (resolveSender in
- * middleware/permissions.middleware.js). A bot admin who is not an owner, or an
- * admin of this group. `fromMe` makes the sender an owner there, which is why
- * an owner needs the group role.
- *
- * "nested": the `!group <sub-command>` gate (commands/group.cjs): the same, or
- * an owner (`fromMe` or the owner roster).
+ * The bot owner may run admin commands without being a group admin on every
+ * path, including reactions. On `"reaction"`, a Levix bot-admin role still
+ * does not substitute for a WhatsApp group admin.
  */
 function requesterStillAdmin(meta, candidates, fromMe, rule = "direct") {
-  const isOwner = Boolean(fromMe) || candidates.some((candidate) => isOwnerJidSync(candidate, meta));
-  const isBotAdmin = !isOwner && candidates.some((candidate) => isBotAdminUserSync(candidate, meta));
+  const isOwner =
+    Boolean(fromMe) ||
+    candidates.some((candidate) => isOwnerJidSync(candidate, meta) || isUserOwner(candidate));
+  const isBotAdmin =
+    !isOwner &&
+    candidates.some((candidate) => isBotAdminUserSync(candidate, meta) || isUserBotAdmin(candidate));
   const isGroupAdmin = candidates.some((candidate) => isAdminInGroupSync(meta, candidate));
-  return isBotAdmin || isGroupAdmin || (rule === "nested" && isOwner);
+  if (rule === "reaction") return isGroupAdmin || isOwner;
+  return isBotAdmin || isGroupAdmin || isOwner;
 }
 
 /**
@@ -259,9 +264,14 @@ async function kickGroupMember(sock, opts) {
   if (!meta) return { kicked: false, error: "metadata-unavailable" };
   if (opts.requesterCandidates) {
     const requester = opts.requesterCandidates.filter(Boolean);
-    const rule = opts.requesterRule === "nested" ? "nested" : "direct";
-    // `!group` admits its own account (fromMe) with no identity to match.
-    const ownAccount = rule === "nested" && Boolean(opts.requesterFromMe);
+    const rule =
+      opts.requesterRule === "reaction"
+        ? "reaction"
+        : opts.requesterRule === "nested"
+          ? "nested"
+          : "direct";
+    // A0-1: the linked account (fromMe) is always an owner on every path.
+    const ownAccount = Boolean(opts.requesterFromMe);
     if (
       !ownAccount &&
       (!requester.length || !requesterStillAdmin(meta, requester, opts.requesterFromMe, rule))

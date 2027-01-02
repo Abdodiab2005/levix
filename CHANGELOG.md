@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Permissions:** Typed commands, `!group <sub>`, and reaction commands now share one authorization check (`authorize`):
+  - Bot owners can run admin commands without being a WhatsApp group admin, including through reactions such as removing a member (the linked account must still be a group admin where WhatsApp requires it).
+  - `!group <sub>` enforces each sub-command's chat scope and refuses group-only sub-commands clearly in private chats.
+  - Typed commands from non-admins are ignored in admins-only groups.
+  - Group members can use `!note` by default.
 - **PDFs:** Signing out of the control panel or changing the panel password now clears temporary merged PDF files immediately instead of leaving the next sign-in busy.
 
 ## 6.0.0-beta.1

@@ -8,7 +8,7 @@
     },
     {
       "file": "SETUP.md",
-      "sha256": "24ec89bcfcab9767345bb8efae52ec8a4828544bb15519d8109f10c9d25ddd5f"
+      "sha256": "b1189d1c27d62cfe54465dca25f4f40079c3e76a5fd99eb4dcae02270174f144"
     },
     {
       "file": "ANDROID.md",
@@ -244,7 +244,7 @@
       "source": "SETUP.md",
       "title": "Two things worth knowing",
       "locale": "en",
-      "text": "**Whoever scans the QR owns the bot.** That account is the owner and can run\nevery command. You can add more owners and admins from **Roles** in the panel.\n\n**The panel has no HTTPS of its own.** On your own machine that's fine. On a\nserver reachable from the internet, run `sudo levix domain bot.example.com` —\nit puts a reverse proxy with a certificate in front, sets the proxy-hop count\nfor you, and stops the panel listening publicly on its raw port."
+      "text": "**Whoever scans the QR owns the bot.** That account is the owner and can run\nevery command, including admin commands in groups without being a group admin\n(the linked account still needs group admin where WhatsApp requires it, such as\nremoving members or posting in admins-only groups). You can add more owners and\nadmins from **Roles** in the panel.\n\n**The panel has no HTTPS of its own.** On your own machine that's fine. On a\nserver reachable from the internet, run `sudo levix domain bot.example.com` —\nit puts a reverse proxy with a certificate in front, sets the proxy-hop count\nfor you, and stops the panel listening publicly on its raw port."
     },
     {
       "id": "ANDROID.md#levix-for-android",

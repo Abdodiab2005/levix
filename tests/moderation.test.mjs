@@ -1031,7 +1031,17 @@ section("anti-forward exemptions and enforcement");
   settings.set("bot_language", "en");
   try {
     const cmdGroup = "120363000000962@g.us";
-    const cmdSock = makeSock();
+    const cmdSock = makeSock({
+      metadata: {
+        ...memberRoster(),
+        id: cmdGroup,
+        announce: false,
+        participants: [
+          ...memberRoster().participants,
+          { id: OTHER_LID, phoneNumber: OTHER_PN, admin: null },
+        ],
+      },
+    });
     cache(cmdGroup, cmdSock.meta);
     store.saveGroupSettings(cmdGroup, { antiforward: { enabled: true } });
     const pingMsg = (id, sender) => ({
@@ -2068,37 +2078,34 @@ section("kickGroupMember re-reads the roster; the caller's snapshot does not dec
     equal("the owner's kick removes the roster id", ownerNested.kicks[0]?.users[0], USER_LID);
     ok("the owner's kick has no failure line", !texts(ownerNested.sent).includes(failedLine));
 
+    // A0-1: the bot owner may run admin commands without being a group admin on every path.
     const ownerDirect = await runKick("120363-kick-owner-direct@g.us", memberRoster(), OTHER_PN, "direct");
-    equal("a non-admin owner is refused at the re-check on the direct path", ownerDirect.kicks.length, 0);
-    ok("the direct refusal keeps the failure line", texts(ownerDirect.sent).includes(failedLine));
+    equal("a non-admin owner kicks on the direct path (A0-1)", ownerDirect.kicks.length, 1);
+    ok("the owner direct kick has no failure line (A0-1)", !texts(ownerDirect.sent).includes(failedLine));
 
     const ownerRuleId = "120363-kick-owner-rule@g.us";
     const ownerRule = makeSock();
     cache(ownerRuleId, memberRoster());
     const base = { groupId: ownerRuleId, targetCandidates: [USER_PN], requesterCandidates: [OTHER_PN] };
     equal(
-      "kickGroupMember defaults to the direct rule",
-      (await kickGroupMember(ownerRule.sock, base)).error,
-      "requester-not-admin",
-    );
-    equal(
-      "an unknown rule is the direct rule",
-      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "owner" })).error,
-      "requester-not-admin",
-    );
-    equal(
-      "the direct rule refuses an owner who is not a group admin",
-      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "direct" })).error,
-      "requester-not-admin",
-    );
-    equal("no remove call for the refused owner", ownerRule.kicks.length, 0);
-    equal(
-      "the nested rule admits the owner roster",
-      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "nested" })).kicked,
+      "kickGroupMember admits an owner on the default direct rule (A0-1)",
+      (await kickGroupMember(ownerRule.sock, base)).kicked,
       true,
     );
+    equal(
+      "kickGroupMember admits an owner on the reaction rule (A0-1)",
+      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "reaction" })).kicked,
+      true,
+    );
+    equal(
+      "the direct rule admits an owner who is not a group admin (A0-1)",
+      (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "direct" })).kicked,
+      true,
+    );
+    equal("the nested rule admits the owner roster", (await kickGroupMember(ownerRule.sock, { ...base, requesterRule: "nested" })).kicked, true);
+    equal("owner kicks succeed on all four paths", ownerRule.kicks.length, 4);
 
-    // fromMe is an owner on the nested gate even with no identity to match.
+    // A0-1: fromMe is an owner on every path; WhatsApp admin is still checked on the bot.
     const fromMeSock = makeSock();
     cache("120363-kick-fromme@g.us", memberRoster());
     const fromMeBase = {
@@ -2108,9 +2115,9 @@ section("kickGroupMember re-reads the roster; the caller's snapshot does not dec
       requesterFromMe: true,
     };
     equal(
-      "the direct rule refuses fromMe with no group role",
-      (await kickGroupMember(fromMeSock.sock, { ...fromMeBase, requesterRule: "direct" })).error,
-      "requester-not-admin",
+      "the direct rule admits fromMe (A0-1)",
+      (await kickGroupMember(fromMeSock.sock, { ...fromMeBase, requesterRule: "direct" })).kicked,
+      true,
     );
     equal(
       "the nested rule admits fromMe",

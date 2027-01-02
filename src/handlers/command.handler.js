@@ -2,7 +2,6 @@ import { readdirSync } from "fs";
 import { createRequire } from "module";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { checkBotAdmin, checkCommandPermission, verifiedParticipant } from "../middleware/permissions.middleware.js";
 import { getCached, getRosterVersion, resolveGroupMetadata } from "../utils/groupMetadataCache.cjs";
 import { accountEpoch as readAccountEpoch } from "../utils/storage.esm.js";
 
@@ -21,6 +20,9 @@ const { createMessage, renderMessage, stampWatermark } = require("../messaging/m
 const { routeSend, planDelivery, canonicalJid } = require("../messaging/router.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
 const { withCommand } = require("../utils/commandContext.cjs");
+const { actorFromMessage } = require("../capabilities/actors.cjs");
+const { authorize } = require("../capabilities/authorize.cjs");
+const { Refused } = require("../capabilities/errors.cjs");
 
 // Commands collection (keyed by both names and aliases)
 const commands = new Map();
@@ -567,82 +569,95 @@ export async function handleCommand(sock, msg, body, accountEpoch) {
   });
 }
 
-function deny(status, reason) {
-  return { status, reason };
-}
-
-// A bot-level role cannot confer WhatsApp posting or moderation rights.
-// The reaction engine invokes this gate at preflight, before delivery and
-// on the fresh roster immediately preceding a removal or its receipt.
-function reactionGroupAllowed(sock, command, msg, metadata) {
-  if (
-    metadata?.id !== msg.key.remoteJid ||
-    !Array.isArray(metadata?.participants) ||
-    typeof metadata.announce !== "boolean"
-  )
-    return false;
-  const linked = [sock.user?.id, sock.user?.lid]
-    .filter(Boolean)
-    .map((id) => verifiedParticipant(metadata, id))
-    .filter(Boolean);
-  const bot = linked[0];
-  const reactor = msg.key.fromMe ? bot : verifiedParticipant(metadata, msg.key.participant);
-  if (!bot || !reactor || linked.some((row) => row !== bot)) return false;
-  const restricted = metadata.announce || metadata.isCommunityAnnounce;
-  const admin = (row) => row.admin === "admin" || row.admin === "superadmin";
-  if ((restricted || command.userAdminRequired) && !admin(reactor)) return false;
-  if ((restricted || command.botAdminRequired) && !admin(bot)) return false;
-  return true;
+function deny(status, reason, detail = null) {
+  return detail ? { status, reason, detail } : { status, reason };
 }
 
 /**
- * Sync command gates. Reaction delivery re-checks this after media preparation
- * using the roster `refresh` just loaded. Typed commands call it after their
- * own fresh roster read.
+ * Sync command gates backed by the single `capabilities/authorize.cjs` gate.
+ * Reaction delivery re-checks this after media preparation using the roster
+ * `refresh` just loaded. Typed commands call it after their own fresh roster read.
  */
 export function evaluateCommandGates(sock, invocation, authMetadata) {
-  const { command, msg, isGroup, accountEpoch } = invocation;
+  const { command, msg, accountEpoch } = invocation;
   const options = invocation.options || {};
-  if (command?.name && runtimeConfig.isDisabled(command.name)) return deny("disabled", "disabled");
+  const source =
+    options.source === "reaction" || msg?.reactionTriggered
+      ? "reaction"
+      : options.source || "text";
   if (!command || command.name === "group") {
+    if (command?.name && runtimeConfig.isDisabled(command.name))
+      return deny("disabled", "disabled");
     if (readAccountEpoch() !== accountEpoch) return deny("stale", "account");
     return { status: "ready" };
   }
-  const chatScope = (command.chat || "all").toLowerCase();
-  if (chatScope === "group" && !isGroup) return deny("denied", "scope");
-  if (chatScope === "private" && isGroup) return deny("denied", "scope");
   const permissionKey = command.__category === "group" ? `group:${command.name}` : command.name;
-  if (options.source === "reaction" || msg.reactionTriggered) {
-    if (permissionKey !== command.name && runtimeConfig.isDisabled(permissionKey))
-      return deny("disabled", "disabled");
-    if (isGroup && !reactionGroupAllowed(sock, command, msg, authMetadata))
-      return deny("denied", "groupPermission");
+  let actor;
+  try {
+    actor = actorFromMessage(msg, sock);
+  } catch {
+    return deny("denied", "actor");
   }
-  const permissionCheck = checkCommandPermission(permissionKey, msg, authMetadata, sock);
-  if (!permissionCheck.hasPermission) return deny("denied", "permission");
-  if (command.userAdminRequired && !permissionCheck.isSenderAdmin) return deny("denied", "admin");
-  if (command.botAdminRequired && !checkBotAdmin(authMetadata, sock))
-    return deny("denied", "botAdmin");
-  if (readAccountEpoch() !== accountEpoch) return deny("stale", "account");
+  const chat = msg.key.remoteJid;
+  try {
+    authorize(
+      {
+        permissionKey,
+        chat: command.chat || "all",
+        userAdminRequired: Boolean(command.userAdminRequired),
+        botAdminRequired: Boolean(command.botAdminRequired),
+      },
+      {
+        actor,
+        chat,
+        sourceChat: chat,
+        source,
+        sock,
+        accountEpoch,
+        signal: options.signal,
+        authMetadata,
+      },
+      // A typed command keeps running when group metadata is unavailable.
+      // A reaction acts on someone else's message, so it needs the full checks.
+      { effect: source === "reaction", rosterOptional: source !== "reaction" },
+    );
+  } catch (error) {
+    if (error instanceof Refused) {
+      return deny(error.status, error.reason, error.detail);
+    }
+    throw error;
+  }
   if (options.routeMode) {
     const plan = planForSend(
-      msg.key.remoteJid,
-      msg.key.remoteJid,
-      options.requester?.jid || options.senderJid || msg.key.participant || msg.key.remoteJid,
+      chat,
+      chat,
+      options.requester?.jid || options.senderJid || msg.key.participant || chat,
       command.name,
       null,
       options.routeMode,
     );
     if (!plan.allow) return deny("failed", "REACTION_DELIVERY_REFUSED");
   }
-  return { status: "ready", permissionCheck };
+  return { status: "ready" };
 }
 
-async function explainDenial(sock, msg, anchor, status, reason) {
+async function explainDenial(sock, msg, anchor, gate) {
+  const { status, reason, detail } = gate;
+  if (reason === "permission") {
+    if (detail?.message) {
+      await botSender.sendBotMessage(
+        sock,
+        msg.key.remoteJid,
+        { text: detail.message },
+        { replyTo: anchor || msg },
+      );
+    }
+    return;
+  }
   const key =
     status === "disabled"
       ? "bot.core.commandHandler.disabled"
-      : reason === "scope" && (msg.key.remoteJid || "").endsWith("@g.us")
+      : reason === "scope" && detail?.expected === "private"
         ? "bot.core.commandHandler.privateOnly"
         : reason === "scope"
           ? "bot.core.commandHandler.groupsOnly"
@@ -651,10 +666,13 @@ async function explainDenial(sock, msg, anchor, status, reason) {
             : reason === "botAdmin"
               ? "bot.core.commandHandler.botAdminRequired"
               : null;
-  if (!key && reason === "permission") return;
-  const text = key ? t(key) : null;
-  if (!text) return;
-  await botSender.sendBotMessage(sock, msg.key.remoteJid, { text }, { replyTo: anchor || msg });
+  if (!key) return;
+  await botSender.sendBotMessage(
+    sock,
+    msg.key.remoteJid,
+    { text: t(key) },
+    { replyTo: anchor || msg },
+  );
 }
 
 export async function executeCommandInvocation(sock, invocation) {
@@ -705,19 +723,7 @@ async function runInvocation(sock, invocation, flags) {
       return gate;
     }
     if (!silent) {
-      if (gate.reason === "permission") {
-        const permissionKey =
-          command.__category === "group" ? `group:${command.name}` : command.name;
-        const permissionCheck = checkCommandPermission(permissionKey, msg, authMetadata, sock);
-        await botSender.sendBotMessage(
-          sock,
-          msg.key.remoteJid,
-          { text: permissionCheck.reason },
-          { replyTo: anchor },
-        );
-      } else {
-        await explainDenial(sock, msg, anchor, gate.status, gate.reason);
-      }
+      await explainDenial(sock, msg, anchor, gate);
     }
     if (gate.reason === "REACTION_DELIVERY_REFUSED")
       return { status: "failed", reason: gate.reason };
