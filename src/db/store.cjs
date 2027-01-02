@@ -20,7 +20,11 @@ const logger = require("../utils/logger.cjs");
 const normalizeJid = require("../utils/normalizeJid.cjs");
 const { db, q, parseJson, sweepExpired, checkpoint, DB_PATH } = require("./db.cjs");
 const { emojiKey } = require("../automation/emoji.cjs");
-const { candidateLimit, MAX_IDENTITY_ALIASES, WINDOW_MINUTES } = require("../automation/limits.cjs");
+const {
+  candidateLimit,
+  MAX_IDENTITY_ALIASES,
+  WINDOW_MINUTES,
+} = require("../automation/limits.cjs");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_FORWARD_TTL_DAYS = 30;
@@ -152,7 +156,11 @@ function saveBotSetting(key, value) {
     `INSERT INTO bot_settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   ).run(key, JSON.stringify(value ?? null));
-  if (["reaction:enabled", "reaction:window", "command_permissions", "disabled_commands"].includes(key))
+  if (
+    ["reaction:enabled", "reaction:window", "command_permissions", "disabled_commands"].includes(
+      key,
+    )
+  )
     notifyReactionChange({ type: "policy", key });
 }
 
@@ -234,7 +242,10 @@ function getGroupSettings(groupId) {
 function saveGroupSettings(groupId, settings) {
   const previous = getGroupSettings(groupId).antiduplicate;
   const next = settings?.antiduplicate;
-  if (previous?.enabled && (!next?.enabled || previous.hours !== next.hours || previous.minLength !== next.minLength)) {
+  if (
+    previous?.enabled &&
+    (!next?.enabled || previous.hours !== next.hours || previous.minLength !== next.minLength)
+  ) {
     q("DELETE FROM duplicate_fingerprints WHERE group_id = ?").run(groupId);
   }
   q(
@@ -351,14 +362,17 @@ function reactionScopeSql(chats) {
 }
 function isReactionChatEnabled(chatJid) {
   return Boolean(
-    q(`SELECT 1 FROM reaction_rules WHERE enabled=1 AND ${reactionScopeSql([chatJid])} LIMIT 1`)
-      .get(chatJid, chatJid),
+    q(
+      `SELECT 1 FROM reaction_rules WHERE enabled=1 AND ${reactionScopeSql([chatJid])} LIMIT 1`,
+    ).get(chatJid, chatJid),
   );
 }
 function isReactionChatConfigured(chatJid) {
   return Boolean(
-    q(`SELECT 1 FROM reaction_rules WHERE ${reactionScopeSql([chatJid])} LIMIT 1`)
-      .get(chatJid, chatJid),
+    q(`SELECT 1 FROM reaction_rules WHERE ${reactionScopeSql([chatJid])} LIMIT 1`).get(
+      chatJid,
+      chatJid,
+    ),
   );
 }
 
@@ -452,8 +466,9 @@ function claimReactionEvent(
       .map((row) => row.state_key);
     const states = groups.length
       ? q(`SELECT slot_key AS stateKey, timestamp_ms, emoji FROM reaction_state
-          WHERE slot_key IN (${sqlIn(groups)}) ORDER BY timestamp_ms DESC, slot_key ASC`)
-          .all(...groups)
+          WHERE slot_key IN (${sqlIn(groups)}) ORDER BY timestamp_ms DESC, slot_key ASC`).all(
+          ...groups,
+        )
       : [];
     const [previous] = states;
     if (previous && timestampMs <= previous.timestamp_ms) return null;
@@ -521,7 +536,9 @@ function saveReactionRule(input) {
   const { validateDefinition } = require("../automation/rules.cjs");
   if (
     !input ||
-    Object.keys(input).some((key) => !["id", "chatJid", "scope", "chatJids", "priority", "definition"].includes(key))
+    Object.keys(input).some(
+      (key) => !["id", "chatJid", "scope", "chatJids", "priority", "definition"].includes(key),
+    )
   )
     throw new Error("REACTION_RULE_INVALID");
   const id = input.id || crypto.randomUUID();
@@ -1024,6 +1041,19 @@ function markModerationKicked(groupId, messageId, identity = null) {
 }
 
 // ===================================================================
+// --- Shared data limits ---
+// ===================================================================
+// Task and debt limits apply to commands and control-panel writes. Note limits
+// apply to control-panel writes only; !save stores what WhatsApp delivers.
+const MAX_TASKS = 50;
+const MAX_TASK_CHARS = 500;
+const MAX_DEBTS_PER_CHAT = 100;
+const MAX_DESCRIPTION_CHARS = 300;
+const MAX_CURRENCY_CHARS = 16;
+const MAX_NOTE_KEYWORD_CHARS = 64;
+const MAX_NOTE_TEXT_CHARS = 65536;
+
+// ===================================================================
 // --- Todos ---
 // ===================================================================
 
@@ -1080,6 +1110,21 @@ function deleteNote(groupId, keyword) {
     keyword,
   );
   return changes > 0;
+}
+
+function updateNote(groupId, oldKeyword, newKeyword, text) {
+  return withImmediateTransaction(() => {
+    const existing = getNote(groupId, oldKeyword);
+    if (existing === null) return { ok: false, reason: "NOT_FOUND" };
+    if (newKeyword !== oldKeyword && getNote(groupId, newKeyword) !== null) {
+      return { ok: false, reason: "CONFLICT" };
+    }
+    if (newKeyword !== oldKeyword) {
+      q("DELETE FROM notes WHERE group_id = ? AND keyword = ?").run(groupId, oldKeyword);
+    }
+    saveNote(groupId, newKeyword, text);
+    return { ok: true };
+  });
 }
 
 function getAllNotesFlat(limit = 100) {
@@ -1853,6 +1898,68 @@ function getDebt(id) {
 function deleteDebt(id) {
   const { changes } = q("DELETE FROM debts WHERE id = ?").run(id);
   return changes > 0;
+}
+
+function updateDebt(id, patch = {}) {
+  return withImmediateTransaction(() => {
+    const current = getDebt(id);
+    if (!current) return null;
+    const groupId = patch.groupId !== undefined ? patch.groupId : current.group_id;
+    const debtorId = patch.debtorId !== undefined ? patch.debtorId : current.debtor_id;
+    const creditorId = patch.creditorId !== undefined ? patch.creditorId : current.creditor_id;
+    const amount = patch.amount !== undefined ? patch.amount : current.amount;
+    const currency = patch.currency !== undefined ? patch.currency : current.currency;
+    const description = patch.description !== undefined ? patch.description : current.description;
+    const settled = patch.settled !== undefined ? Boolean(patch.settled) : current.settled;
+    let settledAt = current.settled_at ?? null;
+    if (patch.settled !== undefined) {
+      if (settled && !current.settled) settledAt = Date.now();
+      else if (!settled) settledAt = null;
+    }
+    q(
+      `UPDATE debts
+       SET group_id = ?, debtor_id = ?, creditor_id = ?, amount = ?, currency = ?, description = ?, settled = ?, settled_at = ?
+       WHERE id = ?`,
+    ).run(
+      groupId,
+      debtorId,
+      creditorId,
+      amount,
+      currency,
+      description,
+      bool(settled),
+      settledAt,
+      id,
+    );
+    return getDebt(id);
+  });
+}
+
+function getUnsettledDebtTotals() {
+  return q(
+    `SELECT currency, SUM(amount) AS total, COUNT(*) AS count
+     FROM debts
+     WHERE settled = 0
+     GROUP BY currency
+     ORDER BY total DESC, currency ASC`,
+  )
+    .all()
+    .map((row) => ({
+      currency: row.currency,
+      total: Number(row.total) || 0,
+      count: Number(row.count) || 0,
+    }));
+}
+
+function getRecentUnsettledDebts(limit = 3) {
+  return q(
+    `SELECT * FROM debts
+     WHERE settled = 0
+     ORDER BY created_at DESC, id DESC
+     LIMIT ?`,
+  )
+    .all(limit)
+    .map(debtRow);
 }
 
 function listDebts(groupId, { settled = false } = {}) {
@@ -2661,7 +2768,9 @@ function stickerShaCount(sha) {
 }
 
 function stickerOwnersBySha(sha) {
-  return q("SELECT owner FROM stickers WHERE sha256 = ? ORDER BY owner").all(sha).map((row) => row.owner);
+  return q("SELECT owner FROM stickers WHERE sha256 = ? ORDER BY owner")
+    .all(sha)
+    .map((row) => row.owner);
 }
 
 const STICKER_SORTS = {
@@ -3253,6 +3362,14 @@ module.exports = {
   commitModerationDecision,
   markModerationNotice,
   markModerationKicked,
+  // Shared data limits
+  MAX_TASKS,
+  MAX_TASK_CHARS,
+  MAX_DEBTS_PER_CHAT,
+  MAX_DESCRIPTION_CHARS,
+  MAX_CURRENCY_CHARS,
+  MAX_NOTE_KEYWORD_CHARS,
+  MAX_NOTE_TEXT_CHARS,
   // Todos
   getUserTodos,
   saveUserTodos,
@@ -3263,6 +3380,7 @@ module.exports = {
   getNote,
   getAllNotes,
   deleteNote,
+  updateNote,
   getAllNotesFlat,
   countNotes,
   // QR
@@ -3303,9 +3421,12 @@ module.exports = {
   // Debts
   addDebt,
   getDebt,
+  updateDebt,
   deleteDebt,
   listDebts,
   getRecentDebts,
+  getUnsettledDebtTotals,
+  getRecentUnsettledDebts,
   countDebts,
   // Schedules
   getSchedules,

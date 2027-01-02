@@ -2,6 +2,8 @@
 // Aliased on import: the command's own helpers below are named addDebt /
 // listDebts / deleteDebt too.
 const {
+  MAX_DEBTS_PER_CHAT,
+  MAX_DESCRIPTION_CHARS,
   addDebt: storeAddDebt,
   getDebt: storeGetDebt,
   deleteDebt: storeDeleteDebt,
@@ -17,8 +19,8 @@ module.exports = {
   chat: "private",
   // Any WhatsApp user could grow the SQLite debts table without bound and
   // echo it back (security audit X-9909c92cd3).
-  MAX_DEBTS_PER_CHAT: 100,
-  MAX_DESCRIPTION_CHARS: 300,
+  MAX_DEBTS_PER_CHAT,
+  MAX_DESCRIPTION_CHARS,
 
   async execute(sock, msg, args) {
     const remote = msg.key.remoteJid;

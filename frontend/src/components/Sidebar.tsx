@@ -20,8 +20,8 @@ import { type FC, useLayoutEffect, useRef } from "react";
 import { useI18n } from "../context/I18nContext";
 import { usePlusStatus } from "../hooks/usePlusStatus";
 import type { SessionStatus } from "../types";
-import { cn } from "../utils/cn";
 import { getBrand } from "../utils/brand";
+import { cn } from "../utils/cn";
 import { officialLinks, openOfficialLink } from "../utils/officialLinks";
 import { dailyPlaces, manageViews, placeFor } from "../utils/panelNavigation";
 import { accessFromStatus } from "../utils/plusAccess";
@@ -49,7 +49,11 @@ export type ViewTab =
   | "settings"
   | "logs"
   | "stickers"
-  | "pdf";
+  | "pdf"
+  | "todos"
+  | "debts"
+  | "notes"
+  | "warnings";
 
 const placeIcons = { overview: House, workspace: FolderOpen, automations: Workflow };
 const manageIcons = {

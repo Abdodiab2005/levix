@@ -36,6 +36,15 @@ export const upsertModerationFlag = store.upsertModerationFlag;
 export const clearModerationFlag = store.clearModerationFlag;
 export const listModerationFlags = store.listModerationFlags;
 
+// ===== Shared data limits =====
+export const MAX_TASKS = store.MAX_TASKS;
+export const MAX_TASK_CHARS = store.MAX_TASK_CHARS;
+export const MAX_DEBTS_PER_CHAT = store.MAX_DEBTS_PER_CHAT;
+export const MAX_DESCRIPTION_CHARS = store.MAX_DESCRIPTION_CHARS;
+export const MAX_CURRENCY_CHARS = store.MAX_CURRENCY_CHARS;
+export const MAX_NOTE_KEYWORD_CHARS = store.MAX_NOTE_KEYWORD_CHARS;
+export const MAX_NOTE_TEXT_CHARS = store.MAX_NOTE_TEXT_CHARS;
+
 // ===== Todos =====
 export const getUserTodos = store.getUserTodos;
 export const saveUserTodos = store.saveUserTodos;
@@ -45,6 +54,7 @@ export const saveNote = store.saveNote;
 export const getNote = store.getNote;
 export const getAllNotes = store.getAllNotes;
 export const deleteNote = store.deleteNote;
+export const updateNote = store.updateNote;
 export const getAllNotesFlat = store.getAllNotesFlat;
 
 // ===== WhatsApp auth =====
@@ -87,9 +97,12 @@ export const updateUserLastSeen = store.updateUserLastSeen;
 // ===== Debts =====
 export const addDebt = store.addDebt;
 export const getDebt = store.getDebt;
+export const updateDebt = store.updateDebt;
 export const deleteDebt = store.deleteDebt;
 export const listDebts = store.listDebts;
 export const getRecentDebts = store.getRecentDebts;
+export const getUnsettledDebtTotals = store.getUnsettledDebtTotals;
+export const getRecentUnsettledDebts = store.getRecentUnsettledDebts;
 export const countDebts = store.countDebts;
 
 // ===== Dashboard counters =====
