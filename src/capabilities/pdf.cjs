@@ -173,6 +173,13 @@ function parseImagesToPdf(params) {
   return { files: [...files], pageSize, imageFit, margin, limits };
 }
 
+function parseInspect(params) {
+  const limits = getLimits();
+  const file = params?.file;
+  assertPdfBuffer(file, limits);
+  return { file, limits };
+}
+
 // Bound retained input buffers as well as running workers. Do not copy a
 // pooled Buffer's entire backing store or detach a caller's selected files.
 let running = false;
@@ -310,6 +317,31 @@ async function handleImagesToPdf({ signal }, { files, pageSize, imageFit, margin
   return toPdfArtifact(result, "images.pdf", limits);
 }
 
+async function handleInspect({ signal }, { file, limits }) {
+  assertIdle();
+  const copy = new Uint8Array(file);
+  const info = await runPdfWorker({
+    signal,
+    limits,
+    data: { op: "inspect", file: copy },
+    transfer: [copy.buffer],
+  });
+  if (
+    !info ||
+    !Number.isSafeInteger(info.pageCount) ||
+    info.pageCount < 0 ||
+    info.pageCount > limits.maxPages ||
+    !Array.isArray(info.pages) ||
+    info.pages.length !== info.pageCount
+  ) {
+    throw failure("LIMIT_EXCEEDED");
+  }
+  return {
+    pageCount: info.pageCount,
+    pages: info.pages.map(({ width, height, rotation }) => ({ width, height, rotation })),
+  };
+}
+
 const CAPABILITIES = Object.freeze({
   merge: "pdf.merge",
   split: "pdf.split",
@@ -317,17 +349,19 @@ const CAPABILITIES = Object.freeze({
   rotate: "pdf.rotate",
   reorder: "pdf.reorder",
   imagesToPdf: "pdf.imagesToPdf",
+  inspect: "pdf.inspect",
 });
 
-for (const [id, parse, handler] of [
+for (const [id, parse, handler, resultType] of [
   [CAPABILITIES.merge, parseMerge, handleMerge],
   [CAPABILITIES.split, parseSplit, handleSplit],
   [CAPABILITIES.extract, parseExtract, handleExtract],
   [CAPABILITIES.rotate, parseRotate, handleRotate],
   [CAPABILITIES.reorder, parseReorder, handleReorder],
   [CAPABILITIES.imagesToPdf, parseImagesToPdf, handleImagesToPdf],
+  [CAPABILITIES.inspect, parseInspect, handleInspect, "data"],
 ]) {
-  register({ id, permissionKey: "pdf", schemaVersion: 1, parse, handler });
+  register({ id, permissionKey: "pdf", schemaVersion: 1, resultType, parse, handler });
 }
 
 function checkPdf(ctx, capabilityId = CAPABILITIES.merge) {
@@ -366,6 +400,10 @@ function imagesToPdf({ files, pageSize, imageFit, margin, ...ctx }) {
   });
 }
 
+function inspectPdf({ file, ...ctx }) {
+  return invoke({ ...ctx, capabilityId: CAPABILITIES.inspect, params: { file } });
+}
+
 function sendPdf(ctx) {
   return deliver({
     ...ctx,
@@ -385,5 +423,6 @@ module.exports = {
   rotatePdf,
   reorderPdf,
   imagesToPdf,
+  inspectPdf,
   sendPdf,
 };

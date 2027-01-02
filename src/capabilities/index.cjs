@@ -1,6 +1,6 @@
 // One way to run a capability and one way to send what it made.
 //
-//   invoke   checks, runs the handler, checks again, keeps the file
+//   invoke   checks, runs the handler, checks again, keeps the file or returns data
 //   deliver  checks the destination right before the send
 //
 // PDF merge is the first consumer (docs/plans/v6/A1-PLAN.md, step 4).
@@ -15,6 +15,7 @@ const { authorize, isGroupJid } = require("./authorize.cjs");
 const { Refused } = require("./errors.cjs");
 
 const APPROVAL_TTL_MS = 60_000;
+const RESULT_TYPES = new Set(["file", "data"]);
 
 const capabilities = new Map();
 const entitled = (name) => require("../extensions/entitlement/index.cjs").isActive(name);
@@ -30,14 +31,20 @@ const check = (definition, ctx, effect) => authorize(definition, ctx, { effect, 
  * @param {boolean} [definition.botAdminRequired]
  * @param {string} [definition.entitlement]
  * @param {string[]} [definition.effects]   - names the handler may pass to ctx.effect
+ * @param {"file"|"data"} [definition.resultType] - "file" (default) stores artifacts; "data" returns structured data
  * @param {(params: unknown) => object} definition.parse
- * @param {(ctx: object, input: object) => Promise<{bytes: Buffer, mime: string, name: string} | Array<{bytes: Buffer, mime: string, name: string}>>} definition.handler
+ * @param {(ctx: object, input: object) => Promise<unknown>} definition.handler
  */
 function register(definition) {
   if (definition.schemaVersion !== 1) throw new Error("unsupported schemaVersion");
   if (!definition.id || !definition.permissionKey) throw new Error("id and permissionKey needed");
+  const resultType = definition.resultType ?? "file";
+  if (!RESULT_TYPES.has(resultType)) throw new Error(`unsupported resultType ${resultType}`);
   if (capabilities.has(definition.id)) throw new Error(`duplicate capability ${definition.id}`);
-  capabilities.set(definition.id, Object.freeze({ chat: "all", effects: [], ...definition }));
+  capabilities.set(
+    definition.id,
+    Object.freeze({ chat: "all", effects: [], ...definition, resultType }),
+  );
 }
 
 async function refreshRoster(sock, chat) {
@@ -97,7 +104,7 @@ async function preflight(capabilityId, ctx) {
 /**
  * Run a capability for `actor`. Never throws.
  *
- * @returns {Promise<{status: "ok", artifact: string} | {status: "ok", artifacts: string[]} | {status: string, reason: string}>}
+ * @returns {Promise<{status: "ok", artifact: string} | {status: "ok", artifacts: string[]} | {status: "ok", data: unknown} | {status: string, reason: string}>}
  */
 async function invoke({ capabilityId, params, source, actor, chat, sock, accountEpoch, signal }) {
   let result;
@@ -120,7 +127,9 @@ async function invoke({ capabilityId, params, source, actor, chat, sock, account
     const output = await definition.handler(ctx, definition.parse(params));
     // The account, the role or the switch may have changed while the job ran.
     check(definition, base, false);
-    if (Array.isArray(output)) {
+    if (definition.resultType === "data") {
+      result = { status: "ok", data: output };
+    } else if (Array.isArray(output)) {
       const stored = artifacts.putArtifacts(
         output.map((item) => ({ ...item, capabilityId, actor, chat, accountEpoch })),
       );

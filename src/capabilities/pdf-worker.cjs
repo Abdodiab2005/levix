@@ -131,6 +131,24 @@ async function run() {
     return { result: bytes, transfer: [bytes.buffer] };
   }
 
+  if (op === "inspect") {
+    const info = await inspectReadable(workerData.file, limits);
+    if (
+      !Number.isSafeInteger(info.pageCount) ||
+      info.pageCount < 0 ||
+      info.pageCount > limits.maxPages ||
+      info.pages.length > limits.maxPages
+    ) {
+      throw codeError("LIMIT_EXCEEDED");
+    }
+    const pages = info.pages.map(({ width, height, rotation }) => ({
+      width,
+      height,
+      rotation,
+    }));
+    return { result: { pageCount: info.pageCount, pages }, transfer: [] };
+  }
+
   throw codeError("INVALID_INPUT");
 }
 
