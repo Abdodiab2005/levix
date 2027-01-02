@@ -10,10 +10,9 @@ import {
   Paperclip,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   RotateCcw,
-  Radio,
-  Search,
   Trash2,
   User,
   Users,
@@ -48,6 +47,7 @@ import {
   PageHeader,
   Pagination,
   RadioGroup,
+  SearchList,
   SegmentedControl,
   Select,
   SortMenu,
@@ -55,7 +55,6 @@ import {
   StatusPill,
   StatusText,
   Textarea,
-  Toolbar,
   UserText,
   usePagination,
 } from "../components/ui";
@@ -75,16 +74,16 @@ import {
   pickHostFile,
   uploadHostForm,
 } from "../utils/hostBridge";
-import { consumeScheduleShareDraft } from "../utils/shareHandoff";
 import {
   formatInstantInZone,
   labelRecipients,
+  type RecipientLike,
+  type RecipientParts,
   recipientMatches,
   recipientParts,
   timezoneLongName,
-  type RecipientLike,
-  type RecipientParts,
 } from "../utils/recipientLabel";
+import { consumeScheduleShareDraft } from "../utils/shareHandoff";
 import {
   EMPTY_MEDIA_TOOLS,
   MediaTools,
@@ -939,8 +938,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             {t("timezoneLabel")}:{" "}
             <CodeText className="rounded border border-line bg-bg-soft px-1.5 py-0.5 font-semibold text-brand-cyan">
               {timezone}
-            </CodeText>{" "}
-            · {t("headerSubtitle")}
+            </CodeText>
           </>
         }
         actions={
@@ -963,214 +961,225 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         }
       />
 
-      {!loading && !error && schedules.length > 0 && (
-        <Toolbar data-tour="schedules-list">
-          <Input
-            type="search"
-            name="schedule-search"
-            autoComplete="off"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchSchedules")}
-            aria-label={t("searchSchedules")}
-            className="min-w-48 flex-1"
-          />
-          <SortMenu
-            label={t("sort")}
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: "newest", label: t("sortNewest") },
-              { value: "oldest", label: t("sortOldest") },
-              { value: "target", label: t("thTarget") },
-              { value: "status", label: t("thDelivery") },
-            ]}
-          />
-          <FilterButton
-            label={t("filter")}
-            resetLabel={t("reset")}
-            activeCount={activeFilters}
-            onReset={() => setFilters(EMPTY_SCHEDULE_FILTERS)}
-          >
-            <RadioGroup
-              label={t("thType")}
-              name="schedule-type-filter"
-              value={filters.type}
-              onChange={(type) => setFilters((prev) => ({ ...prev, type }))}
+      <SearchList
+        query={query}
+        onQueryChange={setQuery}
+        searchName="schedule-search"
+        searchPlaceholder={t("searchSchedules")}
+        tour="schedules-list"
+        surface="plain"
+        controls={
+          <>
+            <SortMenu
+              label={t("sort")}
+              value={sort}
+              onChange={setSort}
               options={[
-                { value: "any", label: t("statusAny") },
-                { value: "recurring", label: t("typeRecurring") },
-                { value: "once", label: t("typeOnce") },
+                { value: "newest", label: t("sortNewest") },
+                { value: "oldest", label: t("sortOldest") },
+                { value: "target", label: t("thTarget") },
+                { value: "status", label: t("thDelivery") },
               ]}
             />
-            <RadioGroup
-              label={t("thDelivery")}
-              name="schedule-delivery-filter"
-              value={filters.delivery}
-              onChange={(delivery) => setFilters((prev) => ({ ...prev, delivery }))}
-              options={[
-                { value: "any", label: t("statusAny") },
-                { value: "active", label: t("deliveryActive") },
-                { value: "failed", label: t("deliveryFailed") },
-              ]}
-            />
-            <RadioGroup
-              label={t("thMedia")}
-              name="schedule-media-filter"
-              value={filters.media}
-              onChange={(media) => setFilters((prev) => ({ ...prev, media }))}
-              options={[
-                { value: "any", label: t("statusAny") },
-                { value: "with", label: t("mediaWith") },
-                { value: "without", label: t("mediaWithout") },
-              ]}
-            />
-          </FilterButton>
-        </Toolbar>
-      )}
-
-      {loading && <CardGridSkeleton leading />}
-
-      {!loading && error && (
-        <EmptyState
-          kind="error"
-          description={error}
-          action={
-            <Button
-              variant="secondary"
-              icon={<RotateCcw size={16} />}
-              onClick={() => setReloadToken((value) => value + 1)}
+            <FilterButton
+              label={t("filter")}
+              resetLabel={t("reset")}
+              activeCount={activeFilters}
+              onReset={() => setFilters(EMPTY_SCHEDULE_FILTERS)}
             >
-              {t("retryLoad")}
-            </Button>
-          }
-        />
-      )}
+              <RadioGroup
+                label={t("thType")}
+                name="schedule-type-filter"
+                value={filters.type}
+                onChange={(type) => setFilters((prev) => ({ ...prev, type }))}
+                options={[
+                  { value: "any", label: t("statusAny") },
+                  { value: "recurring", label: t("typeRecurring") },
+                  { value: "once", label: t("typeOnce") },
+                ]}
+              />
+              <RadioGroup
+                label={t("thDelivery")}
+                name="schedule-delivery-filter"
+                value={filters.delivery}
+                onChange={(delivery) => setFilters((prev) => ({ ...prev, delivery }))}
+                options={[
+                  { value: "any", label: t("statusAny") },
+                  { value: "active", label: t("deliveryActive") },
+                  { value: "failed", label: t("deliveryFailed") },
+                ]}
+              />
+              <RadioGroup
+                label={t("thMedia")}
+                name="schedule-media-filter"
+                value={filters.media}
+                onChange={(media) => setFilters((prev) => ({ ...prev, media }))}
+                options={[
+                  { value: "any", label: t("statusAny") },
+                  { value: "with", label: t("mediaWith") },
+                  { value: "without", label: t("mediaWithout") },
+                ]}
+              />
+            </FilterButton>
+          </>
+        }
+        footer={
+          !loading && !error && visible.length > 0 ? (
+            <Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} />
+          ) : undefined
+        }
+      >
+        {loading && <CardGridSkeleton leading />}
 
-      {!loading && !error && schedules.length === 0 && (
-        <EmptyState
-          kind="empty"
-          visual="schedule"
-          text={t("noSchedules")}
-          action={
-            <Button
-              variant="primary"
-              icon={<Plus size={16} />}
-              onClick={handleOpenAddModal}
-              disabled={!isConnected || isLimitReached}
-            >
-              {t("scheduleNewMsg")}
-            </Button>
-          }
-        />
-      )}
+        {!loading && error && (
+          <EmptyState
+            kind="error"
+            className="flex-1"
+            description={error}
+            action={
+              <Button
+                variant="secondary"
+                icon={<RotateCcw size={16} />}
+                onClick={() => setReloadToken((value) => value + 1)}
+              >
+                {t("retryLoad")}
+              </Button>
+            }
+          />
+        )}
 
-      {!loading && !error && schedules.length > 0 && visible.length === 0 && (
-        <EmptyState
-          kind="no-results"
-          action={
-            <Button variant="secondary" onClick={clearFilters}>
-              {t("clearFilters")}
-            </Button>
-          }
-        />
-      )}
+        {!loading && !error && schedules.length === 0 && (
+          <EmptyState
+            kind="empty"
+            className="flex-1"
+            visual="schedule"
+            text={t("noSchedules")}
+            action={
+              <Button
+                variant="primary"
+                icon={<Plus size={16} />}
+                onClick={handleOpenAddModal}
+                disabled={!isConnected || isLimitReached}
+              >
+                {t("scheduleNewMsg")}
+              </Button>
+            }
+          />
+        )}
 
-      {!loading && !error && visible.length > 0 && (
-        <>
-          <div className="grid grid-cols-1 gap-3 md:hidden">
-            {pageItems.map(({ schedule: s, parts }) => (
-              <Card key={s.id} className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <RecipientKindIcon kind={parts.kind} size="md" />
-                    <div className="min-w-0">
-                      <TargetBlock parts={parts} showIcon={false} titleClass="text-sm font-bold" />
-                      <p className="mt-0.5 truncate text-xs text-muted" dir="auto">
-                        {scheduleWhen(s, language) || t("schedulesCustomWhen")}
-                      </p>
+        {!loading && !error && schedules.length > 0 && visible.length === 0 && (
+          <EmptyState
+            kind="no-results"
+            className="flex-1"
+            action={
+              <Button variant="secondary" onClick={clearFilters}>
+                {t("clearFilters")}
+              </Button>
+            }
+          />
+        )}
+
+        {!loading && !error && visible.length > 0 && (
+          <>
+            <div className="grid grid-cols-1 gap-3 md:hidden">
+              {pageItems.map(({ schedule: s, parts }) => (
+                <Card key={s.id} className="flex flex-col gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <RecipientKindIcon kind={parts.kind} size="md" />
+                      <div className="min-w-0">
+                        <TargetBlock
+                          parts={parts}
+                          showIcon={false}
+                          titleClass="text-sm font-bold"
+                        />
+                        <p className="mt-0.5 truncate text-xs text-muted" dir="auto">
+                          {scheduleWhen(s, language) || t("schedulesCustomWhen")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {renderRowActions(s, true)}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {renderRowActions(s, true)}
-                  </div>
-                </div>
 
-                <UserText lines={2} className="text-sm text-text-main">
-                  {scheduleMessagePreview(s)}
-                </UserText>
+                  <UserText lines={2} className="text-sm text-text-main">
+                    {scheduleMessagePreview(s)}
+                  </UserText>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {s.media && (
-                    <Badge tone="info">
-                      <Paperclip size={12} />
-                      {mediaKindLabel(t, s.media.kind)}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {s.media && (
+                      <Badge tone="info">
+                        <Paperclip size={12} />
+                        {mediaKindLabel(t, s.media.kind)}
+                      </Badge>
+                    )}
+                    <Badge tone={s.type === "recurring" ? "info" : "neutral"}>
+                      {s.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
                     </Badge>
-                  )}
-                  <Badge tone={s.type === "recurring" ? "info" : "neutral"}>
-                    {s.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
-                  </Badge>
-                  {deliveryStatus(s)}
-                </div>
-              </Card>
-            ))}
-          </div>
-
-          <Card padded={false} className="hidden overflow-hidden md:block">
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed border-collapse text-start text-sm">
-                <thead>
-                  <tr className="bg-panel-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
-                    <th className="w-[22%] px-4 py-4 text-start">{t("thTarget")}</th>
-                    <th className="w-[30%] px-4 py-4 text-start">{t("thMessage")}</th>
-                    <th className="w-[16%] px-4 py-4 text-start">{t("thSchedule")}</th>
-                    <th className="w-[9%] px-4 py-4 text-start">{t("thType")}</th>
-                    <th className="w-[13%] px-4 py-4 text-start">{t("thDelivery")}</th>
-                    <th className="w-[10%] px-4 py-4 text-center">{t("thActions")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/40">
-                  {pageItems.map(({ schedule: s, parts }) => (
-                    <tr
-                      key={s.id}
-                      onClick={() => setDetailSchedule(s)}
-                      className="cursor-pointer transition-colors hover:bg-panel-hover/50"
-                    >
-                      <td className="px-4 py-4 text-xs text-text-main">
-                        <TargetBlock parts={parts} titleClass="text-xs font-semibold sm:text-sm" />
-                      </td>
-                      <td className="px-4 py-4 text-xs text-text-main sm:text-sm">
-                        <UserText lines={2}>{scheduleMessagePreview(s)}</UserText>
-                      </td>
-                      <td className="px-4 py-4 text-xs text-muted">
-                        <span dir="auto">
-                          {scheduleWhen(s, language) || t("schedulesCustomWhen")}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4">
-                        <Badge tone={s.type === "recurring" ? "info" : "neutral"}>
-                          {s.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-4">{deliveryStatus(s)}</td>
-                      <td className="px-4 py-4 text-center">
-                        <div
-                          className="flex items-center justify-center gap-1"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {renderRowActions(s, false)}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    {deliveryStatus(s)}
+                  </div>
+                </Card>
+              ))}
             </div>
-          </Card>
 
-          <Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} />
-        </>
-      )}
+            <Card padded={false} className="hidden overflow-hidden md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-start text-sm">
+                  <thead>
+                    <tr className="bg-panel-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
+                      <th className="w-[22%] px-4 py-4 text-start">{t("thTarget")}</th>
+                      <th className="w-[30%] px-4 py-4 text-start">{t("thMessage")}</th>
+                      <th className="w-[16%] px-4 py-4 text-start">{t("thSchedule")}</th>
+                      <th className="w-[9%] px-4 py-4 text-start">{t("thType")}</th>
+                      <th className="w-[13%] px-4 py-4 text-start">{t("thDelivery")}</th>
+                      <th className="w-[10%] px-4 py-4 text-center">{t("thActions")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/40">
+                    {pageItems.map(({ schedule: s, parts }) => (
+                      <tr
+                        key={s.id}
+                        onClick={() => setDetailSchedule(s)}
+                        className="cursor-pointer transition-colors hover:bg-panel-hover/50"
+                      >
+                        <td className="px-4 py-4 text-xs text-text-main">
+                          <TargetBlock
+                            parts={parts}
+                            titleClass="text-xs font-semibold sm:text-sm"
+                          />
+                        </td>
+                        <td className="px-4 py-4 text-xs text-text-main sm:text-sm">
+                          <UserText lines={2}>{scheduleMessagePreview(s)}</UserText>
+                        </td>
+                        <td className="px-4 py-4 text-xs text-muted">
+                          <span dir="auto">
+                            {scheduleWhen(s, language) || t("schedulesCustomWhen")}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4">
+                          <Badge tone={s.type === "recurring" ? "info" : "neutral"}>
+                            {s.type === "recurring" ? t("typeRecurring") : t("typeOnce")}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-4">{deliveryStatus(s)}</td>
+                        <td className="px-4 py-4 text-center">
+                          <div
+                            className="flex items-center justify-center gap-1"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {renderRowActions(s, false)}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </>
+        )}
+      </SearchList>
 
       <Dialog
         isOpen={showAddModal}
@@ -1252,23 +1261,14 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                   }
                 />
               ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="relative min-w-0 flex-1">
-                      <Search
-                        size={16}
-                        className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted"
-                      />
-                      <Input
-                        type="search"
-                        value={searchRecipient}
-                        onChange={(e) => setSearchRecipient(e.target.value)}
-                        placeholder={t("searchRecipients")}
-                        aria-label={t("searchRecipients")}
-                        className="ps-9"
-                      />
-                    </div>
-                    {hasPhoneBookPicker() && (
+                <SearchList
+                  query={searchRecipient}
+                  onQueryChange={setSearchRecipient}
+                  searchPlaceholder={t("searchRecipients")}
+                  surface="scroll"
+                  resultsClassName="h-72 px-2"
+                  controls={
+                    hasPhoneBookPicker() ? (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1279,44 +1279,47 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                       >
                         <span className="sr-only sm:not-sr-only">{t("pickPhoneContact")}</span>
                       </Button>
-                    )}
-                  </div>
-
-                  {!loadingRecipients && (
-                    <p className="text-xs text-muted" aria-live="polite">
-                      {fill(t("recipientResultCount"), { count: filteredRecipients.length })}
-                    </p>
+                    ) : undefined
+                  }
+                  meta={
+                    <span aria-live="polite">
+                      {!loadingRecipients
+                        ? fill(t("recipientResultCount"), { count: filteredRecipients.length })
+                        : ""}
+                    </span>
+                  }
+                >
+                  {loadingRecipients ? (
+                    <div className="m-auto flex justify-center p-4">
+                      <Spinner label={t("loading")} />
+                    </div>
+                  ) : filteredRecipients.length === 0 ? (
+                    <EmptyState
+                      className="flex-1 bg-transparent px-4 py-4"
+                      text={t("noRecipientsFound")}
+                    />
+                  ) : (
+                    filteredRecipients.map((rec, index) => {
+                      const row = filteredParts[index];
+                      return (
+                        <ListRow
+                          key={rec.id}
+                          variant="default"
+                          selected={false}
+                          onClick={() => setSelectedRecipient(rec)}
+                          leading={<RecipientKindIcon kind={row.kind} />}
+                          title={
+                            <UserText lines={1} dir={row.title.startsWith("+") ? "ltr" : "auto"}>
+                              {row.title}
+                            </UserText>
+                          }
+                          titleLines={1}
+                          meta={row.subtitle ? <BidiText text={row.subtitle} /> : undefined}
+                        />
+                      );
+                    })
                   )}
-                  <div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-panel-raised px-2">
-                    {loadingRecipients ? (
-                      <div className="flex justify-center p-4">
-                        <Spinner label={t("loading")} />
-                      </div>
-                    ) : filteredRecipients.length === 0 ? (
-                      <EmptyState className="px-4 py-4" text={t("noRecipientsFound")} />
-                    ) : (
-                      filteredRecipients.map((rec, index) => {
-                        const row = filteredParts[index];
-                        return (
-                          <ListRow
-                            key={rec.id}
-                            variant="default"
-                            selected={false}
-                            onClick={() => setSelectedRecipient(rec)}
-                            leading={<RecipientKindIcon kind={row.kind} />}
-                            title={
-                              <UserText lines={1} dir={row.title.startsWith("+") ? "ltr" : "auto"}>
-                                {row.title}
-                              </UserText>
-                            }
-                            titleLines={1}
-                            meta={row.subtitle ? <BidiText text={row.subtitle} /> : undefined}
-                          />
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
+                </SearchList>
               )}
             </div>
           )}

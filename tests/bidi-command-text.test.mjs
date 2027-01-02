@@ -49,11 +49,19 @@ for (const rel of [
   ok(`${rel} has no bare code element`, !text.includes("<code"));
 }
 
-section("the prefix editor keeps the prefix left to right");
+section("the prefix display and editor keep the prefix left to right");
 {
-  const text = source("frontend/src/views/CommandsView.tsx");
-  ok("the prefix input is technical", /<Input\s+id="command-prefix"\s+technical/.test(text));
-  ok("CommandsView has no bare code element", !text.includes("<code"));
+  const commandsText = source("frontend/src/views/CommandsView.tsx");
+  ok(
+    "CommandsView renders the active prefix with CodeText",
+    commandsText.includes("<CodeText>{prefix}</CodeText>"),
+  );
+  ok("CommandsView has no bare code element", !commandsText.includes("<code"));
+  const settingsText = source("frontend/src/views/SettingsView.tsx");
+  ok(
+    "SettingsView prefix input is technical",
+    /id="command-prefix"\s+technical/.test(settingsText),
+  );
 }
 
 section("RTL catalog strings isolate embedded commands");

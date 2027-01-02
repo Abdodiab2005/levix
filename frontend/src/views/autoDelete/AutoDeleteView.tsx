@@ -1,4 +1,3 @@
-import { userErrorMessage } from "../../utils/userError";
 import { Eye, MessageSquareX, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,17 +12,16 @@ import {
   ConfirmDialog,
   EmptyState,
   FilterButton,
-  Input,
   MenuItem,
   OverflowMenu,
   PageHeader,
   Pagination,
   RadioGroup,
   RelativeTime,
+  SearchList,
   SortMenu,
   Tabs,
   Toggle,
-  Toolbar,
   UserText,
   usePagination,
 } from "../../components/ui";
@@ -41,6 +39,7 @@ import {
   sortRules,
 } from "../../utils/autoDelete";
 import { fill } from "../../utils/fill";
+import { userErrorMessage } from "../../utils/userError";
 import { useBackgroundRefresh, useRecipientNames } from "./automationHooks";
 import { CopiesPanel } from "./CopiesPanel";
 import { RuleEditor } from "./RuleEditor";
@@ -264,19 +263,14 @@ export const AutoDeleteView: React.FC = () => {
       />
 
       {tab === "rules" && (
-        <div className="flex flex-col gap-3">
-          {!loading && !error && rules.length > 0 && (
-            <Toolbar>
-              <Input
-                type="search"
-                name="q"
-                autoComplete="off"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("searchRules")}
-                aria-label={t("searchRules")}
-                className="min-w-48 flex-1"
-              />
+        <SearchList
+          query={query}
+          onQueryChange={setQuery}
+          searchName="q"
+          searchPlaceholder={t("searchRules")}
+          surface="plain"
+          controls={
+            <>
               <SortMenu
                 label={t("sort")}
                 value={sort}
@@ -329,14 +323,20 @@ export const AutoDeleteView: React.FC = () => {
                   ]}
                 />
               </FilterButton>
-            </Toolbar>
-          )}
-
+            </>
+          }
+          footer={
+            !loading && !error && visible.length > 0 ? (
+              <Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} />
+            ) : undefined
+          }
+        >
           {loading && <CardGridSkeleton />}
 
           {!loading && error && rules.length === 0 && (
             <EmptyState
               kind="error"
+              className="flex-1"
               description={error}
               action={
                 <Button
@@ -353,6 +353,7 @@ export const AutoDeleteView: React.FC = () => {
           {!loading && !error && rules.length === 0 && (
             <EmptyState
               kind="empty"
+              className="flex-1"
               visual="autodelete"
               title={t("noRulesTitle")}
               description={t("noRulesBody")}
@@ -367,6 +368,7 @@ export const AutoDeleteView: React.FC = () => {
           {!loading && !error && rules.length > 0 && visible.length === 0 && (
             <EmptyState
               kind="no-results"
+              className="flex-1"
               action={
                 <Button variant="secondary" onClick={clearFilters}>
                   {t("clearFilters")}
@@ -376,95 +378,92 @@ export const AutoDeleteView: React.FC = () => {
           )}
 
           {!loading && !error && visible.length > 0 && (
-            <>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {pageItems.map((rule) => {
-                  const label = ruleLabel(rule);
-                  const extra = Math.max(0, rule.keywords.length - PREVIEW);
-                  return (
-                    <Card key={rule.id} className="flex flex-col gap-3">
-                      <div className="flex items-start gap-2">
-                        <h3 className="min-w-0 flex-1 text-sm font-bold">
-                          <UserText lines={1}>{label || "—"}</UserText>
-                        </h3>
-                        <Toggle
-                          checked={rule.enabled}
-                          aria-label={t("ruleEnabled")}
-                          onChange={(enabled) => void toggleRule(rule, enabled)}
-                        />
-                        <OverflowMenu label={t("more")}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {pageItems.map((rule) => {
+                const label = ruleLabel(rule);
+                const extra = Math.max(0, rule.keywords.length - PREVIEW);
+                return (
+                  <Card key={rule.id} className="flex flex-col gap-3">
+                    <div className="flex items-start gap-2">
+                      <h3 className="min-w-0 flex-1 text-sm font-bold">
+                        <UserText lines={1}>{label || "—"}</UserText>
+                      </h3>
+                      <Toggle
+                        checked={rule.enabled}
+                        aria-label={t("ruleEnabled")}
+                        onChange={(enabled) => void toggleRule(rule, enabled)}
+                      />
+                      <OverflowMenu label={t("more")}>
+                        <MenuItem
+                          icon={<Pencil size={16} />}
+                          onSelect={() => {
+                            setEditing(rule);
+                            setEditorOpen(true);
+                          }}
+                        >
+                          {t("edit")}
+                        </MenuItem>
+                        <MenuItem
+                          icon={<RotateCcw size={16} />}
+                          onSelect={() => void resetCounter(rule)}
+                        >
+                          {t("resetCounter")}
+                        </MenuItem>
+                        {rule.keepCopy && (
                           <MenuItem
-                            icon={<Pencil size={16} />}
+                            icon={<Eye size={16} />}
                             onSelect={() => {
-                              setEditing(rule);
-                              setEditorOpen(true);
+                              setCopyRuleId(String(rule.id));
+                              setTab("copies");
                             }}
                           >
-                            {t("edit")}
+                            {t("viewCopies")}
                           </MenuItem>
-                          <MenuItem
-                            icon={<RotateCcw size={16} />}
-                            onSelect={() => void resetCounter(rule)}
-                          >
-                            {t("resetCounter")}
-                          </MenuItem>
-                          {rule.keepCopy && (
-                            <MenuItem
-                              icon={<Eye size={16} />}
-                              onSelect={() => {
-                                setCopyRuleId(String(rule.id));
-                                setTab("copies");
-                              }}
-                            >
-                              {t("viewCopies")}
-                            </MenuItem>
-                          )}
-                          <MenuItem
-                            danger
-                            icon={<Trash2 size={16} />}
-                            onSelect={() => setPendingDelete(rule)}
-                          >
-                            {t("delete")}
-                          </MenuItem>
-                        </OverflowMenu>
-                      </div>
+                        )}
+                        <MenuItem
+                          danger
+                          icon={<Trash2 size={16} />}
+                          onSelect={() => setPendingDelete(rule)}
+                        >
+                          {t("delete")}
+                        </MenuItem>
+                      </OverflowMenu>
+                    </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        {rule.keywords.slice(0, PREVIEW).map((word) => (
-                          <Chip key={word}>{word}</Chip>
-                        ))}
-                        {extra > 0 && <Badge>{fill(t("moreKeywords"), { n: extra })}</Badge>}
-                      </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {rule.keywords.slice(0, PREVIEW).map((word) => (
+                        <Chip key={word}>{word}</Chip>
+                      ))}
+                      {extra > 0 && <Badge>{fill(t("moreKeywords"), { n: extra })}</Badge>}
+                    </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge>{t(MATCH_LABEL[rule.match])}</Badge>
-                        <Badge>{scopeLabel(rule)}</Badge>
-                        <Badge>{sendersLabel(rule)}</Badge>
-                      </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge>{t(MATCH_LABEL[rule.match])}</Badge>
+                      <Badge>{scopeLabel(rule)}</Badge>
+                      <Badge>{sendersLabel(rule)}</Badge>
+                    </div>
 
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                        <span className="text-2xl font-bold tabular-nums text-text-main">
-                          {countFormat.format(rule.deletedCount)}
-                        </span>
-                        <span className="text-xs text-muted">{t("deletedLabel")}</span>
-                        <span className="ms-auto text-xs text-muted">
-                          {rule.lastDeletedAt ? (
-                            <>
-                              {t("lastDeleted")} <RelativeTime value={rule.lastDeletedAt} />
-                            </>
-                          ) : (
-                            t("neverDeleted")
-                          )}
-                        </span>
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-              <Pagination page={page} pageCount={pageCount} total={total} onPageChange={setPage} />
-            </>
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="text-2xl font-bold tabular-nums text-text-main">
+                        {countFormat.format(rule.deletedCount)}
+                      </span>
+                      <span className="text-xs text-muted">{t("deletedLabel")}</span>
+                      <span className="ms-auto text-xs text-muted">
+                        {rule.lastDeletedAt ? (
+                          <>
+                            {t("lastDeleted")} <RelativeTime value={rule.lastDeletedAt} />
+                          </>
+                        ) : (
+                          t("neverDeleted")
+                        )}
+                      </span>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
           )}
-        </div>
+        </SearchList>
       )}
 
       {tab === "copies" && (

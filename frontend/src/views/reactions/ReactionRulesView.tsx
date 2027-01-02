@@ -36,29 +36,28 @@ import { useI18n } from "../../context/I18nContext";
 import type { ReactionCommandSpec, ReactionOverview, ReactionRule } from "../../types";
 import { fill } from "../../utils/fill";
 import {
-  DEFAULT_REACTION_COMMANDS,
-  EMPTY_REACTION_FILTERS,
   activeFilterCount,
   createAutomationWriter,
+  DEFAULT_REACTION_COMMANDS,
   displayRuleMeta,
+  EMPTY_REACTION_FILTERS,
   formatCommandToken,
   isRawJid,
+  type ReactionFilters,
+  type ReactionSort,
   reactionApiCode,
   reactionOutcomeKey,
-  readLimits,
   ruleChatLabel,
   ruleMatchesFilters,
   shouldShowAutomationOffCallout,
   sortReactionRules,
   statusTone,
-  type ReactionFilters,
-  type ReactionSort,
 } from "../../utils/reactionRules";
 import { useBackgroundRefresh, useRecipientNames } from "../autoDelete/automationHooks";
 import {
   fallbackChatLabel,
-  reactionErrorMessage,
   type ReactionTFn,
+  reactionErrorMessage,
   senderModeLabel,
 } from "./helpers";
 import { ReactionRuleEditor } from "./ReactionRuleEditor";
@@ -186,7 +185,6 @@ export const ReactionRulesView: React.FC = () => {
   const [connected, setConnected] = useState(true);
   const [ownerLinked, setOwnerLinked] = useState(false);
   const [latest, setLatest] = useState<ReactionOverview["latest"]>(null);
-  const [limitsText, setLimitsText] = useState("");
   const { names, remember: rememberRecipient } = useRecipientNames({
     acceptName: (name) => !isRawJid(name),
     onError: (err) => toast(reactionErrorMessage(t, err, "reactionRecipientsFailed"), "error"),
@@ -233,17 +231,6 @@ export const ReactionRulesView: React.FC = () => {
       setConnected(Boolean(res.connection?.connected));
       setOwnerLinked(Boolean(res.owner?.linked));
       setLatest(res.latest ?? null);
-      const limits = readLimits(res.limits);
-      setLimitsText(
-        fill(t("reactionLimits"), {
-          perReactor: limits.perReactor,
-          perChat: limits.perChat,
-          perRule: limits.perRule,
-          windowSeconds: Math.max(1, Math.round(limits.windowMs / 1000)),
-          globalJobs: limits.globalJobs,
-          candidateLimit: limits.candidateLimit,
-        }),
-      );
       const next = res.rules ?? [];
       setRules((prev) =>
         next.map((rule) => {
@@ -510,27 +497,27 @@ export const ReactionRulesView: React.FC = () => {
             aria-busy={automationBusy}
             onChange={(enabled) => void toggleAutomation(enabled, automation)}
             label={t("reactionAutomation")}
-            description={t("reactionAutomationHint")}
           />
           <SaveField
             label={t("recoveryWindow")}
-            description={t("recoveryWindowHint")}
             htmlFor="recovery-window"
             dirty={recovery.dirty && !automationBusy}
             saving={recovery.status === "saving"}
             justSaved={recovery.status === "saved"}
             error={recovery.error}
-            onSave={() => recovery.save(async (minutes) => {
-              try {
-                const res = await api.setRecoveryWindow(minutes, automationRevision.current);
-                written.current += 1;
-                automationRevision.current = res.automation.revision;
-                setWindowMinutes(res.automation.windowMinutes);
-              } catch (err) {
-                await refresh();
-                throw err;
-              }
-            })}
+            onSave={() =>
+              recovery.save(async (minutes) => {
+                try {
+                  const res = await api.setRecoveryWindow(minutes, automationRevision.current);
+                  written.current += 1;
+                  automationRevision.current = res.automation.revision;
+                  setWindowMinutes(res.automation.windowMinutes);
+                } catch (err) {
+                  await refresh();
+                  throw err;
+                }
+              })
+            }
             onRevert={recovery.revert}
             saveLabel={t("save")}
             savedLabel={t("saved")}
@@ -542,11 +529,12 @@ export const ReactionRulesView: React.FC = () => {
               onChange={(event) => recovery.setValue(Number(event.target.value))}
             >
               {[5, 10, 30, 60].map((minutes) => (
-                <option key={minutes} value={minutes}>{minutes}</option>
+                <option key={minutes} value={minutes}>
+                  {minutes}
+                </option>
               ))}
             </Select>
           </SaveField>
-          {limitsText ? <p className="text-xs text-muted">{limitsText}</p> : null}
           {automation && connected && rules.some((rule) => rule.enabled) && (
             <div className="flex items-center justify-between gap-3">
               <div role="status" className="flex flex-col gap-1 text-sm">

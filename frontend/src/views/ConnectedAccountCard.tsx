@@ -9,6 +9,7 @@ import {
   Card,
   CodeText,
   IconButton,
+  LevixMark,
   Skeleton,
   Spinner,
   StatusDot,
@@ -57,6 +58,8 @@ interface ConnectedAccountCardProps {
   subtitle?: ReactNode;
   /** Embedded header action controls, rendered in one cluster with profile refresh. */
   actions?: ReactNode;
+  /** Single primary CTA rendered inside the embedded card (for example Connect / Resume). */
+  primaryAction?: ReactNode;
 }
 
 const ACTION_ICON = {
@@ -73,6 +76,7 @@ export function ConnectedAccountCard({
   starting = false,
   subtitle,
   actions,
+  primaryAction,
 }: ConnectedAccountCardProps) {
   const { t } = useI18n();
   const card = mapSessionToCard(status);
@@ -194,6 +198,8 @@ export function ConnectedAccountCard({
 
   const fallbackName = t("accountCardTitle");
   const revealTarget = status?.user?.id || retained?.accountId || null;
+  const isDisconnected = !card.loading && !connected && !visible;
+  const resolvedSubtitle = subtitle ?? (isDisconnected ? t(card.labelKey) : null);
 
   const refreshControl =
     variant !== "compact" && connected ? (
@@ -205,12 +211,21 @@ export function ConnectedAccountCard({
       />
     ) : null;
 
-  const hasActionCluster = Boolean(refreshControl || (variant === "embedded" && actions));
+  const hasActionCluster = Boolean(
+    refreshControl || (variant === "embedded" && (actions || primaryAction)),
+  );
 
   const identityRow = (
-    <div className="flex min-w-0 flex-1 items-start gap-3">
+    <div className="flex min-w-0 flex-1 items-center gap-3">
       {card.loading ? (
         <Skeleton className="size-12 shrink-0 rounded-xl" />
+      ) : isDisconnected ? (
+        <span
+          aria-hidden
+          className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line bg-bg-soft"
+        >
+          <LevixMark state={card.pulsing ? "loading" : "offline"} size={28} />
+        </span>
       ) : (
         <Avatar
           key={visible?.photoUrl || accountId || identity || "none"}
@@ -219,7 +234,7 @@ export function ConnectedAccountCard({
           icon={<Smartphone size={22} />}
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {card.loading ? (
           <>
             <Skeleton className="h-4 w-32 max-w-full" />
@@ -252,7 +267,9 @@ export function ConnectedAccountCard({
                 />
               </div>
             ) : null}
-            {subtitle ? <p className="text-sm text-muted">{subtitle}</p> : null}
+            {resolvedSubtitle ? (
+              <p className="text-xs text-muted sm:text-sm">{resolvedSubtitle}</p>
+            ) : null}
           </>
         )}
         {attemptText || loading ? (
@@ -267,17 +284,18 @@ export function ConnectedAccountCard({
 
   const headerBlock =
     variant === "embedded" ? (
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {identityRow}
         {hasActionCluster ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {primaryAction}
             {refreshControl}
             {actions}
           </div>
         ) : null}
       </div>
     ) : (
-      <div className="flex min-w-0 items-start gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         {identityRow}
         {refreshControl}
       </div>

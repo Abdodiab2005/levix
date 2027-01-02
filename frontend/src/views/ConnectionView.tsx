@@ -415,6 +415,33 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
       />
     ) : null;
 
+  const cardSubtitle =
+    isPaused && controls.resume
+      ? isOnline
+        ? t("connectionPausedResume")
+        : t("connectionPausedOffline")
+      : subtitle;
+
+  const cardPrimaryAction = controls.resume ? (
+    <Button
+      variant="primary"
+      icon={<Radio size={16} />}
+      onClick={() => handleAction(api.startSession, resumeLabel, "sessionStartError")}
+      disabled={acting}
+      data-tour="connection-start"
+    >
+      {resumeLabel}
+    </Button>
+  ) : unlinkIncomplete ? (
+    <Button variant="primary" onClick={(e) => openUnlinkModal(e.currentTarget)} disabled={acting}>
+      {t("connectionUnlinkRetry")}
+    </Button>
+  ) : isConsentRequired ? (
+    <Button variant="primary" onClick={onReviewTerms}>
+      {t("legalReviewTerms")}
+    </Button>
+  ) : undefined;
+
   const headerActions =
     reconnectControl || stopControl || overflowControl ? (
       <>
@@ -436,9 +463,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
               ? t("connectionFinishingLink")
               : t("connectionInitializing")
         }
-        meta={
-          isInitializing ? t("connectionInitializingAccount") : t("connectionCreatingSocket")
-        }
+        meta={isInitializing ? t("connectionInitializingAccount") : t("connectionCreatingSocket")}
       />
     </Section>
   ) : showPairingCard ? (
@@ -507,25 +532,6 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         }
       />
     )
-  ) : controls.resume ? (
-    <Section className="sm:max-w-xl">
-      {isPaused && (
-        <p className="text-sm text-muted">
-          {isOnline ? t("connectionPausedResume") : t("connectionPausedOffline")}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          icon={<Radio size={16} />}
-          onClick={() => handleAction(api.startSession, resumeLabel, "sessionStartError")}
-          disabled={acting}
-          data-tour="connection-start"
-        >
-          {resumeLabel}
-        </Button>
-      </div>
-    </Section>
   ) : controls.pairing ? (
     <Section
       className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-center"
@@ -536,7 +542,7 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
           aria-label={t("connection")}
           value={pairingMethod}
           onChange={setPairingMethod}
-          className="w-full sm:w-fit"
+          equalWidth
           options={[
             {
               value: "pairing",
@@ -612,7 +618,8 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         <ConnectedAccountCard
           status={status}
           variant="embedded"
-          subtitle={subtitle}
+          subtitle={cardSubtitle}
+          primaryAction={cardPrimaryAction}
           actions={headerActions}
         />
       </Card>
@@ -645,35 +652,9 @@ export const ConnectionView: FC<ConnectionViewProps> = ({
         </Callout>
       ) : null}
 
-      {unlinkIncomplete && (
-        <Callout
-          tone="warn"
-          action={
-            <Button
-              variant="primary"
-              onClick={(e) => openUnlinkModal(e.currentTarget)}
-              disabled={acting}
-            >
-              {t("connectionUnlinkRetry")}
-            </Button>
-          }
-        >
-          {t("connectionUnlinkIncompleteHint")}
-        </Callout>
-      )}
+      {unlinkIncomplete && <Callout tone="warn">{t("connectionUnlinkIncompleteHint")}</Callout>}
 
-      {isConsentRequired && (
-        <Callout
-          tone="warn"
-          action={
-            <Button variant="primary" onClick={onReviewTerms}>
-              {t("legalReviewTerms")}
-            </Button>
-          }
-        >
-          {consentReasonText(status?.reason, t)}
-        </Callout>
-      )}
+      {isConsentRequired && <Callout tone="warn">{consentReasonText(status?.reason, t)}</Callout>}
 
       {activeBody}
 

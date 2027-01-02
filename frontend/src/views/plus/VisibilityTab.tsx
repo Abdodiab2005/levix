@@ -7,8 +7,8 @@ import {
   CodeText,
   Field,
   FormActions,
-  Input,
   LoadingState,
+  SearchList,
   Section,
   Select,
   StatusText,
@@ -233,25 +233,31 @@ function VisibilityForm({
               max: commands.length,
             })} · ${t("plusVisibilityCommandsHint")}`}
           >
-            <Input
-              id="plus-visibility-search"
-              aria-describedby="plus-visibility-search-message"
-              type="search"
-              value={search}
-              placeholder={t("plusMessagesSearch")}
-              aria-label={t("plusVisibilityCommands")}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <div className="grid max-h-72 grid-cols-1 gap-1 overflow-y-auto rounded-xl border border-line bg-panel-raised/40 p-3 sm:grid-cols-2">
-              {visibleCommands.map((name) => (
-                <Checkbox
-                  key={name}
-                  checked={form.draft.commands.includes(name)}
-                  onChange={(event) => toggleCommand(name, event.target.checked)}
-                  label={<CodeText className="text-xs">{name}</CodeText>}
-                />
-              ))}
-            </div>
+            <SearchList
+              query={search}
+              onQueryChange={setSearch}
+              searchId="plus-visibility-search"
+              searchDescribedBy="plus-visibility-search-message"
+              searchPlaceholder={t("plusMessagesSearch")}
+              searchLabel={t("plusVisibilityCommands")}
+              surface="scroll"
+              resultsClassName="h-72 p-3"
+            >
+              {visibleCommands.length === 0 ? (
+                <p className="m-auto text-center text-sm text-muted">{t("emptyMatches")}</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                  {visibleCommands.map((name) => (
+                    <Checkbox
+                      key={name}
+                      checked={form.draft.commands.includes(name)}
+                      onChange={(event) => toggleCommand(name, event.target.checked)}
+                      label={<CodeText className="text-xs">{name}</CodeText>}
+                    />
+                  ))}
+                </div>
+              )}
+            </SearchList>
           </Field>
         )}
 

@@ -23,7 +23,6 @@ import {
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
-import { AboutPanel } from "../components/AboutPanel";
 import { FeedbackForm } from "../components/FeedbackForm";
 import { useGuidedTour } from "../components/GuidedTour";
 import { useToast } from "../components/Toasts";
@@ -62,7 +61,6 @@ import { splitSettings } from "./settings/settingsRows";
 import { useSaveLabels } from "./settings/useSaveLabels";
 
 type SettingsTab =
-  | "about"
   | "general"
   | "integrations"
   | "proxy"
@@ -73,7 +71,6 @@ type SettingsTab =
   | "diagnostics";
 
 const SETTINGS_TABS: SettingsTab[] = [
-  "about",
   "general",
   "integrations",
   "proxy",
@@ -87,13 +84,18 @@ const SETTINGS_TABS: SettingsTab[] = [
 function tabFromHash(): SettingsTab {
   const parts = window.location.hash.replace(/^#\/?/, "").split("/");
   if (parts[0] === "settings" && parts[1]) {
-    // #settings/plus moved to #plus; App.tsx rewrites the hash.
-    if (parts[1] === "plus") return "general";
+    // #settings/plus moved to #plus and #settings/about opens the About dialog; App.tsx rewrites both.
+    if (parts[1] === "plus" || parts[1] === "about") return "general";
     if (SETTINGS_TABS.includes(parts[1] as SettingsTab)) {
       return parts[1] as SettingsTab;
     }
   }
   return "general";
+}
+
+function isPrefixHash(): boolean {
+  const parts = window.location.hash.replace(/^#\/?/, "").split("/");
+  return parts[0] === "settings" && parts[1] === "general" && parts[2] === "prefix";
 }
 
 const PREFIX_PRESETS = ["!", "/", ".", "#", "$", "?"];
@@ -486,6 +488,14 @@ export const SettingsView: React.FC = () => {
   const [pdfLimitMeta, setPdfLimitMeta] = useState({ min: 10, max: 200, default: 40 });
   const [configuredKeys, setConfiguredKeys] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
+  const prefixInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (loading || activeTab !== "general" || !isPrefixHash()) return;
+    prefixInputRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    prefixInputRef.current?.focus();
+    window.history.replaceState(null, "", "#settings/general");
+  }, [loading, activeTab]);
 
   // Prefix management state
   const [prefix, setPrefix] = useState<string>("!");
@@ -720,7 +730,6 @@ export const SettingsView: React.FC = () => {
         aria-label={t("settings")}
         className="overflow-x-auto no-scrollbar"
         options={[
-          { value: "about", label: t("aboutLevix"), icon: <CirclePlay size={17} /> },
           { value: "general", label: t("tabGeneral"), icon: <Sliders size={17} /> },
           { value: "integrations", label: t("tabIntegrations"), icon: <Key size={17} /> },
           { value: "proxy", label: t("tabProxy"), icon: <Globe size={17} /> },
@@ -731,8 +740,6 @@ export const SettingsView: React.FC = () => {
           { value: "diagnostics", label: t("tabDiagnostics"), icon: <FileText size={17} /> },
         ]}
       />
-
-      {activeTab === "about" && <AboutPanel />}
 
       {activeTab === "general" && (
         <div className="flex flex-col gap-6">
@@ -778,7 +785,9 @@ export const SettingsView: React.FC = () => {
               <Field label={t("changePrefix")} htmlFor="command-prefix" className="flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
+                    ref={prefixInputRef}
                     id="command-prefix"
+                    technical
                     type="text"
                     className="w-20 text-center font-mono sm:w-24"
                     maxLength={3}

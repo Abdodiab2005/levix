@@ -80,6 +80,8 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   INVALID_KEYWORD: "dataErrorInvalidKeyword",
   INVALID_TEXT: "dataErrorInvalidText",
   INVALID_DESCRIPTION: "dataErrorInvalidText",
+  FEEDBACK_CONTACT_REQUIRED: "feedbackContactRequired",
+  FEEDBACK_CONTACT_INVALID: "feedbackContactInvalid",
 };
 
 const warned = new WeakSet<object>();

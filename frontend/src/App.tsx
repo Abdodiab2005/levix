@@ -15,7 +15,7 @@ import type { SessionState, SessionStatus } from "./types";
 import { mapSessionToCard } from "./utils/accountCardState";
 import { initWindowErrorHandlers } from "./utils/errorCapture";
 import { hasPendingShare } from "./utils/hostBridge";
-import { placeFor } from "./utils/panelNavigation";
+import { isLegacyAboutHash, placeFor } from "./utils/panelNavigation";
 import { legacyPlusRedirect } from "./utils/plusAccess";
 import { createVisiblePoller, statusPollDelay, type VisiblePoller } from "./utils/pollSchedule";
 import { AIAssistantView } from "./views/AIAssistantView";
@@ -115,6 +115,11 @@ const MainLayout: React.FC = () => {
   const { toast } = useToast();
 
   const [currentView, setCurrentView] = useState<ViewTab>(viewFromHash);
+  const [aboutOpen, setAboutOpen] = useState(() => {
+    if (!isLegacyAboutHash(window.location.hash)) return false;
+    window.history.replaceState(null, "", "#settings/general");
+    return true;
+  });
   const place = placeFor(currentView);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
@@ -261,6 +266,12 @@ const MainLayout: React.FC = () => {
   useEffect(() => {
     const handleHashChange = () => {
       applyLegacyPlusHash();
+      if (isLegacyAboutHash(window.location.hash)) {
+        window.history.replaceState(null, "", "#settings/general");
+        setCurrentView("settings");
+        setAboutOpen(true);
+        return;
+      }
       const head = window.location.hash.replace(/^#/, "").split("/")[0] as ViewTab;
       if (!head) setCurrentView("overview");
       else if (VALID_VIEWS.includes(head)) setCurrentView(head);
@@ -311,7 +322,10 @@ const MainLayout: React.FC = () => {
         <Header
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
           view={currentView}
+          viewTitle={viewTitles[currentView]}
           status={activeStatus}
+          aboutOpen={aboutOpen}
+          onAboutOpenChange={setAboutOpen}
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">

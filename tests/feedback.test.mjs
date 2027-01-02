@@ -8,6 +8,7 @@
 // No outside network is touched: LEVIX_FEEDBACK_URL points at the stub.
 
 import { createServer } from "node:http";
+import { isValidFeedbackContact } from "../frontend/src/utils/feedbackValidation.ts";
 import {
   equal,
   finish,
@@ -25,14 +26,54 @@ const feedback = require("./src/panel/feedback.cjs");
 
 section("the validator decides what may leave");
 
-let result = feedback.validateFeedback({ message: "too short" });
+let result = feedback.validateFeedback({ message: "too short", contact: "me@example.com" });
 ok("a message under the minimum is refused", result.ok === false);
 
 result = feedback.validateFeedback({ message: "a message that is long enough to send" });
-ok("a long enough message passes", result.ok === true);
+ok("a message without contact is refused", result.ok === false);
+equal("missing contact reports code", result.code, "FEEDBACK_CONTACT_REQUIRED");
+
+for (const bad of [
+  "not-a-contact",
+  "@telegram",
+  "12345",
+  "a@b",
+  "a..b@example.com",
+  "a@b@c.com",
+  "+++---",
+]) {
+  const resBad = feedback.validateFeedback({
+    message: "a message that is long enough to send",
+    contact: bad,
+  });
+  ok(`server refuses invalid contact ${JSON.stringify(bad)}`, resBad.ok === false);
+  equal(`server code for ${JSON.stringify(bad)}`, resBad.code, "FEEDBACK_CONTACT_INVALID");
+  equal(`client matches server for ${JSON.stringify(bad)}`, isValidFeedbackContact(bad), false);
+}
+
+for (const good of [
+  "me@example.com",
+  "user+tag@sub.domain.co",
+  "+20 100 123 4567",
+  "01012345678",
+  "+1 (555) 234-5678",
+]) {
+  const resGood = feedback.validateFeedback({
+    message: "a message that is long enough to send",
+    contact: good,
+  });
+  ok(`server accepts valid contact ${JSON.stringify(good)}`, resGood.ok === true);
+  equal(`client matches server for ${JSON.stringify(good)}`, isValidFeedbackContact(good), true);
+}
+
+result = feedback.validateFeedback({
+  message: "a message that is long enough to send",
+  contact: "+20 100 123 4567",
+});
+ok("a long enough message with valid phone passes", result.ok === true);
 equal("an unknown topic falls back to other", result.value.topic, "other");
 equal("no rating means no rating", result.value.rating, null);
-equal("no contact means no contact", result.value.contact, null);
+equal("the phone contact is kept", result.value.contact, "+20 100 123 4567");
 
 result = feedback.validateFeedback({
   message: "a message that is long enough to send",
@@ -46,16 +87,25 @@ equal("the contact is trimmed", result.value.contact, "me@example.com");
 
 ok(
   "a rating out of range is refused",
-  feedback.validateFeedback({ message: "a message that is long enough", rating: 9 }).ok === false,
+  feedback.validateFeedback({
+    message: "a message that is long enough",
+    contact: "me@example.com",
+    rating: 9,
+  }).ok === false,
 );
 ok(
   "a fractional rating is refused",
-  feedback.validateFeedback({ message: "a message that is long enough", rating: 2.5 }).ok === false,
+  feedback.validateFeedback({
+    message: "a message that is long enough",
+    contact: "me@example.com",
+    rating: 2.5,
+  }).ok === false,
 );
 ok("a non-object body is refused", feedback.validateFeedback("nope").ok === false);
 
 result = feedback.validateFeedback({
   message: `line one\nline two\u0007 with a bell\u0000`,
+  contact: "me@example.com",
 });
 // Checked by code point rather than a regex: a control character inside a
 // character class is exactly what the linter (rightly) refuses.
@@ -66,7 +116,7 @@ const hasControl = [...result.value.message].some((char) => {
 ok("control characters are stripped", !hasControl);
 ok("line breaks the operator typed survive", result.value.message.includes("\n"));
 
-result = feedback.validateFeedback({ message: "x".repeat(5000) });
+result = feedback.validateFeedback({ message: "x".repeat(5000), contact: "me@example.com" });
 equal("an overlong message is cut to the limit", result.value.message.length, feedback.MESSAGE_MAX);
 
 const runtime = feedback.describeRuntime();
@@ -129,10 +179,25 @@ try {
   section("a bad submission never reaches the wire");
 
   const before = received.length;
-  res = await http.json("/dashboard/api/feedback", { message: "short" });
+  res = await http.json("/dashboard/api/feedback", { message: "short", contact: "me@example.com" });
   equal("a too-short message is refused", res.status, 400);
-  res = await http.json("/dashboard/api/feedback", { message: "long enough to pass", rating: 42 });
+  res = await http.json("/dashboard/api/feedback", {
+    message: "long enough to pass",
+    contact: "me@example.com",
+    rating: 42,
+  });
   equal("an impossible rating is refused", res.status, 400);
+  res = await http.json("/dashboard/api/feedback", {
+    message: "a message with no contact at all",
+  });
+  equal("a message without contact is refused", res.status, 400);
+  equal("missing contact route code", (await res.json()).code, "FEEDBACK_CONTACT_REQUIRED");
+  res = await http.json("/dashboard/api/feedback", {
+    message: "a message with an invalid contact",
+    contact: "not-an-email-or-phone",
+  });
+  equal("an invalid contact is refused", res.status, 400);
+  equal("invalid contact route code", (await res.json()).code, "FEEDBACK_CONTACT_INVALID");
   equal("nothing was forwarded", received.length, before);
 
   section("a good submission is forwarded, and carries only what it should");
@@ -184,6 +249,7 @@ try {
   const multipart = [
     `--${boundary}\r\nContent-Disposition: form-data; name="message"\r\n\r\nA screenshot of the broken QR screen.\r\n`,
     `--${boundary}\r\nContent-Disposition: form-data; name="topic"\r\n\r\nbug\r\n`,
+    `--${boundary}\r\nContent-Disposition: form-data; name="contact"\r\n\r\n+201001234567\r\n`,
     `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="panel.log"\r\nContent-Type: text/plain\r\n\r\n${logContent}\r\n`,
     `--${boundary}--\r\n`,
   ].join("");
@@ -211,6 +277,7 @@ try {
 
   res = await http.json("/dashboard/api/feedback", {
     message: "REFUSE-ME — this one the stub turns down",
+    contact: "me@example.com",
   });
   equal("a 503 from the endpoint stays a 503", res.status, 503);
   const refused = await res.json();
@@ -227,13 +294,17 @@ try {
   for (let i = 0; i < 4; i += 1) {
     res = await http.json("/dashboard/api/feedback", {
       message: `another long enough message ${i}`,
+      contact: "me@example.com",
     });
     statuses.push(res.status);
   }
   equal("the fourth and fifth go out", statuses.slice(0, 2).join(","), "200,200");
   equal("the sixth is throttled", statuses[2], 429);
   ok("and the seventh is throttled too", statuses[3] === 429);
-  res = await http.json("/dashboard/api/feedback", { message: "one more long enough message" });
+  res = await http.json("/dashboard/api/feedback", {
+    message: "one more long enough message",
+    contact: "me@example.com",
+  });
   equal("and it stays throttled", res.status, 429);
   ok("the throttle says when to come back", Number(res.headers.get("retry-after")) > 0);
 } finally {
