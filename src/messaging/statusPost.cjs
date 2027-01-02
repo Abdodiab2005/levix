@@ -4,14 +4,12 @@
 // it matches the phone and Levix stores no list of its own. A recipient is
 // always a phone JID of a contact in that list: every rule here can only
 // remove people, and an audience that cannot be resolved refuses the post.
-const fs = require("node:fs");
-const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 
-const { ensureDataDir } = require("../config/paths.cjs");
 const storage = require("../utils/storage.cjs");
 const { normalizeJid } = require("../utils/normalizeJid.cjs");
-const { prepare, StatusMediaError } = require("./statusMedia.cjs");
+const { convertUpload, toolKind } = require("./scheduleMedia.cjs");
+const { StatusMediaError, STATUS_MAX_SECONDS } = require("./statusMedia.cjs");
 
 const STATUS_JID = "status@broadcast";
 const MODES = new Set(["all", "except", "only"]);
@@ -172,54 +170,22 @@ async function resolveAudience(input, sock) {
   return [...recipients, self];
 }
 
-function statusKind(mime) {
-  const type = String(mime || "")
-    .split("/")[0]
-    .toLowerCase();
-  if (type === "image" || type === "video") return type;
-  return type === "audio" ? "voice" : null;
-}
-
-const optionalSeconds = (value) =>
-  value === undefined || value === null || value === "" ? undefined : Number(value);
-
 /**
  * Convert an upload into the file a status post sends, written to `target`.
  * Returns the metadata stored with the schedule (the audience excluded).
+ * `tools` are the parsed media tools; the 90 second rule always applies.
  */
-async function prepareStatusMedia({ bytes, mimeType, fileName, start, duration, caption, target }) {
-  const kind = statusKind(mimeType);
+async function prepareStatusMedia({ mimeType, caption, ...upload }) {
+  const kind = toolKind(mimeType);
   if (!kind) throw new StatusPostError("STATUS_MEDIA_UNSUPPORTED_TYPE");
   if (kind === "voice" && caption) throw new StatusPostError("STATUS_VOICE_TEXT");
-  const dir = fs.mkdtempSync(path.join(ensureDataDir("media"), "status-"));
   try {
-    const input = path.join(dir, "upload");
-    fs.writeFileSync(input, bytes);
-    const result = await prepare({
-      inputPath: input,
-      kind,
-      outputDir: dir,
-      start: kind === "image" ? undefined : optionalSeconds(start),
-      duration: kind === "image" ? undefined : optionalSeconds(duration),
-    });
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.renameSync(result.path, target);
-    return {
-      kind: kind === "voice" ? "audio" : kind,
-      mimeType: result.mimetype,
-      fileName: fileName || null,
-      seconds: result.seconds,
-      width: result.width,
-      height: result.height,
-      waveform: result.waveform?.toString("base64"),
-    };
+    return await convertUpload({ ...upload, kind, maxSeconds: STATUS_MAX_SECONDS });
   } catch (error) {
     if (error instanceof StatusMediaError) {
       throw new StatusPostError(`STATUS_MEDIA_${error.code}`, { cause: error });
     }
     throw error;
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 

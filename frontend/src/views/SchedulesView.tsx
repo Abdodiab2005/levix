@@ -84,7 +84,13 @@ import {
   type RecipientLike,
   type RecipientParts,
 } from "../utils/recipientLabel";
-import { StatusAudienceFields, StatusTrimFields } from "./schedules/StatusFields";
+import {
+  EMPTY_MEDIA_TOOLS,
+  MediaTools,
+  mediaToolFields,
+  mediaToolType,
+} from "./schedules/MediaTools";
+import { StatusAudienceFields } from "./schedules/StatusFields";
 
 type RepeatKind = "daily" | "weekly" | "monthly" | "hourly";
 
@@ -421,18 +427,26 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const [toStatus, setToStatus] = useState(false);
   const [audienceMode, setAudienceMode] = useState<StatusAudienceMode>("all");
   const [audienceIds, setAudienceIds] = useState<string[]>([]);
-  const [trimStart, setTrimStart] = useState("");
-  const [trimLength, setTrimLength] = useState("");
+  const [mediaTools, setMediaTools] = useState(EMPTY_MEDIA_TOOLS);
 
   // Row details modal
   const [detailSchedule, setDetailSchedule] = useState<ScheduleItem | null>(null);
 
   const MAX_SCHEDULES = 3;
-  // A long status video is uploaded whole and trimmed by the backend.
-  const MEDIA_MAX_MB = toStatus ? 64 : 20;
-  const MEDIA_MAX_BYTES = MEDIA_MAX_MB * 1024 * 1024;
-  const mediaType = (scheduleMediaHost?.mime || scheduleMedia?.type || "").split("/")[0];
+  const mediaMime = scheduleMediaHost?.mime || scheduleMedia?.type || "";
+  const mediaType = mediaMime.split("/")[0];
+  const mediaSize = scheduleMediaHost?.size ?? scheduleMedia?.size ?? 0;
   const hasMedia = Boolean(scheduleMedia || scheduleMediaHost);
+  const toolType = mediaToolType(mediaMime);
+  const toolFields = mediaToolFields(mediaTools, toolType, toStatus);
+  // The stored file is 20 MB at most. A larger upload is accepted only when it
+  // will be converted: a status, or a file with a chosen tool.
+  const STORED_MAX_MB = 20;
+  const UPLOAD_MAX_MB = 64;
+  const uploadLimitMb = (mime: string) =>
+    toStatus || mediaToolType(mime) ? UPLOAD_MAX_MB : STORED_MAX_MB;
+  const needsTool =
+    !toStatus && mediaSize > STORED_MAX_MB * 1024 * 1024 && !Object.keys(toolFields).length;
   const voiceStatus = toStatus && mediaType === "audio";
   const isLimitReached = schedules.length >= MAX_SCHEDULES;
 
@@ -650,23 +664,22 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     setToStatus(false);
     setAudienceMode("all");
     setAudienceIds([]);
-    setTrimStart("");
-    setTrimLength("");
+    setMediaTools(EMPTY_MEDIA_TOOLS);
   };
 
   const clearScheduleMedia = () => {
     setScheduleMedia(null);
     setScheduleMediaHost(null);
-    setTrimStart("");
-    setTrimLength("");
+    setMediaTools(EMPTY_MEDIA_TOOLS);
   };
 
   const pickHostMedia = async () => {
     try {
       const picked = await pickHostFile();
       if (!picked) return;
-      if (picked.size > MEDIA_MAX_BYTES) {
-        toast(t("feedbackFileTooLarge").replace("{max}", String(MEDIA_MAX_MB)), "error");
+      const limit = uploadLimitMb(picked.mime || "");
+      if (picked.size > limit * 1024 * 1024) {
+        toast(t("feedbackFileTooLarge").replace("{max}", String(limit)), "error");
         return;
       }
       setScheduleMediaHost(picked);
@@ -704,6 +717,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       if (!selectedRecipient) items.push(t("schedulesMissingRecipient"));
       if (!message.trim() && !hasMedia) items.push(t("schedulesMissingMessage"));
     }
+    if (needsTool) items.push(t("mediaMissingTool"));
     if (scheduleType === "once") {
       const when = oneOffTime ? new Date(oneOffTime).getTime() : 0;
       if (!when || when <= Date.now()) items.push(t("schedulesMissingWhen"));
@@ -734,10 +748,6 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
     if (toStatus) {
       payload.audience = { mode: audienceMode, jids: audienceMode === "all" ? [] : audienceIds };
-      if (mediaType !== "image") {
-        payload.trimStart = trimStart;
-        payload.trimDuration = trimLength;
-      }
     } else if (selectedRecipient?.type === "contact") {
       const source: RecipientNameSource | undefined = selectedRecipient.nameSource;
       const targetName =
@@ -764,6 +774,8 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       payload.scheduledTime = new Date(oneOffTime).getTime();
     }
 
+    Object.assign(payload, toolFields);
+
     try {
       // Multipart fields arrive as text parts: plain strings, except the
       // structured objects which the backend JSON-parses.
@@ -778,7 +790,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           "/dashboard/api/schedules",
           fields,
           scheduleMediaHost.token,
-          MEDIA_MAX_BYTES + 1024 * 1024,
+          UPLOAD_MAX_MB * 1024 * 1024 + 1024 * 1024,
         );
       } else if (scheduleMedia) {
         await api.postMultipart("/schedules", fields, scheduleMedia);
@@ -1534,7 +1546,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
               <span className="text-xs text-muted">
                 {t(toStatus ? "statusMediaHint" : "scheduleMediaHint").replace(
                   "{max}",
-                  String(MEDIA_MAX_MB),
+                  String(toStatus ? UPLOAD_MAX_MB : STORED_MAX_MB),
                 )}
               </span>
             </div>
@@ -1545,9 +1557,10 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                 accept={toStatus ? "image/*,video/*,audio/*" : undefined}
                 onFiles={([file]) => {
                   if (!file) return;
-                  if (file.size > MEDIA_MAX_BYTES) {
+                  const limit = uploadLimitMb(file.type);
+                  if (file.size > limit * 1024 * 1024) {
                     toast(
-                      t("feedbackFileTooLarge").replace("{max}", String(MEDIA_MAX_MB)),
+                      t("feedbackFileTooLarge").replace("{max}", String(limit)),
                       "error",
                     );
                     return;
@@ -1558,12 +1571,17 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             )}
           </div>
 
-          {toStatus && (mediaType === "video" || mediaType === "audio") && (
-            <StatusTrimFields
-              start={trimStart}
-              length={trimLength}
-              onStartChange={setTrimStart}
-              onLengthChange={setTrimLength}
+          {needsTool && (
+            <StatusText tone="warn" className="text-xs">
+              {t("mediaTooLarge")}
+            </StatusText>
+          )}
+          {toolType && (
+            <MediaTools
+              type={toolType}
+              toStatus={toStatus}
+              values={mediaTools}
+              onChange={setMediaTools}
             />
           )}
         </div>
