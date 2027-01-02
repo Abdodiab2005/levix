@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" role="img" aria-label="Levix: your own WhatsApp assistant">
+<style>
+.msg{animation-duration:12s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+@keyframes m1{0%,3.99%{opacity:0;transform:translateY(14px)}8%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}.m1{animation-name:m1}@keyframes m2{0%,16.99%{opacity:0;transform:translateY(14px)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}.m2{animation-name:m2}@keyframes m3{0%,31.99%{opacity:0;transform:translateY(14px)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}.m3{animation-name:m3}@keyframes m4{0%,44.99%{opacity:0;transform:translateY(14px)}49%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}.m4{animation-name:m4}@keyframes m5{0%,59.99%{opacity:0;transform:translateY(14px)}64%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}.m5{animation-name:m5}
+.mark{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+#eye-left,#eye-right{transform-box:fill-box;transform-origin:center;animation:blink 4.5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+#x{transform-box:fill-box;transform-origin:center;animation:spin 6s cubic-bezier(.3,1.4,.4,1) infinite}
+@keyframes spin{0%,80%{transform:rotate(0)}92%,100%{transform:rotate(180deg)}}
+.glow{animation:drift 9s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(60px,-30px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<linearGradient id="g2" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#0045FF"/><stop offset="1" stop-color="#0090f5"/></linearGradient>
+<radialGradient id="r"><stop stop-color="#0066F5" stop-opacity=".45"/><stop offset="1" stop-color="#0066F5" stop-opacity="0"/></radialGradient>
+<clipPath id="card"><rect width="1200" height="420" rx="28"/></clipPath>
+</defs>
+<g clip-path="url(#card)">
+<rect width="1200" height="420" fill="#080c17"/>
+<circle class="glow" cx="150" cy="380" r="300" fill="url(#r)"/>
+<circle class="glow" cx="1050" cy="60" r="260" fill="url(#r)" style="animation-delay:-4s"/>
+<g class="mark">
+<svg x="72" y="52" width="128" height="128" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="g" x1="15" y1="86" x2="87" y2="14" gradientUnits="userSpaceOnUse"><stop stop-color="#0045FF"/><stop offset=".55" stop-color="#0066F5"/><stop offset="1" stop-color="#00D4FF"/></linearGradient></defs><path id="bubble" fill="url(#g)" d="M80.794 53.295A37.5 37.5 0 1 0 21.669 71.327L19.544 86.371A4.5 4.5 0 0 0 26.463 90.766L43.727 79.475A37.5 37.5 0 0 0 53.959 78.42A21.5 21.5 0 0 1 54.084 69.023A28.5 28.5 0 0 1 42.846 70.413A4.5 4.5 0 0 0 40.037 71.134L29.844 77.801L30.956 69.929A4.5 4.5 0 0 0 29.028 65.577A28.5 28.5 0 1 1 71.408 52.802A21.5 21.5 0 0 1 80.794 53.295Z"/><circle id="eye-left" cx="33.5" cy="39.5" r="5.2" fill="url(#g)"/><circle id="eye-right" cx="56.5" cy="39.5" r="5.2" fill="url(#g)"/><path id="smile" d="M37 51.5C41 57 49 57 53 51.5" stroke="url(#g)" stroke-width="5"/><path id="x" d="M64.5 63.5L85.5 84.5M85.5 63.5L64.5 84.5" stroke="url(#g)" stroke-width="10"/></svg>
+<text x="74" y="264" font-size="86" font-weight="800" letter-spacing="-2" fill="#ffffff">Levix</text>
+<text x="76" y="310" font-size="27" font-weight="600" fill="#5ad4ff">Your own WhatsApp assistant</text>
+<text x="76" y="346" font-size="17" fill="#93a0bb">AI · group moderation · scheduled messages · stickers</text>
+<text x="76" y="374" font-size="17" fill="#93a0bb">Runs on your phone or server · open source</text>
+</g>
+<g transform="translate(550 50)">
+<rect width="590" height="320" rx="24" fill="#0d1424" stroke="#1c2a47"/>
+<g transform="translate(300 22)"><g class="msg m1"><rect width="270" height="44" rx="16" fill="url(#g2)"/><text x="18" y="28.0" font-size="17" fill="#ffffff">!ai Remind me tomorrow at 9</text></g></g><g transform="translate(20 78)"><g class="msg m2"><rect width="292" height="44" rx="16" fill="#1a2338"/><text x="18" y="28.0" font-size="17" fill="#dbe4f5">Scheduled for 09:00 tomorrow ✓</text></g></g><g transform="translate(356 140)"><g class="msg m3"><rect width="214" height="44" rx="16" fill="url(#g2)"/><text x="18" y="28.0" font-size="17" fill="#ffffff">!sticker  📷 photo</text></g></g><g transform="translate(20 196)"><g class="msg m4"><rect width="196" height="44" rx="16" fill="#1a2338"/><text x="18" y="28.0" font-size="17" fill="#dbe4f5">Sticker ready ✨</text></g></g><g transform="translate(130 262)"><g class="msg m5"><rect width="330" height="36" rx="18" fill="#101a30" stroke="#22406f"/><text x="165" y="23" text-anchor="middle" font-size="14" fill="#8fd8ff">🛡  Duplicate post removed from the group</text></g></g>
+</g>
+</g>
+</svg>

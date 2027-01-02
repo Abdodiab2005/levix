@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/brand/source/levix-2027/levix-icon.svg" alt="" width="132">
+  <img src="assets/brand/readme/banner.svg" alt="Levix: your own WhatsApp assistant" width="100%">
 </p>
-
-<h1 align="center">Levix</h1>
 
 <p align="center">
   <a href="https://github.com/Abdodiab2005/levix/actions/workflows/ci.yml"><img src="https://github.com/Abdodiab2005/levix/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -12,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Free, open-source, self-hosted WhatsApp automation that stays under your control.</strong>
+  <strong>Your own WhatsApp assistant. Free, open source, and under your control.</strong>
 </p>
 
 <p align="center">
@@ -24,10 +22,10 @@
   <a href="https://github.com/Abdodiab2005/levix/issues">Issues</a>
 </p>
 
-Levix is a personal WhatsApp bot with a growing command catalog, group moderation, scheduled
-messages, an AI agent, media tools, and a web control panel. You run it on your
-own computer or server, keep its database and session files yourself, and can
-change almost everything while it is running.
+Levix is your own WhatsApp assistant: an AI agent that can act, group
+moderation, scheduled messages, stickers and media tools, and a web control
+panel. You run it on your phone, computer or server, keep its database and
+session files yourself, and can change almost everything while it is running.
 
 There is no hosted account, external database, or configuration file to
 maintain. This repository is free under the MIT License. The Google Play build
