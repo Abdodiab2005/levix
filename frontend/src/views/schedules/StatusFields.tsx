@@ -1,6 +1,5 @@
 // file: frontend/src/views/schedules/StatusFields.tsx
-// The status parts of the schedule form: who sees the post, and which part of a
-// video or voice file is kept.
+// The status part of the schedule form: who sees the post.
 
 import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,7 +8,6 @@ import {
   Button,
   Callout,
   Checkbox,
-  Field,
   Input,
   RadioGroup,
   Spinner,
@@ -148,52 +146,6 @@ export function StatusAudienceFields({
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-export function StatusTrimFields({
-  start,
-  length,
-  onStartChange,
-  onLengthChange,
-}: {
-  start: string;
-  length: string;
-  onStartChange: (value: string) => void;
-  onLengthChange: (value: string) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="space-y-1.5">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t("statusTrimStart")} htmlFor="status-trim-start">
-          <Input
-            id="status-trim-start"
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={start}
-            onChange={(e) => onStartChange(e.target.value)}
-            dir="ltr"
-          />
-        </Field>
-        <Field label={t("statusTrimLength")} htmlFor="status-trim-length">
-          <Input
-            id="status-trim-length"
-            type="number"
-            min={1}
-            max={90}
-            step="any"
-            inputMode="decimal"
-            value={length}
-            onChange={(e) => onLengthChange(e.target.value)}
-            dir="ltr"
-          />
-        </Field>
-      </div>
-      <p className="text-xs text-muted">{t("statusTrimHint")}</p>
     </div>
   );
 }

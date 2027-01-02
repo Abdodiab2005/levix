@@ -69,10 +69,13 @@ if (spawnSync(bin, ["-version"]).status !== 0) {
 } else {
   section("voice");
   const wav = make("tone.wav", tone(2));
-  const note = await prepare({ inputPath: wav, kind: "voice", outputDir: out });
+  const note = await prepare({ inputPath: wav, kind: "voice", outputDir: out, waveform: true });
   equal("mimetype", note.mimetype, "audio/ogg; codecs=opus");
   equal("seconds", note.seconds, 2);
   equal("waveform length", note.waveform.length, 64);
+  const plain = await prepare({ inputPath: wav, kind: "voice", outputDir: out });
+  equal("no waveform unless asked", plain.waveform, undefined);
+  equal("seconds without a waveform", plain.seconds, 2);
   ok("waveform range", note.waveform.every((v) => v <= 100) && note.waveform.includes(100));
   ok("mono Opus", /Audio: opus, 48000 Hz, mono/.test(probe(note.path)), probe(note.path));
   for (const [ext, extra] of [
@@ -153,6 +156,18 @@ if (spawnSync(bin, ["-version"]).status !== 0) {
     { inputPath: long, kind: "voice", maxSeconds: null, signal: stop.signal },
     "CANCELLED",
   );
+
+  section("waveform limit");
+  const epic = make("epic.wav", tone(601));
+  const epicNote = await prepare({
+    inputPath: epic,
+    kind: "voice",
+    outputDir: out,
+    maxSeconds: null,
+    waveform: true,
+  });
+  equal("a 601 s voice note keeps its length", epicNote.seconds, 601);
+  equal("and gets no waveform", epicNote.waveform, undefined);
 
   section("image");
   const png = make("wide.png", [...picture(1, "2400x1200"), "-frames:v", "1"]);

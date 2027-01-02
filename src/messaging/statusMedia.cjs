@@ -20,12 +20,25 @@ const TIMEOUT_MS = 180_000;
 const TOLERANCE_SECONDS = 0.4;
 // Above a 50 MP phone photo; the decoder refuses larger frames before allocating.
 const MAX_INPUT_PIXELS = 8192 * 8192;
-const IMAGE_MAX_SIDE = 1920;
-const VIDEO_MAX_SIDE = 1280;
-const VIDEO_BITRATE = "1200k";
+// The only values a caller can pick. Anything else is refused before FFmpeg.
+// `q` is the MJPEG quality scale: higher is a smaller file.
+const IMAGE_SIZES = {
+  large: { side: 1920, q: "3" },
+  medium: { side: 1280, q: "5" },
+  small: { side: 800, q: "8" },
+};
+const IMAGE_CROPS = { "1:1": [1, 1], "4:5": [4, 5], "9:16": [9, 16], "16:9": [16, 9] };
+const IMAGE_ROTATIONS = { 90: "transpose=clock", 180: "hflip,vflip", 270: "transpose=cclock" };
+// `compress` picks the second preset.
+const VIDEO_PRESETS = {
+  standard: { side: 1280, crf: "26", rate: "1200k", buffer: "2400k", audio: "96k" },
+  small: { side: 854, crf: "30", rate: "600k", buffer: "1200k", audio: "64k" },
+};
 const WAVEFORM_SAMPLES = 64;
 const PCM_RATE = 4000;
 const PCM_MAX_BYTES = 128 * 1024 * 1024;
+// A longer voice note keeps its audio but gets no waveform, so no PCM is decoded.
+const WAVEFORM_MAX_SECONDS = 600;
 // x264 is used where the installed FFmpeg already has it. Levix does not ship
 // it on Android.
 const H264_ENCODERS = ["libx264", "libopenh264", "h264_mediacodec"];
@@ -184,7 +197,16 @@ async function encoders(options) {
   }
 }
 
-function checkOptions({ inputPath, kind, outputDir, start, duration, maxSeconds }) {
+function checkOptions({ inputPath, kind, outputDir, start, duration, maxSeconds, ...picked }) {
+  for (const [value, allowed] of [
+    [picked.crop, IMAGE_CROPS],
+    [picked.rotate, IMAGE_ROTATIONS],
+    [picked.size, IMAGE_SIZES],
+  ]) {
+    if (value !== undefined && !Object.hasOwn(allowed, value)) {
+      throw new StatusMediaError("INVALID_OPTIONS");
+    }
+  }
   if (!Object.hasOwn(ACCEPTED, kind)) throw new StatusMediaError("INVALID_OPTIONS");
   for (const file of [inputPath, outputDir]) {
     if (typeof file !== "string" || !path.isAbsolute(file)) {
@@ -255,7 +277,7 @@ function waveformOf(pcm) {
 }
 
 async function voice(job) {
-  const { demux, inputPath, output, options, maxBytes } = job;
+  const { demux, inputPath, output, options, maxBytes, waveform } = job;
   const source = await probe(demux, inputPath, options);
   if (!source.hasAudio) throw new StatusMediaError(source.hasVideo ? "NO_AUDIO" : "CORRUPT");
   const { seek, length } = selection(source, job);
@@ -273,24 +295,27 @@ async function voice(job) {
     maxBytes,
     options,
   );
-  // The decoded samples give the exact length and the waveform.
-  const { buffer } = await run(
-    [
-      ...inputArgs("ogg", target),
-      ...["-map", "0:a:0", "-ac", "1", "-ar", String(PCM_RATE)],
-      ...["-c:a", "pcm_s16le", "-f", "wav", "pipe:1"],
-    ],
-    { ...options, maxOutputBytes: PCM_MAX_BYTES },
-  );
-  const at = buffer.indexOf("data");
-  const pcm = at < 0 ? Buffer.alloc(0) : buffer.subarray(at + 8);
-  const seconds = pcm.length / 2 / PCM_RATE;
-  checkLength(seconds, job);
+  // The stream header gives the length. PCM is decoded only for a waveform.
+  const { seconds } = await probe("ogg", target, options);
+  checkLength(seconds ?? 0, job);
+  let levels;
+  if (waveform && seconds <= WAVEFORM_MAX_SECONDS) {
+    const { buffer } = await run(
+      [
+        ...inputArgs("ogg", target),
+        ...["-map", "0:a:0", "-ac", "1", "-ar", String(PCM_RATE)],
+        ...["-c:a", "pcm_s16le", "-f", "wav", "pipe:1"],
+      ],
+      { ...options, maxOutputBytes: PCM_MAX_BYTES },
+    );
+    const at = buffer.indexOf("data");
+    levels = waveformOf(at < 0 ? Buffer.alloc(0) : buffer.subarray(at + 8));
+  }
   return {
     path: target,
     mimetype: VOICE_MIME,
     seconds: wholeSeconds(seconds),
-    waveform: waveformOf(pcm),
+    waveform: levels,
   };
 }
 
@@ -301,19 +326,21 @@ async function thumbnailOf(file, kind, signal) {
   return preview.thumbnail;
 }
 
-function videoCodecArgs(encoder) {
-  const scale =
-    `scale=w='min(${VIDEO_MAX_SIDE},iw)':h='min(${VIDEO_MAX_SIDE},ih)'` +
-    ":force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p";
+const fitWithin = (side) =>
+  `scale=w='min(${side},iw)':h='min(${side},ih)':force_original_aspect_ratio=decrease`;
+
+function videoCodecArgs(encoder, preset) {
+  const scale = `${fitWithin(preset.side)}:force_divisible_by=2,format=yuv420p`;
   const rate =
     encoder === "libx264"
-      ? ["-preset", "veryfast", "-crf", "26", "-maxrate", VIDEO_BITRATE, "-bufsize", "2400k"]
-      : ["-b:v", VIDEO_BITRATE];
+      ? ["-preset", "veryfast", "-crf", preset.crf, "-maxrate", preset.rate]
+      : ["-b:v", preset.rate];
+  if (encoder === "libx264") rate.push("-bufsize", preset.buffer);
   return ["-vf", scale, "-fpsmax", "30", "-c:v", encoder, ...rate];
 }
 
 async function video(job) {
-  const { demux, inputPath, output, options, maxBytes, mute, start, signal } = job;
+  const { demux, inputPath, output, options, maxBytes, mute, compress, start, signal } = job;
   const source = await probe(demux, inputPath, options);
   if (!source.hasVideo) throw new StatusMediaError(source.hasAudio ? "NO_VIDEO" : "CORRUPT");
   const { seek, length } = selection(source, job);
@@ -321,11 +348,16 @@ async function video(job) {
   const encoder = H264_ENCODERS.find(has);
   let codecs;
   if (encoder) {
-    codecs = [...videoCodecArgs(encoder), "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-ar", "48000"];
+    const preset = VIDEO_PRESETS[compress ? "small" : "standard"];
+    codecs = [
+      ...videoCodecArgs(encoder, preset),
+      ...["-c:a", "aac", "-b:a", preset.audio, "-ac", "2", "-ar", "48000"],
+    ];
   } else {
     // A stream copy can only start on a keyframe, which would include footage
-    // before the chosen start.
-    if (start || !source.copyableVideo || (!mute && source.hasAudio && !source.copyableAudio)) {
+    // before the chosen start. A copy cannot compress either.
+    const copyable = source.copyableVideo && (mute || !source.hasAudio || source.copyableAudio);
+    if (start || compress || !copyable) {
       throw new StatusMediaError("ENCODER_MISSING", { encoder: "h264" });
     }
     codecs = ["-c", "copy"];
@@ -358,10 +390,14 @@ async function video(job) {
 async function image(job) {
   const { demux, head, inputPath, output, options, maxBytes, signal } = job;
   const orientation = demux === "jpeg_pipe" ? ORIENTATION[jpegOrientation(head)] : undefined;
+  const { side, q } = IMAGE_SIZES[job.size ?? "large"];
+  const [w, h] = IMAGE_CROPS[job.crop] ?? [];
   const filters = [
     orientation,
-    `scale=w='min(${IMAGE_MAX_SIDE},iw)':h='min(${IMAGE_MAX_SIDE},ih)'` +
-      ":force_original_aspect_ratio=decrease",
+    IMAGE_ROTATIONS[job.rotate],
+    // The crop filter keeps the centre.
+    job.crop ? `crop=w='min(iw,ih*${w}/${h})':h='min(ih,iw*${h}/${w})'` : undefined,
+    fitWithin(side),
     // JPEG has no transparency: put transparent pictures on white.
     demux === "jpeg_pipe"
       ? undefined
@@ -373,7 +409,7 @@ async function image(job) {
     [
       ...inputArgs(demux, inputPath, { before: ["-noautorotate"] }),
       ...["-vf", filters.filter(Boolean).join(","), "-frames:v", "1", ...STRIP],
-      ...["-q:v", "3", "-f", "mjpeg"],
+      ...["-q:v", q, "-f", "mjpeg"],
     ],
     target,
     maxBytes,
@@ -394,6 +430,7 @@ const PREPARERS = { voice, video, image };
 /**
  * Convert one local file. `maxSeconds` defaults to the status limit; pass null
  * or Infinity for other recipients. The caller owns and removes `path`.
+ * `waveform` decodes the 64-sample waveform of a voice note up to 10 minutes.
  * Throws StatusMediaError.
  *
  * @returns {Promise<{path: string, mimetype: string, seconds?: number,
@@ -405,13 +442,18 @@ async function prepare({
   start,
   duration,
   mute = false,
+  compress = false,
+  crop,
+  rotate,
+  size,
   outputDir,
   signal,
   maxSeconds = STATUS_MAX_SECONDS,
   maxBytes = MAX_OUTPUT_BYTES,
   timeoutMs = TIMEOUT_MS,
+  waveform = false,
 } = {}) {
-  checkOptions({ inputPath, kind, outputDir, start, duration, maxSeconds });
+  checkOptions({ inputPath, kind, outputDir, start, duration, maxSeconds, crop, rotate, size });
   const deadline = AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const outputs = [];
@@ -428,7 +470,12 @@ async function prepare({
       start,
       duration,
       mute,
+      compress,
+      crop,
+      rotate,
+      size,
       maxBytes,
+      waveform,
       limit: maxSeconds ?? Infinity,
       signal: combined,
       options: { signal: combined, timeoutMs },
@@ -447,4 +494,11 @@ async function prepare({
   }
 }
 
-module.exports = { prepare, StatusMediaError, STATUS_MAX_SECONDS };
+module.exports = {
+  IMAGE_CROPS,
+  IMAGE_ROTATIONS,
+  IMAGE_SIZES,
+  prepare,
+  StatusMediaError,
+  STATUS_MAX_SECONDS,
+};

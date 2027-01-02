@@ -129,6 +129,12 @@ const {
   parseAudience,
   prepareStatusMedia,
 } = require("../messaging/statusPost.cjs");
+const {
+  convertUpload,
+  parseMediaTools,
+  toolKind,
+} = require("../messaging/scheduleMedia.cjs");
+const { StatusMediaError } = require("../messaging/statusMedia.cjs");
 const { createAccountProfile } = require("../panel/account-profile.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
 
@@ -1340,9 +1346,11 @@ router.post("/roles", (req, res) => {
 const SCHEDULE_LOCALES = ["en", "ar", "pt-BR", "es-419"];
 
 /** The panel gets the audience as a mode and a count, and no waveform. */
-function statusView(job) {
-  if (!job.media) return { audience: null };
+function mediaView(job) {
+  const isStatus = job.targetJid === STATUS_JID;
+  if (!job.media) return isStatus ? { audience: null } : {};
   const { audience, waveform, ...media } = job.media;
+  if (!isStatus) return { media };
   return {
     media,
     audience: audience ? { mode: audience.mode, count: audience.jids.length } : null,
@@ -1362,7 +1370,7 @@ function scheduleView(job) {
   }
   return {
     ...job,
-    ...(isStatus ? statusView(job) : {}),
+    ...mediaView(job),
     when: whenByLocale.en,
     whenAr: whenByLocale.ar,
     whenByLocale,
@@ -1548,8 +1556,15 @@ router.post(
     }
 
     const isStatus = String(targetJid).trim() === STATUS_JID;
-    // Only a status upload may exceed the scheduled-media cap: it is converted.
-    if (!isStatus && file && file.size > SCHEDULE_MEDIA_MAX_BYTES) {
+    let tools;
+    try {
+      tools = parseMediaTools(body, { mimeType: file?.type, isStatus });
+    } catch (error) {
+      if (!(error instanceof StatusMediaError)) throw error;
+      return badRequest(res, `${isStatus ? "STATUS_" : ""}MEDIA_${error.code}`);
+    }
+    // Only an upload that will be converted may exceed the scheduled-media cap.
+    if (!isStatus && !tools && file && file.size > SCHEDULE_MEDIA_MAX_BYTES) {
       return badRequest(res, "Attachment is too large");
     }
     let audience = null;
@@ -1612,21 +1627,35 @@ router.post(
 
     // Written only once the job is known to be valid, so a refused request
     // never leaves a file behind with no row to delete it.
-    if (isStatus) {
+    if (isStatus || tools) {
+      const upload = file && {
+        bytes: await fileToBuffer(file),
+        fileName: file.name,
+        target: scheduleMediaPath(id),
+        ...tools,
+      };
       let media;
       try {
-        media = await prepareStatusMedia({
-          bytes: await fileToBuffer(file),
-          mimeType: file.type,
-          fileName: file.name,
-          start: body.trimStart,
-          duration: body.trimDuration,
-          caption: job.message,
-          target: scheduleMediaPath(id),
-        });
+        if (isStatus) {
+          media = await prepareStatusMedia({
+            ...upload,
+            mimeType: file.type,
+            caption: job.message,
+          });
+        } else {
+          const { waveform, ...converted } = await convertUpload({
+            ...upload,
+            kind: toolKind(file.type),
+            maxSeconds: null,
+            // The waveform is only drawn on a voice note.
+            waveform: Boolean(tools.voiceNote),
+          });
+          media = tools.voiceNote ? { ...converted, waveform, voiceNote: true } : converted;
+        }
       } catch (error) {
-        if (!(error instanceof StatusPostError)) throw error;
-        return badRequest(res, error.code);
+        if (error instanceof StatusPostError) return badRequest(res, error.code);
+        if (error instanceof StatusMediaError) return badRequest(res, `MEDIA_${error.code}`);
+        throw error;
       }
       // Conversion takes time: the account or the free slot may be gone.
       const changed = accountEpoch() !== epoch;
@@ -1634,14 +1663,25 @@ router.post(
         fs.rmSync(scheduleMediaPath(id), { force: true });
         return res.status(409).json({
           success: false,
-          error: changed ? "STATUS_ACCOUNT_CHANGED" : "Maximum 3 scheduled messages reached",
+          error: changed
+            ? `${isStatus ? "STATUS_" : "MEDIA_"}ACCOUNT_CHANGED`
+            : "Maximum 3 scheduled messages reached",
         });
       }
-      job.media = { ...media, audience };
+      job.media = isStatus ? { ...media, audience } : media;
     } else if (file) {
+      const bytes = await fileToBuffer(file);
+      // Reading the upload takes time: the account or the free slot may be gone.
+      const changed = accountEpoch() !== epoch;
+      if (changed || getSchedules().length >= 3) {
+        return res.status(409).json({
+          success: false,
+          error: changed ? "MEDIA_ACCOUNT_CHANGED" : "Maximum 3 scheduled messages reached",
+        });
+      }
       const mediaPath = scheduleMediaPath(id);
       fs.mkdirSync(path.dirname(mediaPath), { recursive: true });
-      fs.writeFileSync(mediaPath, await fileToBuffer(file));
+      fs.writeFileSync(mediaPath, bytes);
       job.media = {
         kind: scheduleMediaKind(file.type),
         mimeType: file.type || "application/octet-stream",

@@ -241,8 +241,14 @@ function buildScheduledPayloads(job) {
       return [{ image: buffer, mimetype, caption }];
     case "video":
       return [{ video: buffer, mimetype, caption }];
-    case "audio":
-      return [{ audio: buffer, mimetype, ptt: false }, ...followUp];
+    case "audio": {
+      const { voiceNote, seconds, waveform } = job.media;
+      // A voice note only when the operator chose one.
+      const note = voiceNote
+        ? { ptt: true, seconds, waveform: Buffer.from(waveform || "", "base64") }
+        : { ptt: false };
+      return [{ audio: buffer, mimetype, ...note }, ...followUp];
+    }
     case "sticker":
       return [{ sticker: buffer }, ...followUp];
     default:
