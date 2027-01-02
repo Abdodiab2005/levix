@@ -349,9 +349,10 @@ for (const name of ["MainActivity.kt", "SettingsActivity.kt", "CoachMarkOverlay.
 
 section("native screens use shared LevixHeader outside ScrollView");
 for (const layout of ["activity_main.xml", "activity_settings.xml"]) {
-  const xml = read(join(RES_DIR, "layout", layout)).replace(/<!--[\s\S]*?-->/g, "");
-  const headerAt = xml.indexOf("<net.leviro.levix.ui.LevixHeader");
-  const scrollAt = xml.indexOf("<ScrollView");
+  // Tags start their own line, so a tag named inside a comment does not match.
+  const xml = read(join(RES_DIR, "layout", layout));
+  const headerAt = xml.search(/^\s*<net\.leviro\.levix\.ui\.LevixHeader\b/m);
+  const scrollAt = xml.search(/^\s*<ScrollView\b/m);
   ok(`${layout} declares LevixHeader`, headerAt !== -1);
   ok(`${layout} places LevixHeader outside ScrollView`, headerAt !== -1 && scrollAt !== -1 && headerAt < scrollAt);
 }
