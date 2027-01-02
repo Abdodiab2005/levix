@@ -299,7 +299,7 @@ const MainLayout: React.FC = () => {
           {place && place.views.length > 1 && (
             <Tabs<ViewTab>
               aria-label={t(place.label)}
-              className="mb-4 flex-wrap"
+              className="mb-4"
               value={currentView}
               options={place.views.map((value) => ({ value, label: viewTitles[value] }))}
               onChange={handleSelectView}
@@ -313,7 +313,11 @@ const MainLayout: React.FC = () => {
           )}
           <ErrorBoundary>
             {currentView === "overview" && (
-              <OverviewView status={activeStatus} onNavigate={handleSelectView} />
+              <OverviewView
+                status={activeStatus}
+                viewTitles={viewTitles}
+                onNavigate={handleSelectView}
+              />
             )}
             {currentView === "connection" && (
               <ConnectionView

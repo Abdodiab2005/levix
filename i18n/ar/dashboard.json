@@ -2039,5 +2039,8 @@
   "aiTabModel": "النموذج",
   "aiTabBehaviour": "السلوك",
   "aiTabVoiceLanguage": "الصوت واللغة",
-  "aiAdvanced": "خيارات متقدمة"
+  "aiAdvanced": "خيارات متقدمة",
+  "overviewSearchPlaceholder": "ابحث في ليفكس",
+  "overviewQuickStickers": "الملصقات",
+  "overviewQuickAutomation": "أتمتة جديدة"
 }

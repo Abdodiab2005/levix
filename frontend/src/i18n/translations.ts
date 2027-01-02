@@ -2044,6 +2044,9 @@ const en = {
   aiTabBehaviour: "Behaviour",
   aiTabVoiceLanguage: "Voice and language",
   aiAdvanced: "Advanced",
+  overviewSearchPlaceholder: "Search Levix",
+  overviewQuickStickers: "Stickers",
+  overviewQuickAutomation: "New automation",
 };
 
 export type MessageKey = keyof typeof en;
@@ -4096,6 +4099,9 @@ export const translations: {
     aiTabBehaviour: "السلوك",
     aiTabVoiceLanguage: "الصوت واللغة",
     aiAdvanced: "خيارات متقدمة",
+    overviewSearchPlaceholder: "ابحث في ليفكس",
+    overviewQuickStickers: "الملصقات",
+    overviewQuickAutomation: "أتمتة جديدة",
   },
   en,
   "pt-BR": {
@@ -6140,6 +6146,9 @@ export const translations: {
     aiTabBehaviour: "Comportamento",
     aiTabVoiceLanguage: "Voz e idioma",
     aiAdvanced: "Avançado",
+    overviewSearchPlaceholder: "Pesquisar no Levix",
+    overviewQuickStickers: "Figurinhas",
+    overviewQuickAutomation: "Nova automação",
   },
   "es-419": {
     antiDuplicate: "Mensajes duplicados",
@@ -8183,6 +8192,9 @@ export const translations: {
     aiTabBehaviour: "Comportamiento",
     aiTabVoiceLanguage: "Voz e idioma",
     aiAdvanced: "Opciones avanzadas",
+    overviewSearchPlaceholder: "Buscar en Levix",
+    overviewQuickStickers: "Stickers",
+    overviewQuickAutomation: "Nueva automatización",
   },
 };
 

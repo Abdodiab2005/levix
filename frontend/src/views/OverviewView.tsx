@@ -1,24 +1,20 @@
-import { userErrorMessage } from "../utils/userError";
 // file: frontend/src/views/OverviewView.tsx
 
 import {
   AlertCircle,
   AlertTriangle,
-  Bot,
   Calendar,
   CalendarPlus,
   CheckSquare,
   Clock,
   Command,
   Files,
-  HardDrive,
-  Radio,
   RefreshCw,
   SmilePlus,
   Terminal,
   Users,
 } from "lucide-react";
-import type { FC, ReactNode } from "react";
+import type { FC, KeyboardEvent, MutableRefObject, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { ViewTab } from "../components/Sidebar";
@@ -30,6 +26,7 @@ import {
   CodeText,
   EmptyState,
   IconButton,
+  Input,
   LevixHomeScene,
   LinkButton,
   ListRow,
@@ -47,13 +44,17 @@ import type {
   SessionStatus,
   SettingItem,
 } from "../types";
+import { cn } from "../utils/cn";
 import { fill } from "../utils/fill";
+import { userErrorMessage } from "../utils/userError";
 import { ConnectedAccountCard } from "./ConnectedAccountCard";
 import {
   buildAttentionItems,
+  buildOverviewDestinations,
   buildQuickActions,
   countActiveSchedules,
   countOpenTodos,
+  filterOverviewDestinations,
   type OpenTodoItem,
   type OverviewQuickAction,
   selectOpenTodos,
@@ -63,20 +64,46 @@ import {
 
 interface OverviewViewProps {
   status: SessionStatus | null;
+  viewTitles: Record<ViewTab, string>;
   onNavigate: (view: ViewTab) => void;
 }
 
 const QUICK_ACTION_ICON = {
-  connect: <Radio size={18} className="text-brand-cyan" />,
-  reaction: <SmilePlus size={18} className="text-brand-cyan" />,
-  ai: <Bot size={18} className="text-brand-purple" />,
-  backup: <HardDrive size={18} className="text-ok" />,
+  pdf: <Files size={20} />,
+  stickers: <SmilePlus size={20} />,
+  schedules: <CalendarPlus size={20} />,
+  commands: <Command size={20} />,
 } as const;
 
-const shortcutClass =
-  "min-h-14 min-w-0 flex-col px-1 py-3 text-center text-xs sm:flex-row sm:px-3 sm:text-sm md:min-h-14";
+const QUICK_ACTION_TINT = {
+  pdf: "bg-selected text-brand-cyan",
+  stickers: "bg-selected text-brand-purple",
+  schedules: "bg-bg-soft text-ok",
+  commands: "bg-bg-soft text-warn",
+} as const;
 
-function HomeGreeting() {
+const quickActionClass =
+  "flex h-auto min-w-0 flex-col items-center justify-start gap-1.5 rounded-xl p-1 text-center text-xs";
+
+function HomeGreeting({
+  search,
+  onSearchChange,
+  onSearchKeyDown,
+  onSelectDestination,
+  searchRef,
+  resultRefs,
+  results,
+  showResults,
+}: {
+  search: string;
+  onSearchChange: (value: string) => void;
+  onSearchKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onSelectDestination: (view: ViewTab) => void;
+  searchRef: RefObject<HTMLInputElement | null>;
+  resultRefs: MutableRefObject<(HTMLAnchorElement | null)[]>;
+  results: { view: ViewTab; label: string; hash: string }[];
+  showResults: boolean;
+}) {
   const { t, language } = useI18n();
   const [now, setNow] = useState(() => new Date());
   const hour = now.getHours();
@@ -90,21 +117,76 @@ function HomeGreeting() {
   }, [now, hour]);
 
   return (
-    <Card className="relative min-h-36 overflow-hidden p-5 sm:flex sm:min-h-44 sm:items-center md:p-8 lg:min-h-52">
+    <Card className="relative overflow-hidden p-4 sm:flex sm:min-h-44 sm:items-center sm:p-6 md:p-8">
       <LevixHomeScene hour={hour} />
-      <div className="relative">
-        <time className="text-xs font-semibold text-text-main sm:text-sm" dateTime={now.toISOString()}>
+      <div className="relative w-full min-w-0">
+        <time
+          className="text-xs font-semibold text-text-main sm:text-sm"
+          dateTime={now.toISOString()}
+        >
           {now.toLocaleDateString(language, { weekday: "long", month: "long", day: "numeric" })}
         </time>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-text-main lg:text-4xl">
           {greeting}
         </h1>
+        <div className="mt-4 max-w-md">
+          <Input
+            ref={searchRef}
+            type="search"
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            onKeyDown={onSearchKeyDown}
+            placeholder={t("overviewSearchPlaceholder")}
+            aria-label={t("overviewSearchPlaceholder")}
+          />
+          {showResults && (
+            <div className="mt-2">
+              {results.length > 0 ? (
+                <ul className="flex max-h-56 flex-col divide-y divide-line-soft overflow-y-auto rounded-xl border border-line bg-panel">
+                  {results.map((dest, index) => (
+                    <li key={dest.view}>
+                      <LinkButton
+                        ref={(node) => {
+                          resultRefs.current[index] = node;
+                        }}
+                        variant="ghost"
+                        href={dest.hash}
+                        className="w-full justify-start rounded-none text-sm font-semibold"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          onSelectDestination(dest.view);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                            event.preventDefault();
+                            const step = event.key === "ArrowDown" ? 1 : -1;
+                            const next = resultRefs.current[index + step];
+                            if (next) next.focus();
+                            else if (step < 0) searchRef.current?.focus();
+                          } else if (event.key === "Escape") {
+                            event.preventDefault();
+                            onSearchChange("");
+                            searchRef.current?.focus();
+                          }
+                        }}
+                      >
+                        {dest.label}
+                      </LinkButton>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">{t("emptyMatches")}</p>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </Card>
   );
 }
 
-/** One column of Up next: eyebrow heading, total and rows directly on the page. */
+/** One column of Up next: eyebrow heading, total and flat rows directly on the page. */
 function UpcomingGroup({
   title,
   total,
@@ -125,7 +207,7 @@ function UpcomingGroup({
   );
 }
 
-export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
+export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavigate }) => {
   const { t, language } = useI18n();
   const { toast } = useToast();
   const { status: plusStatus, available: plusAvailable } = usePlusStatus();
@@ -140,7 +222,10 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [search, setSearch] = useState("");
   const summaryGenerationRef = useRef(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultRefs = useRef<(HTMLAnchorElement | null)[]>([]);
 
   const isStartable = Boolean(
     status && ["idle", "disconnected", "retry_exhausted", "error"].includes(status.state),
@@ -159,21 +244,6 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
     } finally {
       setStarting(false);
     }
-  };
-
-  const navigateTo = (view: ViewTab, hash?: string) => {
-    onNavigate(view);
-    if (hash && hash !== `#${view}` && hash !== view) {
-      window.location.hash = hash.replace(/^#/, "");
-    }
-  };
-
-  const handleQuickAction = (action: OverviewQuickAction) => {
-    if (action.id === "connect" && canQuickStart) {
-      void handleStart();
-      return;
-    }
-    navigateTo(action.view, action.hash);
   };
 
   // Fetch summaries once on mount and on explicit refresh.
@@ -283,7 +353,35 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
     [status, settings, stats?.aiConfigured, plusStatus, plusAvailable, schedules, reactions],
   );
 
-  const quickActions = useMemo(() => buildQuickActions(), []);
+  const quickActions = useMemo<OverviewQuickAction[]>(() => buildQuickActions(), []);
+  const destinations = useMemo(
+    () =>
+      buildOverviewDestinations(
+        viewTitles,
+        quickActions.map((action) => ({ view: action.view, label: t(action.labelKey) })),
+      ),
+    [viewTitles, quickActions, t],
+  );
+  const searchResults = useMemo(
+    () => filterOverviewDestinations(destinations, search),
+    [destinations, search],
+  );
+  const showResults = search.trim().length > 0;
+
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      setSearch("");
+    } else if (event.key === "ArrowDown" && searchResults.length > 0) {
+      event.preventDefault();
+      resultRefs.current[0]?.focus();
+    }
+  };
+
+  const selectDestination = (view: ViewTab) => {
+    setSearch("");
+    onNavigate(view);
+  };
+
   const upcomingSchedules = useMemo(() => selectUpcomingSchedules(schedules, 3), [schedules]);
   const hasUpcoming = upcomingSchedules.length > 0 || openTodos.length > 0;
 
@@ -294,27 +392,68 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
     return item.targetLabel;
   };
 
+  const statRows = [
+    {
+      id: "groups",
+      label: t("totalGroups"),
+      value: loading ? "—" : (stats?.totalGroups ?? 0),
+      icon: <Users size={16} />,
+    },
+    {
+      id: "commands",
+      label: t("commandCount"),
+      value: loading ? "—" : (stats?.commandCount ?? 0),
+      icon: <Terminal size={16} />,
+    },
+    {
+      id: "uptime",
+      label: t("uptime"),
+      value: loading ? "—" : formatUptime(stats?.uptime || 0),
+      icon: <Clock size={16} />,
+    },
+    {
+      id: "schedules",
+      label: t("activeSchedules"),
+      value: loading ? "—" : activeSchedulesCount,
+      icon: <Calendar size={16} />,
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
-      <HomeGreeting />
+      <HomeGreeting
+        search={search}
+        onSearchChange={setSearch}
+        onSearchKeyDown={onSearchKeyDown}
+        onSelectDestination={selectDestination}
+        searchRef={searchRef}
+        resultRefs={resultRefs}
+        results={searchResults}
+        showResults={showResults}
+      />
 
-      <nav aria-label={t("shortcuts")} className="grid grid-cols-3 gap-2 sm:gap-4">
-        <LinkButton href="#pdf" className={shortcutClass}>
-          <Files aria-hidden="true" className="size-5 text-info" />
-          {t("pdfMerge")}
-        </LinkButton>
-        <LinkButton
-          href="#schedules"
-          className={shortcutClass}
-          title={t("overviewQuickAddScheduleDesc")}
-        >
-          <CalendarPlus aria-hidden="true" className="size-5 text-ok" />
-          {t("overviewQuickAddSchedule")}
-        </LinkButton>
-        <LinkButton href="#commands" className={shortcutClass}>
-          <Command aria-hidden="true" className="size-5 text-warn" />
-          {t("navCommands")}
-        </LinkButton>
+      <nav aria-label={t("shortcuts")} className="grid grid-cols-4 gap-2">
+        {quickActions.map((action) => (
+          <LinkButton
+            key={action.id}
+            href={action.hash}
+            variant="ghost"
+            className={quickActionClass}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "flex size-11 items-center justify-center rounded-xl",
+                QUICK_ACTION_TINT[action.id],
+              )}
+            >
+              {QUICK_ACTION_ICON[action.id]}
+            </span>
+            <span className="text-center text-xs font-semibold leading-tight">
+              {t(action.labelKey)}
+            </span>
+          </LinkButton>
+        ))}
       </nav>
 
       {attentionItems.length > 0 && (
@@ -341,7 +480,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => navigateTo(item.targetView, item.targetHash)}
+                      onClick={() => onNavigate(item.targetView)}
                     >
                       {t(item.actionKey)}
                     </Button>
@@ -352,6 +491,14 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
           </div>
         </Section>
       )}
+
+      <ConnectedAccountCard
+        status={status}
+        variant="compact"
+        onManage={() => onNavigate("connection")}
+        onStart={canQuickStart ? handleStart : undefined}
+        starting={starting}
+      />
 
       <Section title={t("overviewUpcomingTitle")}>
         {hasUpcoming ? (
@@ -371,7 +518,6 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
                   return (
                     <ListRow
                       key={item.id}
-                      variant="raised"
                       leading={<Calendar size={16} className="text-brand-purple" />}
                       title={
                         <UserText lines={1}>
@@ -401,7 +547,6 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
                 {openTodos.map((todo) => (
                   <ListRow
                     key={todo.id}
-                    variant="raised"
                     leading={<CheckSquare size={16} className="text-brand-cyan" />}
                     title={<UserText lines={2}>{todo.text}</UserText>}
                   />
@@ -414,17 +559,13 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
         ) : totalActiveSchedules === null || totalOpenTodos === null ? (
           <EmptyState kind="error" className="py-6 sm:py-8" />
         ) : (
-          <EmptyState visual="allclear" text={t("overviewUpcomingEmpty")} className="py-6 sm:py-8" />
+          <EmptyState
+            visual="allclear"
+            text={t("overviewUpcomingEmpty")}
+            className="py-6 sm:py-8"
+          />
         )}
       </Section>
-
-      <ConnectedAccountCard
-        status={status}
-        variant="compact"
-        onManage={() => onNavigate("connection")}
-        onStart={canQuickStart ? handleStart : undefined}
-        starting={starting}
-      />
 
       <Section
         title={t("overviewStatsTitle")}
@@ -437,42 +578,25 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, onNavigate }) => {
           />
         }
       >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-tour="overview-stats">
-          <StatTile
-            label={t("totalGroups")}
-            value={loading ? "—" : (stats?.totalGroups ?? 0)}
-            icon={<Users size={16} />}
-          />
-          <StatTile
-            label={t("commandCount")}
-            value={loading ? "—" : (stats?.commandCount ?? 0)}
-            icon={<Terminal size={16} />}
-          />
-          <StatTile
-            label={t("uptime")}
-            value={loading ? "—" : formatUptime(stats?.uptime || 0)}
-            icon={<Clock size={16} />}
-          />
-          <StatTile
-            label={t("activeSchedules")}
-            value={loading ? "—" : activeSchedulesCount}
-            icon={<Calendar size={16} />}
-          />
-        </div>
-      </Section>
-
-      <Section title={t("overviewQuickActionsTitle")}>
-        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
-          {quickActions.map((action) => (
-            <ListRow
-              key={action.id}
-              variant="raised"
-              leading={QUICK_ACTION_ICON[action.id]}
-              title={t(action.labelKey)}
-              meta={t(action.descKey)}
-              onClick={() => handleQuickAction(action)}
-            />
-          ))}
+        <div data-tour="overview-stats">
+          <div className="flex flex-col divide-y divide-line-soft sm:hidden">
+            {statRows.map((row) => (
+              <div key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="flex min-w-0 items-center gap-2 text-muted">
+                  <span aria-hidden className="shrink-0">
+                    {row.icon}
+                  </span>
+                  <span className="truncate">{row.label}</span>
+                </span>
+                <span className="shrink-0 font-bold text-text-main">{row.value}</span>
+              </div>
+            ))}
+          </div>
+          <div className="hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
+            {statRows.map((row) => (
+              <StatTile key={row.id} label={row.label} value={row.value} icon={row.icon} />
+            ))}
+          </div>
         </div>
       </Section>
     </div>

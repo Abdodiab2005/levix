@@ -101,10 +101,9 @@ export function SegmentedControl<T extends string>({
 }
 
 /**
- * Separate pills for a tab strip (Sticker Studio, Settings). Under 640px an
- * inactive tab that has an icon shows the icon only (its label stays the
- * accessible name and the tooltip), so a five or six tab strip fits a phone;
- * the selected tab keeps its label and is scrolled into view.
+ * Separate pills in one horizontally scrollable row (Sticker Studio, Settings,
+ * Feedback). Every tab keeps a visible label at every width; the selected tab
+ * is scrolled into view. No icon-only compact mode and no wrapping.
  */
 export function Tabs<T extends string>({
   value,
@@ -120,11 +119,13 @@ export function Tabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={navigateTabs}
-      className={cn("flex items-center gap-1 sm:gap-2", className)}
+      className={cn(
+        "flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar sm:gap-2",
+        className,
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value;
-        const compact = Boolean(option.icon) && !selected;
         return (
           <button
             key={option.value}
@@ -133,18 +134,16 @@ export function Tabs<T extends string>({
             role="tab"
             aria-selected={selected}
             tabIndex={option.value === focusValue ? 0 : -1}
-            title={compact && typeof option.label === "string" ? option.label : undefined}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-bold transition-colors md:min-h-10 md:min-w-10",
-              compact ? "px-2.5 sm:px-4" : "px-4",
+              "inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-sm font-bold transition-colors md:min-h-10 md:min-w-10",
               selected
                 ? "bg-selected text-brand-cyan"
                 : "text-muted hover:bg-panel-hover hover:text-text-main",
             )}
           >
             {option.icon}
-            <span className={cn(compact && "sr-only sm:not-sr-only")}>{option.label}</span>
+            <span>{option.label}</span>
           </button>
         );
       })}

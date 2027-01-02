@@ -18,13 +18,13 @@ The control panel adheres to a unified, tokenized design contract. Screens do no
 
 ### Typography scale and heading hierarchy
 
-- **Page title**: [PageHeader](#card--panel--cardheader--pageheader--section) is the screen's only `h1`, flat (no card), `text-[1.75rem] font-extrabold md:text-3xl`. The top bar has no title. Home's greeting is its `h1`.
+- **Page title**: [PageHeader](#card--panel--cardheader--pageheader--section) is the screen's only `h1`, flat (no card), `text-xl font-extrabold sm:text-2xl md:text-3xl`, with its icon box hidden below `md` so long titles do not wrap on phones. The top bar has no title. Home's greeting is its `h1`.
 - **Section title**: [Section](#card--panel--cardheader--pageheader--section) and [CardHeader](#card--panel--cardheader--pageheader--section) use `text-lg font-bold md:text-xl`. Titles wrap.
 - **Dialog title**: `text-xl font-bold`.
 - **Row title**: [ListRow](#listrow) uses `text-sm font-bold`.
 - **Body and secondary text**: `text-sm`. Explanations, hints and row meta add `text-muted`. Body weight is 500.
 - **Captions**: `text-xs text-muted` for tile labels and counters. Eyebrows use `text-[11px] font-bold uppercase tracking-wider text-faint` inside `components/ui`.
-- **Arabic**: `index.css` sets Tajawal, a 108% root, 1.65 line height and no letter spacing on headings and buttons. Screens do not override it.
+- **Arabic**: `index.css` sets Tajawal, a 108% root from `md` up (100% on phones so labels fit), 1.65 line height and no letter spacing on headings and buttons. Screens do not override it.
 - **Monospace tokens**: commands, prefixes, JIDs, phone numbers and cron strings use [CodeText](#codetext) (`<bdi dir="ltr">`).
 - **User text**: clamp with [UserText](#usertext), which puts the full text in `title`.
 
@@ -67,9 +67,9 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 ### Spacing, page padding, grid, and breakpoints
 
 - **Rhythm**: 4px. Items sit 8, 12 or 16px apart (`gap-2`, `gap-3`, `gap-4`). Sections sit 24, 32 or 48px apart.
-- **Width**: Layouts work at 320 px width without horizontal scrolling, clipped badges or overflowing tables, including large text.
+- **Width**: Layouts work at 320 px width without horizontal scrolling, clipped badges or overflowing tables, including large text. The custom scrollbar applies only on hover/fine-pointer devices; phones keep native overlay scrollbars so no bar takes width.
 - **Page padding**: the shell owns it. A view does not add its own.
-- **Grid layouts**: 1 column on mobile (`grid-cols-1`), 2 from `sm:` or `xl:`. Stat grids use `grid grid-cols-2 gap-3 sm:grid-cols-4`.
+- **Grid layouts**: 1 column on mobile (`grid-cols-1`), 2 from `sm:` or `xl:`. Stat grids use `grid grid-cols-2 gap-3 sm:grid-cols-4`; on Home, phone stats are flat divided rows below `sm` and `StatTile` cards from `sm`. The phone bottom bar uses `grid-cols-4` with equal columns.
 - **Breakpoints**: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px).
 
 ### Button hierarchy
@@ -112,9 +112,10 @@ All colours come from `frontend/src/index.css`. Light and dark values live there
 
 ### Navigation, tabs, toolbars, page headers
 
-- **Page header**: [PageHeader](#card--panel--cardheader--pageheader--section) standardizes titles, descriptions, status icons, and top-level action toolbars.
-- **Tabs & segments**: Use [Tabs](#tabs--segmentedcontrol) for scrolling pill lists. Use [SegmentedControl](#tabs--segmentedcontrol) for compact, enclosed view switches with roving keyboard navigation.
-- **Toolbars**: [Toolbar](#toolbar) wraps search [Input](#field-input-textarea-select-checkbox-radiogroup-toggle) (`flex-1 min-w-48`), [FilterButton](#filterbutton) (R3: single filter dropdown/sheet), [SortMenu](#sortmenu) (R4: single sort dropdown), and [OverflowMenu](#menu--menuitem--overflowmenu).
+- **Page header**: [PageHeader](#card--panel--cardheader--pageheader--section) standardizes titles, descriptions, status icons, and top-level action toolbars. `CardHeader` stays a single horizontal row with wrap below `md`; actions sit alongside the title when they fit.
+- **Phone top bar and bottom bar**: On phones the top bar is quiet: `LevixMark` plus the brand name at the start and three borderless icon tools at the end; no hamburger. The bottom bar has four equal columns (Home, Workspace, Automations, More); "More" opens the navigation drawer with every screen. From `md`, the desktop sidebar and framed header icons apply unchanged.
+- **Tabs & segments**: Use [Tabs](#tabs--segmentedcontrol) for one horizontally scrollable pill row with visible labels at every width (no wrapping, no icon-only compact mode). Use [SegmentedControl](#tabs--segmentedcontrol) for compact, enclosed view switches with roving keyboard navigation.
+- **Toolbars**: [Toolbar](#toolbar) wraps search [Input](#field-input-textarea-select-checkbox-radiogroup-toggle) (`flex-1 min-w-48`), [FilterButton](#filterbutton) (R3: single filter dropdown/sheet), [SortMenu](#sortmenu) (R4: single sort dropdown), and [OverflowMenu](#menu--menuitem--overflowmenu). Below `md` the toolbar stays on one row and its search input shrinks (`min-w-0`) so filter and sort buttons stay visible.
 
 ### Accessibility
 
@@ -425,7 +426,7 @@ One `ArrowUpDown` button. `options` is `{ value, label }[]`. The current value g
 
 ### Tabs / SegmentedControl
 
-Both take `value`, `onChange`, `options` (`{ value, label, icon? }`), and `aria-label`. `SegmentedControl` is one enclosed, horizontally scrolling single row (source switch, short modes). Both controls support Arrow Left/Right (following RTL), Home/End and roving keyboard focus. `Tabs` is a row of pills for a scrolling section switch.
+Both take `value`, `onChange`, `options` (`{ value, label, icon? }`), and `aria-label`. `SegmentedControl` is one enclosed, horizontally scrolling single row (source switch, short modes). Both controls support Arrow Left/Right (following RTL), Home/End and roving keyboard focus. `Tabs` is one horizontally scrolling pill row; every tab keeps a visible label on phones, with no wrapping or icon-only mode.
 
 ### Chip / ChipInput
 
@@ -528,7 +529,7 @@ Class strings for the transparency backdrop: `tile` (16px), `preview` (20px), `c
 
 ### Toolbar
 
-A wrapping row. Put the search `Input` first (`className="min-w-48 flex-1"`), then `FilterButton`, `SortMenu`, and `OverflowMenu`.
+One row below `md` (`flex-nowrap`, search `min-w-0`), wrapping from `md`. Put the search `Input` first (`className="min-w-48 flex-1"`), then `FilterButton`, `SortMenu`, and `OverflowMenu`.
 
 ### CrownIcon / PlusBadge / PlusFeatureRow
 

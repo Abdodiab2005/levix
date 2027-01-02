@@ -21,6 +21,7 @@ import { useI18n } from "../context/I18nContext";
 import { usePlusStatus } from "../hooks/usePlusStatus";
 import type { SessionStatus } from "../types";
 import { cn } from "../utils/cn";
+import { getBrand } from "../utils/brand";
 import { officialLinks, openOfficialLink } from "../utils/officialLinks";
 import { dailyPlaces, manageViews, placeFor } from "../utils/panelNavigation";
 import { accessFromStatus } from "../utils/plusAccess";
@@ -61,7 +62,9 @@ const manageIcons = {
   logs: FileText,
 };
 
-const mobileItem = "h-auto min-w-0 flex-col justify-start gap-1 px-1 py-2 [overflow-wrap:anywhere]";
+const mobileItem =
+  "h-auto min-w-0 flex-col justify-start gap-0.5 px-0.5 py-1 text-xs font-semibold aria-[current]:bg-transparent aria-[current]:hover:bg-transparent [&>span:first-child]:rounded-xl [&>span:first-child]:p-1 [&>span:first-child]:transition-colors";
+const mobileItemActive = "[&>span:first-child]:bg-selected [&>span:first-child]:text-brand-cyan";
 
 interface SidebarProps {
   currentView: ViewTab;
@@ -108,15 +111,7 @@ export const Sidebar: FC<SidebarProps> = ({
 
   const isInApp = typeof (window as any).LevixHost?.closePanel === "function";
 
-  const brand = (window as any).__BRAND__ || {
-    name: "Levix",
-    tagline: "Private control room",
-    version: "",
-    developer: "Abdelrhman Diab",
-    studio: "Leviro",
-    developerSite: "https://github.com/Abdodiab2005",
-    studioSite: "https://leviro.net",
-  };
+  const brand = getBrand();
 
   const currentPlace = placeFor(currentView);
   const drawer = useRef<HTMLDivElement>(null);
@@ -155,8 +150,8 @@ export const Sidebar: FC<SidebarProps> = ({
           aria-current={active ? "page" : undefined}
           variant="ghost"
           size={mobile ? "sm" : "md"}
-          className={mobile ? mobileItem : "w-full justify-start"}
-          icon={<Icon size={20} />}
+          className={mobile ? cn(mobileItem, active && mobileItemActive) : "w-full justify-start"}
+          icon={<Icon size={mobile ? 18 : 20} />}
           onClick={() => select(place.views[0])}
         >
           {t(place.label)}
@@ -320,15 +315,15 @@ export const Sidebar: FC<SidebarProps> = ({
       <nav
         ref={bottomBar}
         aria-label={t("mainNavigation")}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_1.4fr_1.9fr_1fr] gap-1 border-t border-line bg-panel p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-line bg-panel p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
       >
         {renderPlaces(true)}
         <Button
           size="sm"
           variant="ghost"
           aria-current={currentPlace ? undefined : "true"}
-          className={mobileItem}
-          icon={<Menu size={20} />}
+          className={cn(mobileItem, !currentPlace && mobileItemActive)}
+          icon={<Menu size={18} />}
           aria-controls="panel-sidebar"
           aria-expanded={isOpenMobile}
           aria-haspopup="dialog"

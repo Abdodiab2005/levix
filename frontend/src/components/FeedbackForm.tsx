@@ -251,224 +251,223 @@ export const FeedbackForm: React.FC = () => {
       className="gap-5"
     >
       <form onSubmit={handleSend} className="flex flex-col gap-5">
+        <Field label={t("feedbackTopicLabel")}>
+          <Tabs
+            aria-label={t("feedbackTopicLabel")}
+            value={topic}
+            onChange={setTopic}
+            className="gap-1.5 sm:gap-2"
+            options={topics.map((id) => {
+              const Icon = TOPIC_META[id].icon;
+              return {
+                value: id,
+                label: t(TOPIC_META[id].labelKey),
+                icon: <Icon size={16} />,
+              };
+            })}
+          />
+        </Field>
 
-          <Field label={t("feedbackTopicLabel")}>
-            <Tabs
-              aria-label={t("feedbackTopicLabel")}
-              value={topic}
-              onChange={setTopic}
-              className="flex-wrap gap-1.5 sm:gap-2"
-              options={topics.map((id) => {
-                const Icon = TOPIC_META[id].icon;
-                return {
-                  value: id,
-                  label: t(TOPIC_META[id].labelKey),
-                  icon: <Icon size={16} />,
-                };
-              })}
-            />
-          </Field>
+        <Field label={t("feedbackMessageLabel")} htmlFor="feedback-message">
+          <Textarea
+            id="feedback-message"
+            rows={6}
+            required
+            maxLength={messageMax}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder={t("feedbackMessagePlaceholder")}
+          />
+          <span className="self-end text-xs tabular-nums text-muted">
+            {missing > 0
+              ? `${missing} ${t("feedbackCharsNeeded")}`
+              : `${message.length} / ${messageMax}`}
+          </span>
+        </Field>
 
-          <Field label={t("feedbackMessageLabel")} htmlFor="feedback-message">
-            <Textarea
-              id="feedback-message"
-              rows={6}
-              required
-              maxLength={messageMax}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={t("feedbackMessagePlaceholder")}
-            />
-            <span className="self-end text-xs tabular-nums text-muted">
-              {missing > 0
-                ? `${missing} ${t("feedbackCharsNeeded")}`
-                : `${message.length} / ${messageMax}`}
+        {/* attachment: a dashed drop-zone, its hint under it, the file as a chip */}
+        <Field
+          label={t("feedbackAttach")}
+          description={t("feedbackAttachmentHint").replace("{max}", String(attachmentMaxMb))}
+        >
+          {hostFile || attachment ? (
+            <span className="flex">
+              <Chip
+                onRemove={clearAttachment}
+                removeLabel={t("feedbackRemoveAttachment")}
+                className="max-w-full"
+              >
+                {`${hostFile?.name ?? attachment?.name} · ${formatFileSize(
+                  hostFile?.size ?? attachment?.size ?? 0,
+                )}`}
+              </Chip>
             </span>
-          </Field>
-
-          {/* attachment: a dashed drop-zone, its hint under it, the file as a chip */}
-          <Field
-            label={t("feedbackAttach")}
-            description={t("feedbackAttachmentHint").replace("{max}", String(attachmentMaxMb))}
-          >
-            {hostFile || attachment ? (
-              <span className="flex">
-                <Chip
-                  onRemove={clearAttachment}
-                  removeLabel={t("feedbackRemoveAttachment")}
-                  className="max-w-full"
-                >
-                  {`${hostFile?.name ?? attachment?.name} · ${formatFileSize(
-                    hostFile?.size ?? attachment?.size ?? 0,
-                  )}`}
-                </Chip>
-              </span>
-            ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                icon={<Paperclip size={16} className="text-brand-cyan" />}
-                className="w-full justify-center border-dashed"
-                onClick={() =>
-                  canHostUploadForm() ? void pickHostAttachment() : fileInputRef.current?.click()
-                }
-              >
-                {t("feedbackAttach")}
-              </Button>
-            )}
-            {!canHostUploadForm() && (
-              <FileInput
-                ref={fileInputRef}
-                aria-label={t("feedbackAttach")}
-                tabIndex={-1}
-                onFiles={([file]) => {
-                  if (file.size > attachmentMax) {
-                    tooLargeToast();
-                    return;
-                  }
-                  setAttachment(file);
-                }}
-              />
-            )}
-          </Field>
-
-          {/* rating */}
-          <fieldset className="flex flex-col gap-2">
-            <legend className="text-xs sm:text-sm font-bold text-text-main mb-1">
-              {t("feedbackRatingLabel")}
-            </legend>
-            <div className="flex items-center justify-center gap-1">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <IconButton
-                  key={n}
-                  label={`${n} / 5`}
-                  variant="ghost"
-                  aria-pressed={rating === n}
-                  onClick={() => setRating(rating === n ? 0 : n)}
-                  icon={
-                    <Star
-                      size={22}
-                      className={n <= rating ? "fill-brand-cyan text-brand-cyan" : "text-muted"}
-                    />
-                  }
-                />
-              ))}
-            </div>
-          </fieldset>
-
-          {/* contact */}
-          <Field label={t("feedbackContactLabel")} htmlFor="feedback-contact">
-            <Input
-              id="feedback-contact"
-              type="text"
-              maxLength={200}
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              placeholder={t("feedbackContactPlaceholder")}
-            />
-          </Field>
-
-          {/* diagnostics consent */}
-          <div className="flex flex-col gap-2">
-            <Checkbox
-              id="feedback-diagnostics-consent"
-              checked={attachDiagnostics}
-              onChange={(e) => setAttachDiagnostics(e.target.checked)}
-              label={t("feedbackAttachDiagnostics")}
-            />
-            {attachDiagnostics && (
-              <div className="min-w-0">
-                <Disclosure
-                  summary={
-                    <span className="flex items-center gap-2 text-sm font-semibold">
-                      <span className="min-w-0 flex-1">{t("feedbackDiagnosticsPreview")}</span>
-                      {previewLoading && <Spinner />}
-                    </span>
-                  }
-                >
-                  {previewLoading && !previewData ? (
-                    <p className="text-sm text-muted">{t("feedbackDiagnosticsLoading")}</p>
-                  ) : previewData ? (
-                    <DiagnosticsData data={previewData} debugLog={previewDebugLog} />
-                  ) : (
-                    <p className="text-sm text-muted">{t("feedbackDiagnosticsEmpty")}</p>
-                  )}
-                </Disclosure>
-              </div>
-            )}
-          </div>
-
-          {/* upload progress: a real fraction in the browser, an indeterminate
-            bar on the Android host where the native bridge streams the file */}
-          {sending && (hostFile || attachment) && (
-            <div className="flex flex-col gap-1">
-              <div className="h-2 rounded-full bg-line overflow-hidden">
-                {hostFile ? (
-                  <div className="h-full w-1/3 rounded-full bg-brand-blue animate-pulse" />
-                ) : (
-                  <div
-                    className="h-full rounded-full bg-brand-blue transition-[width]"
-                    style={{ width: `${Math.max(4, Math.round((progress ?? 0) * 100))}%` }}
-                  />
-                )}
-              </div>
-              <span className="text-xs text-muted tabular-nums">
-                {t("feedbackSending")}
-                {!hostFile && progress !== null && progress > 0
-                  ? ` ${Math.round(progress * 100)}%`
-                  : "…"}
-              </span>
-            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<Paperclip size={16} className="text-brand-cyan" />}
+              className="w-full justify-center border-dashed"
+              onClick={() =>
+                canHostUploadForm() ? void pickHostAttachment() : fileInputRef.current?.click()
+              }
+            >
+              {t("feedbackAttach")}
+            </Button>
           )}
+          {!canHostUploadForm() && (
+            <FileInput
+              ref={fileInputRef}
+              aria-label={t("feedbackAttach")}
+              tabIndex={-1}
+              onFiles={([file]) => {
+                if (file.size > attachmentMax) {
+                  tooLargeToast();
+                  return;
+                }
+                setAttachment(file);
+              }}
+            />
+          )}
+        </Field>
 
-          <div className="flex flex-col gap-3 border-t border-line pt-4">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              {meta?.runtime ? (
-                <span className="text-xs text-muted">
-                  {t("feedbackRuntimeLabel")}: v{meta.runtime.version} · {meta.runtime.platform}
-                </span>
-              ) : (
-                <span />
-              )}
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={missing > 0}
-                loading={sending}
-                icon={<Send size={16} />}
-                className="w-full sm:w-auto"
-              >
-                {sending ? t("feedbackSending") : t("feedbackSendBtn")}
-              </Button>
-            </div>
+        {/* rating */}
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-xs sm:text-sm font-bold text-text-main mb-1">
+            {t("feedbackRatingLabel")}
+          </legend>
+          <div className="flex items-center justify-center gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <IconButton
+                key={n}
+                label={`${n} / 5`}
+                variant="ghost"
+                aria-pressed={rating === n}
+                onClick={() => setRating(rating === n ? 0 : n)}
+                icon={
+                  <Star
+                    size={22}
+                    className={n <= rating ? "fill-brand-cyan text-brand-cyan" : "text-muted"}
+                  />
+                }
+              />
+            ))}
+          </div>
+        </fieldset>
 
-            {/* what goes with the message: one disclosure, right under Send */}
+        {/* contact */}
+        <Field label={t("feedbackContactLabel")} htmlFor="feedback-contact">
+          <Input
+            id="feedback-contact"
+            type="text"
+            maxLength={200}
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+            placeholder={t("feedbackContactPlaceholder")}
+          />
+        </Field>
+
+        {/* diagnostics consent */}
+        <div className="flex flex-col gap-2">
+          <Checkbox
+            id="feedback-diagnostics-consent"
+            checked={attachDiagnostics}
+            onChange={(e) => setAttachDiagnostics(e.target.checked)}
+            label={t("feedbackAttachDiagnostics")}
+          />
+          {attachDiagnostics && (
             <div className="min-w-0">
               <Disclosure
                 summary={
                   <span className="flex items-center gap-2 text-sm font-semibold">
-                    <Shield size={14} className="shrink-0 text-brand-cyan" />
-                    <span className="min-w-0 flex-1">{t("feedbackWhatIsSent")}</span>
+                    <span className="min-w-0 flex-1">{t("feedbackDiagnosticsPreview")}</span>
+                    {previewLoading && <Spinner />}
                   </span>
                 }
               >
-                <p className="text-sm leading-relaxed text-muted">{t("feedbackWhatIsSentDesc")}</p>
+                {previewLoading && !previewData ? (
+                  <p className="text-sm text-muted">{t("feedbackDiagnosticsLoading")}</p>
+                ) : previewData ? (
+                  <DiagnosticsData data={previewData} debugLog={previewDebugLog} />
+                ) : (
+                  <p className="text-sm text-muted">{t("feedbackDiagnosticsEmpty")}</p>
+                )}
               </Disclosure>
             </div>
+          )}
+        </div>
 
-            <p className="text-xs leading-relaxed text-muted">
-              {t("feedbackGithubHint")}{" "}
-              <a
-                href="https://github.com/Abdodiab2005/levix/issues"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-brand-cyan hover:underline"
-              >
-                {t("feedbackOpenGithub")}
-                <ExternalLink size={13} aria-hidden className="shrink-0" />
-              </a>
-            </p>
+        {/* upload progress: a real fraction in the browser, an indeterminate
+            bar on the Android host where the native bridge streams the file */}
+        {sending && (hostFile || attachment) && (
+          <div className="flex flex-col gap-1">
+            <div className="h-2 rounded-full bg-line overflow-hidden">
+              {hostFile ? (
+                <div className="h-full w-1/3 rounded-full bg-brand-blue animate-pulse" />
+              ) : (
+                <div
+                  className="h-full rounded-full bg-brand-blue transition-[width]"
+                  style={{ width: `${Math.max(4, Math.round((progress ?? 0) * 100))}%` }}
+                />
+              )}
+            </div>
+            <span className="text-xs text-muted tabular-nums">
+              {t("feedbackSending")}
+              {!hostFile && progress !== null && progress > 0
+                ? ` ${Math.round(progress * 100)}%`
+                : "…"}
+            </span>
           </div>
+        )}
+
+        <div className="flex flex-col gap-3 border-t border-line pt-4">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            {meta?.runtime ? (
+              <span className="text-xs text-muted">
+                {t("feedbackRuntimeLabel")}: v{meta.runtime.version} · {meta.runtime.platform}
+              </span>
+            ) : (
+              <span />
+            )}
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={missing > 0}
+              loading={sending}
+              icon={<Send size={16} />}
+              className="w-full sm:w-auto"
+            >
+              {sending ? t("feedbackSending") : t("feedbackSendBtn")}
+            </Button>
+          </div>
+
+          {/* what goes with the message: one disclosure, right under Send */}
+          <div className="min-w-0">
+            <Disclosure
+              summary={
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  <Shield size={14} className="shrink-0 text-brand-cyan" />
+                  <span className="min-w-0 flex-1">{t("feedbackWhatIsSent")}</span>
+                </span>
+              }
+            >
+              <p className="text-sm leading-relaxed text-muted">{t("feedbackWhatIsSentDesc")}</p>
+            </Disclosure>
+          </div>
+
+          <p className="text-xs leading-relaxed text-muted">
+            {t("feedbackGithubHint")}{" "}
+            <a
+              href="https://github.com/Abdodiab2005/levix/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-brand-cyan hover:underline"
+            >
+              {t("feedbackOpenGithub")}
+              <ExternalLink size={13} aria-hidden className="shrink-0" />
+            </a>
+          </p>
+        </div>
       </form>
     </Section>
   );
