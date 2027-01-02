@@ -57,8 +57,9 @@ function resolveRoster(ctx, chat) {
  * @param {object} [options]
  * @param {boolean} [options.effect=false] - something leaves this device
  * @param {(name: string) => boolean} [options.entitled]
- * @param {boolean} [options.rosterOptional=false] - typed commands: without a roster, commands that
- *   need no group role still run; role requirements stay closed
+ * @param {boolean} [options.rosterOptional=false] - typed commands: the roster only decides roles
+ *   and admins-only. Without it, or without the sender in it, commands that need no group role
+ *   still run; role requirements stay closed
  * @param {boolean} [options.privateBotAdmin=true] - false for `!group <sub>` so private-chat access does not widen
  */
 function authorize(definition, ctx, options = {}) {
@@ -92,11 +93,17 @@ function authorize(definition, ctx, options = {}) {
     Boolean(bot) && (bot.admin === "admin" || bot.admin === "superadmin");
 
   if (isGroup && roster) {
-    if (!bot) throw new Refused("denied", "destination", { why: "botParticipant" });
-    if (!roles.isParticipant) throw new Refused("denied", "destination", { why: "participant" });
+    // A typed command never required the sender or the linked account to be
+    // found in the roster. An unmapped LID or PN row must not silence it; the
+    // role checks below stay closed for whoever is not found.
+    if (!rosterOptional && !bot)
+      throw new Refused("denied", "destination", { why: "botParticipant" });
+    if (!rosterOptional && !roles.isParticipant)
+      throw new Refused("denied", "destination", { why: "participant" });
     // A0-5: only WhatsApp group admins can write in an admins-only group.
     // A role in Levix does not change WhatsApp posting restrictions.
-    if (roster.announce !== false || roster.isCommunityAnnounce) {
+    const adminsOnly = rosterOptional ? roster.announce === true : roster.announce !== false;
+    if (adminsOnly || roster.isCommunityAnnounce) {
       if (!roles.isGroupAdmin || (effect && !linkedIsAdmin)) {
         throw new Refused("denied", "adminsOnly", {
           isGroupAdmin: roles.isGroupAdmin,

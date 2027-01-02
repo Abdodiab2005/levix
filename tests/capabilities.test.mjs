@@ -817,6 +817,16 @@ section("authorize refusal reasons and LID/PN aliases");
     same("no roster: open command runs", noRoster(), "ok", undefined);
     same("no roster: admin command refused", noRoster({ userAdminRequired: true }), "denied", "admin");
     same("no roster: bot admin command refused", noRoster({ botAdminRequired: true }), "denied", "botAdmin");
+
+    // An unmapped row must not silence a typed command.
+    const typed = (def = {}) =>
+      checkAuth(
+        def,
+        { authMetadata: { id: GROUP, participants: [{ id: "999@lid", admin: null }] } },
+        { effect: false, rosterOptional: true },
+      );
+    same("unknown sender: open command runs", typed(), "ok", undefined);
+    same("unknown sender: admin command refused", typed({ userAdminRequired: true }), "denied", "admin");
   }
 
   same("reason: admin (member)", checkAuth({ userAdminRequired: true }), "denied", "admin");
