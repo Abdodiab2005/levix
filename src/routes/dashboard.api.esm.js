@@ -1491,8 +1491,18 @@ router.get(
   }),
 );
 
+// Creating one converts and writes files.
+const scheduleCreateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 60,
+  keyGenerator: (req) => clientKey(req),
+  legacyHeaders: false,
+  message: { success: false, error: "Too many attempts. Try again later." },
+});
+
 router.post(
   "/schedules",
+  scheduleCreateLimit,
   asyncRoute(async (req, res) => {
     const epoch = accountEpoch();
     const existing = getSchedules();
