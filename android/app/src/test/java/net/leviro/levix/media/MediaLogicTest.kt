@@ -827,4 +827,39 @@ class MediaLogicTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun gridSpanUsesThreeForVisualAndTwoForAudioDocumentsAndMixed() {
+        val image = item("img", type = MediaType.IMAGE, name = "a.jpg")
+        val video = item("vid", type = MediaType.VIDEO, name = "b.mp4")
+        val sticker = item("stk", type = MediaType.STICKER, name = "c.webp")
+        val audio = item("aud", type = MediaType.AUDIO, name = "d.mp3")
+        val voice = item("voc", type = MediaType.VOICE, name = "e.opus")
+        val doc = item("doc", type = MediaType.DOCUMENT, name = "f.pdf")
+
+        // Visual categories always use 3 columns, even when empty.
+        for (cat in listOf("Statuses", "Images", "Videos", "Stickers")) {
+            assertEquals(cat, 3, MediaLogic.gridSpan(cat, emptyList()))
+            assertEquals(cat, 3, MediaLogic.gridSpan(cat, listOf(image, video, sticker)))
+        }
+
+        // Audio, voice notes and documents always use 2 columns (never 1).
+        for (cat in listOf("Audio", "Voice notes", "Documents")) {
+            assertEquals(cat, 2, MediaLogic.gridSpan(cat, emptyList()))
+            assertEquals(cat, 2, MediaLogic.gridSpan(cat, listOf(audio, voice, doc)))
+        }
+
+        // All and Saved use 3 columns when non-empty and visual-only, 2 when mixed or empty.
+        for (cat in listOf("All", "Saved")) {
+            assertEquals("$cat visual-only", 3, MediaLogic.gridSpan(cat, listOf(image, video, sticker)))
+            assertEquals("$cat mixed image+doc", 2, MediaLogic.gridSpan(cat, listOf(image, doc)))
+            assertEquals("$cat mixed video+audio", 2, MediaLogic.gridSpan(cat, listOf(video, audio)))
+            assertEquals("$cat mixed image+voice", 2, MediaLogic.gridSpan(cat, listOf(image, voice)))
+            assertEquals("$cat non-visual", 2, MediaLogic.gridSpan(cat, listOf(audio, doc)))
+            assertEquals("$cat empty", 2, MediaLogic.gridSpan(cat, emptyList()))
+        }
+
+        // Unknown categories default to a 2-column grid.
+        assertEquals(2, MediaLogic.gridSpan("Other", listOf(image)))
+    }
 }

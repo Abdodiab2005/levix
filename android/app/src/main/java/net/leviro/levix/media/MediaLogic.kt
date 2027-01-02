@@ -56,6 +56,22 @@ object MediaLogic {
     private val FOLDERS = listOf(
         "images", "video", "audio", "voice notes", "animated gifs", "stickers", "documents",
     )
+    private val VISUAL_TYPES = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.STICKER)
+    private val THREE_COLUMN_CATEGORIES = setOf("Statuses", "Images", "Videos", "Stickers")
+    private val MIXED_CATEGORIES = setOf("All", "Saved")
+
+    /**
+     * Grid column count for Media Hub. Every view is a grid: 3 columns for
+     * visual categories (and non-empty All/Saved lists containing only visual
+     * items), 2 columns for audio, voice notes, documents and mixed lists.
+     */
+    fun gridSpan(category: String, items: List<MediaItem>): Int = when {
+        category in THREE_COLUMN_CATEGORIES -> 3
+        category in MIXED_CATEGORIES &&
+            items.isNotEmpty() &&
+            items.all { it.mediaType in VISUAL_TYPES } -> 3
+        else -> 2
+    }
 
     fun source(path: String): MediaSource? {
         val normalized = path.lowercase(Locale.ROOT).replace('\\', '/')

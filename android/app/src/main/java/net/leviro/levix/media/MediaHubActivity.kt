@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -133,7 +134,8 @@ class MediaHubActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left + dp(16), bars.top, bars.right + dp(16), maxOf(bars.bottom, ime.bottom))
+            val gutter = resources.getDimensionPixelSize(R.dimen.screen_gutter)
+            view.setPadding(bars.left + gutter, bars.top, bars.right + gutter, maxOf(bars.bottom, ime.bottom))
             insets
         }
         repo = MediaRepository(this)
@@ -150,10 +152,11 @@ class MediaHubActivity : AppCompatActivity() {
             resolver = contentResolver,
             scope = lifecycleScope,
             selection = model.selection,
-            spanCount = { (gallery.layoutManager as? GridLayoutManager)?.spanCount ?: 1 },
             onTap = ::onItem,
             onLongPress = { toggleSelection(it.id) },
         )
+        gallery.layoutManager = GridLayoutManager(this, MediaLogic.gridSpan(category, emptyList()))
+        gallery.addItemDecoration(GridSpacingDecoration(resources.getDimensionPixelSize(R.dimen.space_2)))
         gallery.adapter = adapter
         bindControls()
         render()
@@ -446,12 +449,14 @@ class MediaHubActivity : AppCompatActivity() {
         shown = MediaLogic.visible(
             all, category, scope, source, filter, sort, query, Instant.now(), ZoneId.systemDefault(),
         )
-        val visualOnly = shown.all { it.mediaType in setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.STICKER) }
-        val grid = category in setOf("Statuses", "Images", "Videos", "Stickers") ||
-            category in setOf("All", "Saved") && visualOnly
-        val span = if (grid) 3 else 1
-        if ((gallery.layoutManager as? GridLayoutManager)?.spanCount != span) {
+        val span = MediaLogic.gridSpan(category, shown)
+        val layoutManager = gallery.layoutManager as? GridLayoutManager
+        if (layoutManager == null) {
             gallery.layoutManager = GridLayoutManager(this, span)
+        } else if (layoutManager.spanCount != span) {
+            layoutManager.spanCount = span
+            gallery.recycledViewPool.clear()
+            gallery.invalidateItemDecorations()
         }
         adapter.submitList(shown)
         val count = resources.getQuantityString(R.plurals.media_count, shown.size, shown.size)
@@ -856,6 +861,30 @@ class MediaHubActivity : AppCompatActivity() {
     })
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private class GridSpacingDecoration(private val spacing: Int) : RecyclerView.ItemDecoration() {
+        override fun getItemOffsets(
+            outRect: Rect,
+            view: View,
+            parent: RecyclerView,
+            state: RecyclerView.State,
+        ) {
+            val spanCount = (parent.layoutManager as? GridLayoutManager)?.spanCount ?: return
+            if (spanCount <= 1) return
+            val position = parent.getChildAdapterPosition(view)
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: parent.getChildLayoutPosition(view)
+            if (position == RecyclerView.NO_POSITION) return
+            val column = position % spanCount
+            val start = column * spacing / spanCount
+            val end = spacing - (column + 1) * spacing / spanCount
+            val rtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            outRect.left = if (rtl) end else start
+            outRect.right = if (rtl) start else end
+            outRect.top = if (position >= spanCount) spacing else 0
+            outRect.bottom = 0
+        }
+    }
 
     private companion object {
         val CATEGORY_KEYS = listOf(
