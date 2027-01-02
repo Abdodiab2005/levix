@@ -234,24 +234,31 @@ logger.debug('Debug info');
 Capabilities share one registry, authorization gate, worker slot, and in-memory
 artifact store (`index.cjs`, `authorize.cjs`, `actors.cjs`, `worker.cjs`,
 `artifacts.cjs`, `errors.cjs`; one sender keeps 10 result files, and a single larger job replaces them). `invoke()` returns `{ status: "ok", artifact }`
-for single-file handlers and `{ status: "ok", artifacts }` (stored atomically
-via `putArtifacts`) for multi-file handlers.
+for single-file handlers, `{ status: "ok", artifacts }` (stored atomically via
+`putArtifacts`) for multi-file handlers, and `{ status: "ok", data }` (with no
+artifact stored) for capabilities registered with `resultType: "data"` (default
+`"file"`). All result types share the same authorization, cancellation, account
+epoch, entitlement, and limit checks.
 
 PDF capabilities (`src/capabilities/pdf.cjs`, `src/capabilities/pdf-worker.cjs`)
 delegate all PDF work to `@leviro/toolkit-pdf` inside the single worker thread
 (bundled as the `pdf-worker.cjs` SEA asset) under `permissionKey: "pdf"` and
 live limits derived from `pdf_merge_max_mb` (`maxFiles: 20`, `maxPages: 1000`,
-per-file/total/output/worker memory caps) and share one in-process busy lock:
+per-file/total/output/worker memory caps, plus `maxPixels` 12–40 MP and
+`maxTotalPixels` 24–160 MP for image decoding) and share one in-process busy lock:
 
 - `pdf.merge` — `{ files: Buffer[] }` (2..`maxFiles`) → `merged.pdf` (`artifact`)
 - `pdf.split` — `{ file: Buffer, ranges: string[] }` (1..`maxFiles` 1-based range specs) → `split-1.pdf`..`split-N.pdf` (`artifacts`; cumulative pages ≤ `maxPages`, cumulative bytes ≤ `maxOutputBytes`)
 - `pdf.extract` — `{ file: Buffer, ranges: string }` (1-based range spec) → `extracted.pdf` (`artifact`)
 - `pdf.rotate` — `{ file: Buffer, degrees: number, ranges?: string }` (safe-integer multiple of 90; all pages when `ranges` omitted) → `rotated.pdf` (`artifact`)
 - `pdf.reorder` — `{ file: Buffer, order: number[] }` (every page exactly once, 1-based) → `reordered.pdf` (`artifact`)
+- `pdf.imagesToPdf` — `{ files: Buffer[], pageSize?: "fit"|"a4"|"a4-landscape", imageFit?: "contain"|"scale-down", margin?: number }` (1..`maxFiles` JPEG/PNG images; header-checked before embedding: a JPEG is copied without decoding and may be up to 250 MP, a PNG is decoded and stays within `maxPixels` and `maxTotalPixels`, pure-JS only with no runtime `sharp` fallback) → `images.pdf` (`artifact`)
+- `pdf.inspect` — `{ file: Buffer }` (`resultType: "data"`) → `{ pageCount, pages: [{ width, height, rotation }] }` (`data`, no artifact stored; pages ≤ `maxPages`, encrypted PDFs fail with `ENCRYPTED_INPUT`, no document metadata text or page text returned)
 
 Only `pdf.merge` is wired to chat (`!pdf`), panel (`/dashboard/api/pdf/*`), and
-AI (`merge_pdfs`) today; `pdf.split`, `pdf.extract`, `pdf.rotate`, and
-`pdf.reorder` are backend-only until exposure is decided.
+AI (`merge_pdfs`) today; `pdf.split`, `pdf.extract`, `pdf.rotate`,
+`pdf.reorder`, `pdf.imagesToPdf`, and `pdf.inspect` are backend-only until
+exposure is decided.
 
 ## Important Files Reference
 
