@@ -7,4 +7,8 @@
     <files-path name="internal_logs" path="logs" />
     <!-- Sticker Studio exports handed to the share sheet from the panel. -->
     <cache-path name="shared_stickers" path="shared/" />
+    <!-- Favorited status copies kept under noBackupFilesDir/levix-fav. Narrowed
+         strictly to that folder so shared URIs cannot address levix.db,
+         levix.key, or the sibling favorites index file. -->
+    <files-path name="fav_statuses" path="../no_backup/levix-fav" />
 </paths>

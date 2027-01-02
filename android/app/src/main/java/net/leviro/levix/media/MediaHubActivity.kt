@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.database.ContentObserver
 import android.graphics.Rect
 import android.os.Build
@@ -21,13 +22,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withContext
 import net.leviro.levix.PanelActivity
 import net.leviro.levix.R
 import net.leviro.levix.SystemBars
+import net.leviro.levix.ui.LevixHeader
 import java.time.Instant
 import java.time.ZoneId
 
@@ -57,10 +59,17 @@ class MediaHubActivity : AppCompatActivity() {
     private lateinit var model: MediaHubViewModel
     private lateinit var gallery: RecyclerView
     private lateinit var adapter: MediaAdapter
+    private lateinit var header: LevixHeader
+    private lateinit var sortButton: ImageButton
+    private lateinit var searchInput: EditText
+    private lateinit var deleteButton: ImageButton
     private lateinit var banner: View
     private lateinit var bannerText: TextView
     private lateinit var bannerAction: Button
     private lateinit var bannerOther: Button
+    private lateinit var emptyView: View
+    private lateinit var emptyText: TextView
+    private lateinit var emptyAction: Button
 
     private var source: MediaSource? = null
     private var scope = MediaScope.STATUSES
@@ -126,16 +135,24 @@ class MediaHubActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         SystemBars.applyEdgeToEdge(window)
         setContentView(R.layout.activity_media_hub)
-        // An edge-to-edge window is not resized for the keyboard. The search
-        // field opens it, so the IME inset joins the bottom padding and the
-        // last results stay above the keyboard.
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mediaRoot)) { view, insets ->
+        header = findViewById(R.id.mediaHeader)
+        val body = findViewById<View>(R.id.mediaBody)
+        // An edge-to-edge window is not resized for the keyboard. The header
+        // stays fixed at the top while the body pads for the IME inset so the
+        // search row stays fixed and the grid/empty state remain above the keyboard.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mediaRoot)) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val gutter = resources.getDimensionPixelSize(R.dimen.screen_gutter)
-            view.setPadding(bars.left + gutter, bars.top, bars.right + gutter, maxOf(bars.bottom, ime.bottom))
+            header.applySystemInsets(bars.left, bars.top, bars.right)
+            body.setPadding(
+                bars.left + gutter,
+                0,
+                bars.right + gutter,
+                maxOf(bars.bottom, ime.bottom),
+            )
             insets
         }
         repo = MediaRepository(this)
@@ -143,10 +160,15 @@ class MediaHubActivity : AppCompatActivity() {
         normalizeCategory()
         model = ViewModelProvider(this)[MediaHubViewModel::class.java]
         gallery = findViewById(R.id.mediaList)
+        searchInput = findViewById(R.id.mediaSearch)
+        deleteButton = findViewById(R.id.mediaDelete)
         banner = findViewById(R.id.mediaBanner)
         bannerText = findViewById(R.id.mediaBannerText)
         bannerAction = findViewById(R.id.mediaBannerAction)
         bannerOther = findViewById(R.id.mediaBannerOther)
+        emptyView = findViewById(R.id.mediaEmpty)
+        emptyText = findViewById(R.id.mediaEmptyText)
+        emptyAction = findViewById(R.id.mediaEmptyAction)
         adapter = MediaAdapter(
             context = this,
             resolver = contentResolver,
@@ -155,7 +177,7 @@ class MediaHubActivity : AppCompatActivity() {
             onTap = ::onItem,
             onLongPress = { toggleSelection(it.id) },
         )
-        gallery.layoutManager = GridLayoutManager(this, MediaLogic.gridSpan(category, emptyList()))
+        gallery.layoutManager = GridLayoutManager(this, MediaLogic.gridSpan(category, scope))
         gallery.addItemDecoration(GridSpacingDecoration(resources.getDimensionPixelSize(R.dimen.space_2)))
         gallery.adapter = adapter
         bindControls()
@@ -164,12 +186,22 @@ class MediaHubActivity : AppCompatActivity() {
     }
 
     private fun bindControls() {
-        findViewById<View>(R.id.mediaBack).setOnClickListener { finish() }
-        findViewById<View>(R.id.mediaRefresh).apply {
-            tooltipText = getString(R.string.media_refresh)
-            setOnClickListener { manualRefresh() }
+        header.setNavigationAction(R.drawable.ic_media_back, R.string.media_back) { finish() }
+        header.addAction(R.drawable.ic_media_refresh, R.string.media_refresh) { manualRefresh() }
+        sortButton = header.addAction(R.drawable.ic_media_sort, R.string.media_sort) { view ->
+            PopupMenu(this, view).apply {
+                MediaSort.entries.forEach { option ->
+                    menu.add(option.ordinal, option.ordinal, option.ordinal, sortTitle(option))
+                }
+                setOnMenuItemClickListener { choice ->
+                    sort = MediaSort.entries[choice.itemId]
+                    render()
+                    true
+                }
+                show()
+            }
         }
-        findViewById<View>(R.id.mediaInsights).setOnClickListener { showInsights() }
+        header.addAction(R.drawable.ic_media_insights, R.string.media_insights) { showInsights() }
         val scopes = findViewById<TabLayout>(R.id.mediaScope)
         scopes.addTab(scopes.newTab().setText(R.string.media_scope_statuses))
         scopes.addTab(scopes.newTab().setText(R.string.media_scope_all))
@@ -228,20 +260,7 @@ class MediaHubActivity : AppCompatActivity() {
                     render()
                 }.show()
         }
-        findViewById<View>(R.id.mediaSort).setOnClickListener { view ->
-            PopupMenu(this, view).apply {
-                MediaSort.entries.forEach { option ->
-                    menu.add(option.ordinal, option.ordinal, option.ordinal, sortTitle(option))
-                }
-                setOnMenuItemClickListener { choice ->
-                    sort = MediaSort.entries[choice.itemId]
-                    render()
-                    true
-                }
-                show()
-            }
-        }
-        findViewById<EditText>(R.id.mediaSearch).addTextChangedListener { text ->
+        searchInput.addTextChangedListener { text ->
             searchJob?.cancel()
             val nextQuery = text?.toString().orEmpty()
             searchJob = lifecycleScope.launch {
@@ -253,10 +272,17 @@ class MediaHubActivity : AppCompatActivity() {
         // Selection bar: only Save / Share / Delete stay inline; the rest of
         // the multi-select actions collapse into the overflow menu.
         findViewById<View>(R.id.mediaMore).setOnClickListener { anchor ->
+            val currentSelection = selected()
+            val allFavorited = currentSelection.isNotEmpty() && currentSelection.all { it.isFavorite }
             val menu = PopupMenu(this, anchor)
             menu.menu.add(0, MENU_SELECT_ALL, 0, R.string.media_select_all)
-            menu.menu.add(0, MENU_FAVORITE, 1, R.string.media_favorite)
-            stickerTarget(selected())?.let {
+            menu.menu.add(
+                0,
+                MENU_FAVORITE,
+                1,
+                if (allFavorited) R.string.media_remove_favorite else R.string.media_favorite,
+            )
+            stickerTarget(currentSelection)?.let {
                 menu.menu.add(0, MENU_STICKER, 2, stickerLabel(it))
             }
             menu.menu.add(0, MENU_CLEAR, 3, R.string.media_clear)
@@ -267,8 +293,14 @@ class MediaHubActivity : AppCompatActivity() {
                         renderSelectionBar()
                         adapter.notifyAllSelectionChanged()
                     }
-                    MENU_FAVORITE -> favoriteItems(selected())
-                    MENU_STICKER -> stickerItems(selected())
+                    MENU_FAVORITE -> {
+                        if (allFavorited) {
+                            requestRemoveFavorites(currentSelection)
+                        } else {
+                            addFavorites(currentSelection.filter { !it.isFavorite })
+                        }
+                    }
+                    MENU_STICKER -> stickerItems(currentSelection)
                     MENU_CLEAR -> {
                         model.selection.clear()
                         renderSelectionBar()
@@ -281,7 +313,13 @@ class MediaHubActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.mediaSave).setOnClickListener { saveItems(selected()) }
         findViewById<View>(R.id.mediaShare).setOnClickListener { shareItems(selected()) }
-        findViewById<View>(R.id.mediaDelete).setOnClickListener { confirmDelete(selected()) }
+        deleteButton.setOnClickListener {
+            if (category == "Favorites") {
+                requestRemoveFavorites(selected())
+            } else {
+                confirmDelete(selected())
+            }
+        }
 
         var touchY = 0f
         gallery.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
@@ -436,20 +474,29 @@ class MediaHubActivity : AppCompatActivity() {
             all.any { it.source == MediaSource.WHATSAPP } &&
             all.any { it.source == MediaSource.WHATSAPP_BUSINESS }
         findViewById<View>(R.id.mediaSource).visibility = if (both) View.VISIBLE else View.GONE
-        describeChoice(R.id.mediaSource, R.string.media_source, sourceLabels()[sourceIndex()], source != null)
         describeChoice(
-            R.id.mediaKind, R.string.media_category,
-            getString(CATEGORY_LABELS[CATEGORY_KEYS.indexOf(category)]), true,
+            findViewById(R.id.mediaSource),
+            R.string.media_source,
+            sourceLabels()[sourceIndex()],
+            source != null,
         )
         describeChoice(
-            R.id.mediaFilter, R.string.media_filter,
-            getString(FILTER_LABELS[filter.ordinal]), filter != MediaFilter.ALL,
+            findViewById(R.id.mediaKind),
+            R.string.media_category,
+            getString(CATEGORY_LABELS[CATEGORY_KEYS.indexOf(category)]),
+            true,
         )
-        describeChoice(R.id.mediaSort, R.string.media_sort, sortTitle(sort), sort != MediaSort.NEWEST)
+        describeChoice(
+            findViewById(R.id.mediaFilter),
+            R.string.media_filter,
+            getString(FILTER_LABELS[filter.ordinal]),
+            filter != MediaFilter.ALL,
+        )
+        describeChoice(sortButton, R.string.media_sort, sortTitle(sort), sort != MediaSort.NEWEST)
         shown = MediaLogic.visible(
             all, category, scope, source, filter, sort, query, Instant.now(), ZoneId.systemDefault(),
         )
-        val span = MediaLogic.gridSpan(category, shown)
+        val span = MediaLogic.gridSpan(category, scope)
         val layoutManager = gallery.layoutManager as? GridLayoutManager
         if (layoutManager == null) {
             gallery.layoutManager = GridLayoutManager(this, span)
@@ -467,6 +514,7 @@ class MediaHubActivity : AppCompatActivity() {
         }
         renderSelectionBar()
         showBanner(all)
+        renderEmpty(all)
     }
 
     private fun renderSelectionBar() {
@@ -474,6 +522,11 @@ class MediaHubActivity : AppCompatActivity() {
         findViewById<View>(R.id.mediaSelection).visibility = if (count > 0) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.mediaSelectionCount).text =
             resources.getQuantityString(R.plurals.media_selected_count, count, count)
+        val deleteLabel = getString(
+            if (category == "Favorites") R.string.media_remove_favorite else R.string.media_delete,
+        )
+        deleteButton.contentDescription = deleteLabel
+        deleteButton.tooltipText = deleteLabel
     }
 
     private fun showBanner(all: List<MediaItem>) {
@@ -484,6 +537,7 @@ class MediaHubActivity : AppCompatActivity() {
         val hasRevokedTree = grants.hasRevoked(source)
         when {
             access() == "denied" &&
+                category != "Favorites" &&
                 (category != "Audio" && category != "Voice notes" || !hasAnyAccess()) -> {
                 bannerText.setText(R.string.media_rationale)
                 bannerAction.setText(R.string.media_allow)
@@ -499,7 +553,10 @@ class MediaHubActivity : AppCompatActivity() {
                 bannerAction.setText(R.string.media_allow)
                 bannerAction.setOnClickListener { requestMedia() }
             }
-            access() == "partial" && category != "Audio" && category != "Voice notes" -> {
+            access() == "partial" &&
+                category != "Favorites" &&
+                category != "Audio" &&
+                category != "Voice notes" -> {
                 bannerText.setText(R.string.media_partial)
                 bannerAction.setText(R.string.media_select_more)
                 bannerAction.setOnClickListener { requestMedia() }
@@ -507,12 +564,12 @@ class MediaHubActivity : AppCompatActivity() {
                 bannerOther.setText(R.string.media_settings)
                 bannerOther.setOnClickListener { settings() }
             }
-            hasRevokedTree -> {
+            hasRevokedTree && category != "Favorites" -> {
                 bannerText.setText(R.string.media_access_removed)
                 bannerAction.setText(R.string.media_enable_status)
                 bannerAction.setOnClickListener { tree() }
             }
-            MediaLogic.needsFullScanPrompt(
+            category != "Favorites" && MediaLogic.needsFullScanPrompt(
                 scope = scope,
                 category = category,
                 hasFullScan = model.hasFullScan.value,
@@ -524,20 +581,59 @@ class MediaHubActivity : AppCompatActivity() {
                 bannerAction.setText(R.string.media_refresh)
                 bannerAction.setOnClickListener { manualRefresh() }
             }
-            category == "Statuses" || category == "Documents" || scope == MediaScope.STATUSES ->
+            category == "Statuses" || category == "Documents" ||
+                (scope == MediaScope.STATUSES && category != "Favorites" && category != "Saved") ->
                 showStatusBanner(all)
-            shown.isEmpty() && !model.loading.value -> {
-                bannerText.setText(
+            else -> banner.visibility = View.GONE
+        }
+    }
+
+    private fun renderEmpty(all: List<MediaItem>) {
+        if (shown.isNotEmpty() || model.loading.value) {
+            emptyView.visibility = View.GONE
+            return
+        }
+        emptyAction.visibility = View.GONE
+        when {
+            query.isNotBlank() -> {
+                emptyText.setText(R.string.media_no_results)
+                emptyAction.visibility = View.VISIBLE
+                emptyAction.setText(R.string.media_clear_search)
+                emptyAction.setOnClickListener {
+                    searchInput.setText("")
+                    query = ""
+                    render()
+                }
+                emptyView.visibility = View.VISIBLE
+            }
+            filter != MediaFilter.ALL -> {
+                emptyText.setText(R.string.media_no_results)
+                emptyAction.visibility = View.VISIBLE
+                emptyAction.setText(R.string.media_clear_filter)
+                emptyAction.setOnClickListener {
+                    filter = MediaFilter.ALL
+                    render()
+                }
+                emptyView.visibility = View.VISIBLE
+            }
+            category == "Favorites" -> {
+                emptyText.setText(R.string.media_favorites_empty)
+                emptyView.visibility = View.VISIBLE
+            }
+            banner.visibility != View.VISIBLE -> {
+                emptyText.setText(
                     if (all.isEmpty() && !installed("com.whatsapp") && !installed("com.whatsapp.w4b")) {
                         R.string.media_not_installed
                     } else {
                         R.string.media_empty
                     },
                 )
-                bannerAction.setText(R.string.media_refresh)
-                bannerAction.setOnClickListener { manualRefresh() }
+                emptyAction.visibility = View.VISIBLE
+                emptyAction.setText(R.string.media_refresh)
+                emptyAction.setOnClickListener { manualRefresh() }
+                emptyView.visibility = View.VISIBLE
             }
-            else -> banner.visibility = View.GONE
+            else -> emptyView.visibility = View.GONE
         }
     }
 
@@ -573,16 +669,16 @@ class MediaHubActivity : AppCompatActivity() {
         else -> 0
     }
 
-    private fun describeChoice(id: Int, title: Int, value: String, active: Boolean) {
-        findViewById<AppCompatImageButton>(id).apply {
-            val label = "${getString(title)}: $value"
-            contentDescription = label
-            tooltipText = label
-            setColorFilter(ContextCompat.getColor(
-                this@MediaHubActivity,
+    private fun describeChoice(button: ImageButton, title: Int, value: String, active: Boolean) {
+        val label = "${getString(title)}: $value"
+        button.contentDescription = label
+        button.tooltipText = label
+        button.imageTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(
+                this,
                 if (active) R.color.levix_cyan else R.color.levix_text_muted,
-            ))
-        }
+            ),
+        )
     }
 
     private fun selected(): List<MediaItem> {
@@ -603,14 +699,18 @@ class MediaHubActivity : AppCompatActivity() {
             viewer = StatusViewer(
                 activity = this,
                 items = shown,
-                isFavorite = { id -> id in repo.favorites() },
+                isFavorite = { id -> model.items.value.firstOrNull { it.id == id }?.isFavorite == true },
                 onSave = { saveItems(listOf(it)) },
                 onShare = { shareItems(listOf(it)) },
                 onSticker = ::openStickerStudio,
                 onOpen = ::openItem,
                 onFavorite = { current ->
-                    repo.toggleFavorite(current.id)
-                    model.updateFavorites(repo.favorites())
+                    val latest = model.items.value.firstOrNull { it.id == current.id } ?: current
+                    if (latest.isFavorite) {
+                        requestRemoveFavorites(listOf(latest), dismissViewer = true)
+                    } else {
+                        addFavorites(listOf(latest))
+                    }
                 },
                 onDelete = { confirmDelete(listOf(it)) },
                 onDismiss = { viewer = null },
@@ -622,27 +722,138 @@ class MediaHubActivity : AppCompatActivity() {
         }
     }
 
-    private fun favoriteItems(items: List<MediaItem>) {
+    private fun addFavorites(items: List<MediaItem>) {
         if (items.isEmpty()) return
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.media_favorite)
-            .setMessage(getString(R.string.media_favorite_progress, 0, items.size))
-            .setNegativeButton(R.string.media_cancel) { _, _ -> bulkJob?.cancel() }
-            .create()
-        dialog.show()
-        progressDialog = dialog
-        bulkJob = lifecycleScope.launch {
-            for ((index, item) in items.withIndex()) {
-                dialog.setMessage(getString(R.string.media_favorite_progress, index + 1, items.size))
-                withContext(Dispatchers.IO) { repo.toggleFavorite(item.id) }
-            }
-            dialog.dismiss()
-            progressDialog = null
-            model.updateFavorites(repo.favorites())
-            model.selection.clear()
-            render()
+        val showProgress = items.size > 1
+        val dialog = if (showProgress) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.media_favorite)
+                .setMessage(getString(R.string.media_favorite_progress, 0, items.size))
+                .setNegativeButton(R.string.media_cancel) { _, _ -> bulkJob?.cancel() }
+                .create()
+                .also {
+                    it.show()
+                    progressDialog = it
+                    it.setOnCancelListener { bulkJob?.cancel() }
+                }
+        } else {
+            null
         }
-        dialog.setOnCancelListener { bulkJob?.cancel() }
+        bulkJob = lifecycleScope.launch {
+            var noSpace = false
+            var failed = false
+            try {
+                for ((index, item) in items.withIndex()) {
+                    dialog?.setMessage(getString(R.string.media_favorite_progress, index + 1, items.size))
+                    when (withContext(Dispatchers.IO) { repo.addFavorite(item) }) {
+                        MediaRepository.FavoriteResult.NO_SPACE -> noSpace = true
+                        MediaRepository.FavoriteResult.FAILED -> failed = true
+                        MediaRepository.FavoriteResult.ADDED,
+                        MediaRepository.FavoriteResult.REMOVED -> Unit
+                    }
+                }
+                val (marked, copies) = withContext(Dispatchers.IO) {
+                    repo.favorites() to repo.favoriteStatusCopies()
+                }
+                model.updateFavorites(marked, copies, repo::favoriteCopyUri)
+                when {
+                    noSpace -> toast(R.string.media_favorite_no_space)
+                    failed -> toast(R.string.media_favorite_failed)
+                }
+                if (showProgress) model.selection.clear()
+                render()
+            } finally {
+                dialog?.dismiss()
+                if (progressDialog === dialog) progressDialog = null
+            }
+        }
+    }
+
+    private fun requestRemoveFavorites(items: List<MediaItem>, dismissViewer: Boolean = false) {
+        if (items.isEmpty()) return
+        lifecycleScope.launch {
+            val lastCopyCount = withContext(Dispatchers.IO) {
+                val copies = repo.favoriteStatusCopies()
+                val live = model.liveItems()
+                items.count { item ->
+                    val copy = MediaLogic.findStatusCopy(item, copies) ?: return@count false
+                    if (MediaLogic.needsRemoveFavoriteConfirmation(item, live, copies)) {
+                        true
+                    } else {
+                        val liveMatch = live.firstOrNull { candidate ->
+                            !candidate.isFavoriteCopy &&
+                                MediaLogic.findStatusCopy(candidate, listOf(copy)) != null
+                        }
+                        liveMatch == null || !repo.isReadable(liveMatch.uri)
+                    }
+                }
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (lastCopyCount > 0) {
+                MaterialAlertDialogBuilder(this@MediaHubActivity)
+                    .setTitle(R.string.media_favorite_remove_last_title)
+                    .setMessage(
+                        resources.getQuantityString(
+                            R.plurals.media_favorite_remove_last_confirm,
+                            lastCopyCount,
+                            lastCopyCount,
+                        ),
+                    )
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.media_remove_favorite) { _, _ ->
+                        performRemoveFavorites(items, dismissViewer)
+                    }
+                    .show()
+            } else {
+                performRemoveFavorites(items, dismissViewer)
+            }
+        }
+    }
+
+    private fun performRemoveFavorites(items: List<MediaItem>, dismissViewer: Boolean) {
+        val showProgress = items.size > 1
+        val dialog = if (showProgress) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.media_remove_favorite)
+                .setMessage(getString(R.string.media_favorite_progress, 0, items.size))
+                .setNegativeButton(R.string.media_cancel) { _, _ -> bulkJob?.cancel() }
+                .create()
+                .also {
+                    it.show()
+                    progressDialog = it
+                    it.setOnCancelListener { bulkJob?.cancel() }
+                }
+        } else {
+            null
+        }
+        bulkJob = lifecycleScope.launch {
+            var removedAny = false
+            var failed = false
+            try {
+                for ((index, item) in items.withIndex()) {
+                    dialog?.setMessage(getString(R.string.media_favorite_progress, index + 1, items.size))
+                    when (withContext(Dispatchers.IO) { repo.removeFavorite(item) }) {
+                        MediaRepository.FavoriteResult.REMOVED -> removedAny = true
+                        MediaRepository.FavoriteResult.FAILED -> failed = true
+                        MediaRepository.FavoriteResult.ADDED,
+                        MediaRepository.FavoriteResult.NO_SPACE -> Unit
+                    }
+                }
+                val (marked, copies) = withContext(Dispatchers.IO) {
+                    repo.favorites() to repo.favoriteStatusCopies()
+                }
+                model.updateFavorites(marked, copies, repo::favoriteCopyUri)
+                if (failed) toast(R.string.media_favorite_failed)
+                if (dismissViewer && removedAny && items.any { it.isFavoriteCopy || category == "Favorites" }) {
+                    viewer?.dismiss()
+                }
+                if (!dismissViewer) model.selection.clear()
+                render()
+            } finally {
+                dialog?.dismiss()
+                if (progressDialog === dialog) progressDialog = null
+            }
+        }
     }
 
     private fun saveItems(items: List<MediaItem>) {
@@ -888,12 +1099,12 @@ class MediaHubActivity : AppCompatActivity() {
 
     private companion object {
         val CATEGORY_KEYS = listOf(
-            "All", "Statuses", "Images", "Videos", "Voice notes", "Audio", "Documents", "Stickers", "Saved",
+            "All", "Statuses", "Images", "Videos", "Voice notes", "Audio", "Documents", "Stickers", "Saved", "Favorites",
         )
         val CATEGORY_LABELS = listOf(
             R.string.media_all, R.string.media_statuses, R.string.media_images, R.string.media_videos,
             R.string.media_voice, R.string.media_audio, R.string.media_documents, R.string.media_stickers,
-            R.string.media_saved,
+            R.string.media_saved, R.string.media_favorites,
         )
         val FILTER_LABELS = listOf(
             R.string.media_all, R.string.media_today, R.string.media_yesterday, R.string.media_week,

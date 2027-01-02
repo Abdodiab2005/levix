@@ -7,8 +7,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
@@ -829,37 +832,278 @@ class MediaLogicTest {
     }
 
     @Test
-    fun gridSpanUsesThreeForVisualAndTwoForAudioDocumentsAndMixed() {
-        val image = item("img", type = MediaType.IMAGE, name = "a.jpg")
-        val video = item("vid", type = MediaType.VIDEO, name = "b.mp4")
-        val sticker = item("stk", type = MediaType.STICKER, name = "c.webp")
-        val audio = item("aud", type = MediaType.AUDIO, name = "d.mp3")
-        val voice = item("voc", type = MediaType.VOICE, name = "e.opus")
-        val doc = item("doc", type = MediaType.DOCUMENT, name = "f.pdf")
-
-        // Visual categories always use 3 columns, even when empty.
+    fun gridSpanDependsOnlyOnCategoryAndScopeNotSearchOrItems() {
+        // Visual categories always use 3 columns across both scopes.
         for (cat in listOf("Statuses", "Images", "Videos", "Stickers")) {
-            assertEquals(cat, 3, MediaLogic.gridSpan(cat, emptyList()))
-            assertEquals(cat, 3, MediaLogic.gridSpan(cat, listOf(image, video, sticker)))
+            assertEquals(cat, 3, MediaLogic.gridSpan(cat, MediaScope.STATUSES))
+            assertEquals(cat, 3, MediaLogic.gridSpan(cat, MediaScope.ALL))
         }
 
-        // Audio, voice notes and documents always use 2 columns (never 1).
-        for (cat in listOf("Audio", "Voice notes", "Documents")) {
-            assertEquals(cat, 2, MediaLogic.gridSpan(cat, emptyList()))
-            assertEquals(cat, 2, MediaLogic.gridSpan(cat, listOf(audio, voice, doc)))
+        // Audio, voice notes, documents and Favorites always use 2 columns.
+        for (cat in listOf("Audio", "Voice notes", "Documents", "Favorites")) {
+            assertEquals(cat, 2, MediaLogic.gridSpan(cat, MediaScope.STATUSES))
+            assertEquals(cat, 2, MediaLogic.gridSpan(cat, MediaScope.ALL))
         }
 
-        // All and Saved use 3 columns when non-empty and visual-only, 2 when mixed or empty.
+        // All and Saved depend only on scope (3 in Statuses, 2 in All media),
+        // never on search text, filters, or which items are shown.
         for (cat in listOf("All", "Saved")) {
-            assertEquals("$cat visual-only", 3, MediaLogic.gridSpan(cat, listOf(image, video, sticker)))
-            assertEquals("$cat mixed image+doc", 2, MediaLogic.gridSpan(cat, listOf(image, doc)))
-            assertEquals("$cat mixed video+audio", 2, MediaLogic.gridSpan(cat, listOf(video, audio)))
-            assertEquals("$cat mixed image+voice", 2, MediaLogic.gridSpan(cat, listOf(image, voice)))
-            assertEquals("$cat non-visual", 2, MediaLogic.gridSpan(cat, listOf(audio, doc)))
-            assertEquals("$cat empty", 2, MediaLogic.gridSpan(cat, emptyList()))
+            assertEquals("$cat in STATUSES", 3, MediaLogic.gridSpan(cat, MediaScope.STATUSES))
+            assertEquals("$cat in ALL", 2, MediaLogic.gridSpan(cat, MediaScope.ALL))
         }
 
         // Unknown categories default to a 2-column grid.
-        assertEquals(2, MediaLogic.gridSpan("Other", listOf(image)))
+        assertEquals(2, MediaLogic.gridSpan("Other", MediaScope.STATUSES))
+        assertEquals(2, MediaLogic.gridSpan("Other", MediaScope.ALL))
+
+        // Searching or filtering an All/Saved list never changes the column count.
+        val mixed = listOf(
+            item("img", type = MediaType.IMAGE, name = "vacation.jpg"),
+            item("doc", type = MediaType.DOCUMENT, name = "notes.pdf"),
+        )
+        val spanBefore = MediaLogic.gridSpan("All", MediaScope.ALL)
+        val onlyImages = MediaLogic.visible(
+            mixed, "All", MediaScope.ALL, null, MediaFilter.ALL, MediaSort.NEWEST, "vacation",
+            Instant.ofEpochSecond(4), ZoneId.of("UTC"),
+        )
+        val emptySearch = MediaLogic.visible(
+            mixed, "All", MediaScope.ALL, null, MediaFilter.ALL, MediaSort.NEWEST, "nope",
+            Instant.ofEpochSecond(4), ZoneId.of("UTC"),
+        )
+        assertEquals(1, onlyImages.size)
+        assertTrue(emptySearch.isEmpty())
+        assertEquals(spanBefore, MediaLogic.gridSpan("All", MediaScope.ALL))
+    }
+
+    @Test
+    fun favoriteActionCopiesStatusesAndMarksOtherMedia() {
+        val statusFlag = item("st1", name = "status.jpg").copy(isStatus = true)
+        val statusPath = item("st2", name = "status.mp4", type = MediaType.VIDEO).copy(
+            isStatus = false,
+            relativePath = "Android/media/com.whatsapp/WhatsApp/Media/.Statuses/status.mp4",
+        )
+        val photo = item("img", name = "photo.jpg")
+        val video = item("vid", type = MediaType.VIDEO, name = "clip.mp4")
+        val voice = item("voc", type = MediaType.VOICE, name = "note.opus")
+        val doc = item("doc", type = MediaType.DOCUMENT, name = "file.pdf")
+        val saved = item("sav", saved = true, name = "saved.jpg").copy(
+            relativePath = "Pictures/Levix/WhatsApp/",
+        )
+
+        assertEquals(FavoriteAction.COPY_STATUS, MediaLogic.favoriteAction(statusFlag))
+        assertEquals(FavoriteAction.COPY_STATUS, MediaLogic.favoriteAction(statusPath))
+        assertEquals(FavoriteAction.MARK_ONLY, MediaLogic.favoriteAction(photo))
+        assertEquals(FavoriteAction.MARK_ONLY, MediaLogic.favoriteAction(video))
+        assertEquals(FavoriteAction.MARK_ONLY, MediaLogic.favoriteAction(voice))
+        assertEquals(FavoriteAction.MARK_ONLY, MediaLogic.favoriteAction(doc))
+        assertEquals(FavoriteAction.MARK_ONLY, MediaLogic.favoriteAction(saved))
+    }
+
+    @Test
+    fun removeFavoriteConfirmationAsksOnlyForLastStatusCopy() {
+        val liveStatus = item("saf:st1", date = 10, size = 500, name = "one.jpg").copy(isStatus = true)
+        val livePhoto = item("ms:p1", date = 20, size = 800, name = "photo.jpg")
+        val liveCopy = FavoriteStatusCopy(
+            id = "fav:live",
+            originalId = "saf:st1",
+            fileName = "st_live.jpg",
+            displayName = "one.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            size = 500,
+            dateAdded = 10,
+            dateModified = 10,
+            duration = 0,
+            source = MediaSource.WHATSAPP,
+            relativePath = "Android/media/com.whatsapp/WhatsApp/Media/.Statuses/one.jpg",
+            favoritedAt = 100,
+        )
+        val goneCopy = liveCopy.copy(
+            id = "fav:gone",
+            originalId = "saf:st-expired",
+            fileName = "st_gone.jpg",
+            displayName = "expired.jpg",
+        )
+        val copies = listOf(liveCopy, goneCopy)
+        val live = listOf(liveStatus, livePhoto)
+
+        // Removing a marked photo never asks (original stays untouched).
+        assertFalse(MediaLogic.needsRemoveFavoriteConfirmation(livePhoto, live, copies))
+        // Removing a status copy while its original is still live does not ask.
+        assertFalse(MediaLogic.needsRemoveFavoriteConfirmation(liveStatus, live, copies))
+        // Removing a status copy whose original is gone asks first (last copy).
+        assertTrue(
+            MediaLogic.needsRemoveFavoriteConfirmation(
+                goneCopy.toMediaItem("content://fp/fav_statuses/st_gone.jpg"),
+                live,
+                copies,
+            ),
+        )
+        // If liveStatus disappears from the scan, removing it asks too.
+        assertTrue(MediaLogic.needsRemoveFavoriteConfirmation(liveStatus, listOf(livePhoto), copies))
+    }
+
+    @Test
+    fun mergeFavoritesShowsBothMarkedAndExpiredStatusCopiesWithoutDuplicates() {
+        val livePhoto = item("ms:photo", date = 100, size = 200, name = "photo.jpg")
+        val liveVoice = item("ms:voice", date = 150, size = 300, type = MediaType.VOICE, name = "note.opus")
+        val liveStatus = item("saf:st1", date = 200, size = 400, name = "live.jpg").copy(isStatus = true)
+        val otherPhoto = item("ms:other", date = 250, size = 500, name = "other.jpg")
+
+        val liveStatusCopy = FavoriteStatusCopy(
+            id = "fav:live",
+            originalId = "saf:st1",
+            fileName = "st_live.jpg",
+            displayName = "live.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            size = 400,
+            dateAdded = 200,
+            dateModified = 200,
+            duration = 0,
+            source = MediaSource.WHATSAPP,
+            relativePath = "Android/media/com.whatsapp/WhatsApp/Media/.Statuses/live.jpg",
+            favoritedAt = 210,
+        )
+        val expiredStatusCopy = FavoriteStatusCopy(
+            id = "fav:expired",
+            originalId = "saf:old",
+            fileName = "st_old.mp4",
+            displayName = "expired.mp4",
+            mimeType = "video/mp4",
+            mediaType = MediaType.VIDEO,
+            size = 900,
+            dateAdded = 50,
+            dateModified = 50,
+            duration = 5_000,
+            source = MediaSource.WHATSAPP,
+            relativePath = "Android/media/com.whatsapp/WhatsApp/Media/.Statuses/expired.mp4",
+            favoritedAt = 60,
+        )
+
+        val merged = MediaLogic.mergeFavorites(
+            liveItems = listOf(livePhoto, liveVoice, liveStatus, otherPhoto),
+            markedFavorites = setOf("ms:photo", "ms:voice"),
+            statusCopies = listOf(liveStatusCopy, expiredStatusCopy),
+            copyUri = { copy -> "content://net.leviro.levix.fileprovider/fav_statuses/${copy.fileName}" },
+        )
+
+        // Live status is marked favorite once (not duplicated); expired copy is appended.
+        assertEquals(
+            listOf("ms:photo", "ms:voice", "saf:st1", "ms:other", "fav:expired"),
+            merged.map { it.id },
+        )
+        assertTrue(merged.first { it.id == "saf:st1" }.isFavorite)
+        assertFalse(merged.first { it.id == "saf:st1" }.isFavoriteCopy)
+        val expiredItem = merged.first { it.id == "fav:expired" }
+        assertTrue(expiredItem.isFavorite)
+        assertTrue(expiredItem.isFavoriteCopy)
+        assertEquals(
+            "content://net.leviro.levix.fileprovider/fav_statuses/st_old.mp4",
+            expiredItem.uri,
+        )
+
+        // Favorites category shows marked media, live favorited statuses, and expired status copies
+        // in both STATUSES and ALL scopes.
+        val favInStatuses = MediaLogic.visible(
+            merged, "Favorites", MediaScope.STATUSES, null, MediaFilter.ALL, MediaSort.NEWEST, "",
+            Instant.ofEpochSecond(300), ZoneId.of("UTC"),
+        )
+        val favInAll = MediaLogic.visible(
+            merged, "Favorites", MediaScope.ALL, null, MediaFilter.ALL, MediaSort.NEWEST, "",
+            Instant.ofEpochSecond(300), ZoneId.of("UTC"),
+        )
+        assertEquals(listOf("saf:st1", "ms:voice", "ms:photo", "fav:expired"), favInStatuses.map { it.id })
+        assertEquals(favInStatuses.map { it.id }, favInAll.map { it.id })
+
+        // Expired status copies do not clutter live Statuses or live All lists, or WhatsApp insights.
+        val liveStatusesView = MediaLogic.visible(
+            merged, "Statuses", MediaScope.STATUSES, null, MediaFilter.ALL, MediaSort.NEWEST, "",
+            Instant.ofEpochSecond(300), ZoneId.of("UTC"),
+        )
+        assertEquals(listOf("saf:st1"), liveStatusesView.map { it.id })
+        val liveAllView = MediaLogic.visible(
+            merged, "All", MediaScope.ALL, null, MediaFilter.ALL, MediaSort.NEWEST, "",
+            Instant.ofEpochSecond(300), ZoneId.of("UTC"),
+        )
+        assertFalse(liveAllView.any { it.id == "fav:expired" })
+        val insight = MediaLogic.insights(merged)
+        assertEquals(4, insight.count)
+        assertEquals(200L + 300L + 400L + 500L, insight.totalBytes)
+    }
+
+    @Test
+    fun favoriteStatusStoreCopiesAtomicallyHandlesNoSpaceAndRemoves() {
+        val root = Files.createTempDirectory("media-fav-status-test").toFile()
+        try {
+            val favDir = File(root, "levix-fav")
+            val indexFile = File(root, "levix-fav-index.json")
+            val store = FavoriteStatusStore(favDir, indexFile, minFreeBytes = 1_024L)
+            val status = item("saf:st1", date = 1_700_000_000, size = 12, name = "../evil/clip.mp4", type = MediaType.VIDEO)
+                .copy(mimeType = "video/mp4", isStatus = true)
+            val payload = "status-bytes".toByteArray()
+
+            // Insufficient free space fails before writing anything.
+            val (noSpaceOutcome, noSpaceCopy) = store.copyStatus(
+                item = status,
+                openInput = { ByteArrayInputStream(payload) },
+                nowSeconds = 1_700_000_100,
+                availableBytes = { 512L },
+            )
+            assertEquals(FavoriteStatusStore.CopyOutcome.NO_SPACE, noSpaceOutcome)
+            assertNull(noSpaceCopy)
+            assertTrue(store.load().isEmpty())
+
+            // Mid-copy ENOSPC maps to NO_SPACE and leaves no temp or partial file behind.
+            val (enospcOutcome, _) = store.copyStatus(
+                item = status,
+                openInput = {
+                    object : InputStream() {
+                        override fun read(): Int = throw IOException("write failed: ENOSPC (No space left on device)")
+                    }
+                },
+                nowSeconds = 1_700_000_100,
+                availableBytes = { 10_000_000L },
+            )
+            assertEquals(FavoriteStatusStore.CopyOutcome.NO_SPACE, enospcOutcome)
+            assertTrue(favDir.listFiles().orEmpty().isEmpty())
+
+            // Successful atomic copy writes sanitized name, persists index, and leaves no .tmp files.
+            val (copiedOutcome, copy) = store.copyStatus(
+                item = status,
+                openInput = { ByteArrayInputStream(payload) },
+                nowSeconds = 1_700_000_100,
+                availableBytes = { 10_000_000L },
+            )
+            assertEquals(FavoriteStatusStore.CopyOutcome.COPIED, copiedOutcome)
+            assertNotNull(copy)
+            assertEquals("clip.mp4", copy!!.displayName)
+            assertTrue(copy.fileName.endsWith(".mp4"))
+            val storedFile = store.fileFor(copy)!!
+            assertTrue(storedFile.isFile)
+            assertEquals("status-bytes", storedFile.readText())
+            assertFalse(File(favDir, "${copy.fileName}.tmp").exists())
+            assertFalse(File(root, "${indexFile.name}.tmp").exists())
+
+            // Re-favoriting the same status reuses the existing copy.
+            val (dupOutcome, dupCopy) = store.copyStatus(
+                item = status,
+                openInput = { ByteArrayInputStream(payload) },
+                nowSeconds = 1_700_000_200,
+                availableBytes = { 10_000_000L },
+            )
+            assertEquals(FavoriteStatusStore.CopyOutcome.ALREADY_EXISTS, dupOutcome)
+            assertEquals(copy.id, dupCopy?.id)
+
+            // Fresh store instance reloads persisted metadata.
+            assertEquals(listOf(copy), FavoriteStatusStore(favDir, indexFile).load())
+
+            // Removing deletes both the index record and the stored media file.
+            assertTrue(store.remove(copy.id))
+            assertFalse(storedFile.exists())
+            assertTrue(store.load().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

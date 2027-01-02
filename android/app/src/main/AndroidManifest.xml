@@ -101,7 +101,8 @@
         <activity
             android:name=".media.MediaHubActivity"
             android:exported="false"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".LevixHostService"
