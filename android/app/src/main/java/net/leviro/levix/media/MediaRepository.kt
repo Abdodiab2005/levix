@@ -15,6 +15,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import java.io.FileNotFoundException
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Query construction and row mapping are exercised with fake rows in local JVM tests. */
 object MediaQuery {
@@ -173,7 +174,8 @@ class MediaRepository(context: Context) {
         prefs.edit { putString("tree_${source.name}", tree.toString()) }
     }
 
-    fun scan(): List<MediaItem> {
+    /** MediaStore rows are available before any SAF tree walk begins. */
+    fun queryMediaStore(): List<MediaItem> {
         val result = linkedMapOf<String, MediaItem>()
         val collections = listOf(
             "image" to MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -206,12 +208,22 @@ class MediaRepository(context: Context) {
                 result[item.id] = item.copy(source = MediaSource.LEVIX_SAVED, isSaved = true)
             }
         }
+        return result.values.toList()
+    }
 
+    /**
+     * Walks the granted trees, publishing SAF items folder by folder (and in
+     * batches of at most 100). Returns the complete tree result; [brokenTrees]
+     * is updated only when the walk finishes without cancellation.
+     */
+    fun walkTrees(
+        scope: MediaScope,
+        isCancelled: () -> Boolean,
+        onBatch: (List<MediaItem>) -> Unit,
+    ): List<MediaItem> {
+        val result = mutableListOf<MediaItem>()
         val broken = mutableSetOf<MediaSource>()
-        // The tree now returns every WhatsApp folder, not only statuses, so a
-        // set keyed on what makes an item a duplicate replaces the scan of
-        // the whole index per file.
-        val indexed = result.values.mapTo(hashSetOf()) { duplicateKey(it) }
+        brokenTrees = emptySet()
         for (source in listOf(MediaSource.WHATSAPP, MediaSource.WHATSAPP_BUSINESS)) {
             val tree = savedTree(source)
             if (tree == null) {
@@ -219,20 +231,19 @@ class MediaRepository(context: Context) {
                 continue
             }
             try {
-                scanTree(tree, source).forEach { saf ->
-                    if (indexed.add(duplicateKey(saf))) result[saf.id] = saf
+                scanTree(tree, source, scope, isCancelled) { batch ->
+                    result.addAll(batch)
+                    onBatch(batch)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 broken.add(source)
             }
         }
         brokenTrees = broken
-        return result.values.map { it.copy(isFavorite = favoriteIds.contains(it.id)) }
+        return result
     }
-
-    /** What makes two rows the same file across MediaStore and the SAF tree. */
-    private fun duplicateKey(item: MediaItem): String =
-        "${item.source.name}|${item.displayName}|${item.size}|${item.isStatus}"
 
     private fun queryPaged(
         uri: Uri,
@@ -301,8 +312,13 @@ class MediaRepository(context: Context) {
         }
     }
 
-    private fun scanTree(tree: Uri, source: MediaSource): List<MediaItem> {
-        val result = mutableListOf<MediaItem>()
+    private fun scanTree(
+        tree: Uri,
+        source: MediaSource,
+        scope: MediaScope,
+        isCancelled: () -> Boolean,
+        onBatch: (List<MediaItem>) -> Unit,
+    ) {
         val rootId = DocumentsContract.getTreeDocumentId(tree)
         val root = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
         val rootExists = resolver.query(
@@ -315,7 +331,15 @@ class MediaRepository(context: Context) {
         val folders = ArrayDeque<Pair<Uri, String>>()
         folders.add(root to rootId)
         var visited = 0
+        val batch = mutableListOf<MediaItem>()
+        fun emit() {
+            if (batch.isNotEmpty()) {
+                onBatch(batch.toList())
+                batch.clear()
+            }
+        }
         while (folders.isNotEmpty() && visited < 100_000) {
+            if (isCancelled()) throw CancellationException()
             val (parent, path) = folders.removeFirst()
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(
                 tree,
@@ -333,19 +357,21 @@ class MediaRepository(context: Context) {
                 null
             } ?: continue
 
+            val dirs = mutableListOf<Pair<Uri, String>>()
             cursor.use { rows ->
                 while (rows.moveToNext() && visited++ < 100_000) {
+                    if (isCancelled()) throw CancellationException()
                     try {
                         val id = rows.getString(0)
                         val name = rows.getString(1).orEmpty()
                         val mime = rows.getString(2).orEmpty()
                         val document = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        val childPath = "$path/$name"
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            // Every WhatsApp media folder, plus whatever is
-                            // nested under one ("Sent", month folders), and the
-                            // "Media" folder when the grant was made at the
-                            // WhatsApp folder itself.
-                            if (MediaLogic.walkable("$path/$name")) folders.add(document to "$path/$name")
+                            // STATUSES enters only the path to ".Statuses";
+                            // ALL enters every WhatsApp media folder plus
+                            // whatever is nested under one ("Sent", months).
+                            if (MediaLogic.walkable(childPath, scope)) dirs.add(document to childPath)
                         } else {
                             MediaQuery.mapDocument(
                                 id = id,
@@ -356,15 +382,17 @@ class MediaRepository(context: Context) {
                                 parentPath = path,
                                 source = source,
                                 uri = document.toString(),
-                            )?.let(result::add)
+                            )?.let(batch::add)
+                            if (batch.size >= 100) emit()
                         }
                     } catch (_: Exception) {
                         // A file can vanish between the directory query and mapping.
                     }
                 }
             }
+            emit()
+            if (dirs.isNotEmpty()) folders.addAll(0, MediaLogic.statusFirst(dirs) { it.second })
         }
-        return result
     }
 
     enum class SaveResult { SAVED, ALREADY_SAVED, FAILED }

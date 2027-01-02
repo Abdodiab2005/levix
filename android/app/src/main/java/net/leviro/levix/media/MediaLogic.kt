@@ -85,6 +85,84 @@ object MediaLogic {
     /** What the SAF walk may enter: a media folder, or WhatsApp's own "Media". */
     fun walkable(path: String): Boolean = mediaFolder(path) || mediaRootChild(path)
 
+    /**
+     * What the SAF walk may enter in a given scope. STATUSES only needs the
+     * path to ".Statuses", so WhatsApp Images, Video, Documents and their
+     * "Sent" subfolders are never listed.
+     */
+    fun walkable(path: String, scope: MediaScope): Boolean = when (scope) {
+        MediaScope.ALL -> walkable(path)
+        MediaScope.STATUSES -> mediaRootChild(path) || isStatus(path)
+    }
+
+    /** Documents need the tree even inside the STATUSES segment. */
+    fun needsFullWalk(scope: MediaScope, category: String): Boolean =
+        scope == MediaScope.ALL || category == "Documents"
+
+    /** Stable order that visits ".Statuses" (and anything under it) first. */
+    fun <T> statusFirst(entries: List<T>, pathOf: (T) -> String): List<T> =
+        entries.sortedByDescending { isStatus(pathOf(it)) }
+
+    /** Key used to dedupe SAF rows against MediaStore rows during a scan. */
+    fun scanDuplicateKey(item: MediaItem): String =
+        "${item.source.name}|${item.displayName}|${item.size}|${item.isStatus}"
+
+    /** Merge one SAF batch into an index, base-first, deduping with [scanDuplicateKey]. */
+    fun mergeScan(base: List<MediaItem>, incoming: List<MediaItem>): List<MediaItem> {
+        val result = LinkedHashMap<String, MediaItem>()
+        base.forEach { result[it.id] = it }
+        val keys = base.mapTo(hashSetOf()) { scanDuplicateKey(it) }
+        incoming.forEach { item ->
+            if (keys.add(scanDuplicateKey(item))) result[item.id] = item
+        }
+        return result.values.toList()
+    }
+
+    /**
+     * Incremental dedupe of SAF batches against MediaStore: one map and one
+     * key set, so each batch costs O(batch) instead of rebuilding the index.
+     */
+    class ScanAccumulator(store: List<MediaItem>) {
+        private val seen = store.mapTo(hashSetOf()) { scanDuplicateKey(it) }
+        private val found = LinkedHashMap<String, MediaItem>()
+
+        fun addBatch(batch: List<MediaItem>) {
+            for (item in batch) {
+                if (seen.add(scanDuplicateKey(item))) found[item.id] = item
+            }
+        }
+
+        fun current(): List<MediaItem> = found.values.toList()
+    }
+
+    /** Partial result: MediaStore + this scan's SAF + previous SAF, deduped. */
+    fun mergePartial(
+        store: List<MediaItem>,
+        freshSaf: List<MediaItem>,
+        previousSaf: List<MediaItem>,
+    ): List<MediaItem> {
+        val result = LinkedHashMap<String, MediaItem>()
+        val keys = HashSet<String>()
+        for (item in store) if (keys.add(scanDuplicateKey(item))) result[item.id] = item
+        for (item in freshSaf) if (keys.add(scanDuplicateKey(item))) result[item.id] = item
+        for (item in previousSaf) {
+            if (keys.add(scanDuplicateKey(item)) && !result.containsKey(item.id)) {
+                result[item.id] = item
+            }
+        }
+        return result.values.toList()
+    }
+
+    fun withFavorites(items: List<MediaItem>, favorites: Set<String>): List<MediaItem> =
+        items.map { it.copy(isFavorite = it.id in favorites) }
+
+    /**
+     * On a MediaStore-only refresh, reuse the last full tree for non-status
+     * files and take statuses from the cheap fresh status walk.
+     */
+    fun reuseTree(cached: List<MediaItem>, freshStatuses: List<MediaItem>): List<MediaItem> =
+        freshStatuses + cached.filter { !it.isStatus }
+
     /** The saved duration choice, or [MediaScope.STATUSES] when unset or unknown. */
     fun parseScope(raw: String?): MediaScope =
         if (raw.equals(MediaScope.ALL.name, ignoreCase = true)) MediaScope.ALL else MediaScope.STATUSES
