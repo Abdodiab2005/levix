@@ -13,6 +13,8 @@ const MiB = 1024 * 1024;
 const TTL_MS = 10 * 60_000;
 const MIN_MAX_BYTES = 64 * MiB;
 const MAX_ENTRIES = 256;
+// Result files one sender keeps. A single job with more parts replaces them all.
+const MAX_FILES_PER_ACTOR = 10;
 
 function pdfTotalMb() {
   const mobile = process.env.LEVIX_ANDROID === "1";
@@ -68,28 +70,47 @@ function sameOwner(left, right) {
 // One sender may only evict its own oldest entries. A panel login may also
 // reclaim chat entries so chat traffic cannot starve the operator, never
 // another panel login. Plan before deleting so a BUSY refusal drops nothing.
-function makeRoom(map, actor, incomingBytes, budgetBytes, maxEntries, incomingCount = 1) {
+function makeRoom(
+  map,
+  actor,
+  incomingBytes,
+  budgetBytes,
+  maxEntries,
+  incomingCount = 1,
+  maxOwned = maxEntries,
+) {
   let total = incomingBytes;
-  for (const entry of map.values()) total += entry.bytes?.length || 0;
+  let owned = 0;
+  for (const entry of map.values()) {
+    total += entry.bytes?.length || 0;
+    if (sameOwner(entry.actor, actor)) owned += 1;
+  }
   let count = map.size;
-  if (total <= budgetBytes && count + incomingCount <= maxEntries) return;
+  const ownedLimit = Math.max(maxOwned, incomingCount);
+  const full = () => total > budgetBytes || count + incomingCount > maxEntries;
+  const overOwned = () => owned + incomingCount > ownedLimit;
+  if (!full() && !overOwned()) return;
 
   const victims = [];
-  const reclaim = (predicate) => {
+  const reclaim = (wanted, predicate) => {
     for (const [id, entry] of map) {
-      if (total <= budgetBytes && count + incomingCount <= maxEntries) break;
+      if (!wanted()) break;
       if (!predicate(entry)) continue;
       victims.push(id);
       total -= entry.bytes?.length || 0;
       count -= 1;
+      if (sameOwner(entry.actor, actor)) owned -= 1;
     }
   };
 
-  reclaim((entry) => sameOwner(entry.actor, actor));
-  if (isPanelActor(actor) && (total > budgetBytes || count + incomingCount > maxEntries)) {
-    reclaim((entry) => !sameOwner(entry.actor, actor) && !isPanelActor(entry.actor));
+  reclaim(
+    () => full() || overOwned(),
+    (entry) => sameOwner(entry.actor, actor),
+  );
+  if (isPanelActor(actor)) {
+    reclaim(full, (entry) => !sameOwner(entry.actor, actor) && !isPanelActor(entry.actor));
   }
-  if (total > budgetBytes || count + incomingCount > maxEntries) throw failure("BUSY");
+  if (full()) throw failure("BUSY");
   for (const id of victims) map.delete(id);
 }
 
@@ -120,7 +141,15 @@ function putArtifacts(items) {
   }
   if (items.length > MAX_ENTRIES) throw failure("LIMIT_EXCEEDED");
   dropExpired(artifacts);
-  makeRoom(artifacts, items[0].actor, totalBytes, budget, MAX_ENTRIES, items.length);
+  makeRoom(
+    artifacts,
+    items[0].actor,
+    totalBytes,
+    budget,
+    MAX_ENTRIES,
+    items.length,
+    MAX_FILES_PER_ACTOR,
+  );
   const now = Date.now();
   const epoch = accountEpoch();
   const ids = [];
@@ -188,6 +217,7 @@ module.exports = {
   maxBytes,
   deriveMaxBytes,
   MAX_ENTRIES,
+  MAX_FILES_PER_ACTOR,
   TTL_MS,
 };
 Object.defineProperty(module.exports, "MAX_BYTES", { enumerable: true, get: maxBytes });

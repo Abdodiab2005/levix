@@ -233,7 +233,7 @@ logger.debug('Debug info');
 
 Capabilities share one registry, authorization gate, worker slot, and in-memory
 artifact store (`index.cjs`, `authorize.cjs`, `actors.cjs`, `worker.cjs`,
-`artifacts.cjs`, `errors.cjs`). `invoke()` returns `{ status: "ok", artifact }`
+`artifacts.cjs`, `errors.cjs`; one sender keeps 10 result files, and a single larger job replaces them). `invoke()` returns `{ status: "ok", artifact }`
 for single-file handlers and `{ status: "ok", artifacts }` (stored atomically
 via `putArtifacts`) for multi-file handlers.
 

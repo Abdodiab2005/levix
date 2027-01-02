@@ -739,4 +739,32 @@ section("cancellation and mid-flight revocation");
   artifacts.clear();
 }
 
+section("one sender keeps a bounded number of result files");
+{
+  artifacts.clear();
+  const file = (name, actor) => ({
+    bytes: Buffer.from(name),
+    mime: "application/pdf",
+    name,
+    actor,
+    chat: USER,
+  });
+  const theirs = artifacts.putArtifact(file("theirs", other));
+  const mine = [];
+  for (let i = 0; i <= artifacts.MAX_FILES_PER_ACTOR; i += 1) {
+    mine.push(artifacts.putArtifact(file(`mine-${i}`, user)));
+  }
+  const kept = () => mine.filter((id) => artifacts.getArtifact(id)).length;
+  equal("the cap is ten", kept(), 10);
+  equal("the oldest own file goes first", artifacts.getArtifact(mine[0]), null);
+  ok("another sender keeps theirs", Boolean(artifacts.getArtifact(theirs)));
+
+  const parts = artifacts.putArtifacts(
+    Array.from({ length: 15 }, (_, i) => file(`part-${i}`, user)),
+  );
+  equal("a larger single job is kept whole", parts.filter(artifacts.getArtifact).length, 15);
+  equal("and replaces the older files", kept(), 0);
+  artifacts.clear();
+}
+
 finish();
