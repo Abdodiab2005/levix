@@ -39,6 +39,14 @@ module.exports = {
   commitModerationDecision: store.commitModerationDecision,
   markModerationNotice: store.markModerationNotice,
   markModerationKicked: store.markModerationKicked,
+  // Shared data limits
+  MAX_TASKS: store.MAX_TASKS,
+  MAX_TASK_CHARS: store.MAX_TASK_CHARS,
+  MAX_DEBTS_PER_CHAT: store.MAX_DEBTS_PER_CHAT,
+  MAX_DESCRIPTION_CHARS: store.MAX_DESCRIPTION_CHARS,
+  MAX_CURRENCY_CHARS: store.MAX_CURRENCY_CHARS,
+  MAX_NOTE_KEYWORD_CHARS: store.MAX_NOTE_KEYWORD_CHARS,
+  MAX_NOTE_TEXT_CHARS: store.MAX_NOTE_TEXT_CHARS,
   // Todos
   getUserTodos: store.getUserTodos,
   saveUserTodos: store.saveUserTodos,
@@ -47,6 +55,7 @@ module.exports = {
   getNote: store.getNote,
   getAllNotes: store.getAllNotes,
   deleteNote: store.deleteNote,
+  updateNote: store.updateNote,
   getAllNotesFlat: store.getAllNotesFlat,
   // QR Code
   saveQrCode: store.saveQrCode,
@@ -78,9 +87,12 @@ module.exports = {
   // Debts
   addDebt: store.addDebt,
   getDebt: store.getDebt,
+  updateDebt: store.updateDebt,
   deleteDebt: store.deleteDebt,
   listDebts: store.listDebts,
   getRecentDebts: store.getRecentDebts,
+  getUnsettledDebtTotals: store.getUnsettledDebtTotals,
+  getRecentUnsettledDebts: store.getRecentUnsettledDebts,
   countDebts: store.countDebts,
   // Dashboard counters + listings
   countGroups: store.countGroups,

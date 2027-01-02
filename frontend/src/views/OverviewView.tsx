@@ -11,8 +11,10 @@ import {
   Files,
   RefreshCw,
   SmilePlus,
+  StickyNote,
   Terminal,
   Users,
+  Wallet,
 } from "lucide-react";
 import type { FC, KeyboardEvent, MutableRefObject, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -31,6 +33,7 @@ import {
   LinkButton,
   ListRow,
   LoadingState,
+  RelativeTime,
   Section,
   StatTile,
   UserText,
@@ -55,12 +58,15 @@ import {
   countActiveSchedules,
   countOpenTodos,
   filterOverviewDestinations,
+  type HomeDebtsSummary,
   type OpenTodoItem,
   type OverviewQuickAction,
   selectOpenTodos,
   selectUpcomingSchedules,
+  summarizeHomeDebts,
   type TodoRowLike,
 } from "./overview/overviewData";
+import { formatMoney, isPhoneDisplay } from "./records/dataHelpers";
 
 interface OverviewViewProps {
   status: SessionStatus | null;
@@ -217,6 +223,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
   const [schedules, setSchedules] = useState<ScheduleItem[] | null>(null);
   const [reactions, setReactions] = useState<ReactionOverview | null>(null);
   const [openTodos, setOpenTodos] = useState<OpenTodoItem[]>([]);
+  const [debtsSummary, setDebtsSummary] = useState<HomeDebtsSummary | null>(null);
   const [totalActiveSchedules, setTotalActiveSchedules] = useState<number | null>(null);
   const [totalOpenTodos, setTotalOpenTodos] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -252,13 +259,14 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
       const generation = ++summaryGenerationRef.current;
       if (isRefresh) setRefreshing(true);
       try {
-        const [statsRes, settingsRes, schedulesRes, reactionsRes, todosRes] =
+        const [statsRes, settingsRes, schedulesRes, reactionsRes, todosRes, debtsRes] =
           await Promise.allSettled([
             api.getStats(),
             api.getSettings(),
             api.getSchedules(),
             api.getReactions(),
             api.get<{ todos?: TodoRowLike[] }>("/todos"),
+            api.getDebts(),
           ]);
 
         if (summaryGenerationRef.current !== generation) return;
@@ -291,6 +299,9 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
           const allTodos = todosRes.value.todos;
           setTotalOpenTodos(countOpenTodos(allTodos));
           setOpenTodos(selectOpenTodos(allTodos, 5));
+        }
+        if (debtsRes.status === "fulfilled" && debtsRes.value) {
+          setDebtsSummary(summarizeHomeDebts(debtsRes.value.debts, debtsRes.value.summary, 3));
         }
       } finally {
         if (summaryGenerationRef.current === generation) {
@@ -416,6 +427,14 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
       label: t("activeSchedules"),
       value: loading ? "—" : activeSchedulesCount,
       icon: <Calendar size={16} />,
+      onClick: () => onNavigate("schedules"),
+    },
+    {
+      id: "notes",
+      label: t("notesTitle"),
+      value: loading ? "—" : (stats?.totalNotes ?? 0),
+      icon: <StickyNote size={16} />,
+      onClick: () => onNavigate("notes"),
     },
   ];
 
@@ -549,6 +568,7 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
                     key={todo.id}
                     leading={<CheckSquare size={16} className="text-brand-cyan" />}
                     title={<UserText lines={2}>{todo.text}</UserText>}
+                    onClick={() => onNavigate("todos")}
                   />
                 ))}
               </UpcomingGroup>
@@ -564,6 +584,76 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
             text={t("overviewUpcomingEmpty")}
             className="py-6 sm:py-8"
           />
+        )}
+      </Section>
+
+      <Section
+        title={t("overviewDebtsTitle")}
+        actions={
+          <Button variant="ghost" size="sm" onClick={() => onNavigate("debts")}>
+            {t("overviewViewAll")}
+          </Button>
+        }
+      >
+        {loading && !debtsSummary ? (
+          <LoadingState text={t("loading")} className="py-6" />
+        ) : !debtsSummary ? (
+          <EmptyState kind="error" className="py-6" />
+        ) : debtsSummary.totals.length === 0 ? (
+          <p className="text-sm text-muted">{t("overviewDebtsEmpty")}</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {debtsSummary.totals.map((entry) => (
+                <Badge key={entry.currency} tone="warn">
+                  <CodeText>{formatMoney(entry.total, entry.currency, language)}</CodeText>
+                </Badge>
+              ))}
+            </div>
+            {debtsSummary.latest.length > 0 && (
+              <div className="flex flex-col">
+                {debtsSummary.latest.map((debt) => {
+                  const debtor = debt.debtorName;
+                  const debtorIsPhone = isPhoneDisplay(debtor);
+                  return (
+                    <ListRow
+                      key={debt.id}
+                      leading={<Wallet size={16} className="text-warn" />}
+                      title={
+                        <CodeText>{formatMoney(debt.amount, debt.currency, language)}</CodeText>
+                      }
+                      meta={
+                        <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
+                          {debtor ? (
+                            debtorIsPhone ? (
+                              <CodeText className="text-xs text-muted">{debtor}</CodeText>
+                            ) : (
+                              <UserText lines={1}>{debtor}</UserText>
+                            )
+                          ) : (
+                            <span>{t("recipientContact")}</span>
+                          )}
+                          {debt.description && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <UserText lines={1}>{debt.description}</UserText>
+                            </>
+                          )}
+                          {debt.createdAt !== null && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <RelativeTime value={debt.createdAt} />
+                            </>
+                          )}
+                        </span>
+                      }
+                      onClick={() => onNavigate("debts")}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
       </Section>
 
@@ -592,9 +682,15 @@ export const OverviewView: FC<OverviewViewProps> = ({ status, viewTitles, onNavi
               </div>
             ))}
           </div>
-          <div className="hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
+          <div className="hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-3 lg:grid-cols-5">
             {statRows.map((row) => (
-              <StatTile key={row.id} label={row.label} value={row.value} icon={row.icon} />
+              <StatTile
+                key={row.id}
+                label={row.label}
+                value={row.value}
+                icon={row.icon}
+                onClick={row.onClick}
+              />
             ))}
           </div>
         </div>

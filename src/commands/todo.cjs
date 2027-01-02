@@ -1,5 +1,5 @@
 // file: /commands/todo.cjs (Corrected Reply Logic)
-const { getUserTodos, saveUserTodos } = require("../utils/storage.cjs");
+const { MAX_TASKS, MAX_TASK_CHARS, getUserTodos, saveUserTodos } = require("../utils/storage.cjs");
 const logger = require("../utils/logger.cjs");
 const { t } = require("../utils/i18n.cjs");
 const normalizeJid = require("../utils/normalizeJid.esm.js").default;
@@ -9,8 +9,8 @@ module.exports = {
   chat: "all",
   // One remote user could grow the shared SQLite todos table without bound
   // and echo the whole list back (security audit F-717edf3cbf).
-  MAX_TASKS: 50,
-  MAX_TASK_CHARS: 500,
+  MAX_TASKS,
+  MAX_TASK_CHARS,
 
   async execute(sock, msg, args) {
     try {

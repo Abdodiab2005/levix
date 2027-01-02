@@ -60,6 +60,115 @@ export interface OpenTodoItem {
   text: string;
 }
 
+export interface DebtCurrencyTotalLike {
+  currency: string;
+  total: number;
+  count: number;
+}
+
+export interface DebtRowLike {
+  id: number;
+  amount: number;
+  currency?: string;
+  description?: string | null;
+  created_at?: number;
+  settled?: boolean;
+  debtorName?: string | null;
+  creditorName?: string | null;
+}
+
+export interface HomeDebtItem {
+  id: number;
+  amount: number;
+  currency: string;
+  description: string | null;
+  createdAt: number | null;
+  debtorName: string | null;
+}
+
+export interface HomeDebtsSummary {
+  totals: DebtCurrencyTotalLike[];
+  latest: HomeDebtItem[];
+}
+
+function cleanDebtName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || /@(?:s\.whatsapp\.net|g\.us|lid)$/i.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function summarizeHomeDebts(
+  debts: readonly DebtRowLike[] | null | undefined,
+  serverSummary?: {
+    unsettledTotals?: readonly DebtCurrencyTotalLike[];
+    latestUnsettled?: readonly DebtRowLike[];
+  } | null,
+  limit = 3,
+): HomeDebtsSummary {
+  const sourceLatest = Array.isArray(serverSummary?.latestUnsettled)
+    ? serverSummary.latestUnsettled
+    : Array.isArray(debts)
+      ? debts
+          .filter((row) => row && row.settled !== true)
+          .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0) || b.id - a.id)
+      : [];
+
+  const latest: HomeDebtItem[] = sourceLatest
+    .filter((row) => row && row.settled !== true && Number.isFinite(Number(row.amount)))
+    .slice(0, Math.max(0, limit))
+    .map((row) => ({
+      id: row.id,
+      amount: Number(row.amount),
+      currency:
+        String(row.currency || "USD")
+          .trim()
+          .toUpperCase() || "USD",
+      description:
+        typeof row.description === "string" && row.description.trim()
+          ? row.description.trim()
+          : null,
+      createdAt:
+        typeof row.created_at === "number" && Number.isFinite(row.created_at)
+          ? row.created_at
+          : null,
+      debtorName: cleanDebtName(row.debtorName),
+    }));
+
+  if (Array.isArray(serverSummary?.unsettledTotals)) {
+    const totals = serverSummary.unsettledTotals
+      .filter((entry) => entry && Number.isFinite(Number(entry.total)) && Number(entry.count) > 0)
+      .map((entry) => ({
+        currency:
+          String(entry.currency || "USD")
+            .trim()
+            .toUpperCase() || "USD",
+        total: Number(entry.total),
+        count: Number(entry.count),
+      }));
+    return { totals, latest };
+  }
+
+  const byCurrency = new Map<string, DebtCurrencyTotalLike>();
+  if (Array.isArray(debts)) {
+    for (const row of debts) {
+      if (!row || row.settled === true || !Number.isFinite(Number(row.amount))) continue;
+      const currency =
+        String(row.currency || "USD")
+          .trim()
+          .toUpperCase() || "USD";
+      const entry = byCurrency.get(currency) ?? { currency, total: 0, count: 0 };
+      entry.total += Number(row.amount);
+      entry.count += 1;
+      byCurrency.set(currency, entry);
+    }
+  }
+  const totals = [...byCurrency.values()].sort(
+    (a, b) => b.total - a.total || a.currency.localeCompare(b.currency),
+  );
+  return { totals, latest };
+}
+
 const PROVIDER_KEY_MAP: Record<string, string> = {
   gemini: "gemini_api_key",
   openai: "openai_api_key",

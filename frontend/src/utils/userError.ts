@@ -53,6 +53,21 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   STATUS_MEDIA_CONVERSION_FAILED: "statusErrorConversion",
   STATUS_MEDIA_INVALID_OPTIONS: "statusErrorConversion",
   STATUS_MEDIA_CANCELLED: "statusErrorConversion",
+  ACCOUNT_CHANGED: "dataErrorAccountChanged",
+  ACCOUNT_EPOCH_REQUIRED: "dataErrorAccountChanged",
+  INVALID_ACCOUNT_EPOCH: "dataErrorAccountChanged",
+  NOTE_EXISTS: "dataErrorNoteExists",
+  CHANGED: "dataErrorChanged",
+  SAME_PARTY: "dataErrorSameParty",
+  INVALID_USER: "dataErrorInvalidContact",
+  INVALID_DEBTOR: "dataErrorInvalidContact",
+  INVALID_CREDITOR: "dataErrorInvalidContact",
+  INVALID_GROUP: "dataErrorInvalidGroup",
+  INVALID_AMOUNT: "dataErrorInvalidAmount",
+  INVALID_CURRENCY: "dataErrorInvalidCurrency",
+  INVALID_KEYWORD: "dataErrorInvalidKeyword",
+  INVALID_TEXT: "dataErrorInvalidText",
+  INVALID_DESCRIPTION: "dataErrorInvalidText",
 };
 
 const warned = new WeakSet<object>();

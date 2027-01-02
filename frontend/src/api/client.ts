@@ -1,5 +1,6 @@
 // file: frontend/src/api/client.ts
 
+import type { Language } from "../i18n/translations";
 import type {
   AutoDeleteLogEntry,
   AutoDeleteRule,
@@ -10,6 +11,8 @@ import type {
   CrashReportItem,
   DashboardRecipient,
   StatusContact,
+  DebtItem,
+  DebtsResponse,
   DiagnosticsObject,
   EditOptions,
   GroupItem,
@@ -18,6 +21,8 @@ import type {
   LogItem,
   ModerationPolicyFieldError,
   ModerationPolicyVisibility,
+  NoteItem,
+  NotesResponse,
   Pack,
   ReactionIssue,
   ReactionOverview,
@@ -30,8 +35,9 @@ import type {
   StickerJobSource,
   StickerList,
   StickerUpload,
+  TodosResponse,
+  WarningsResponse,
 } from "../types";
-import type { Language } from "../i18n/translations";
 
 export class ApiError extends Error {
   public status: number;
@@ -625,5 +631,91 @@ export const api = {
     api.put<{ success: boolean; automation: ReactionOverview["automation"] }>(
       "/reactions/automation",
       { enabled, revision },
+    ),
+
+  // Stored data (todos, debts, notes, warnings)
+  getTodos: () => api.get<TodosResponse>("/todos"),
+  addTodo: (body: { userId?: string; text: string; accountEpoch: number }) =>
+    api.post<{
+      success: boolean;
+      accountEpoch: number;
+      user_id: string;
+      index: number;
+      text: string;
+    }>("/todos", body),
+  updateTodo: (
+    userId: string,
+    index: number,
+    body: { text: string; expected: string; accountEpoch: number },
+  ) =>
+    api.patch<{ success: boolean; accountEpoch: number }>(
+      `/todos/${encodeURIComponent(userId)}/${index}`,
+      body,
+    ),
+  deleteTodo: (userId: string, index: number, expected: string, accountEpoch: number) =>
+    api.deleteWithBody<{ success: boolean; accountEpoch: number }>(
+      `/todos/${encodeURIComponent(userId)}/${index}`,
+      { expected, accountEpoch },
+    ),
+
+  getDebts: () => api.get<DebtsResponse>("/debts"),
+  addDebt: (body: {
+    debtorId: string;
+    creditorId?: string;
+    groupId?: string;
+    amount: number;
+    currency?: string;
+    description?: string;
+    accountEpoch: number;
+  }) => api.post<{ success: boolean; accountEpoch: number; debt: DebtItem }>("/debts", body),
+  updateDebt: (
+    id: number,
+    body: {
+      debtorId?: string;
+      creditorId?: string;
+      amount?: number;
+      currency?: string;
+      description?: string;
+      settled?: boolean;
+      accountEpoch: number;
+    },
+  ) => api.patch<{ success: boolean; accountEpoch: number; debt: DebtItem }>(`/debts/${id}`, body),
+  deleteDebt: (id: number, accountEpoch: number) =>
+    api.delete<{ success: boolean; accountEpoch: number }>(
+      `/debts/${id}?accountEpoch=${accountEpoch}`,
+    ),
+
+  getNotes: () => api.get<NotesResponse>("/notes"),
+  addNote: (body: { groupId: string; keyword: string; text: string; accountEpoch: number }) =>
+    api.post<{ success: boolean; accountEpoch: number; note: NoteItem }>("/notes", body),
+  updateNote: (
+    groupId: string,
+    keyword: string,
+    body: { keyword?: string; text: string; accountEpoch: number },
+  ) =>
+    api.patch<{ success: boolean; accountEpoch: number; note: NoteItem }>(
+      `/notes/${encodeURIComponent(groupId)}/${encodeURIComponent(keyword)}`,
+      body,
+    ),
+  deleteNote: (groupId: string, keyword: string, accountEpoch: number) =>
+    api.delete<{ success: boolean; accountEpoch: number }>(
+      `/notes/${encodeURIComponent(groupId)}/${encodeURIComponent(keyword)}?accountEpoch=${accountEpoch}`,
+    ),
+
+  getWarnings: () => api.get<WarningsResponse>("/warnings"),
+  deleteWarning: (
+    groupId: string,
+    userId: string,
+    index: number,
+    expected: string | undefined,
+    accountEpoch: number,
+  ) =>
+    api.deleteWithBody<{ success: boolean; accountEpoch: number }>(
+      `/warnings/${encodeURIComponent(groupId)}/${encodeURIComponent(userId)}/${index}`,
+      { expected, accountEpoch },
+    ),
+  clearWarnings: (groupId: string, userId: string, accountEpoch: number) =>
+    api.delete<{ success: boolean; accountEpoch: number }>(
+      `/warnings/${encodeURIComponent(groupId)}/${encodeURIComponent(userId)}?accountEpoch=${accountEpoch}`,
     ),
 };

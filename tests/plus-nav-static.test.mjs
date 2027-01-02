@@ -38,7 +38,7 @@ equal(
 );
 for (const [label, views] of [
   ["overview", ["overview"]],
-  ["workspace", ["pdf", "stickers"]],
+  ["workspace", ["pdf", "stickers", "todos", "debts", "notes", "warnings"]],
   ["automations", ["schedules", "reactions", "autodelete"]],
 ]) {
   for (const view of views) {
@@ -118,7 +118,9 @@ ok("brand crown only when access is active", /\{plusActive && \(/.test(sidebar))
 ok("brand crown has an accessible label", /aria-label=\{t\("navPlusActiveLabel"\)\}/.test(sidebar));
 ok(
   "only the active Plus item carries a text badge",
-  /view === "plus" && plusActive && \(\s*<PlusBadge[^>]*>\{t\("plusStateActive"\)\}<\/PlusBadge>/.test(sidebar),
+  /view === "plus" && plusActive && \(\s*<PlusBadge[^>]*>\{t\("plusStateActive"\)\}<\/PlusBadge>/.test(
+    sidebar,
+  ),
 );
 ok("no purchase nagging in the nav", !/plusSubscribe|plusRowLearnMore/.test(sidebar));
 
@@ -262,18 +264,28 @@ section("review fixes: status kept on failure, switch waits for its value, tab f
 {
   const hook = read("frontend/src/hooks/usePlusStatus.ts");
   const failure = hook.slice(hook.indexOf("(err) => {"));
-  ok("a failed refresh keeps the last status", /status: state\.status,/.test(failure.slice(0, 600)));
+  ok(
+    "a failed refresh keeps the last status",
+    /status: state\.status,/.test(failure.slice(0, 600)),
+  );
   ok("a failed refresh never clears status to null", !/status: null,/.test(failure.slice(0, 600)));
   const page = app.slice(app.indexOf("const PlusPage"), app.indexOf("const MainLayout"));
   ok("PlusPage starts with no value", /useState<boolean \| null>\(null\)/.test(page));
-  ok("PlusPage shows a spinner until the value is read", /if \(enabled === null\) return <Spinner/.test(page));
+  ok(
+    "PlusPage shows a spinner until the value is read",
+    /if \(enabled === null\) return <Spinner/.test(page),
+  );
   const features = read("frontend/src/views/plus/PlusFeaturesView.tsx");
-  ok("changing the Plus tab updates #plus/<tab>", /replaceState\(null, "", plusHash\(next\)\)/.test(features));
+  ok(
+    "changing the Plus tab updates #plus/<tab>",
+    /replaceState\(null, "", plusHash\(next\)\)/.test(features),
+  );
   const plusSettings = read("frontend/src/views/settings/PlusSettings.tsx");
   ok(
     "PlusSettings gates PlusFeaturesView with accessFromStatus === active",
-    /accessFromStatus\(status, available\) === "active" && <PlusFeaturesView \/>/.test(plusSettings) &&
-      !/status\.extension\.state === "active" && <PlusFeaturesView \/>/.test(plusSettings),
+    /accessFromStatus\(status, available\) === "active" && <PlusFeaturesView \/>/.test(
+      plusSettings,
+    ) && !/status\.extension\.state === "active" && <PlusFeaturesView \/>/.test(plusSettings),
   );
   ok(
     "PlusFeaturesView gates tabs with accessFromStatus and refreshes through usePlusStatus",
