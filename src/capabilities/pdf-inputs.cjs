@@ -4,22 +4,44 @@ const { downloadContentFromMessage } = require("@whiskeysockets/baileys");
 const { downloadMedia, baseMimeType } = require("../utils/geminiMedia.cjs");
 const { accountEpoch } = require("../db/store.cjs");
 const { isSameActor, rolesOf } = require("./actors.cjs");
-const { TTL_MS, MAX_BYTES, dropArtifact } = require("./artifacts.cjs");
-const { LIMITS, checkPdf, mergePdf, sendPdf } = require("./pdf.cjs");
+const { TTL_MS, dropArtifact } = require("./artifacts.cjs");
+const { getLimits, checkPdf, mergePdf, sendPdf } = require("./pdf.cjs");
 
 const selections = new Set();
 const MAX_SELECTIONS = 64;
 const MAX_ACTOR_SELECTIONS = 4;
 const MAX_NON_OWNER_SELECTIONS = Math.floor((MAX_SELECTIONS * 3) / 4);
-const STAGING_BYTES = Math.min(MAX_BYTES, LIMITS.maxTotalBytes * 2);
-// Half: one sender cannot fill it, and Android keeps its 12 MiB total.
-const NON_OWNER_ACTOR_BYTES = Math.floor(STAGING_BYTES / 2);
-const NON_OWNER_POOL_BYTES = Math.floor((STAGING_BYTES * 3) / 4);
+
+// Every sender may queue up to one full total. Shared staging is 3x the total,
+// with non-owners capped at 2/3 of staging so the owner always has one full
+// total left.
+function getQuotas(limits = getLimits()) {
+  const stagingBytes = limits.maxTotalBytes * 3;
+  const nonOwnerPoolBytes = Math.floor((stagingBytes * 2) / 3);
+  return Object.freeze({
+    stagingBytes,
+    ownerActorBytes: limits.maxTotalBytes,
+    nonOwnerActorBytes: limits.maxTotalBytes,
+    nonOwnerPoolBytes,
+    maxSelections: MAX_SELECTIONS,
+    maxActorSelections: MAX_ACTOR_SELECTIONS,
+    maxNonOwnerSelections: MAX_NON_OWNER_SELECTIONS,
+  });
+}
+
 const QUOTAS = Object.freeze({
-  stagingBytes: STAGING_BYTES,
-  ownerActorBytes: LIMITS.maxTotalBytes,
-  nonOwnerActorBytes: NON_OWNER_ACTOR_BYTES,
-  nonOwnerPoolBytes: NON_OWNER_POOL_BYTES,
+  get stagingBytes() {
+    return getQuotas().stagingBytes;
+  },
+  get ownerActorBytes() {
+    return getQuotas().ownerActorBytes;
+  },
+  get nonOwnerActorBytes() {
+    return getQuotas().nonOwnerActorBytes;
+  },
+  get nonOwnerPoolBytes() {
+    return getQuotas().nonOwnerPoolBytes;
+  },
   maxSelections: MAX_SELECTIONS,
   maxActorSelections: MAX_ACTOR_SELECTIONS,
   maxNonOwnerSelections: MAX_NON_OWNER_SELECTIONS,
@@ -107,12 +129,14 @@ async function addSelected({ document, download = downloadContentFromMessage, ..
     return failed("INVALID_INPUT");
   const gate = await checkPdf(ctx);
   if (gate.status !== "ok") return gate;
+  const limits = getLimits();
+  const quotas = getQuotas(limits);
   const existing = selection(ctx);
   if (existing?.busy) return failed("BUSY");
-  if (existing?.files.length >= LIMITS.maxFiles) return failed("LIMIT_EXCEEDED");
-  const remaining = LIMITS.maxTotalBytes - (existing?.size || 0);
+  if (existing?.files.length >= limits.maxFiles) return failed("LIMIT_EXCEEDED");
+  const remaining = limits.maxTotalBytes - (existing?.size || 0);
   if (remaining <= 0) return failed("LIMIT_EXCEEDED");
-  const fileLimit = Math.min(remaining, LIMITS.maxFileBytes);
+  const fileLimit = Math.min(remaining, limits.maxFileBytes);
   const declared = Number(document.fileLength || 0);
   if (declared > fileLimit) return failed("LIMIT_EXCEEDED");
 
@@ -126,11 +150,14 @@ async function addSelected({ document, download = downloadContentFromMessage, ..
   )
     return failed("BUSY");
 
-  const actorCap = owner ? LIMITS.maxTotalBytes : NON_OWNER_ACTOR_BYTES;
+  const actorCap = owner ? quotas.ownerActorBytes : quotas.nonOwnerActorBytes;
   const actorRemaining = actorCap - used.actorBytes;
   const poolAvailable = owner
-    ? STAGING_BYTES - used.totalBytes
-    : Math.min(STAGING_BYTES - used.totalBytes, NON_OWNER_POOL_BYTES - used.nonOwnerBytes);
+    ? quotas.stagingBytes - used.totalBytes
+    : Math.min(
+        quotas.stagingBytes - used.totalBytes,
+        quotas.nonOwnerPoolBytes - used.nonOwnerBytes,
+      );
   const quotaBytes = Math.min(actorRemaining, poolAvailable);
   if (quotaBytes <= 0 || (declared > 0 && declared > quotaBytes)) return failed("BUSY");
 
@@ -196,4 +223,4 @@ async function mergeSelected(ctx) {
   }
 }
 
-module.exports = { addSelected, clearSelected, mergeSelected, clear, QUOTAS };
+module.exports = { addSelected, clearSelected, mergeSelected, clear, getQuotas, QUOTAS };

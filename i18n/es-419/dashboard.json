@@ -955,6 +955,8 @@
   "stickerErr_CANCELLED": "La conversión fue cancelada.",
   "stickerLibraryLimit": "Límite de biblioteca de stickers",
   "stickerLibraryLimitDesc": "Cuántos stickers puede guardar una persona en Sticker Studio.",
+  "pdfMergeMaxMb": "Límite de tamaño al combinar PDF (MB)",
+  "pdfMergeMaxMbDesc": "Tamaño total máximo de los PDF en una combinación ({min}–{max} MB). Se aplica al instante.",
   "autoDeleteKeepDays": "Copias de autoeliminación conservadas (días)",
   "autoDeleteKeepDaysDesc": "Cuánto tiempo se conservan las copias de texto opcionales de las reglas de autoeliminación.",
   "stickerUploadInfo": "{kind} · {size} KB",

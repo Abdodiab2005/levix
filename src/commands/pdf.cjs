@@ -1,6 +1,6 @@
 const { actorFromMessage } = require("../capabilities/actors.cjs");
 const { addSelected, clearSelected, mergeSelected } = require("../capabilities/pdf-inputs.cjs");
-const { checkPdf, LIMITS } = require("../capabilities/pdf.cjs");
+const { checkPdf, getLimits } = require("../capabilities/pdf.cjs");
 const { accountEpoch } = require("../db/store.cjs");
 const { getPrefix } = require("../config/runtime-config.cjs");
 const { t } = require("../utils/i18n.cjs");
@@ -37,13 +37,15 @@ function reply(result, action) {
   switch (result.reason) {
     case "BUSY":
       return t("bot.tools.pdf.busy");
-    case "LIMIT_EXCEEDED":
+    case "LIMIT_EXCEEDED": {
+      const limits = getLimits();
       return t("bot.tools.pdf.limit", {
-        files: LIMITS.maxFiles,
-        size: LIMITS.maxFileBytes / 1024 / 1024,
-        total: LIMITS.maxTotalBytes / 1024 / 1024,
-        pages: LIMITS.maxPages,
+        files: limits.maxFiles,
+        size: limits.maxFileBytes / 1024 / 1024,
+        total: limits.maxTotalBytes / 1024 / 1024,
+        pages: limits.maxPages,
       });
+    }
     case "INVALID_INPUT":
       return t("bot.tools.pdf.usage", { prefix });
     case "DOWNLOAD_FAILED":

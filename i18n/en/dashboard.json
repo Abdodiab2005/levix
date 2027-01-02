@@ -955,6 +955,8 @@
   "stickerErr_CANCELLED": "Conversion was cancelled.",
   "stickerLibraryLimit": "Sticker library limit",
   "stickerLibraryLimitDesc": "How many stickers one person can keep in Sticker Studio.",
+  "pdfMergeMaxMb": "PDF merge size limit (MB)",
+  "pdfMergeMaxMbDesc": "Maximum combined size of PDFs in one merge ({min}–{max} MB). Applies immediately.",
   "autoDeleteKeepDays": "Auto-delete copies kept (days)",
   "autoDeleteKeepDaysDesc": "How long opt-in text copies from auto-delete rules are kept.",
   "stickerUploadInfo": "{kind} · {size} KB",

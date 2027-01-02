@@ -161,6 +161,7 @@ const ITEM_LABEL_KEYS: Record<string, Key> = {
   forward_score_ttl_days: "forwardTtl",
   max_fetch_bytes: "maxFetchBytes",
   sticker_library_limit: "stickerLibraryLimit",
+  pdf_merge_max_mb: "pdfMergeMaxMb",
   auto_delete_keep_days: "autoDeleteKeepDays",
   reply_route: "replyRoute",
   reply_route_chat: "replyRouteChat",

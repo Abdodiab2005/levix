@@ -13,7 +13,7 @@ const perms = await import("../src/utils/permissions.esm.js");
 const { actorFromMessage, actorFromPanel, isPanelActor } = require("./src/capabilities/actors.cjs");
 const artifacts = require("./src/capabilities/artifacts.cjs");
 const cap = require("./src/capabilities/index.cjs");
-const { LIMITS } = require("./src/capabilities/pdf.cjs");
+const { LIMITS, deriveLimits, getLimits } = require("./src/capabilities/pdf.cjs");
 const inputs = require("./src/capabilities/pdf-inputs.cjs");
 const { t } = require("./src/utils/i18n.cjs");
 await primePermissions();
@@ -27,7 +27,6 @@ const OWNER = "201070000004@s.whatsapp.net";
 const S1 = "201070000011@s.whatsapp.net";
 const S2 = "201070000012@s.whatsapp.net";
 const S3 = "201070000013@s.whatsapp.net";
-const S4 = "201070000014@s.whatsapp.net";
 const G1 = "120363700000001@g.us";
 const G2 = "120363700000002@g.us";
 const G3 = "120363700000003@g.us";
@@ -41,7 +40,7 @@ const sock = {
     return {
       id,
       announce: false,
-      participants: [BOT, OWNER, S1, S2, S3, S4].map((jid) => ({ id: jid })),
+      participants: [BOT, OWNER, S1, S2, S3].map((jid) => ({ id: jid })),
     };
   },
   async sendMessage(chat, content, options) {
@@ -71,7 +70,6 @@ const owner = chatActor(OWNER);
 const s1 = chatActor(S1);
 const s2 = chatActor(S2);
 const s3 = chatActor(S3);
-const s4 = chatActor(S4);
 const panel1 = actorFromPanel("panel-session-1", sock);
 const panel2 = actorFromPanel("panel-session-2", sock);
 
@@ -200,14 +198,116 @@ section("artifact store: cross-sender protection and panel priority");
   artifacts.clear();
 }
 
-section("pdf input staging: desktop quotas (64 MB total)");
+section("pdf_merge_max_mb setting bounds, derived ceilings, and call-time updates");
 {
-  equal("desktop total staging unchanged", inputs.QUOTAS.stagingBytes, 64 * MiB);
-  equal("desktop non-owner per-actor cap", inputs.QUOTAS.nonOwnerActorBytes, 32 * MiB);
-  equal("desktop non-owner pool cap", inputs.QUOTAS.nonOwnerPoolBytes, 48 * MiB);
-  equal("desktop owner per-actor cap", inputs.QUOTAS.ownerActorBytes, 40 * MiB);
+  const desc = settings.describe().find((item) => item.key === "pdf_merge_max_mb");
+  equal("desktop default is 40", settings.get("pdf_merge_max_mb"), 40);
+  equal("describe min is 10", desc?.min, 10);
+  equal("describe max is 200", desc?.max, 200);
+  equal("describe default is 40", desc?.default, 40);
 
-  const mb16 = fakePdf(16 * MiB);
+  throws("rejects below min (9)", () => settings.set("pdf_merge_max_mb", 9));
+  throws("rejects above desktop max (201)", () => settings.set("pdf_merge_max_mb", 201));
+  throws("rejects non-number", () => settings.set("pdf_merge_max_mb", "big"));
+
+  // Check derived formulas at desktop min (10), default (40), mid (100), and max (200).
+  for (const [mb, fileMb, outMb, artMb, heapMb, growthMb] of [
+    [10, 8, 14, 64, 96, 192],
+    [12, 8, 16, 64, 96, 192],
+    [40, 20, 45, 64, 96, 384],
+    [48, 24, 54, 77, 116, 461],
+    [100, 50, 113, 160, 240, 960],
+    [200, 100, 225, 320, 480, 1920],
+  ]) {
+    const derived = deriveLimits(mb);
+    equal(`derive(${mb}) maxTotalBytes`, derived.maxTotalBytes, mb * MiB);
+    equal(`derive(${mb}) maxFileBytes`, derived.maxFileBytes, fileMb * MiB);
+    equal(`derive(${mb}) maxOutputBytes`, derived.maxOutputBytes, outMb * MiB);
+    equal(`derive(${mb}) artifactMaxBytes`, derived.artifactMaxBytes, artMb * MiB);
+    equal(`derive(${mb}) workerHeapMb`, derived.workerHeapMb, heapMb);
+    equal(`derive(${mb}) workerGrowthMb`, derived.workerGrowthMb, growthMb);
+  }
+
+  // Call-time updates: raising to 60 scales limits, quotas, and artifact budget live.
+  settings.set("pdf_merge_max_mb", 60);
+  equal("live maxTotalBytes at 60", getLimits().maxTotalBytes, 60 * MiB);
+  equal("live LIMITS getter maxFileBytes at 60", LIMITS.maxFileBytes, 30 * MiB);
+  equal("live artifacts.MAX_BYTES at 60", artifacts.MAX_BYTES, 96 * MiB);
+  equal("live stagingBytes at 60", inputs.QUOTAS.stagingBytes, 180 * MiB);
+  equal("live nonOwnerPoolBytes at 60", inputs.QUOTAS.nonOwnerPoolBytes, 120 * MiB);
+  equal("live ownerActorBytes at 60", inputs.QUOTAS.ownerActorBytes, 60 * MiB);
+  equal("live nonOwnerActorBytes at 60", inputs.QUOTAS.nonOwnerActorBytes, 60 * MiB);
+
+  const mb70 = Buffer.alloc(70 * MiB);
+  const bigArt = artifacts.putArtifact({ bytes: mb70, actor: s1, chat: S1 });
+  ok(
+    "70 MB artifact fits when setting is 60 MB (96 MB store)",
+    Boolean(artifacts.getArtifact(bigArt)),
+  );
+  artifacts.clear();
+
+  const mb30 = fakePdf(30 * MiB);
+  equal(
+    "member stages 30 MB file at 60 MB setting",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb30) })).status,
+    "ok",
+  );
+  equal(
+    "member stages second 30 MB file (60 MB total)",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb30) })).status,
+    "ok",
+  );
+  inputs.clear();
+
+  // Lowering to min (10) takes effect immediately without restart.
+  settings.set("pdf_merge_max_mb", 10);
+  equal("min setting accepted", settings.get("pdf_merge_max_mb"), 10);
+  equal("live maxFileBytes at 10", LIMITS.maxFileBytes, 8 * MiB);
+  equal("live stagingBytes at 10", inputs.QUOTAS.stagingBytes, 30 * MiB);
+  equal("live nonOwnerPoolBytes at 10", inputs.QUOTAS.nonOwnerPoolBytes, 20 * MiB);
+  const overAt10 = await inputs.addSelected({
+    ...stageCtx(s1, S1),
+    document: docOf(fakePdf(9 * MiB)),
+  });
+  equal("9 MB file rejected at 10 MB setting", overAt10.reason, "LIMIT_EXCEEDED");
+
+  // Desktop max (200) accepted and scales staging to 600 MB / artifact store to 320 MB.
+  settings.set("pdf_merge_max_mb", 200);
+  equal("max setting accepted", settings.get("pdf_merge_max_mb"), 200);
+  equal("live stagingBytes at 200", inputs.QUOTAS.stagingBytes, 600 * MiB);
+  equal("live nonOwnerPoolBytes at 200", inputs.QUOTAS.nonOwnerPoolBytes, 400 * MiB);
+  equal("live artifacts.MAX_BYTES at 200", artifacts.MAX_BYTES, 320 * MiB);
+
+  // Clearing returns to desktop default 40.
+  settings.set("pdf_merge_max_mb", "");
+  equal("clearing restores default 40", settings.get("pdf_merge_max_mb"), 40);
+  equal("artifact budget back to 64 MB", artifacts.MAX_BYTES, 64 * MiB);
+  throws("70 MB artifact rejected again at default 40 MB", () =>
+    artifacts.putArtifact({ bytes: mb70, actor: s1, chat: S1 }),
+  );
+}
+
+section("pdf input staging: desktop quotas (120 MB total)");
+{
+  equal("desktop staging is 3x setting (120 MB)", inputs.QUOTAS.stagingBytes, 120 * MiB);
+  equal(
+    "desktop non-owner per-actor cap is full total (40 MB)",
+    inputs.QUOTAS.nonOwnerActorBytes,
+    40 * MiB,
+  );
+  equal(
+    "desktop non-owner pool cap is 2/3 of staging (80 MB)",
+    inputs.QUOTAS.nonOwnerPoolBytes,
+    80 * MiB,
+  );
+  equal(
+    "desktop owner per-actor cap is full total (40 MB)",
+    inputs.QUOTAS.ownerActorBytes,
+    40 * MiB,
+  );
+
+  const mb20 = fakePdf(20 * MiB);
+  const mb10 = fakePdf(10 * MiB);
   const mb1 = fakePdf(1 * MiB);
 
   // Oversized file still returns LIMIT_EXCEEDED without downloading.
@@ -219,58 +319,83 @@ section("pdf input staging: desktop quotas (64 MB total)");
   equal("file over maxFileBytes -> LIMIT_EXCEEDED", tooBig.reason, "LIMIT_EXCEEDED");
   equal("oversized metadata does not download", downloads, dlBefore);
 
-  // One non-owner cannot exceed 32 MB (half of staging) even across DM + group.
+  // A non-owner can queue the full 40 MB total in one chat (no capacity loss by default).
   equal(
-    "s1 stages 16 MB in DM",
-    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb16) })).status,
+    "s1 stages 20 MB in DM",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb20) })).status,
     "ok",
   );
   equal(
-    "s1 stages a second 16 MB in DM (reaches 32 MB cap)",
-    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb16) })).status,
+    "s1 stages a second 20 MB in DM (reaches full 40 MB total)",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb20) })).status,
     "ok",
   );
   const s1MoreDm = await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb1) });
-  equal("s1 blocked past 32 MB in DM", s1MoreDm.reason, "BUSY");
+  equal("s1 blocked past 40 MB in same chat (LIMIT_EXCEEDED)", s1MoreDm.reason, "LIMIT_EXCEEDED");
   const s1Group = await inputs.addSelected({
     ...stageCtx(chatActor(S1, G1), G1),
     document: docOf(mb1),
   });
-  equal("s1 blocked past 32 MB in another chat", s1Group.reason, "BUSY");
+  equal("s1 blocked past 40 MB in another chat (BUSY)", s1Group.reason, "BUSY");
 
   inputs.clear();
 
-  // Two strangers fill 32 MB; a third member still fits 16 MB.
+  // Two non-owners fill the 80 MB non-owner pool (2/3 of 120 MB staging);
+  // a 3rd non-owner gets BUSY, and the owner still has a full 40 MB reserved.
   equal(
-    "s1 stages 16 MB in DM (pool phase)",
-    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb16) })).status,
+    "s1 stages 20 MB (pool phase)",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb20) })).status,
     "ok",
   );
   equal(
-    "s2 stages 16 MB in DM",
-    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb16) })).status,
+    "s1 stages second 20 MB (40 MB)",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb20) })).status,
     "ok",
   );
   equal(
-    "s3 still fits 16 MB after two strangers",
-    (await inputs.addSelected({ ...stageCtx(s3, S3), document: docOf(mb16) })).status,
+    "s2 stages 20 MB",
+    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb20) })).status,
     "ok",
   );
+  equal(
+    "s2 stages second 20 MB (non-owner pool reaches 80 MB)",
+    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb20) })).status,
+    "ok",
+  );
+  const s3Busy = await inputs.addSelected({ ...stageCtx(s3, S3), document: docOf(mb1) });
+  equal("3rd non-owner gets BUSY at 80 MB pool cap", s3Busy.reason, "BUSY");
 
-  // Non-owner pool (48 MB) is full: 4th stranger gets BUSY, owner still has 16 MB reserved.
-  const s4Busy = await inputs.addSelected({ ...stageCtx(s4, S4), document: docOf(mb1) });
-  equal("4th non-owner gets BUSY at 48 MB pool cap", s4Busy.reason, "BUSY");
-  const ownerOk = await inputs.addSelected({ ...stageCtx(owner, OWNER), document: docOf(mb16) });
-  equal("owner still stages 16 MB when non-owners saturate pool", ownerOk.status, "ok");
-
-  // Owner cannot exceed 64 MB total while others hold 48 MB.
-  const ownerFull = await inputs.addSelected({ ...stageCtx(owner, OWNER), document: docOf(mb1) });
-  equal("total staging stays capped at 64 MB", ownerFull.reason, "BUSY");
+  // Owner still has a full 40 MB available and does not evict s1 or s2.
+  equal(
+    "owner stages first 20 MB when non-owners saturate pool",
+    (await inputs.addSelected({ ...stageCtx(owner, OWNER), document: docOf(mb20) })).status,
+    "ok",
+  );
+  equal(
+    "owner stages second 20 MB (full 40 MB total, 120 MB staging full)",
+    (await inputs.addSelected({ ...stageCtx(owner, OWNER), document: docOf(mb20) })).status,
+    "ok",
+  );
+  const ownerFull = await inputs.addSelected({
+    ...stageCtx(chatActor(OWNER, G1), G1),
+    document: docOf(mb1),
+  });
+  equal("total staging stays capped at 120 MB", ownerFull.reason, "BUSY");
+  // Non-eviction: s1's and s2's selections remain intact after owner queued 40 MB.
+  equal(
+    "s1 cannot add more because its 40 MB is still held",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb1) })).reason,
+    "LIMIT_EXCEEDED",
+  );
+  equal(
+    "s2 cannot add more because its 40 MB is still held",
+    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb1) })).reason,
+    "LIMIT_EXCEEDED",
+  );
 
   inputs.clear();
 
-  // Idle owner can stage up to 40 MB across chats, not all 64 MB.
-  const mb20 = fakePdf(20 * MiB);
+  // Idle owner can stage up to 40 MB across chats, not all 120 MB.
   equal(
     "owner stages 20 MB in DM",
     (await inputs.addSelected({ ...stageCtx(owner, OWNER), document: docOf(mb20) })).status,
@@ -308,6 +433,13 @@ section("pdf input staging: desktop quotas (64 MB total)");
   inputs.clear();
 
   // In-flight reservation is counted across chats for the same actor.
+  // S1 already holds 10 MB in DM; slow download reserves 20 MB in DM (30 MB used/reserved),
+  // leaving 10 MB of the 40 MB per-actor cap.
+  equal(
+    "s1 stages 10 MB before parallel reservation check",
+    (await inputs.addSelected({ ...stageCtx(s1, S1), document: docOf(mb10) })).status,
+    "ok",
+  );
   let releaseDownload;
   const slowDownload = async (doc) => {
     await new Promise((resolve) => {
@@ -320,12 +452,12 @@ section("pdf input staging: desktop quotas (64 MB total)");
     download: slowDownload,
     document: docOf(tiny, 0),
   });
-  // Wait a microtask so firstPending enters downloadMedia and reserves 16 MB.
+  // Wait a tick so firstPending enters downloadMedia and reserves 20 MB.
   await new Promise((resolve) => setImmediate(resolve));
   const parallelSecond = await inputs.addSelected({
     ...stageCtx(chatActor(S1, G1), G1),
-    // Declares 13 MB: the 20 MB in-flight reservation leaves 12 MB of the 32 MB cap.
-    document: docOf(tiny, 13 * MiB),
+    // Declares 11 MB: 10 MB held + 20 MB reserved leaves 10 MB of the 40 MB cap.
+    document: docOf(tiny, 11 * MiB),
   });
   equal(
     "parallel download in 2nd chat respects in-flight actor reservation",
@@ -341,27 +473,37 @@ section("pdf input staging: desktop quotas (64 MB total)");
     "ok",
   );
 
-  // Forged small fileLength whose stream exceeds per-actor quota returns BUSY.
-  // S2 already holds 16 MB, so its remaining quota (16 MB) is below the 20 MB file limit.
+  inputs.clear();
+
+  // Forged small fileLength whose stream exceeds per-actor quota across chats returns BUSY.
+  // S2 already holds 30 MB in DM, leaving 10 MB of its 40 MB actor cap (< 20 MB file limit).
   equal(
-    "s2 stages 16 MB before forged stream",
-    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb16) })).status,
+    "s2 stages 20 MB before forged stream",
+    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb20) })).status,
     "ok",
   );
-  const mb17 = fakePdf(17 * MiB);
+  equal(
+    "s2 stages 10 MB before forged stream",
+    (await inputs.addSelected({ ...stageCtx(s2, S2), document: docOf(mb10) })).status,
+    "ok",
+  );
+  const mb11 = fakePdf(11 * MiB);
   const forged = await inputs.addSelected({
-    ...stageCtx(s2, S2),
-    document: docOf(mb17, 100),
+    ...stageCtx(chatActor(S2, G1), G1),
+    document: docOf(mb11, 100),
   });
   equal("stream over per-actor quota returns BUSY", forged.reason, "BUSY");
 
   inputs.clear();
 }
 
-section("pdf input staging: Android quotas (24 MB total)");
+section("pdf input staging & setting bounds: Android (36 MB total, range 10..48)");
 {
   const script = `
     const { Readable } = require("node:stream");
+    const settings = require("./src/config/settings.cjs");
+    const artifacts = require("./src/capabilities/artifacts.cjs");
+    const pdf = require("./src/capabilities/pdf.cjs");
     const inputs = require("./src/capabilities/pdf-inputs.cjs");
     const { actorFromMessage } = require("./src/capabilities/actors.cjs");
     const { accountEpoch } = require("./src/db/store.cjs");
@@ -376,7 +518,6 @@ section("pdf input staging: Android quotas (24 MB total)");
       const S1 = "201070000011@s.whatsapp.net";
       const S2 = "201070000012@s.whatsapp.net";
       const S3 = "201070000013@s.whatsapp.net";
-      const S4 = "201070000014@s.whatsapp.net";
       const sock = { user: { id: BOT } };
       const mk = (jid, fromMe = false) => actorFromMessage({ key: { remoteJid: jid, id: "1", fromMe } }, sock);
       const buf = (n) => { const b = Buffer.alloc(n); b.write("%PDF-1.4\\n"); return b; };
@@ -385,19 +526,49 @@ section("pdf input staging: Android quotas (24 MB total)");
         document: { bytes, mimetype: "application/pdf", fileLength: bytes.length, url: "https://mmg.whatsapp.net/f" },
         download: async (d) => Readable.from([d.bytes]),
       });
-      const r1 = await add(mk(S1), S1, buf(6 * MiB));
-      const r2 = await add(mk(S2), S2, buf(6 * MiB));
-      const r3 = await add(mk(S3), S3, buf(6 * MiB));
-      const r4 = await add(mk(S4), S4, buf(1 * MiB));
-      const ro = await add(mk(OWNER, true), OWNER, buf(6 * MiB));
+
+      const desc = settings.describe().find((s) => s.key === "pdf_merge_max_mb");
+      const defaultVal = settings.get("pdf_merge_max_mb");
+      const defaultLimits = pdf.getLimits();
+      const defaultQuotas = inputs.getQuotas();
+      const defaultArtMax = artifacts.MAX_BYTES;
+
+      let lowRejected = false;
+      try { settings.set("pdf_merge_max_mb", 9); } catch { lowRejected = true; }
+      let highRejected = false;
+      try { settings.set("pdf_merge_max_mb", 49); } catch { highRejected = true; }
+
+      settings.set("pdf_merge_max_mb", 48);
+      const maxLimits = pdf.getLimits();
+      const maxQuotas = inputs.getQuotas();
+      const maxArtMax = artifacts.MAX_BYTES;
+      settings.set("pdf_merge_max_mb", "");
+
+      // Two non-owners fill 24 MB (2/3 of 36 MB staging); 3rd gets BUSY; owner still has full 12 MB.
+      const r1a = await add(mk(S1), S1, buf(6 * MiB));
+      const r1b = await add(mk(S1), S1, buf(6 * MiB));
+      const r2a = await add(mk(S2), S2, buf(6 * MiB));
+      const r2b = await add(mk(S2), S2, buf(6 * MiB));
+      const r3 = await add(mk(S3), S3, buf(1 * MiB));
+      const ro1 = await add(mk(OWNER, true), OWNER, buf(6 * MiB));
+      const ro2 = await add(mk(OWNER, true), OWNER, buf(6 * MiB));
       inputs.clear();
       const c1 = await add(mk(S1), S1, buf(6 * MiB));
       const c2 = await add(mk(S1), S1, buf(6 * MiB));
       const c3 = await add(mk(S1), S1, buf(1 * MiB));
       inputs.clear();
-      console.log(JSON.stringify({
-        quotas: inputs.QUOTAS,
-        results: [r1.status, r2.status, r3.status, r4.reason, ro.status],
+      console.log("ANDROID_RESULT:" + JSON.stringify({
+        desc: { min: desc.min, max: desc.max, default: desc.default },
+        defaultVal,
+        lowRejected,
+        highRejected,
+        defaultLimits,
+        defaultQuotas,
+        defaultArtMax,
+        maxLimits,
+        maxQuotas,
+        maxArtMax,
+        results: [r1a.status, r1b.status, r2a.status, r2b.status, r3.reason, ro1.status, ro2.status],
         actorResults: [c1.status, c2.status, c3.reason],
       }));
     })();
@@ -406,18 +577,49 @@ section("pdf input staging: Android quotas (24 MB total)");
     env: { ...process.env, LEVIX_ANDROID: "1" },
     encoding: "utf8",
   }).trim();
-  const android = JSON.parse(out.split("\n").at(-1));
-  equal("Android total staging unchanged", android.quotas.stagingBytes, 24 * MiB);
-  equal("Android non-owner per-actor cap", android.quotas.nonOwnerActorBytes, 12 * MiB);
-  equal("Android non-owner pool cap", android.quotas.nonOwnerPoolBytes, 18 * MiB);
-  equal("Android owner per-actor cap", android.quotas.ownerActorBytes, 12 * MiB);
+  const line = out.split("\n").find((l) => l.startsWith("ANDROID_RESULT:"));
+  const android = JSON.parse(line.slice("ANDROID_RESULT:".length));
+  equal("Android default setting is 12", android.defaultVal, 12);
+  equal("Android describe min is 10", android.desc.min, 10);
+  equal("Android describe max is 48", android.desc.max, 48);
+  equal("Android describe default is 12", android.desc.default, 12);
+  equal("Android rejects below 10", android.lowRejected, true);
+  equal("Android rejects above 48", android.highRejected, true);
+  equal("Android default maxFileBytes is 8 MB", android.defaultLimits.maxFileBytes, 8 * MiB);
+  equal("Android default maxOutputBytes is 16 MB", android.defaultLimits.maxOutputBytes, 16 * MiB);
+  equal("Android default artifactMaxBytes is 64 MB", android.defaultArtMax, 64 * MiB);
+  equal("Android default workerHeapMb is 96", android.defaultLimits.workerHeapMb, 96);
+  equal("Android default workerGrowthMb is 192", android.defaultLimits.workerGrowthMb, 192);
+  equal("Android default staging is 36 MB", android.defaultQuotas.stagingBytes, 36 * MiB);
   equal(
-    "Android: two strangers leave room for 3rd member and owner",
-    android.results.join(","),
-    "ok,ok,ok,BUSY,ok",
+    "Android default non-owner actor cap is 12 MB",
+    android.defaultQuotas.nonOwnerActorBytes,
+    12 * MiB,
   );
   equal(
-    "Android: one sender stops at 12 MB (actor cap equals total cap, so LIMIT_EXCEEDED)",
+    "Android default non-owner pool cap is 24 MB",
+    android.defaultQuotas.nonOwnerPoolBytes,
+    24 * MiB,
+  );
+  equal(
+    "Android default owner actor cap is 12 MB",
+    android.defaultQuotas.ownerActorBytes,
+    12 * MiB,
+  );
+  equal("Android max (48) maxFileBytes is 24 MB", android.maxLimits.maxFileBytes, 24 * MiB);
+  equal("Android max (48) maxOutputBytes is 54 MB", android.maxLimits.maxOutputBytes, 54 * MiB);
+  equal("Android max (48) artifactMaxBytes is 77 MB", android.maxArtMax, 77 * MiB);
+  equal("Android max (48) workerHeapMb is 116", android.maxLimits.workerHeapMb, 116);
+  equal("Android max (48) workerGrowthMb is 461", android.maxLimits.workerGrowthMb, 461);
+  equal("Android max (48) staging is 144 MB", android.maxQuotas.stagingBytes, 144 * MiB);
+  equal("Android max (48) non-owner pool is 96 MB", android.maxQuotas.nonOwnerPoolBytes, 96 * MiB);
+  equal(
+    "Android: two non-owners saturate 24 MB pool, 3rd gets BUSY, owner keeps full 12 MB",
+    android.results.join(","),
+    "ok,ok,ok,ok,BUSY,ok,ok",
+  );
+  equal(
+    "Android: one sender stops at 12 MB (LIMIT_EXCEEDED)",
     android.actorResults.join(","),
     "ok,ok,LIMIT_EXCEEDED",
   );
