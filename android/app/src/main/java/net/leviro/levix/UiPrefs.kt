@@ -13,6 +13,7 @@ internal object UiPrefs {
     private const val STORE = "ui_prefs"
     private const val LANGUAGE_FIELD = "language"
     private const val THEME = "theme"
+    private const val ANIMATIONS = "animations"
 
     // The four app languages in registry order (i18n/locales.json). The panel
     // and the native picker both address a language by this exact code.
@@ -52,6 +53,14 @@ internal object UiPrefs {
         if (saved != null && validTheme(saved)) return saved
         val night = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return if (night == Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
+    }
+
+    fun animations(context: Context): Boolean =
+        context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getBoolean(ANIMATIONS, true)
+
+    fun setAnimations(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+            .edit().putBoolean(ANIMATIONS, enabled).apply()
     }
 
     fun json(context: Context): String = JSONObject()

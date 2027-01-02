@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.FrameLayout">
+
+    <LinearLayout
+        android:id="@+id/powerCircle"
+        android:layout_width="@dimen/power_circle"
+        android:layout_height="@dimen/power_circle"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_btn_start_circle"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="@dimen/space_4">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_power" />
+
+        <TextView
+            android:id="@+id/powerLabel"
+            style="@style/Widget.Levix.CardTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:textColor="@color/levix_on_solid" />
+    </LinearLayout>
+</merge>

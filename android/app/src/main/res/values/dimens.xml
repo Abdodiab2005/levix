@@ -35,4 +35,8 @@
     <dimen name="home_title">22sp</dimen>
     <dimen name="sheet_body_size">14sp</dimen>
     <dimen name="sheet_title_size">20sp</dimen>
+
+    <dimen name="row_min">64dp</dimen>
+    <dimen name="power_circle">168dp</dimen>
+    <dimen name="power_area">232dp</dimen>
 </resources>

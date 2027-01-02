@@ -412,4 +412,12 @@
     <style name="Widget.Levix.PopupMenu" parent="Widget.Material3.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_popup_menu</item>
     </style>
+
+    <!-- Small accent label above a group of rows. -->
+    <style name="Widget.Levix.SectionLabel" parent="Widget.Levix.CardTitle">
+        <item name="android:textColor">@color/levix_primary_bright</item>
+        <item name="android:textSize">@dimen/home_caption</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:layout_marginTop">@dimen/space_5</item>
+    </style>
 </resources>

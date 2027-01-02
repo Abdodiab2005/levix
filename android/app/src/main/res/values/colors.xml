@@ -84,4 +84,6 @@
     <color name="btn_stop_active_bg">#FDECEF</color>
     <color name="btn_stop_active_border">#B02339</color>
     <color name="btn_stop_active_text">#B02339</color>
+    <!-- The running power circle. White text keeps 4.5:1 in both themes. -->
+    <color name="levix_power_on">#16855B</color>
 </resources>
