@@ -12,6 +12,9 @@ const {
   splitPdf,
 } = require("@leviro/toolkit-pdf");
 
+// Above any camera. A JPEG is copied into the PDF without being decoded.
+const JPEG_MAX_PIXELS = 250_000_000;
+
 const codeError = (code) => Object.assign(new Error(code), { code });
 
 async function inspectReadable(file, limits) {
@@ -77,6 +80,9 @@ async function run() {
   }
 
   if (op === "reorder") {
+    const info = await inspectReadable(workerData.file, limits);
+    if (workerData.order.length !== info.pageCount || Math.max(...workerData.order) > info.pageCount)
+      throw codeError("INVALID_INPUT");
     const order = workerData.order.map((page) => page - 1);
     const bytes = await organizePdf(workerData.file, { order }, { limits });
     return { result: bytes, transfer: [bytes.buffer] };
@@ -99,13 +105,12 @@ async function run() {
       ) {
         throw codeError("MALFORMED_INPUT");
       }
-      if (
-        header.width > limits.maxPixels ||
-        header.height > limits.maxPixels ||
-        header.width > Math.floor(limits.maxPixels / header.height)
-      ) {
+      const decoded = header.format === "png";
+      const cap = decoded ? limits.maxPixels : JPEG_MAX_PIXELS;
+      if (header.width > Math.floor(cap / header.height)) {
         throw codeError("PIXEL_LIMIT_EXCEEDED");
       }
+      if (!decoded) continue;
       const pixels = header.width * header.height;
       if (maxTotalPixels !== undefined && pixels > maxTotalPixels - totalPixels) {
         throw codeError("PIXEL_LIMIT_EXCEEDED");
@@ -120,7 +125,8 @@ async function run() {
       engine() {
         throw new ToolkitError("ENGINE_MISSING", "No raster image engine available.");
       },
-      limits,
+      // PNGs are already checked above against their tighter cap.
+      limits: { ...limits, maxPixels: JPEG_MAX_PIXELS },
     });
     return { result: bytes, transfer: [bytes.buffer] };
   }
