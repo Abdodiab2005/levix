@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **PDFs:** Signing out of the control panel or changing the panel password now clears temporary merged PDF files immediately instead of leaving the next sign-in busy.
+
 ## 6.0.0-beta.1
 
 Test release for Google Play Closed testing.

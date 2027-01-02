@@ -13,8 +13,10 @@ const secrets = require("./src/config/secrets.cjs");
 const runtime = require("./src/config/runtime-config.cjs");
 const store = require("./src/db/store.cjs");
 const artifacts = require("./src/capabilities/artifacts.cjs");
-const { actorFromMessage } = require("./src/capabilities/actors.cjs");
+const { actorFromMessage, actorFromPanel } = require("./src/capabilities/actors.cjs");
 const { ownArtifact } = require("./src/capabilities/index.cjs");
+const { runInWorker } = require("./src/capabilities/worker.cjs");
+const { PanelSessionStore } = require("./src/panel/session-store.cjs");
 await require("./src/utils/permissions.cjs").primePermissions();
 secrets.setDashboardPassword("local-test-only");
 const auth = {};
@@ -174,6 +176,153 @@ try {
   equal("new account cannot download", (await request(download)).status, 410);
   secrets.setDashboardPassword("another-test-password");
   equal("old session rejected", (await request(download)).status, 403);
+
+  section("Panel logout, password change, and invalidation during merge drop artifacts");
+  {
+    artifacts.clear();
+    const MiB = 1024 * 1024;
+    const mb45 = Buffer.alloc(45 * MiB);
+    const sessionStore = new PanelSessionStore({
+      ttlMs: 60_000,
+      onEnd: artifacts.dropPanelSession,
+    });
+    const setStored = (sid, sess) =>
+      new Promise((resolve, reject) =>
+        sessionStore.set(sid, sess, (e) => (e ? reject(e) : resolve())),
+      );
+    const destroyStored = (sid) =>
+      new Promise((resolve, reject) =>
+        sessionStore.destroy(sid, (e) => (e ? reject(e) : resolve())),
+      );
+
+    // 1. Panel logout frees its 45 MB artifact immediately so a new login never gets BUSY.
+    const p1 = actorFromPanel("logout-s1");
+    const pOther = actorFromPanel("other-live");
+    const art1 = artifacts.putArtifact({ bytes: mb45, actor: p1, chat: "panel" });
+    const artOther = artifacts.putArtifact({
+      bytes: Buffer.alloc(1 * MiB),
+      actor: pOther,
+      chat: "panel",
+    });
+    await setStored("logout-s1", {
+      loggedIn: true,
+      passwordUpdatedAt: secrets.getPasswordUpdatedAt(),
+    });
+    await destroyStored("logout-s1");
+    equal("logout drops that panel session's artifact", artifacts.getArtifact(art1), null);
+    ok("logout keeps other panel session's artifact", Boolean(artifacts.getArtifact(artOther)));
+    const p2 = actorFromPanel("login-s2");
+    const art2 = artifacts.putArtifact({ bytes: mb45, actor: p2, chat: "panel" });
+    ok("new login after logout does not get BUSY", Boolean(artifacts.getArtifact(art2)));
+
+    // 2. Password change drops old-epoch panel artifacts immediately so a new login never gets BUSY.
+    secrets.setDashboardPassword("rotated-password-1");
+    equal("password change makes old panel artifact unreadable", artifacts.getArtifact(art2), null);
+    const p3 = actorFromPanel("login-s3");
+    const art3 = artifacts.putArtifact({ bytes: mb45, actor: p3, chat: "panel" });
+    ok("new login after password change does not get BUSY", Boolean(artifacts.getArtifact(art3)));
+    artifacts.clear();
+
+    // 3. In-flight POST /merge drops its result if session logs out or password changes mid-merge.
+    let onStoreGet = null;
+    const origGet = sessionStore.get.bind(sessionStore);
+    sessionStore.get = (sid, cb) => {
+      onStoreGet?.(sid);
+      return origGet(sid, cb);
+    };
+    const liveApp = express();
+    liveApp.use(express.json(), (req, _res, next) => {
+      req.sessionID = req.headers["x-test-session"];
+      req.sessionStore = sessionStore;
+      sessionStore.get(req.sessionID, (_err, stored) => {
+        req.session = stored || {};
+        next();
+      });
+    });
+    liveApp.use(
+      "/pdf",
+      createPdfRouter(() => sock),
+    );
+    const liveServer = liveApp.listen(0, "127.0.0.1");
+    await once(liveServer, "listening");
+    const liveUrl = `http://127.0.0.1:${liveServer.address().port}/pdf/merge`;
+    try {
+      const runInvalidatedMerge = async (sid, invalidate) => {
+        const sess = {};
+        stampPanelSession(sess);
+        await setStored(sid, sess);
+        const sab = new SharedArrayBuffer(4);
+        const gate = new Int32Array(sab);
+        const hold = runInWorker({
+          source: `
+            const { parentPort, workerData } = require("node:worker_threads");
+            Atomics.wait(new Int32Array(workerData), 0, 0, 5000);
+            parentPort.postMessage({ ok: true, result: 1 });`,
+          data: sab,
+        });
+        let gets = 0;
+        let preMergeChecked;
+        const enteredMerge = new Promise((resolve) => {
+          preMergeChecked = resolve;
+        });
+        onStoreGet = (readSid) => {
+          if (readSid === sid) {
+            gets += 1;
+            // 1st get is request middleware, 2nd get is pre-merge isLivePanelSession.
+            if (gets === 2) preMergeChecked();
+          }
+        };
+        const resPromise = fetch(liveUrl, {
+          method: "POST",
+          headers: { "x-test-session": sid },
+          body: upload(files),
+        });
+        await enteredMerge;
+        onStoreGet = null;
+        await invalidate();
+        Atomics.store(gate, 0, 1);
+        Atomics.notify(gate, 0);
+        await hold;
+        const res = await resPromise;
+        return { status: res.status, body: await res.json() };
+      };
+
+      const afterLogout = await runInvalidatedMerge("mid-logout", () =>
+        destroyStored("mid-logout"),
+      );
+      equal("logout during merge returns 403", afterLogout.status, 403);
+      equal("logout during merge returns DENIED", afterLogout.body.error, "DENIED");
+      const fullBudgetAfterLogout = artifacts.putArtifact({
+        bytes: Buffer.alloc(artifacts.MAX_BYTES),
+        actor: actorFromPanel("after-logout"),
+        chat: "panel",
+      });
+      ok(
+        "logout during merge left zero bytes in artifact store",
+        Boolean(artifacts.getArtifact(fullBudgetAfterLogout)),
+      );
+      artifacts.clear();
+
+      const afterRotate = await runInvalidatedMerge("mid-password", () =>
+        secrets.setDashboardPassword("rotated-during-merge"),
+      );
+      equal("password change during merge returns 403", afterRotate.status, 403);
+      equal("password change during merge returns DENIED", afterRotate.body.error, "DENIED");
+      const fullBudgetAfterRotate = artifacts.putArtifact({
+        bytes: Buffer.alloc(artifacts.MAX_BYTES),
+        actor: actorFromPanel("after-rotate"),
+        chat: "panel",
+      });
+      ok(
+        "password change during merge left zero bytes in artifact store",
+        Boolean(artifacts.getArtifact(fullBudgetAfterRotate)),
+      );
+      artifacts.clear();
+    } finally {
+      liveServer.close();
+      liveServer.closeAllConnections();
+    }
+  }
 } finally {
   artifacts.clear();
   server.close();

@@ -13,6 +13,7 @@ let busy = false;
 
 const MiB = 1024 * 1024;
 const MEMORY_CHECK_MS = 50;
+const MAX_WAITING = 16;
 
 function acquire(signal) {
   if (signal?.aborted) return Promise.reject(failure("ABORTED"));
@@ -20,6 +21,7 @@ function acquire(signal) {
     busy = true;
     return Promise.resolve();
   }
+  if (waiting.length >= MAX_WAITING) return Promise.reject(failure("BUSY"));
   return new Promise((resolve, reject) => {
     const entry = {
       start() {
@@ -28,7 +30,8 @@ function acquire(signal) {
       },
     };
     const onAbort = () => {
-      waiting.splice(waiting.indexOf(entry), 1);
+      const index = waiting.indexOf(entry);
+      if (index >= 0) waiting.splice(index, 1);
       reject(failure("ABORTED"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -84,7 +87,11 @@ function run({ source, file, data, transfer, signal, timeoutMs, heapMb, growthMb
       clearTimeout(timer);
       clearInterval(memory);
       signal?.removeEventListener("abort", onAbort);
-      await worker.terminate();
+      try {
+        await worker.terminate();
+      } catch {
+        // Always settle and release the slot even if terminate() rejects.
+      }
       settle();
     };
     const onAbort = () => finish(() => reject(failure("ABORTED")));
@@ -101,4 +108,4 @@ function run({ source, file, data, transfer, signal, timeoutMs, heapMb, growthMb
   });
 }
 
-module.exports = { runInWorker };
+module.exports = { runInWorker, MAX_WAITING };

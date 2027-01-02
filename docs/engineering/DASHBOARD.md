@@ -185,7 +185,11 @@ action, and the two consents are separate.
 
 Every authenticated panel session carries the current password epoch. Changing
 or resetting the password invalidates older HTTP and Socket.IO sessions before
-more QR or account data can be pushed.
+more QR or account data can be pushed, and drops older-epoch capability
+artifacts and approvals. Panel logout and session expiry/eviction also drop
+that session's artifacts (`src/capabilities/artifacts.cjs`), and
+`POST /dashboard/api/pdf/merge` discards its result if the session became
+invalid during the merge.
 
 **Forgot password.** The login page offers the channels that can take a one-time
 code: WhatsApp (the linked account's own chat, which needs the session up) and

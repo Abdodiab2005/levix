@@ -40,4 +40,21 @@ await new Promise((resolve) => setTimeout(resolve, 20));
 equal("expired sessions disappear on read", await get(short, "short"), null);
 equal("expired sessions do not count toward the bound", await length(short), 0);
 
+section("end callbacks");
+
+const ended = [];
+const watched = new PanelSessionStore({
+  ttlMs: 10_000,
+  maxSessions: 2,
+  onEnd: (sid) => ended.push(sid),
+});
+await set(watched, "s1", { loggedIn: true, cookie: { maxAge: 10_000 } });
+await set(watched, "s2", { loggedIn: true, cookie: { maxAge: 20_000 } });
+await set(watched, "s3", { loggedIn: true, cookie: { maxAge: 30_000 } });
+equal("eviction invokes onEnd for oldest session", ended.join(","), "s1");
+await destroy(watched, "s2");
+equal("destroy invokes onEnd for destroyed session", ended.join(","), "s1,s2");
+await clear(watched);
+equal("clear invokes onEnd with null", ended.at(-1), null);
+
 finish();

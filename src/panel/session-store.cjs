@@ -5,11 +5,19 @@ function clone(value) {
 }
 
 class PanelSessionStore extends session.Store {
-  constructor({ ttlMs = 12 * 60 * 60 * 1000, maxSessions = 128 } = {}) {
+  constructor({ ttlMs = 12 * 60 * 60 * 1000, maxSessions = 128, onEnd = null } = {}) {
     super();
     this.ttlMs = ttlMs;
     this.maxSessions = maxSessions;
+    this.onEnd = typeof onEnd === "function" ? onEnd : null;
     this.sessions = new Map();
+  }
+
+  _notifyEnd(sid) {
+    if (!this.onEnd) return;
+    try {
+      this.onEnd(sid);
+    } catch {}
   }
 
   _expiresAt(sess) {
@@ -25,7 +33,10 @@ class PanelSessionStore extends session.Store {
   _prune() {
     const now = Date.now();
     for (const [sid, entry] of this.sessions) {
-      if (entry.expiresAt <= now) this.sessions.delete(sid);
+      if (entry.expiresAt <= now) {
+        this.sessions.delete(sid);
+        this._notifyEnd(sid);
+      }
     }
   }
 
@@ -40,7 +51,10 @@ class PanelSessionStore extends session.Store {
         oldestExpiry = entry.expiresAt;
       }
     }
-    if (oldestSid) this.sessions.delete(oldestSid);
+    if (oldestSid) {
+      this.sessions.delete(oldestSid);
+      this._notifyEnd(oldestSid);
+    }
   }
 
   get(sid, callback) {
@@ -83,11 +97,13 @@ class PanelSessionStore extends session.Store {
 
   destroy(sid, callback = () => {}) {
     this.sessions.delete(sid);
+    this._notifyEnd(sid);
     callback(null);
   }
 
   clear(callback = () => {}) {
     this.sessions.clear();
+    this._notifyEnd(null);
     callback(null);
   }
 

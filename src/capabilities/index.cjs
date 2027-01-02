@@ -6,6 +6,7 @@
 // PDF merge is the first consumer (docs/plans/v6/A1-PLAN.md, step 4).
 
 const { createHash } = require("node:crypto");
+const { accountEpoch } = require("../db/store.cjs");
 const logger = require("../utils/logger.cjs");
 const { readLiveGroupMetadata, resolveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
 const { isSameActor } = require("./actors.cjs");
@@ -62,6 +63,22 @@ const answer = (error) => {
   if (error instanceof Refused) return { status: error.status, reason: error.reason };
   return { status: "failed", reason: error?.code || "error" };
 };
+
+function createGuard(capabilityId, ctx) {
+  const definition = capabilities.get(capabilityId);
+  const sourceGuard = ctx.deliveryGuard;
+  return {
+    async refresh() {
+      await sourceGuard?.refresh?.();
+      await refreshRoster(ctx.sock, ctx.chat);
+    },
+    assert() {
+      sourceGuard?.assert?.();
+      if (!definition) throw new Refused("denied", "unknown");
+      check(definition, ctx, true);
+    },
+  };
+}
 
 // Before fetching selected media or reading a temporary result. The handler
 // and its delivery still repeat the checks. Local panel work needs no socket.
@@ -154,6 +171,7 @@ async function requestApproval({ artifact: id, actor, target, sock, ttlMs = APPR
       socket: new WeakRef(sock),
       operation: operation(artifact, target),
       actor,
+      accountEpoch: artifact.accountEpoch,
       expires,
     });
   } catch (error) {
@@ -167,6 +185,8 @@ function approve(id, actor) {
   const approval = artifacts.getApproval(id);
   if (!approval || !isSameActor(approval.actor, actor))
     return { status: "denied", reason: "approval" };
+  if (approval.accountEpoch !== accountEpoch()) return { status: "stale", reason: "account" };
+  if (approval.expires <= Date.now()) return { status: "denied", reason: "expired" };
   approval.approved = true;
   return { status: "ok" };
 }
@@ -252,4 +272,13 @@ async function deliver({
   }
 }
 
-module.exports = { register, preflight, invoke, requestApproval, approve, deliver, ownArtifact };
+module.exports = {
+  register,
+  preflight,
+  createGuard,
+  invoke,
+  requestApproval,
+  approve,
+  deliver,
+  ownArtifact,
+};

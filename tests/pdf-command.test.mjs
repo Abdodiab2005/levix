@@ -44,8 +44,8 @@ const sock = {
     return { id, announce: false, participants: [BOT, USER, OTHER].map((id) => ({ id })) };
   },
   async sendMessage(chat, content, options) {
-    if (content.document) {
-      await beforeSend?.();
+    if (content.document || options?.deliveryGuard) {
+      await beforeSend?.(content);
       await options.deliveryGuard.refresh();
       options.deliveryGuard.assert();
     }
@@ -189,6 +189,26 @@ equal(
   "INVALID_INPUT",
 );
 equal("no duplicate", files().length, 3);
+
+section("Text replies pass the same delivery guard as file sends");
+{
+  const beforeCount = sent.length;
+  await run("add", { attached: first });
+  equal("text reply sent when allowed", sent.length, beforeCount + 1);
+  ok(
+    "text reply passes deliveryGuard with refresh and assert",
+    typeof sent.at(-1)?.options?.deliveryGuard?.refresh === "function" &&
+      typeof sent.at(-1)?.options?.deliveryGuard?.assert === "function",
+  );
+  const blockedBefore = sent.length;
+  beforeSend = (content) => {
+    if (content.text) runtime.setEnabled("pdf", false);
+  };
+  await run("clear");
+  beforeSend = undefined;
+  runtime.setEnabled("pdf", true);
+  equal("revocation at text send boundary blocks reply", sent.length, blockedBefore);
+}
 
 inputs.clear();
 finish();

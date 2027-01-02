@@ -117,7 +117,10 @@ Historical numbering retained for references in code and older contracts. These 
     the account changes must not write afterwards: capture `accountEpoch()`
     (`src/db/store.cjs`) when the work starts and skip account-scoped writes
     once it moved. Unlink, logged-out and backup activation advance it; AI tools
-    refuse through `aiToolAuth.authorize()`. Socket listeners come from
+    refuse through `aiToolAuth.authorize()`. Capability artifacts and staged
+    PDF inputs clear first and independently on unlink (even when credential
+    wipe or an earlier cleanup step fails) and on backup activation; old-epoch
+    artifacts are neither readable nor counted toward the budget. Socket listeners come from
     `setupEventListeners()`, whose disposer `#detach` calls.
 27. **Compare WhatsApp identities with the shared helpers.** LIDs, phone-number
     JIDs and device suffixes can name the same user. Moderation and role gates

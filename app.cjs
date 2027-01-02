@@ -36,6 +36,7 @@ const {
   rememberDevice,
 } = require("./src/panel/login-throttle.cjs");
 const { isPanelSessionValid, stampPanelSession } = require("./src/panel/session-auth.cjs");
+const { dropPanelSession, pruneStale } = require("./src/capabilities/artifacts.cjs");
 const { requestResetCode, completeReset } = require("./src/panel/password-reset.cjs");
 const recoveryEmail = require("./src/panel/recovery-email.cjs");
 
@@ -228,7 +229,7 @@ app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 const sessionMiddleware = session({
   name: SESSION_COOKIE_NAME,
   secret: secrets.getSessionSecret(),
-  store: new PanelSessionStore({ ttlMs: SESSION_MAX_AGE_MS }),
+  store: new PanelSessionStore({ ttlMs: SESSION_MAX_AGE_MS, onEnd: dropPanelSession }),
   resave: false,
   saveUninitialized: false,
   cookie: {
@@ -252,6 +253,7 @@ io.use((socket, next) => {
 });
 
 function disconnectInvalidPanelSockets() {
+  pruneStale();
   for (const socket of io.of("/").sockets.values()) {
     if (!isPanelSessionValid(socket.request.session)) socket.disconnect(true);
   }
@@ -613,6 +615,7 @@ app.post("/logout", (req, res, next) => {
   const sid = req.sessionID;
   req.session.destroy((err) => {
     if (err) return next(err);
+    dropPanelSession(sid);
     disconnectSessionSockets(sid);
     res.clearCookie(SESSION_COOKIE_NAME, {
       httpOnly: true,
