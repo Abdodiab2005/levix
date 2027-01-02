@@ -434,11 +434,19 @@ section("pixel bombs (single-image, overflow and cumulative)");
     "PIXEL_LIMIT_EXCEEDED",
   );
 
-  // Each 3500x3000 JPEG is 10.5 MP (under 12 MP), but three total 31.5 MP (> 24 MP).
-  const tenHalfMpJpeg = makeJpeg(3500, 3000);
+  // Camera photos are copied, not decoded, so the pixel budgets do not apply.
+  const camera = makeJpeg(8160, 6120);
+  equal(
+    "50 MP camera photos are accepted",
+    (await imagesToPdf({ ...ctx(), files: [camera, camera, camera] })).status,
+    "ok",
+  );
+
+  // Each 3500x3000 PNG is 10.5 MP (under 12 MP), but three total 31.5 MP (> 24 MP).
+  const tenHalfMpPng = makePng(3500, 3000, false);
   same(
     "cumulative pixel bomb across multiple images rejected",
-    await imagesToPdf({ ...ctx(), files: [tenHalfMpJpeg, tenHalfMpJpeg, tenHalfMpJpeg] }),
+    await imagesToPdf({ ...ctx(), files: [tenHalfMpPng, tenHalfMpPng, tenHalfMpPng] }),
     "failed",
     "PIXEL_LIMIT_EXCEEDED",
   );

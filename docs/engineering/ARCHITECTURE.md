@@ -251,8 +251,8 @@ per-file/total/output/worker memory caps, plus `maxPixels` 12–40 MP and
 - `pdf.split` — `{ file: Buffer, ranges: string[] }` (1..`maxFiles` 1-based range specs) → `split-1.pdf`..`split-N.pdf` (`artifacts`; cumulative pages ≤ `maxPages`, cumulative bytes ≤ `maxOutputBytes`)
 - `pdf.extract` — `{ file: Buffer, ranges: string }` (1-based range spec) → `extracted.pdf` (`artifact`)
 - `pdf.rotate` — `{ file: Buffer, degrees: number, ranges?: string }` (safe-integer multiple of 90; all pages when `ranges` omitted) → `rotated.pdf` (`artifact`)
-- `pdf.reorder` — `{ file: Buffer, order: number[] }` (1..`maxPages` 1-based page numbers) → `reordered.pdf` (`artifact`)
-- `pdf.imagesToPdf` — `{ files: Buffer[], pageSize?: "fit"|"a4"|"a4-landscape", imageFit?: "contain"|"scale-down", margin?: number }` (1..`maxFiles` JPEG/PNG images; header-checked via `inspectImageHeader` against `maxPixels` and `maxTotalPixels` before embedding, pure-JS only with no runtime `sharp` fallback) → `images.pdf` (`artifact`)
+- `pdf.reorder` — `{ file: Buffer, order: number[] }` (every page exactly once, 1-based) → `reordered.pdf` (`artifact`)
+- `pdf.imagesToPdf` — `{ files: Buffer[], pageSize?: "fit"|"a4"|"a4-landscape", imageFit?: "contain"|"scale-down", margin?: number }` (1..`maxFiles` JPEG/PNG images; header-checked before embedding: a JPEG is copied without decoding and may be up to 250 MP, a PNG is decoded and stays within `maxPixels` and `maxTotalPixels`, pure-JS only with no runtime `sharp` fallback) → `images.pdf` (`artifact`)
 - `pdf.inspect` — `{ file: Buffer }` (`resultType: "data"`) → `{ pageCount, pages: [{ width, height, rotation }] }` (`data`, no artifact stored; pages ≤ `maxPages`, encrypted PDFs fail with `ENCRYPTED_INPUT`, no document metadata text or page text returned)
 
 Only `pdf.merge` is wired to chat (`!pdf`), panel (`/dashboard/api/pdf/*`), and
