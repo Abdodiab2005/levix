@@ -87,6 +87,17 @@ Because you are running the bot on a phone, scanning a QR code on the same scree
 - **Power circle & panel action** — the power circle starts, shows starting progress, and stops the assistant. Below it, the state title, activation steps, guidance, and the full-width primary action (**Open Control Panel**, **Connect WhatsApp**, **Review Terms**, or **Diagnostics**) adapt to engine and WhatsApp state.
 - **Status & tools rows** — flat divided rows (no nested cards): **WhatsApp** (opens the read-only connection sheet), **Bot Engine**, **Battery protection** (tapping when restricted opens Android's unrestricted-battery request), **Media Hub**, **Logs** (save & open or share), and **Show guide again** (replays the guided tour).
 
+### Fingerprint sign-in and app lock
+
+Both are off by default and live in **Settings**.
+
+- **Fingerprint sign-in** keeps the panel password encrypted under an Android Keystore key that needs a strong biometric for every use. The stored copy is excluded from backups. Enrolling a new fingerprint invalidates it, and you type the password once to turn it on again.
+- **Lock the app** asks for a fingerprint or the phone's screen lock on a cold start and after 30 seconds away. Turning it off takes effect at once.
+
+### Share to Levix
+
+Levix appears in the Android share sheet for photos, videos, audio, files and text. One share takes up to 10 items of at most 64 MiB each, or 16,000 characters of text. The panel then offers the actions that fit what you shared: send now, schedule, post to status, make a sticker, or merge PDFs. Recipients are people and groups.
+
 ### UI pattern
 
 Native Android screens follow one fixed pattern with no extra UI dependencies:
@@ -147,9 +158,11 @@ Levix includes intelligent network and connection lifecycle handling:
 
 ### Media Hub
 
-Open **Media Hub** from the native host screen to browse WhatsApp and WhatsApp Business statuses, photos, videos, voice notes, audio, documents, and stickers. Search, filter, favorite, share, and save copies to user-visible Levix folders. Storage Insights shows local totals and large files. Only copies saved by Levix can be deleted in the hub.
+Open **Media Hub** from the native host screen to browse WhatsApp and WhatsApp Business statuses, photos, videos, voice notes, audio, documents, and stickers. Search, filter, favorite, share, and save copies to user-visible Levix folders. Files show as a grid. Folders are scanned when you press **Refresh**, and the last result opens at once. Storage Insights shows local totals and large files. Only copies saved by Levix can be deleted in the hub.
 
-The header has compact source, media-type, filter, sort, and Storage Insights icons. Tap a choice icon to see its options. Long-press a card to select it; its border covers the whole preview. The selection bar keeps Save, Share, and Delete as icons, with Select all, Favorite, sticker actions, and Clear selection in the three-dot menu.
+The header has Back, Refresh, Sort and Storage Insights, in the same places in Arabic and English. The search row below it has source, media-type and filter icons. Tap a choice icon to see its options. Long-press a card to select it; its border covers the whole preview. The selection bar keeps Save, Share, and Delete as icons, with Select all, Favorite, sticker actions, and Clear selection in the three-dot menu.
+
+**Favorites** is a category of its own. Favoriting a status copies it into Levix's private storage, because a status expires after 24 hours. Favoriting any other file only marks it. Removing a status copy whose original is gone asks first. Uninstalling Levix deletes the copies.
 
 The hub asks for media permission when you open it, after an explanation. Android 14's selected-media permission shows only the items you selected; you can select more or allow full access in system settings. Hidden `.Statuses` folders and some documents may not appear in MediaStore. In that case, use **Enable status access** to grant read-only access to the WhatsApp Media folder through Android's folder picker. Levix remembers the grant and asks again only if access is removed. Media Hub never uploads files, names, thumbnails, or folder details.
 
