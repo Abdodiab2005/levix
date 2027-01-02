@@ -2,7 +2,7 @@
 // limits, timeouts and socket proxy apply to both requests.
 const settings = require("../config/settings.cjs");
 const { fetchHttpsBuffer, httpsUrl } = require("./httpsFetch.cjs");
-const { decodeBuffer, decodeText } = require("./textDecode.cjs");
+const { decodeBuffer, decodeText } = require("@leviro/toolkit-text");
 const { withMediaThumbnail } = require("./thumbnail.cjs");
 const logger = require("./logger.cjs");
 

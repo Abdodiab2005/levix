@@ -16,7 +16,7 @@ body while it is still a stream. The panel operator shares the linked account's 
 | --- | --- |
 | `owner.cjs` | who a sticker belongs to (`forPanel`, `forMessage`) |
 | `library.cjs` | rows, packs, and the content-addressed files |
-| `studio.cjs` | an upload or a WhatsApp buffer, through the queue, into the library |
+| `studio.cjs` | an upload or a WhatsApp buffer, through the queue, into the library; store-only ZIP exports via `@leviro/toolkit-core` (`createStoreZip`) |
 | `media.cjs` | the converter for an image, a GIF, a video, or an existing WebP |
 | `webp.cjs` | RIFF parse, canonical bytes, and the pack metadata written on send |
 | `ffmpeg.cjs` | the one FFmpeg runner |
@@ -25,7 +25,6 @@ body while it is still a stream. The panel operator shares the linked account's 
 | `options.cjs` | the edit schema: fit, zoom, pan, rotate, background, trim |
 | `limits.cjs` | the numbers the converter, the library, the API, and the bot share |
 | `errors.cjs` | one error vocabulary for the panel JSON and the bot's `tr()` replies |
-| `zip.cjs` | a store-only ZIP of an export |
 
 Bot commands reach the library through `src/utils/stickerBot.cjs`.
 

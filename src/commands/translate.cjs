@@ -10,7 +10,7 @@ const settings = require("../config/settings.cjs");
 const runtimeConfig = require("../config/runtime-config.cjs");
 const { createStatus } = require("../utils/statusMessage.cjs");
 const { quotedOf, visibleText } = require("../utils/messageContent.cjs");
-const { decodeEscapes, decodeHtmlEntities, repairMojibake } = require("../utils/textDecode.cjs");
+const { decodeHtmlEntities, decodeUnicodeEscapes, repairMojibake } = require("@leviro/toolkit-text");
 const { currentLang, t } = require("../utils/i18n.cjs");
 const {
   isAgentEnabled,
@@ -296,7 +296,7 @@ function buildSystemPrompt({ target, sourceLabel, mode, tone }) {
 /** Google / HTML entity cleanup without collapsing newlines the way decodeText does. */
 function decodeScraped(text) {
   if (!text || typeof text !== "string") return text;
-  return repairMojibake(decodeHtmlEntities(decodeEscapes(text))).trim();
+  return repairMojibake(decodeHtmlEntities(decodeUnicodeEscapes(text, { jsEscapes: true }))).trim();
 }
 
 function parseFreeGoogleResponse(payload) {

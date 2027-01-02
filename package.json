@@ -43,7 +43,10 @@
   "type": "module",
   "dependencies": {
     "@google/genai": "^3.0.0",
+    "@leviro/toolkit-core": "https://github.com/leviro/toolkit/releases/download/levix-ports-2027-01-02/leviro-toolkit-core-0.3.0.tgz",
     "@leviro/toolkit-pdf": "0.3.1",
+    "@leviro/toolkit-text": "https://github.com/leviro/toolkit/releases/download/levix-ports-2027-01-02/leviro-toolkit-text-0.4.0.tgz",
+    "@leviro/toolkit-utils": "https://github.com/leviro/toolkit/releases/download/levix-ports-2027-01-02/leviro-toolkit-utils-0.3.0.tgz",
     "@sefinek/google-tts-api": "^2.1.15",
     "@whiskeysockets/baileys": "7.4.0",
     "axios": "^1.9.0",

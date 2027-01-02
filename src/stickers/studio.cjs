@@ -22,8 +22,8 @@ const {
   VIDEO_MAX_SOURCE_SECONDS,
 } = require("./limits.cjs");
 const { isDefaultOptions, normalizeOptions } = require("./options.cjs");
+const { createStoreZip } = require("@leviro/toolkit-core");
 const sound = require("./sound.cjs");
-const { zipStore } = require("./zip.cjs");
 
 const SOURCES = new Set(["BOT_COMMAND", "PANEL_UPLOAD", "WHATSAPP_STICKER", "MEDIA_HUB"]);
 const ID_RE = /^[0-9a-f]{16}$/;
@@ -469,12 +469,14 @@ function createStudio({ media, jobs, library, uploads } = {}) {
     // and not a queued conversion.
     const stickers = ids.map((id) => lib.getSticker(owner, id));
     if (format === "webp") {
-      return zipStore(
+      const zip = createStoreZip(
         stickers.map((sticker) => ({
           name: lib.fileNameFor(sticker, "webp"),
           data: lib.readStickerFile(owner, sticker.id),
         })),
+        { fallbackName: "sticker" },
       );
+      return Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
     }
     return queueExport(async ({ signal, progress }) => {
       const entries = [];
@@ -484,7 +486,8 @@ function createStudio({ media, jobs, library, uploads } = {}) {
         entries.push({ name: lib.fileNameFor(sticker, "png"), data: png.buffer });
         progress("encoding", (i + 1) / stickers.length);
       }
-      return zipStore(entries);
+      const zip = createStoreZip(entries, { fallbackName: "sticker" });
+      return Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
     });
   }
 

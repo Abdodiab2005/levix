@@ -26,7 +26,7 @@ const axios = require("axios");
 
 const logger = require("../utils/logger.cjs");
 const memory = require("../utils/memory.cjs");
-const { decodeBuffer, stripHtml, decodeText } = require("../utils/textDecode.cjs");
+const { decodeBuffer, stripHtml, decodeText } = require("@leviro/toolkit-text");
 const { randomUUID } = require("node:crypto");
 const { authorize, callerAudio, callerPdfContext } = require("./aiToolAuth.cjs");
 const { globalMemoryAccess, stripMemoryToolParts } = require("./memoryPolicy.cjs");
@@ -114,6 +114,7 @@ async function searchDuckDuckGo(query, limit) {
   const response = await axios.get("https://html.duckduckgo.com/html/", {
     params: { q: query },
     responseType: "arraybuffer",
+    maxContentLength: MAX_FETCH_BYTES,
     timeout: 20000,
     headers: {
       "User-Agent": UA,

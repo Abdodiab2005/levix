@@ -175,7 +175,7 @@ const SAMPLE = new Date("2026-06-15T12:30:00.000Z");
   assert.equal("مَرْحَبًا".normalize("NFKD").replace(/\p{M}/gu, ""), "مرحبا");
 }
 
-// 9. TextDecoder legacy converters — src/utils/textDecode.cjs
+// 9. TextDecoder legacy converters — @leviro/toolkit-text (linkPreview.cjs, aiTools.cjs)
 {
   const w1256 = new Uint8Array([0xe3, 0xd1, 0xcd, 0xc8, 0xc7]);
   assert.equal(new TextDecoder("windows-1256").decode(w1256), "مرحبا");
