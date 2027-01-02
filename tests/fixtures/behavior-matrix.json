@@ -597,8 +597,7 @@
           "⚠️ You need to be a group admin to use this command.": "botAdmin owner linked"
         },
         "private": {
-          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
-          "runs": "owner linked"
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
         }
       }
     },
@@ -880,8 +879,7 @@
           "runs": "groupAdmin botAdmin owner linked"
         },
         "private": {
-          "⚠️ This command only works in groups, or for the owner.": "member groupAdmin botAdmin",
-          "runs": "owner linked"
+          "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
         }
       },
       "reaction": {
@@ -1644,7 +1642,8 @@
       "typed": {
         "group": {
           "🚫 Only group admins and the owner can use this command.": "member",
-          "runs": "groupAdmin botAdmin owner linked"
+          "runs": "groupAdmin linked",
+          "⚠️ You need to be a group admin to use this command.": "botAdmin owner"
         },
         "adminsOnly": {
           "silent": "member botAdmin owner",
@@ -1652,7 +1651,8 @@
         },
         "botNotAdmin": {
           "🚫 Only group admins and the owner can use this command.": "member",
-          "runs": "groupAdmin botAdmin owner linked"
+          "runs": "groupAdmin",
+          "⚠️ You need to be a group admin to use this command.": "botAdmin owner linked"
         },
         "private": {
           "⚠️ This command only works in groups.": "member groupAdmin botAdmin owner linked"
@@ -1661,7 +1661,8 @@
       "reaction": {
         "group": {
           "permission": "member",
-          "runs": "groupAdmin botAdmin owner linked"
+          "runs": "groupAdmin linked",
+          "admin": "botAdmin owner"
         },
         "adminsOnly": {
           "adminsOnly": "member botAdmin owner",
@@ -1669,7 +1670,8 @@
         },
         "botNotAdmin": {
           "permission": "member",
-          "runs": "groupAdmin botAdmin owner linked"
+          "runs": "groupAdmin",
+          "admin": "botAdmin owner linked"
         },
         "private": {
           "scope": "member groupAdmin botAdmin owner linked"

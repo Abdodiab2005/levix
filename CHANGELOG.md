@@ -16,8 +16,10 @@
 - **Feedback:** A phone number or email address is now required, so the developer can reply.
 - **Permissions:** Typed commands, `!group <sub>` and reactions share one permission check.
   - Admin commands in a group need the sender to be a WhatsApp group admin. The bot owner and bot admins are no exception.
-  - `!group <sub>` refuses group-only sub-commands in private chats.
+  - `!mod` needs a group admin, like the other admin commands.
+  - `!group` works in groups only. `!deletenote` still works in a private chat.
   - The owner can manage schedules and notes from a private chat.
+- **Scheduling in groups:** A new setting can limit it to group admins. A group that only admins can write in is refused when Levix is not an admin there.
 - **PDFs:** Signing out of the control panel or changing the panel password now clears temporary merged PDF files immediately instead of leaving the next sign-in busy.
 
 ## 6.0.0-beta.1

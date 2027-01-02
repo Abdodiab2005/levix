@@ -70,10 +70,8 @@ for the owner role. The account that scanned the QR is an owner from the start.
 is the single authorization gate for typed commands, `!group <sub>`, reactions,
 and capabilities:
 
-- `!group <sub>` enforces each sub-command's `chat` scope (`group`-only
-  sub-commands return a clear refusal in private chat). `group:deletenote` keeps
-  `chat: "all"` and does not widen `!group deletenote` to bot admins in private
-  chat.
+- The whole `!group` family runs in a group only: in a private chat it answers
+  with the group-only message. The direct `!deletenote` still works there.
 - In admins-only groups (`announce: true`, community announcements, or unknown
   posting rights), typed and `!group` commands from non-group-admins are ignored
   (and reactions are refused).
@@ -88,6 +86,11 @@ and capabilities:
 **Creation is silent by design**: `!schedule` / `!autoschedule` confirm with a
 ✅ reaction on the command message, not a separate "message scheduled" bubble.
 Errors still reply as messages.
+
+**Scheduling in a group**: the setting `schedule_group_admin_only` (off by
+default) makes `!schedule` and `!autoschedule` require a WhatsApp group admin.
+Both refuse an admins-only group where the linked account is not an admin, and
+delivery checks this again.
 
 **Commands**:
 - `!schedule` - Create new schedule

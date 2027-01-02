@@ -7,14 +7,10 @@
 //   UPDATE_BEHAVIOR_MATRIX=1 node tests/behavior-matrix.test.mjs
 //
 // Approved step 5 cell moves in fixtures/behavior-matrix.json:
-//   - A0-1: owner (and linked) may run `userAdminRequired` commands without
-//     being a group admin across typed commands and reactions (including kick
-//     when the linked account is a group admin; `botAdminRequired` still refuses
-//     when the linked account is not a group admin).
-//   - A0-2: `!group <sub>` enforces `sub.chat`, refusing all 25 `chat: "group"`
-//     sub-commands in private chat with the group-only message. `group:deletenote`
-//     keeps `chat: "all"` and does not widen `!group deletenote` to botAdmin in
-//     private chat.
+//   - A0-1: `userAdminRequired` commands in a group, `!mod` included, need a
+//     WhatsApp group admin. The bot owner and bot admins are no exception.
+//   - A0-2: `!group <sub>` runs in a group only, every sub-command included.
+//     The direct `!deletenote` still works in a private chat.
 //   - A0-5: typed and `!group` commands from non-group-admins (`member`,
 //     `botAdmin`, `owner`) are ignored (`silent`) in admins-only groups;
 //     reactions report structured `adminsOnly` (replacing `groupPermission`).

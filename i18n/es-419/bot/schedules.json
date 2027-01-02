@@ -18,7 +18,7 @@
   "schedule.wrongFormat": "Formato incorrecto. Usa:\n`!schedule \"HH:mm DD-MM-YYYY\" \"tu mensaje\"`",
   "schedule.wrongTime": "Formato de hora incorrecto. Usa `HH:mm DD-MM-YYYY` (por ejemplo `22:30 07-06-2025`).",
   "schedule.pastDate": "Esa fecha u hora no es válida o está en el pasado. Usa `HH:mm DD-MM-YYYY` con una fecha futura.",
-  "schedule.full":"Hay demasiados mensajes programados ({count}). Elimina uno antes de programar otro.",
+  "schedule.full": "Hay demasiados mensajes programados ({count}). Elimina uno antes de programar otro.",
   "schedule.couldNotSchedule": "No pude programar ese mensaje. Revisa la hora e inténtalo de nuevo.",
   "deleteschedule.missingId": "Indica el ID del mensaje programado a eliminar. `!listschedules` muestra los IDs.",
   "deleteschedule.notFound": "⚠️ Ningún mensaje programado tiene el ID `{id}`",
@@ -47,5 +47,6 @@
   "recurrence.errorWeekdays": "Selecciona al menos un día de la semana",
   "recurrence.errorDayOfMonth": "El día del mes debe estar entre 1 y 31",
   "recurrence.errorEveryHours": "Las horas deben ser 1, 2, 3, 4, 6, 8 o 12",
-  "recurrence.errorInvalid": "Repetición no válida"
+  "recurrence.errorInvalid": "Repetición no válida",
+  "schedule.cannotPost": "No puedo enviar mensajes a este grupo: solo sus administradores pueden escribir y yo no lo soy."
 }

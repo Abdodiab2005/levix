@@ -589,6 +589,9 @@ export function evaluateCommandGates(sock, invocation, authMetadata) {
     if (command?.name && runtimeConfig.isDisabled(command.name))
       return deny("disabled", "disabled");
     if (readAccountEpoch() !== accountEpoch) return deny("stale", "account");
+    // The whole `!group` family runs in a group only, its help included.
+    if (command && !msg.key.remoteJid.endsWith("@g.us"))
+      return deny("denied", "scope", { expected: "group" });
     return { status: "ready" };
   }
   const permissionKey = command.__category === "group" ? `group:${command.name}` : command.name;

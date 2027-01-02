@@ -2297,5 +2297,7 @@
   "leaveJobTitle": "¿Salir de esta pantalla?",
   "leaveJobBody": "Si sales ahora, el trabajo en curso se cancelará y se eliminará.",
   "leaveJobStay": "Quedarse",
-  "leaveJobConfirm": "Salir y eliminar"
+  "leaveJobConfirm": "Salir y eliminar",
+  "scheduleAdminOnly": "Solo los administradores programan en grupos",
+  "scheduleAdminOnlyDesc": "Desactivado: el dueño del bot y sus administradores pueden programar en un grupo sin ser administradores de ese grupo."
 }

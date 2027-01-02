@@ -2297,5 +2297,7 @@
   "leaveJobTitle": "Leave this screen?",
   "leaveJobBody": "Your work in progress will be cancelled and deleted if you leave now.",
   "leaveJobStay": "Stay",
-  "leaveJobConfirm": "Leave and delete"
+  "leaveJobConfirm": "Leave and delete",
+  "scheduleAdminOnly": "Only group admins schedule in groups",
+  "scheduleAdminOnlyDesc": "Off: the bot owner and bot admins can schedule in a group without being a group admin there."
 }
