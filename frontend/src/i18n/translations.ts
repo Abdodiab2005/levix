@@ -3064,7 +3064,7 @@ export const translations: {
     feedbackCharsNeeded: "حرفاً إضافياً على الأقل",
     feedbackRatingLabel: "كيف يعمل ليفيكس معك؟ (اختياري)",
     feedbackContactLabel: "رقم الهاتف أو البريد الإلكتروني",
-    feedbackContactPlaceholder: "name@example.com أو +20 100 123 4567",
+    feedbackContactPlaceholder: "⁦name@example.com⁩ أو ⁦+20 100 123 4567⁩",
     feedbackSendBtn: "إرسال الملاحظات",
     feedbackSending: "جارٍ الإرسال...",
     feedbackSent: "تم الإرسال. شكراً لك!",

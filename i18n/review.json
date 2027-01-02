@@ -165,6 +165,6 @@
     "status": "draft",
     "by": "leaveJobTitle, leaveJobBody, leaveJobStay, and leaveJobConfirm added 2027-01-02 are a machine draft, not reviewed; Panel phone-feedback strings (page help, shortened subtitles, AI disabled hint, feedback contact validation) updated 2027-01-02 are a machine draft, pending review; older strings in this file are not covered by this entry.",
     "date": "2027-01-02",
-    "sha256": "995ca91d7b18aa72b22074f007b6290089f25563aad05c74ef9c8c1f90e1e822"
+    "sha256": "daff995588defa2d14a1ab73436efbba3c10d0193321c8a123dffe5b401fd5bf"
   }
 }
