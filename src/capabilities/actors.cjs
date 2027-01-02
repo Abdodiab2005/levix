@@ -104,6 +104,12 @@ const isPanelActor = (value) => Boolean(identities.get(value)?.panel);
 const panelSessionId = (value) => identities.get(value)?.panel || null;
 const panelPasswordEpoch = (value) => identities.get(value)?.passwordUpdatedAt;
 
+function verifiedAliasesOf(actor) {
+  const entry = identities.get(actor);
+  if (!entry) return [];
+  return collectVerifiedAliases(entry.candidates);
+}
+
 /** The same person can appear under a phone number and a LID. */
 function isSameActor(left, right) {
   const a = identities.get(left);
@@ -189,6 +195,7 @@ module.exports = {
   rolesOf,
   isOwnChat,
   verifiedIdentityAliases,
+  verifiedAliasesOf,
   verifiedParticipant,
   linkedParticipant,
 };

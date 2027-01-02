@@ -7,6 +7,7 @@ const ACCOUNT_TABLES = Object.freeze([
   "todos", "notes", "debts", "ai_history", "schedules", "moderation_flags",
   "auto_delete_rules", "auto_delete_log", "sticker_owners", "stickers",
   "sticker_packs", "sticker_pack_items", "reaction_rules",
+  "permission_profiles", "permission_grants",
 ]);
 const EXCLUDED_TABLES = Object.freeze(["baileys_auth", "qr_codes", "moderation_applied", "duplicate_fingerprints", "forward_scores", "reaction_events", "reaction_state", "reaction_slot_aliases", "reaction_invalidations", "reaction_executions", "reaction_budgets"]);
 const COMMAND_TABLE_KEYS = Object.freeze([

@@ -41,6 +41,8 @@ const EXPECTED_TABLES = [
   "moderation_flags",
   "moderation_applied",
   "duplicate_fingerprints",
+  "permission_profiles",
+  "permission_grants",
 ];
 
 const tablesOf = (database) =>
@@ -254,6 +256,67 @@ section("an existing v9 database gains moderation_applied without rewriting grou
     .prepare("SELECT settings FROM group_settings WHERE group_id = ?")
     .get("120363-v10@g.us").settings;
   equal("group JSON is unchanged", after, before);
+  database.close();
+}
+
+section("an existing v15 database gains permission profile tables without losing data");
+
+{
+  const database = scratchDatabase();
+  database.exec("PRAGMA foreign_keys = ON");
+  migrate(database, MIGRATIONS.slice(0, 15));
+  equal("the fixture starts at v15", versionOf(database), 15);
+  ok("permission_profiles is not there yet", !tablesOf(database).includes("permission_profiles"));
+  ok("permission_grants is not there yet", !tablesOf(database).includes("permission_grants"));
+  database
+    .prepare(
+      `INSERT INTO user_metadata (user_jid, phone_number, is_owner, is_admin, first_seen, last_seen, display_name)
+       VALUES (?, ?, 0, 1, 10, 20, ?)`,
+    )
+    .run("201055555555@s.whatsapp.net", "201055555555", "Sam");
+  database
+    .prepare("INSERT INTO group_settings (group_id, settings) VALUES (?, ?)")
+    .run("120363000000015@g.us", JSON.stringify({ welcome: { enabled: true } }));
+  database
+    .prepare("INSERT INTO duplicate_fingerprints VALUES (?, x'aa', x'bb', 9999999999999)")
+    .run("120363000000015@g.us");
+
+  migrate(database);
+  equal("the upgrade reaches the latest version", versionOf(database), MIGRATIONS.length);
+  ok("permission_profiles exists after upgrade", tablesOf(database).includes("permission_profiles"));
+  ok("permission_grants exists after upgrade", tablesOf(database).includes("permission_grants"));
+  for (const column of ["id", "person_jid", "scope", "created_at", "updated_at"]) {
+    ok(`permission_profiles has ${column}`, columnsOf(database, "permission_profiles").includes(column));
+  }
+  for (const column of ["profile_id", "grant_name"]) {
+    ok(`permission_grants has ${column}`, columnsOf(database, "permission_grants").includes(column));
+  }
+  const fks = database.prepare("PRAGMA foreign_key_list(permission_grants)").all();
+  ok(
+    "grants cascade from permission_profiles",
+    fks.some((fk) => fk.table === "permission_profiles" && fk.on_delete === "CASCADE"),
+  );
+  equal(
+    "existing user survives v16 upgrade",
+    database
+      .prepare("SELECT display_name FROM user_metadata WHERE user_jid = ?")
+      .get("201055555555@s.whatsapp.net").display_name,
+    "Sam",
+  );
+  equal(
+    "existing group settings survive v16 upgrade",
+    JSON.parse(
+      database
+        .prepare("SELECT settings FROM group_settings WHERE group_id = ?")
+        .get("120363000000015@g.us").settings,
+    ).welcome.enabled,
+    true,
+  );
+  equal(
+    "existing duplicate fingerprints survive v16 upgrade",
+    database.prepare("SELECT COUNT(*) AS n FROM duplicate_fingerprints").get().n,
+    1,
+  );
   database.close();
 }
 

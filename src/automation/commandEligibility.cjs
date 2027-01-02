@@ -244,8 +244,11 @@ function listReactionCommands(entries, lang = "en") {
   });
 }
 
+const COMMAND_KEYS = Object.freeze(Object.keys(TABLE));
+
 module.exports = {
   TYPES,
+  COMMAND_KEYS,
   classify,
   validateArgs,
   listReactionCommands,
