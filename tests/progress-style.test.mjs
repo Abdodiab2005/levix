@@ -39,6 +39,7 @@ async function run(style, { hide = false, overrides = "", id = "c" } = {}) {
       return {
         id: jid,
         subject: "Test",
+        announce: false,
         participants: [{ id: self, admin: "superadmin" }, { id: other }],
       };
     },

@@ -15,8 +15,9 @@ const entitlement = require("./src/extensions/entitlement/index.cjs");
 const { primePermissions } = require("./src/utils/permissions.cjs");
 const perms = await import("../src/utils/permissions.esm.js");
 const { actorFromMessage, isSameActor } = require("./src/capabilities/actors.cjs");
+const { authorize } = require("./src/capabilities/authorize.cjs");
 const artifacts = require("./src/capabilities/artifacts.cjs");
-const { failure } = require("./src/capabilities/errors.cjs");
+const { Refused, failure } = require("./src/capabilities/errors.cjs");
 const { MAX_WAITING, runInWorker } = require("./src/capabilities/worker.cjs");
 const cap = require("./src/capabilities/index.cjs");
 await primePermissions();
@@ -222,10 +223,10 @@ same(
   "admin",
 );
 same(
-  "an admin command from the owner (A0-1)",
+  "an admin command from an owner who is not a group admin",
   await call({ capabilityId: "test.group", actor: owner, ...inGroup }),
-  "ok",
-  undefined,
+  "denied",
+  "admin",
 );
 same(
   "the linked account is admin",
@@ -677,6 +678,284 @@ section("the account changes");
   artifacts.clear();
   equal("cleared files are gone", cap.ownArtifact(file.artifact, user), null);
   equal("and their approvals", artifacts.getApproval(approval), null);
+}
+
+section("authorize refusal reasons and LID/PN aliases");
+{
+  const BOT_ADMIN = "201070000003@s.whatsapp.net";
+  perms.grantRole(BOT_ADMIN, "admin");
+  const botAdminActor = from(BOT_ADMIN, GROUP);
+  const authGroup = {
+    id: GROUP,
+    announce: false,
+    participants: [
+      { id: BOT, admin: "admin" },
+      { id: USER, admin: null },
+      { id: BOT_ADMIN, admin: null },
+      { id: OWNER, admin: null },
+    ],
+  };
+  const checkAuth = (defOverrides = {}, ctxOverrides = {}, opts = {}) => {
+    try {
+      authorize(
+        { permissionKey: "ping", chat: "all", ...defOverrides },
+        {
+          actor: user,
+          chat: GROUP,
+          sourceChat: GROUP,
+          source: "text",
+          sock,
+          accountEpoch: store.accountEpoch(),
+          authMetadata: authGroup,
+          ...ctxOverrides,
+        },
+        { effect: true, entitled: () => true, ...opts },
+      );
+      return { status: "ok", reason: undefined, detail: null };
+    } catch (error) {
+      if (error instanceof Refused) {
+        return { status: error.status, reason: error.reason, detail: error.detail || null };
+      }
+      throw error;
+    }
+  };
+
+  same("reason: actor", checkAuth({}, { actor: { id: USER } }), "denied", "actor");
+  {
+    const controller = new AbortController();
+    controller.abort();
+    same("reason: aborted", checkAuth({}, { signal: controller.signal }), "cancelled", "aborted");
+  }
+  same(
+    "reason: account",
+    checkAuth({}, { accountEpoch: store.accountEpoch() - 1 }),
+    "stale",
+    "account",
+  );
+  ready = false;
+  same("reason: session", checkAuth(), "denied", "session");
+  ready = true;
+  runtime.setEnabled("ping", false);
+  same("reason: disabled (plain)", checkAuth(), "disabled", "disabled");
+  runtime.setEnabled("ping", true);
+  runtime.setDisabledCommands(["group:kick"]);
+  same("reason: disabled (group:<sub>)", checkAuth({ permissionKey: "group:kick" }), "disabled", "disabled");
+  runtime.setDisabledCommands([]);
+
+  {
+    const groupScope = checkAuth({ chat: "group" }, { chat: USER, sourceChat: USER, authMetadata: null });
+    same("reason: scope (group in private)", groupScope, "denied", "scope");
+    equal("scope detail names group", groupScope.detail?.expected, "group");
+    const privateScope = checkAuth({ chat: "private" });
+    same("reason: scope (private in group)", privateScope, "denied", "scope");
+    equal("scope detail names private", privateScope.detail?.expected, "private");
+  }
+
+  {
+    const noBot = checkAuth(
+      {},
+      { authMetadata: { id: GROUP, announce: false, participants: [{ id: USER, admin: null }] } },
+    );
+    same("reason: destination (bot missing)", noBot, "denied", "destination");
+    equal("bot missing detail", noBot.detail?.why, "botParticipant");
+
+    const splitSock = { user: { id: BOT, lid: "999000111@lid" } };
+    const conflict = checkAuth(
+      {},
+      {
+        sock: splitSock,
+        authMetadata: {
+          id: GROUP,
+          announce: false,
+          participants: [
+            { id: BOT, admin: "admin" },
+            { id: "999000111@lid", admin: "admin" },
+            { id: USER, admin: null },
+          ],
+        },
+      },
+    );
+    same("reason: destination (conflicting bot rows)", conflict, "denied", "destination");
+    equal("conflicting bot detail", conflict.detail?.why, "botParticipant");
+
+    const notMember = checkAuth(
+      {},
+      { authMetadata: { id: GROUP, announce: false, participants: [{ id: BOT, admin: "admin" }] } },
+    );
+    same("reason: destination (actor missing)", notMember, "denied", "destination");
+    equal("actor missing detail", notMember.detail?.why, "participant");
+
+    const crossDm = checkAuth(
+      {},
+      { chat: FRIEND, sourceChat: USER, authMetadata: null },
+    );
+    same("reason: destination (other private chat)", crossDm, "denied", "destination");
+    equal("other private chat detail", crossDm.detail?.why, "privateChat");
+  }
+
+  same(
+    "reason: adminsOnly (announce true)",
+    checkAuth({}, { authMetadata: { ...authGroup, announce: true } }),
+    "denied",
+    "adminsOnly",
+  );
+  same(
+    "reason: adminsOnly (community announce)",
+    checkAuth({}, { authMetadata: { ...authGroup, isCommunityAnnounce: true } }),
+    "denied",
+    "adminsOnly",
+  );
+  same(
+    "reason: adminsOnly (bot not admin with effect)",
+    checkAuth(
+      {},
+      {
+        authMetadata: {
+          id: GROUP,
+          announce: true,
+          participants: [
+            { id: BOT, admin: null },
+            { id: USER, admin: "admin" },
+          ],
+        },
+      },
+    ),
+    "denied",
+    "adminsOnly",
+  );
+
+  {
+    const permDeny = checkAuth({ permissionKey: "status" });
+    same("reason: permission", permDeny, "denied", "permission");
+    ok("permission detail carries localized message", Boolean(permDeny.detail?.message));
+    same("reason: roster (null authMetadata)", checkAuth({}, { authMetadata: null }), "denied", "roster");
+    same(
+      "reason: roster (mismatched id)",
+      checkAuth({}, { authMetadata: { ...authGroup, id: OTHER_GROUP } }),
+      "denied",
+      "roster",
+    );
+  }
+
+  {
+    // A typed command with no group metadata: open commands run, role
+    // requirements stay closed, and the sender is not trusted as an admin.
+    const noRoster = (def = {}) =>
+      checkAuth(def, { authMetadata: null }, { effect: false, rosterOptional: true });
+    same("no roster: open command runs", noRoster(), "ok", undefined);
+    same("no roster: admin command refused", noRoster({ userAdminRequired: true }), "denied", "admin");
+    same("no roster: bot admin command refused", noRoster({ botAdminRequired: true }), "denied", "botAdmin");
+
+    // An unmapped row must not silence a typed command.
+    const typed = (def = {}) =>
+      checkAuth(
+        def,
+        { authMetadata: { id: GROUP, participants: [{ id: "999@lid", admin: null }] } },
+        { effect: false, rosterOptional: true },
+      );
+    same("unknown sender: open command runs", typed(), "ok", undefined);
+    same("unknown sender: admin command refused", typed({ userAdminRequired: true }), "denied", "admin");
+  }
+
+  same("reason: admin (member)", checkAuth({ userAdminRequired: true }), "denied", "admin");
+  same(
+    "reason: admin (botAdmin on reaction)",
+    checkAuth(
+      { permissionKey: "group:kick", userAdminRequired: true, botAdminRequired: true },
+      { actor: botAdminActor, source: "reaction" },
+    ),
+    "denied",
+    "admin",
+  );
+  same(
+    "reason: admin (owner on reaction)",
+    checkAuth(
+      { permissionKey: "group:kick", userAdminRequired: true, botAdminRequired: true },
+      { actor: owner, source: "reaction" },
+    ),
+    "denied",
+    "admin",
+  );
+  same(
+    "reason: botAdmin",
+    checkAuth(
+      { permissionKey: "group:kick", userAdminRequired: true, botAdminRequired: true },
+      {
+        actor: owner,
+        authMetadata: {
+          id: GROUP,
+          announce: false,
+          participants: [
+            { id: BOT, admin: null },
+            { id: OWNER, admin: "admin" },
+          ],
+        },
+      },
+    ),
+    "denied",
+    "botAdmin",
+  );
+  same(
+    "reason: entitlement",
+    checkAuth({ entitlement: "plus" }, {}, { entitled: () => false }),
+    "denied",
+    "entitlement",
+  );
+
+  {
+    // LID/phone-number alias verification through authorize.
+    const aliasPn = "201070000044@s.whatsapp.net";
+    const aliasLid = "777000044@lid";
+    const fakeSameDigitsLid = "201070000044@lid";
+    const botLid = "777000099@lid";
+    perms.grantRole(aliasPn, "owner");
+    store.storeLidPnMapping(aliasLid, aliasPn);
+    store.storeLidPnMapping(botLid, BOT);
+    const aliasRoster = {
+      id: GROUP,
+      announce: false,
+      participants: [
+        { id: botLid, admin: "admin" },
+        { id: aliasPn, admin: "admin" },
+        { id: fakeSameDigitsLid, admin: null },
+      ],
+    };
+    same(
+      "verified LID alias matches the PN admin and the bot LID participant",
+      checkAuth(
+        { permissionKey: "group:kick", userAdminRequired: true, botAdminRequired: true },
+        { actor: from(aliasLid, GROUP), source: "reaction", authMetadata: aliasRoster },
+      ),
+      "ok",
+      undefined,
+    );
+    same(
+      "unmapped same-digit LID is refused",
+      checkAuth(
+        { permissionKey: "status" },
+        { actor: from(fakeSameDigitsLid, GROUP), authMetadata: aliasRoster },
+      ),
+      "denied",
+      "permission",
+    );
+    const adminAliasRoster = {
+      id: GROUP,
+      announce: true,
+      participants: [
+        { id: botLid, admin: "admin" },
+        { id: aliasPn, admin: "admin" },
+      ],
+    };
+    same(
+      "verified LID alias matches PN group admin in admins-only group",
+      checkAuth(
+        {},
+        { actor: from(aliasLid, GROUP), authMetadata: adminAliasRoster },
+      ),
+      "ok",
+      undefined,
+    );
+  }
 }
 
 section("data result type");

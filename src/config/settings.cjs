@@ -62,6 +62,14 @@ const SETTINGS = [
     hint: "Follow bot uses the bot reply language. Auto follows the language the user writes in.",
   },
   {
+    key: "schedule_group_admin_only",
+    type: "bool",
+    default: false,
+    group: "general",
+    label: "Only group admins schedule in groups",
+    hint: "Off (default) lets the bot owner and bot admins schedule in a group without being a group admin there. On requires a WhatsApp group admin.",
+  },
+  {
     key: "link_previews_enabled",
     type: "bool",
     default: false,

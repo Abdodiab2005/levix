@@ -67,6 +67,8 @@ module.exports = {
   aliases: ["moderation", "settings"],
   chat: "group", // يعمل في الجروبات فقط
   botAdminRequired: false, // لا يتطلب أن يكون البوت مشرفًا لتغيير الإعدادات
+  // Moderation makes the bot delete and remove, so no bot role substitutes.
+  userAdminRequired: true,
 
   async execute(sock, msg, args, _body, _handed, ctx) {
     const groupId = msg.key.remoteJid;
@@ -74,14 +76,13 @@ module.exports = {
 
     // The dispatcher already read a fresh roster. A direct call reads with
     // `{ fresh: true }` so a stale admin flag cannot open this command.
-    // Owners still pass below. Forbidden-word protection keeps last-known data.
+    // Forbidden-word protection keeps last-known data.
     const groupMetadata =
       ctx && Object.prototype.hasOwnProperty.call(ctx, "authGroupMetadata")
         ? ctx.authGroupMetadata
         : await resolveGroupMetadata(sock, groupId, { fresh: true });
     const senderIsAdmin = senderIds.some((id) => isAdminInGroupSync(groupMetadata, id));
-    const isOwner = msg.key.fromMe || senderIds.some(isOwnerJidSync);
-    if (!senderIsAdmin && !isOwner) {
+    if (!senderIsAdmin) {
       return sock.sendMessage(
         groupId,
         { text: t("bot.moderation.mod.thisCommandIsForAdmins") },

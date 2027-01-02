@@ -47,7 +47,7 @@ const LATE = {
 const OWNER_PART = { id: OWNER, lid: "200000000000111@lid", admin: "admin" };
 
 function roster(id, participants, extra = {}) {
-  return { id, subject: extra.subject || "Group", participants, ...extra };
+  return { id, subject: extra.subject || "Group", announce: false, participants, ...extra };
 }
 
 function ids(meta) {
@@ -1007,13 +1007,14 @@ section("authorization uses a fresh roster; moderation keeps the last known admi
     (await handleAntiLink(sock, linkMessage(MEMBER.id, "link-member"))) === true,
   );
 
+  const BOT_PART = { id: "209999999999@s.whatsapp.net", admin: null };
   groupMetadataCache.flushAll();
   groupMetadataCache.setCached(
     G,
-    roster(G, [{ ...ADMIN, admin: null }, MEMBER], { subject: "Member" }),
+    roster(G, [{ ...ADMIN, admin: null }, MEMBER, BOT_PART], { subject: "Member" }),
   );
   sock.groupMetadata = async () =>
-    roster(G, [{ ...ADMIN, admin: "admin" }, MEMBER], { subject: "Promoted" });
+    roster(G, [{ ...ADMIN, admin: "admin" }, MEMBER, BOT_PART], { subject: "Promoted" });
   emit(G, "promote", [ADMIN]);
   await tick();
   const promoted = groupMetadataCache
@@ -1032,7 +1033,7 @@ section("authorization uses a fresh roster; moderation keeps the last known admi
   ok("a fresh roster allows the group form", /Write the rules/.test(sentText(groupAllow)));
 
   groupMetadataCache.flushAll();
-  groupMetadataCache.setCached(G, roster(G, [ADMIN, MEMBER], { subject: "Fresh" }));
+  groupMetadataCache.setCached(G, roster(G, [ADMIN, MEMBER, BOT_PART], { subject: "Fresh" }));
   ok("the seeded roster is fresh", stale(G) === false);
   const seeded = commandSock();
   await handleCommand(seeded, commandMessage("!setrules"), "!setrules");

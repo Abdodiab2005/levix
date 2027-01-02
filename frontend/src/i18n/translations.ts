@@ -2302,6 +2302,8 @@ const en = {
   leaveJobBody: "Your work in progress will be cancelled and deleted if you leave now.",
   leaveJobStay: "Stay",
   leaveJobConfirm: "Leave and delete",
+  scheduleAdminOnly: "Only group admins schedule in groups",
+  scheduleAdminOnlyDesc: "Off: the bot owner and bot admins can schedule in a group without being a group admin there.",
 };
 
 export type MessageKey = keyof typeof en;
@@ -4612,6 +4614,8 @@ export const translations: {
     leaveJobBody: "سيتم إلغاء العمل الجاري وحذفه إذا غادرت الآن.",
     leaveJobStay: "البقاء",
     leaveJobConfirm: "مغادرة وحذف",
+    scheduleAdminOnly: "الجدولة في الجروبات لأدمن الجروب فقط",
+    scheduleAdminOnlyDesc: "عند الإيقاف: صاحب البوت ومشرفو البوت يقدرون الجدولة في الجروب من غير ما يكونوا أدمن فيه.",
   },
   en,
   "pt-BR": {
@@ -6914,6 +6918,8 @@ export const translations: {
     leaveJobBody: "Se você sair agora, o trabalho em andamento será cancelado e excluído.",
     leaveJobStay: "Ficar",
     leaveJobConfirm: "Sair e excluir",
+    scheduleAdminOnly: "Só administradores agendam em grupos",
+    scheduleAdminOnlyDesc: "Desativado: o dono do bot e os administradores do bot podem agendar em um grupo sem serem administradores dele.",
   },
   "es-419": {
     antiDuplicate: "Mensajes duplicados",
@@ -9215,6 +9221,8 @@ export const translations: {
     leaveJobBody: "Si sales ahora, el trabajo en curso se cancelará y se eliminará.",
     leaveJobStay: "Quedarse",
     leaveJobConfirm: "Salir y eliminar",
+    scheduleAdminOnly: "Solo los administradores programan en grupos",
+    scheduleAdminOnlyDesc: "Desactivado: el dueño del bot y sus administradores pueden programar en un grupo sin ser administradores de ese grupo.",
   },
 };
 

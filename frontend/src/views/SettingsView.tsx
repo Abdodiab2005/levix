@@ -1042,6 +1042,12 @@ export const SettingsView: React.FC = () => {
               </Select>
             </SaveField>
             <Toggle
+              label={t("scheduleAdminOnly")}
+              description={t("scheduleAdminOnlyDesc")}
+              checked={Boolean(settings["schedule_group_admin_only"])}
+              onChange={(val) => persistToggle("schedule_group_admin_only", val)}
+            />
+            <Toggle
               label={t("replyHideProgress")}
               description={t("replyHideProgressDesc")}
               checked={Boolean(settings["reply_hide_progress"])}

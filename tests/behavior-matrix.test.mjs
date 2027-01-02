@@ -1,10 +1,21 @@
-// Records who can run what, through every door, before v6 moves the checks
-// into one place (docs/plans/v6/A1-PLAN.md, step 1).
+// Records who can run what, through every door, across commands, `!group`,
+// reactions and AI tools (docs/plans/v6/A1-PLAN.md, step 1 & step 5).
 //
 // The expected answers live in fixtures/behavior-matrix.json. A change there is
 // a change of permissions and needs the owner's approval. After approval:
 //
 //   UPDATE_BEHAVIOR_MATRIX=1 node tests/behavior-matrix.test.mjs
+//
+// Approved step 5 cell moves in fixtures/behavior-matrix.json:
+//   - A0-1: `userAdminRequired` commands in a group, `!mod` included, need a
+//     WhatsApp group admin. The bot owner and bot admins are no exception.
+//   - A0-2: `!group <sub>` runs in a group only, every sub-command included.
+//     The direct `!deletenote` still works in a private chat.
+//   - A0-5: typed and `!group` commands from non-group-admins (`member`,
+//     `botAdmin`, `owner`) are ignored (`silent`) in admins-only groups;
+//     reactions report structured `adminsOnly` (replacing `groupPermission`).
+//   - A0-6: `group:note` defaults to `MEMBERS` across typed, `!group` and
+//     reaction doors.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { equal, finish, ok, require, section, useTempDataDir } from "./harness.mjs";
