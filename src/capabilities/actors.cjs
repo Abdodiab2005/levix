@@ -81,8 +81,9 @@ function actorFromMessage(msg, sock) {
   const fromMe = msg?.key?.fromMe === true;
   let candidates = getSenderCandidatesSync(msg, sock);
   if (!candidates.length && fromMe) candidates = fallbackSelfCandidates(msg);
-  if (!candidates.length) throw new Error("an actor needs a message with a sender");
-  const actor = Object.freeze({ id: candidates[0] });
+  // `fromMe` already says who sent it, even before the socket reports its ids.
+  if (!candidates.length && !fromMe) throw new Error("an actor needs a message with a sender");
+  const actor = Object.freeze({ id: candidates[0] || "self" });
   identities.set(actor, { fromMe, candidates: [...candidates] });
   return actor;
 }
