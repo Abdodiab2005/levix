@@ -186,6 +186,10 @@ Re-editing a library sticker in the Android panel uses
 `POST /dashboard/api/stickers/:id/uploads` to create an upload on the server;
 its preview Blob is not posted through the WebView bridge.
 
+**Cancel.** `DELETE /dashboard/api/stickers/jobs/:id` cancels one job for its
+owner. It deletes the sticker only when that job created it, and discards the
+upload when no other job holds it.
+
 **Unlink.** `clearAccountScopedState()` in `src/core/session.js` calls
 `library.clearAll()`, which deletes every sticker, pack, and `sticker_owners`
 row, removes `<data>/stickers`, and discards pending uploads. The next phone
