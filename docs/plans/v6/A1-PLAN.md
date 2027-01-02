@@ -1,6 +1,6 @@
 # A1 execution plan: one path for every command
 
-Status: approved by the owner on 2026-12-26 with every recommended decision. Steps 0 to 3 are merged into `v6`. Step 4 is in review. It turns the work packages in [evidence/a0.md](evidence/a0.md) into pull requests and ends at v6.0.0-alpha.1. It authorizes no merge, tag or publish.
+Status: approved by the owner on 2026-12-26 with every recommended decision. Steps 0 to 4 are merged into `v6`. The independent review of steps 3 and 4 is not done. Next: that review, then step 5. It turns the work packages in [evidence/a0.md](evidence/a0.md) into pull requests and ends at v6.0.0-alpha.1. It authorizes no merge, tag or publish.
 
 ## Result
 
@@ -17,11 +17,11 @@ A typed command, a reaction, an AI tool, a schedule and a panel action all pass 
 
 | # | Pull request | Done when | Needs |
 |---|---|---|---|
-| 0 | Create `v6`. Run CodeQL on pull requests to `v6`: `codeql.yml` lists only `main` today, so they would get no security scan. | A pull request to `v6` shows the CodeQL check | approval of this plan |
-| 1 | Tests that record today's behavior: 71 commands, 4 roles, group and private chat, each entry point; snapshots of quoting, edits and pacing. No runtime change. | The suite passes on 5.2.9 and fails by name when one gate is removed | step 0 |
-| 2 | Toolkit on npm | Done on 2026-12-26, see below | |
-| 3 | `invoke`, `authorize`, `deliver`, `ctx.effect`, one worker slot, artifact store with cleanup on unlink. No command uses it yet. | The prototype's 42 checks run as Core tests | step 1 |
-| 4 | PDF merge from a command, the panel and the AI, with an approval screen | A real file goes in and out with a fake socket. npm, Docker, SEA and Android builds run it. Plus interop passes. | step 3 |
+| 0 | **Done.** Create `v6`. Run CodeQL on pull requests to `v6`: `codeql.yml` lists only `main` today, so they would get no security scan. | A pull request to `v6` shows the CodeQL check | approval of this plan |
+| 1 | **Done.** Tests that record today's behavior: 71 commands, 4 roles, group and private chat, each entry point; snapshots of quoting, edits and pacing. No runtime change. | The suite passes on 5.2.9 and fails by name when one gate is removed | step 0 |
+| 2 | **Done.** Toolkit on npm | Done on 2026-12-26, see below | |
+| 3 | **Done.** `invoke`, `authorize`, `deliver`, `ctx.effect`, one worker slot, artifact store with cleanup on unlink. No command uses it yet. | The prototype's 42 checks run as Core tests | step 1 |
+| 4 | **Done** (#278). PDF merge from a command, the panel and the AI, with an approval screen | A real file goes in and out with a fake socket. npm, Docker, SEA and Android builds run it. Plus interop passes. | step 3 |
 | | **Review stop.** The owner tries PDF merge. An independent reviewer reads steps 3 and 4. The design changes here if it must. | | |
 | 5 | One `authorize` for commands, `!group` and reactions | The step 1 matrix changes only in approved cells | A0-1, A0-2, A0-5, A0-6 |
 | 6 | `deliver` behind the current reply proxy | Step 1 snapshots are unchanged | A0-3 |

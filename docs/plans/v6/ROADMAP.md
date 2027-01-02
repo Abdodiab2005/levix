@@ -19,6 +19,8 @@ A1 depends on A0 approval, A2/A3/A4 depend on stable A1 contracts. A3 and A4 can
 
 ## Version strategy
 
+6.0.0-beta.1 went to Google Play Closed testing on 2027-01-02, ahead of the alpha steps below. It holds A1 steps 0 to 4, the panel and Android redesign, and `main` 5.2.10. A2 to A7 are not started.
+
 - v6.0.0-alpha.1: A1 foundation and vertical slice, internal test candidate.
 - alpha.2: A2 and channel/interactive slices.
 - alpha.3: A3–A4 end-to-end integrations, subject to safe extension distribution.
