@@ -1,6 +1,6 @@
 # A1 execution plan: one path for every command
 
-Status: approved by the owner on 2026-12-26 with every recommended decision. Steps 0 to 4 are merged into `v6`. The independent review of steps 3 and 4 is not done. Next: that review, then step 5. It turns the work packages in [evidence/a0.md](evidence/a0.md) into pull requests and ends at v6.0.0-alpha.1. It authorizes no merge, tag or publish.
+Status: approved by the owner on 2026-12-26 with every recommended decision. Steps 0 to 4 are merged into `v6`. The independent review of steps 3 and 4 is not done. Next: that review, then step 5. It turns the audit's work packages into pull requests and ends at v6.0.0-alpha.1. It authorizes no merge, tag or publish.
 
 ## Result
 

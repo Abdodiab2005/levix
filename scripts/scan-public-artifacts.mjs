@@ -4,7 +4,7 @@
 // SEA executable, the Android levix-app.zip and (at release time) the Docker
 // image. Private runtime files start with LEVIX-PLUS-PRIVATE-CANARY and live
 // under extensions/levix-plus/ or levix-plus/runtime/. Neither may appear here
-// (ADR-002, docs/plans/v5/PHASE-08-PLAN.md section 2.2).
+// (ADR-002).
 //
 //   node scripts/scan-public-artifacts.mjs <path>...
 //
