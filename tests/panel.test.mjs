@@ -372,6 +372,73 @@ try {
   equal("the job with a file is deleted", res.status, 200);
   ok("its file goes with it", !mediaFiles().includes(withMedia.id));
 
+  section("status schedules");
+
+  const status = (fields, file) => {
+    const form = new FormData();
+    const all = {
+      targetJid: "status@broadcast",
+      type: "recurring",
+      recurrence: JSON.stringify({ kind: "daily", time: "10:00" }),
+      audience: JSON.stringify({ mode: "all" }),
+      ...fields,
+    };
+    for (const [key, value] of Object.entries(all)) form.set(key, value);
+    if (file) form.set("file", new Blob([file.bytes], { type: file.type }), file.name);
+    return http.call("/dashboard/api/schedules", { method: "POST", body: form });
+  };
+  const png = {
+    bytes: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+    type: "image/png",
+    name: "dot.png",
+  };
+  const mp3 = { bytes: Buffer.from("ID3 fake mp3"), type: "audio/mpeg", name: "note.mp3" };
+  const refusedAs = async (label, response, code) => {
+    equal(label, response.status, 400);
+    equal(`${label}: reason`, (await response.json()).error, code);
+  };
+
+  await refusedAs(
+    "a status without a file",
+    await status({ message: "x" }),
+    "STATUS_MEDIA_REQUIRED",
+  );
+  await refusedAs(
+    "an empty audience",
+    await status({ audience: JSON.stringify({ mode: "only", jids: [] }) }, png),
+    "STATUS_AUDIENCE_EMPTY",
+  );
+  await refusedAs(
+    "a broken audience",
+    await status({ audience: "{" }, png),
+    "STATUS_AUDIENCE_INVALID",
+  );
+  await refusedAs("voice with text", await status({ message: "x" }, mp3), "STATUS_VOICE_TEXT");
+  res = await status({}, mp3);
+  equal("a file that cannot be converted", res.status, 400);
+  ok("is refused with the reason", (await res.json()).error.startsWith("STATUS_MEDIA_"));
+  equal("no refused upload leaves a file", mediaFiles().length, 0);
+
+  res = await status(
+    { audience: JSON.stringify({ mode: "except", jids: ["201777777777@s.whatsapp.net"] }) },
+    png,
+  );
+  equal("an image status is saved", res.status, 200);
+  const posted = (await res.json()).schedule;
+  equal("shown as status", posted.targetKind, "status");
+  equal("with the mode", posted.audience.mode, "except");
+  equal("and a count", posted.audience.count, 1);
+  ok("without the audience numbers", !JSON.stringify(posted).includes("201777777777"));
+  equal("stored as JPEG", posted.media.mimeType, "image/jpeg");
+  ok("under the job id", mediaFiles().includes(posted.id));
+  await http.call(`/dashboard/api/schedules/${posted.id}`, { method: "DELETE" });
+
+  res = await http.call("/dashboard/api/status/contacts");
+  equal("contacts need a connection", res.status, 409);
+
   section("changing the panel password");
 
   res = await http.json("/dashboard/api/security/password", {

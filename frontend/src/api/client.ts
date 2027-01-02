@@ -10,6 +10,7 @@ import type {
   CrashReportInput,
   CrashReportItem,
   DashboardRecipient,
+  StatusContact,
   DebtItem,
   DebtsResponse,
   DiagnosticsObject,
@@ -303,6 +304,7 @@ export const api = {
   getSchedules: () =>
     api.get<{ schedules: any[]; timezone: string; success: boolean }>("/schedules"),
   createSchedule: (payload: any) => api.post("/schedules", payload),
+  getStatusContacts: () => api.get<{ contacts: StatusContact[] }>("/status/contacts"),
   deleteSchedule: (id: string) => api.delete(`/schedules/${encodeURIComponent(id)}`),
   retrySchedule: (id: string) => api.post(`/schedules/${encodeURIComponent(id)}/retry`),
   resumeSchedule: (id: string) => api.post(`/schedules/${encodeURIComponent(id)}/resume`),

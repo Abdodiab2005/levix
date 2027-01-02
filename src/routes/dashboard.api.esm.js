@@ -121,6 +121,14 @@ const autoDelete = require("../services/autoDelete.cjs");
 const legalTerms = require("../legal/terms.cjs");
 const legalConsent = require("../legal/consent.cjs");
 const cron = require("node-cron");
+const {
+  STATUS_JID,
+  STATUS_UPLOAD_MAX_BYTES,
+  StatusPostError,
+  fetchContacts,
+  parseAudience,
+  prepareStatusMedia,
+} = require("../messaging/statusPost.cjs");
 const { createAccountProfile } = require("../panel/account-profile.cjs");
 const { linkedIdentity } = require("../messaging/identity.cjs");
 
@@ -1331,16 +1339,30 @@ router.post("/roles", (req, res) => {
 
 const SCHEDULE_LOCALES = ["en", "ar", "pt-BR", "es-419"];
 
+/** The panel gets the audience as a mode and a count, and no waveform. */
+function statusView(job) {
+  if (!job.media) return { audience: null };
+  const { audience, waveform, ...media } = job.media;
+  return {
+    media,
+    audience: audience ? { mode: audience.mode, count: audience.jids.length } : null,
+  };
+}
+
 function scheduleView(job) {
   if (!job) return null;
   const timezone = settings.get("bot_timezone");
-  const peer = describePeer(job.targetJid);
+  const isStatus = job.targetJid === STATUS_JID;
+  const peer = isStatus
+    ? { kind: "status", label: "", phone: null, nameSource: "none" }
+    : describePeer(job.targetJid);
   const whenByLocale = {};
   for (const lang of SCHEDULE_LOCALES) {
     whenByLocale[lang] = describeScheduledJob(job, timezone, lang);
   }
   return {
     ...job,
+    ...(isStatus ? statusView(job) : {}),
     when: whenByLocale.en,
     whenAr: whenByLocale.ar,
     whenByLocale,
@@ -1447,9 +1469,42 @@ function scheduleMediaKind(mime) {
   return "document";
 }
 
+// The picker for "all except" and "only": the phone's contacts, read live and
+// not stored by this route.
+router.get(
+  "/status/contacts",
+  asyncRoute(async (_req, res) => {
+    const sock = currentSocket();
+    if (!sessionState().connected || !sock) {
+      return res.status(409).json({ success: false, error: "STATUS_NOT_CONNECTED" });
+    }
+    try {
+      const contacts = await fetchContacts(sock);
+      res.json({
+        success: true,
+        contacts: [...contacts].map(([id, name]) => ({ id, name, phone: `+${id.split("@")[0]}` })),
+      });
+    } catch (error) {
+      if (!(error instanceof StatusPostError)) throw error;
+      res.status(409).json({ success: false, error: error.code });
+    }
+  }),
+);
+
+// Creating one converts and writes files.
+const scheduleCreateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 60,
+  keyGenerator: (req) => clientKey(req),
+  legacyHeaders: false,
+  message: { success: false, error: "Too many attempts. Try again later." },
+});
+
 router.post(
   "/schedules",
+  scheduleCreateLimit,
   asyncRoute(async (req, res) => {
+    const epoch = accountEpoch();
     const existing = getSchedules();
     if (existing.length >= 3) {
       return badRequest(res, "Maximum 3 scheduled messages reached");
@@ -1466,7 +1521,10 @@ router.post(
         .startsWith("multipart/form-data")
     ) {
       try {
-        const parsed = await readMultipartForm(req, { maxFileSize: SCHEDULE_MEDIA_MAX_BYTES });
+        const parsed = await readMultipartForm(req, {
+          maxFileSize: STATUS_UPLOAD_MAX_BYTES,
+          maxTotalSize: STATUS_UPLOAD_MAX_BYTES + 1024 * 1024,
+        });
         body = parsed.fields;
         file = parsed.file;
       } catch (error) {
@@ -1487,6 +1545,25 @@ router.post(
     const { targetJid, message, type, cronString, scheduledTime, targetName } = body;
     if (!targetJid || (!message && !file)) {
       return badRequest(res, "Recipient and a message or a file are required");
+    }
+
+    const isStatus = String(targetJid).trim() === STATUS_JID;
+    // Only a status upload may exceed the scheduled-media cap: it is converted.
+    if (!isStatus && file && file.size > SCHEDULE_MEDIA_MAX_BYTES) {
+      return badRequest(res, "Attachment is too large");
+    }
+    let audience = null;
+    if (isStatus) {
+      if (!file) return badRequest(res, "STATUS_MEDIA_REQUIRED");
+      try {
+        const input = typeof body.audience === "string" ? JSON.parse(body.audience) : body.audience;
+        audience = parseAudience(input);
+      } catch (error) {
+        return badRequest(
+          res,
+          error instanceof StatusPostError ? error.code : "STATUS_AUDIENCE_INVALID",
+        );
+      }
     }
 
     const id = Date.now().toString();
@@ -1535,7 +1612,33 @@ router.post(
 
     // Written only once the job is known to be valid, so a refused request
     // never leaves a file behind with no row to delete it.
-    if (file) {
+    if (isStatus) {
+      let media;
+      try {
+        media = await prepareStatusMedia({
+          bytes: await fileToBuffer(file),
+          mimeType: file.type,
+          fileName: file.name,
+          start: body.trimStart,
+          duration: body.trimDuration,
+          caption: job.message,
+          target: scheduleMediaPath(id),
+        });
+      } catch (error) {
+        if (!(error instanceof StatusPostError)) throw error;
+        return badRequest(res, error.code);
+      }
+      // Conversion takes time: the account or the free slot may be gone.
+      const changed = accountEpoch() !== epoch;
+      if (changed || getSchedules().length >= 3) {
+        fs.rmSync(scheduleMediaPath(id), { force: true });
+        return res.status(409).json({
+          success: false,
+          error: changed ? "STATUS_ACCOUNT_CHANGED" : "Maximum 3 scheduled messages reached",
+        });
+      }
+      job.media = { ...media, audience };
+    } else if (file) {
       const mediaPath = scheduleMediaPath(id);
       fs.mkdirSync(path.dirname(mediaPath), { recursive: true });
       fs.writeFileSync(mediaPath, await fileToBuffer(file));
@@ -1546,7 +1649,7 @@ router.post(
       };
     }
 
-    if (targetName && !job.targetJid.endsWith("@g.us")) {
+    if (targetName && !isStatus && !job.targetJid.endsWith("@g.us")) {
       rememberSavedName(job.targetJid, targetName);
     }
 

@@ -955,6 +955,11 @@ function clearAccountUserRows() {
   q("DELETE FROM todos").run();
   q("DELETE FROM notes").run();
   q("DELETE FROM debts").run();
+  // A status schedule names contacts of the account that created it.
+  q(
+    `UPDATE schedules SET media = json_remove(media, '$.audience')
+      WHERE target_jid = 'status@broadcast' AND json_valid(media)`,
+  ).run();
 }
 
 // With an identity, the exact (group, message, identity) row wins; a legacy
@@ -1533,7 +1538,7 @@ function resolveRoleUser(identifier) {
  * next message. Same story for `lid` / `phone` / `displayName`: a missing
  * field keeps whatever we already knew instead of nulling it out.
  *
- * @param {object} userData - { jid, lid?, phone?, isOwner?, isAdmin?, displayName?, savedName? }
+ * @param {object} userData - { jid, lid?, phone?, isOwner?, isAdmin?, displayName?, savedName?, seen? }
  */
 function saveUserMetadata(userData) {
   if (!userData?.jid) return;
@@ -1563,7 +1568,7 @@ function saveUserMetadata(userData) {
     is_admin:
       userData.isAdmin === undefined ? (existing?.is_admin === 1 ? 1 : 0) : bool(userData.isAdmin),
     first_seen: existing?.first_seen ?? now,
-    last_seen: now,
+    last_seen: userData.seen === false ? (existing?.last_seen ?? 0) : now,
     display_name: incomingPush || existing?.display_name || null,
     saved_name: incomingSaved || existing?.saved_name || null,
   };
@@ -1675,6 +1680,8 @@ function applyContactRecord(contact) {
     jid,
     lid,
     phone: pnJid ? digitsOf(pnJid) : null,
+    // An address-book sync is no activity by that person.
+    seen: Boolean(pushName),
     ...(savedName ? { savedName } : {}),
     ...(pushName ? { displayName: pushName } : {}),
   });
