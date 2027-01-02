@@ -60,7 +60,7 @@ section("every activity is edge-to-edge and pads from insets");
 
 const manifest = read(join(SRC, "AndroidManifest.xml"));
 const activities = [...manifest.matchAll(/<activity\s+android:name="([^"]+)"/g)].map((m) => m[1]);
-ok("manifest declares four activities", activities.length === 4);
+ok("manifest declares six activities", activities.length === 6);
 const uiActivities = activities.filter((name) => name !== ".ShareTargetActivity");
 ok(
   "ShareTargetActivity is a headless trampoline",

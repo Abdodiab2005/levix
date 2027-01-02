@@ -24,13 +24,17 @@
             android:id="@+id/rowTitle"
             style="@style/Widget.Levix.CardTitle"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:breakStrategy="simple"
+            android:hyphenationFrequency="none" />
 
         <TextView
             android:id="@+id/rowSubtitle"
             style="@style/Widget.Levix.Caption"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:breakStrategy="simple"
+            android:hyphenationFrequency="none" />
     </LinearLayout>
 
     <TextView
@@ -39,6 +43,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/space_2"
+        android:maxWidth="128dp"
         android:visibility="gone" />
 
     <ImageView
@@ -46,7 +51,6 @@
         android:layout_width="@dimen/chevron_size"
         android:layout_height="@dimen/chevron_size"
         android:layout_marginStart="@dimen/space_2"
-        android:autoMirrored="true"
         android:importantForAccessibility="no"
         android:src="@drawable/ic_chevron_right" />
 

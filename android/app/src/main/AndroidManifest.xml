@@ -49,6 +49,16 @@
         </activity>
 
         <activity
+            android:name=".LockActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
             android:name=".PanelActivity"
             android:exported="false"
             android:configChanges="locale|layoutDirection|uiMode"

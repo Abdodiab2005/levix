@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/levix_ripple">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/levix_panel_raised" />
+            <stroke android:width="@dimen/stroke_focus" android:color="@color/levix_primary_bright" />
+        </shape>
+    </item>
+</ripple>

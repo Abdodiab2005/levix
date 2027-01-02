@@ -24,6 +24,7 @@ object Motion {
         for (index in 0 until group.childCount) {
             val child = group.getChildAt(index)
             if (child.visibility != View.VISIBLE) continue
+            child.animate().cancel()
             child.alpha = 0f
             child.translationY = rise
             child.animate()

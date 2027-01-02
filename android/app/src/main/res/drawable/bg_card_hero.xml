@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/levix_panel_raised" />
-    <stroke
-        android:width="@dimen/stroke_hairline"
-        android:color="@color/levix_border" />
-    <corners android:radius="@dimen/radius_hero" />
-</shape>

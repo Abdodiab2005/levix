@@ -8,9 +8,13 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import net.leviro.levix.R
 
 /**
@@ -48,15 +52,35 @@ class PowerButton @JvmOverloads constructor(
         LayoutInflater.from(context).inflate(R.layout.view_power_button, this, true)
         circle = findViewById(R.id.powerCircle)
         label = findViewById(R.id.powerLabel)
+        ViewCompat.setAccessibilityDelegate(circle, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfoCompat,
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+            }
+        })
     }
 
-    fun setLabel(text: CharSequence) {
+    fun setLabel(
+        text: CharSequence,
+        description: CharSequence = text,
+        stateDescription: CharSequence? = null,
+    ) {
         label.text = text
-        circle.contentDescription = text
+        circle.contentDescription = description
+        ViewCompat.setStateDescription(circle, stateDescription)
     }
 
     fun onPower(listener: () -> Unit) {
         circle.setOnClickListener { listener() }
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        circle.isEnabled = enabled
+        circle.alpha = if (enabled) 1f else DISABLED_ALPHA
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -114,5 +138,9 @@ class PowerButton @JvmOverloads constructor(
             }
         }
         invalidate()
+    }
+
+    private companion object {
+        const val DISABLED_ALPHA = 0.7f
     }
 }

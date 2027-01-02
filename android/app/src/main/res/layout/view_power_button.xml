@@ -27,8 +27,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_2"
+            android:ellipsize="end"
             android:gravity="center"
             android:importantForAccessibility="no"
+            android:maxLines="2"
             android:textColor="@color/levix_on_solid" />
     </LinearLayout>
 </merge>

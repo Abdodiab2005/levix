@@ -14,14 +14,14 @@ class CoachMarkGuideTest {
         assertEquals(CoachMarkGuide.steps.indices.toList(), selected)
         assertEquals(
             listOf(
-                R.id.btnPrimaryAction,
-                R.id.cardBattery,
+                R.id.powerCircle,
                 R.id.panelButton,
-                R.id.cardWhatsApp,
-                R.id.cardMediaHub,
-                R.id.cardDiagnostics,
-                R.id.headerLanguageControl,
-                R.id.cardShowGuide,
+                R.id.rowWhatsApp,
+                R.id.rowBattery,
+                R.id.rowMediaHub,
+                R.id.rowDiagnostics,
+                R.id.headerActions,
+                R.id.rowShowGuide,
             ),
             selected.map { CoachMarkGuide.steps[it].target },
         )

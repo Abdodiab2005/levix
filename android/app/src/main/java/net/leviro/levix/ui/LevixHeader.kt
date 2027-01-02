@@ -1,10 +1,12 @@
 package net.leviro.levix.ui
 
 import android.content.Context
+import android.graphics.drawable.Animatable
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
@@ -21,18 +23,40 @@ class LevixHeader @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
+    private val brandMark: ImageView
     private val actions: LinearLayout
+    private val horizontalPadding = resources.getDimensionPixelSize(R.dimen.screen_gutter)
+    private val verticalPadding = resources.getDimensionPixelSize(R.dimen.space_3)
 
     init {
         orientation = HORIZONTAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
+        setBackgroundResource(R.drawable.bg_header)
+        setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
         LayoutInflater.from(context).inflate(R.layout.view_levix_header, this, true)
+        brandMark = findViewById(R.id.headerBrandMark)
         actions = findViewById(R.id.headerActions)
         context.withStyledAttributes(attrs, R.styleable.LevixHeader) {
             findViewById<TextView>(R.id.headerSubtitle).text =
                 getText(R.styleable.LevixHeader_headerSubtitle)
                     ?: context.getText(R.string.brand_tagline)
         }
+    }
+
+    /** Adds system bar and cutout insets without compounding on re-dispatch. */
+    fun applySystemInsets(left: Int, top: Int, right: Int) {
+        setPadding(
+            horizontalPadding + left,
+            verticalPadding + top,
+            horizontalPadding + right,
+            verticalPadding,
+        )
+    }
+
+    fun playBrandIntro() {
+        if (!Motion.enabled(context)) return
+        brandMark.setImageResource(R.drawable.avd_levix_idle)
+        (brandMark.drawable as? Animatable)?.start()
     }
 
     fun addAction(

@@ -25,15 +25,15 @@
   },
   "pt-BR/android": {
     "status": "draft",
-    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Fingerprint sign-in strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
+    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Fingerprint sign-in strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Native Home/Settings redesign strings added 2027-01-02 are a machine draft, not reviewed under Q-19; app lock strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
     "date": "2027-01-02",
-    "sha256": "611633052f4685bb30531f451296eb0eb31ab8efa1dfdb90651f90ab7771a584"
+    "sha256": "f4625110ce817379e8c7faeb3eb170ccf47b2ddd2fdde15e97b0d25b396dd01b"
   },
   "es-419/android": {
     "status": "draft",
-    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Fingerprint sign-in strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
+    "by": "ChatGPT targeted machine review (Q-19), including Phase 04 consent strings; not native-speaker certified; media_scan_needed added on 2027-01-02 is not reviewed; Share-to-Levix Android strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Fingerprint sign-in strings added 2027-01-02 are a machine draft, not reviewed under Q-19. Native Home/Settings redesign strings added 2027-01-02 are a machine draft, not reviewed under Q-19; app lock strings added 2027-01-02 are a machine draft, not reviewed under Q-19.",
     "date": "2027-01-02",
-    "sha256": "10645deb4437cbbb1eb2a64b3a1d230a85afd66ca84adf39b722012257f58543"
+    "sha256": "f63ce86891a89f873120c8f15fde505541a27c68a79cd0235b70f590aeb8e292"
   },
   "pt-BR/commands": {
     "status": "draft",
@@ -157,8 +157,8 @@
   },
   "ar/android": {
     "status": "draft",
-    "by": "Fingerprint sign-in strings added 2027-01-02 are a machine draft (Claude), not reviewed; older strings in this file are not covered by this entry.",
+    "by": "App lock strings added 2027-01-02 are a machine draft (Claude), not reviewed; Fingerprint sign-in strings added 2027-01-02 are a machine draft (Claude), not reviewed; native Home/Settings redesign strings added 2027-01-02 are a machine draft, not reviewed; older strings in this file are not covered by this entry.",
     "date": "2027-01-02",
-    "sha256": "da7d8379bf6e9d28243b3f724c29e522dfd56288def63b2e73c5420b842a3cba"
+    "sha256": "0aeaca10f9867d4c9382b5be02efd4ea6dde69d9dacba4b3c85734d0297cd38b"
   }
 }

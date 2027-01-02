@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settingsRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/levix_bg"
+    android:orientation="vertical">
+
+    <net.leviro.levix.ui.LevixHeader
+        android:id="@+id/settingsHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:headerSubtitle="@string/settings_title" />
+
+    <ScrollView
+        android:id="@+id/settingsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/settingsContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/screen_gutter"
+            android:paddingEnd="@dimen/screen_gutter"
+            android:paddingBottom="@dimen/space_8">
+
+            <TextView
+                style="@style/Widget.Levix.SectionLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_section_signin" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowFingerprint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="toggle"
+                app:rowSubtitle="@string/settings_fingerprint_sub"
+                app:rowTitle="@string/settings_fingerprint_title" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowAppLock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="toggle"
+                app:rowSubtitle="@string/settings_applock_sub"
+                app:rowTitle="@string/settings_applock_title" />
+
+            <TextView
+                style="@style/Widget.Levix.SectionLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_section_startup" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowStartRestart"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="toggle"
+                app:rowSubtitle="@string/settings_start_restart_sub"
+                app:rowTitle="@string/settings_start_restart_title" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowStartUpdate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="toggle"
+                app:rowSubtitle="@string/settings_start_update_sub"
+                app:rowTitle="@string/settings_start_update_title" />
+
+            <TextView
+                style="@style/Widget.Levix.SectionLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_section_appearance" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowAnimations"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="toggle"
+                app:rowSubtitle="@string/settings_animations_sub"
+                app:rowTitle="@string/settings_animations_title" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowLanguage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="chevron"
+                app:rowIcon="@drawable/ic_globe"
+                app:rowTitle="@string/settings_language_title" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowTheme"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="chevron"
+                app:rowIcon="@drawable/ic_sun"
+                app:rowTitle="@string/settings_theme_title" />
+
+            <net.leviro.levix.ui.ListRow
+                android:id="@+id/rowSettingsBattery"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:rowEnd="none"
+                app:rowIcon="@drawable/ic_card_battery"
+                app:rowTitle="@string/card_battery_title" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
