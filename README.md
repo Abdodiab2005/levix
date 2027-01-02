@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/brand/readme/banner.svg" alt="Levix: your own WhatsApp assistant" width="100%">
+  <img src="assets/brand/readme/banner.svg" alt="Levix: ask in the chat and it gets done" width="100%">
 </p>
 
 <p align="center">
