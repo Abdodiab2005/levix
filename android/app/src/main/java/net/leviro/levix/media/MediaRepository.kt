@@ -13,6 +13,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -123,8 +124,36 @@ fun mediaAvailable(reader: ReadableMedia, uri: String): Boolean = try {
 class MediaRepository(context: Context) {
     private val resolver = context.contentResolver
     private val prefs = context.getSharedPreferences("media_hub", Context.MODE_PRIVATE)
+    private val scanCache = ScanCacheStore(
+        File(File(context.filesDir, "media_hub"), "last_scan.json"),
+    )
     private val favoriteIds get() = prefs.getStringSet("favorites", emptySet()).orEmpty()
     private val savedKeys get() = prefs.getStringSet("saved_keys", emptySet()).orEmpty()
+
+    data class GrantState(
+        val activeGrants: Map<MediaSource, String> = emptyMap(),
+        val revokedSources: Set<MediaSource> = emptySet(),
+    ) {
+        val grantUris: Set<String> get() = activeGrants.values.toSet()
+
+        fun hasGrant(source: MediaSource?): Boolean = if (source == null) {
+            activeGrants.isNotEmpty()
+        } else {
+            source in activeGrants
+        }
+
+        fun hasRevoked(source: MediaSource?): Boolean = if (source == null) {
+            revokedSources.isNotEmpty()
+        } else {
+            source in revokedSources
+        }
+    }
+
+    data class WalkResult(
+        val items: List<MediaItem>,
+        val walkedGrants: Set<String>,
+        val broken: Set<MediaSource>,
+    )
 
     @Volatile
     var brokenTrees: Set<MediaSource> = emptySet()
@@ -171,7 +200,55 @@ class MediaRepository(context: Context) {
     fun hadTree(source: MediaSource) = prefs.contains("tree_${source.name}")
 
     fun rememberTree(source: MediaSource, tree: Uri) {
+        val previous = prefs.getString("tree_${source.name}", null)
         prefs.edit { putString("tree_${source.name}", tree.toString()) }
+        if (previous != tree.toString()) scanCache.clear()
+    }
+
+    fun forgetTree(source: MediaSource) {
+        prefs.edit { remove("tree_${source.name}") }
+        scanCache.clear()
+    }
+
+    fun grantState(): GrantState {
+        val active = linkedMapOf<MediaSource, String>()
+        val revoked = linkedSetOf<MediaSource>()
+        val broken = brokenTrees
+        for (source in listOf(MediaSource.WHATSAPP, MediaSource.WHATSAPP_BUSINESS)) {
+            val tree = savedTree(source)
+            if (tree != null) {
+                if (source in broken) revoked.add(source) else active[source] = tree.toString()
+            } else if (hadTree(source) || source in broken) {
+                revoked.add(source)
+            }
+        }
+        return GrantState(active, revoked)
+    }
+
+    /**
+     * Loads the last completed full scan from app-private storage, dropping it
+     * if any folder grant was removed or changed.
+     */
+    fun loadScanCache(grants: GrantState = grantState()): SavedFullScan? {
+        if (grants.revokedSources.isNotEmpty() || grants.grantUris.isEmpty()) {
+            scanCache.clear()
+            return null
+        }
+        val cached = scanCache.load() ?: return null
+        if (!MediaLogic.isScanCacheValid(cached.grants, grants.grantUris)) {
+            scanCache.clear()
+            return null
+        }
+        return cached
+    }
+
+    fun saveScanCache(grants: Set<String>, items: List<MediaItem>): Boolean {
+        if (grants.isEmpty()) return false
+        return scanCache.save(SavedFullScan(grants = grants, items = items))
+    }
+
+    fun clearScanCache() {
+        scanCache.clear()
     }
 
     /** MediaStore rows are available before any SAF tree walk begins. */
@@ -220,8 +297,9 @@ class MediaRepository(context: Context) {
         scope: MediaScope,
         isCancelled: () -> Boolean,
         onBatch: (List<MediaItem>) -> Unit,
-    ): List<MediaItem> {
+    ): WalkResult {
         val result = mutableListOf<MediaItem>()
+        val walkedGrants = linkedSetOf<String>()
         val broken = mutableSetOf<MediaSource>()
         brokenTrees = emptySet()
         for (source in listOf(MediaSource.WHATSAPP, MediaSource.WHATSAPP_BUSINESS)) {
@@ -235,6 +313,7 @@ class MediaRepository(context: Context) {
                     result.addAll(batch)
                     onBatch(batch)
                 }
+                walkedGrants.add(tree.toString())
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -242,7 +321,8 @@ class MediaRepository(context: Context) {
             }
         }
         brokenTrees = broken
-        return result
+        if (broken.isNotEmpty()) scanCache.clear()
+        return WalkResult(result, walkedGrants, broken)
     }
 
     private fun queryPaged(

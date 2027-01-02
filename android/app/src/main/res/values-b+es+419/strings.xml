@@ -185,6 +185,7 @@
     <string name="media_wrong_folder">Elige una carpeta WhatsApp Media o .Statuses.</string>
     <string name="media_not_installed">WhatsApp no está instalado o no hay archivos multimedia disponibles.</string>
     <string name="media_empty">No se encontraron archivos multimedia aquí. Desliza hacia abajo para actualizar.</string>
+    <string name="media_scan_needed">Todavía no hay un escaneo de carpetas guardado. Toca Actualizar para escanear los archivos de WhatsApp.</string>
     <string name="media_refresh">Actualizar</string>
     <string name="media_refreshing">Actualizando…</string>
     <string name="media_loading">Cargando archivos multimedia…</string>
