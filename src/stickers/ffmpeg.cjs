@@ -1,4 +1,4 @@
-// Sticker Studio's single FFmpeg runner. Forced demuxers and a file/pipe
+// The single guarded FFmpeg runner (Sticker Studio and status media). Forced demuxers and a file/pipe
 // protocol whitelist prevent a crafted input from opening playlists or URLs.
 const { spawn } = require("node:child_process");
 const path = require("node:path");
@@ -14,6 +14,13 @@ const DEMUXERS = new Set([
   "mov",
   "matroska",
   "rawvideo",
+  // Audio containers that cannot reference other files (status voice notes).
+  "ogg",
+  "mp3",
+  "aac",
+  "amr",
+  "wav",
+  "flac",
 ]);
 
 function validateInputs(args) {
@@ -47,6 +54,7 @@ function run(
     maxOutputBytes = 32 * 1024 * 1024,
     timeoutMs = FFMPEG_STEP_TIMEOUT_MS,
     probe = false,
+    maxStderrBytes = 4096,
   } = {},
 ) {
   validateInputs(args);
@@ -88,7 +96,7 @@ function run(
       } else pieces.push(part);
     });
     child.stderr.on("data", (part) => {
-      stderr = (stderr + part.toString()).slice(-4096);
+      stderr = (stderr + part.toString()).slice(-maxStderrBytes);
     });
     child.on("error", (cause) => {
       if (settled) return;
