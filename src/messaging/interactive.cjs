@@ -1,21 +1,28 @@
-// The only module that writes interactive WhatsApp content, and the only one
-// that reads a choice back. See docs/plans/v6/CHANNELS-WORKFLOWS.md,
-// "Interactive messages". A test fails when another module under src writes it.
+// The only module that writes, sends, and reads interactive WhatsApp content.
+// See docs/plans/v6/CHANNELS-WORKFLOWS.md, "Interactive messages". A test
+// fails when another module under src writes interactive content or sends
+// buildInteractive output itself.
 //
-// buildInteractive() is pure apart from making the reply ids. A message nobody
-// registers (a schedule, a model's message) has ids that match nothing, so the
-// choice arrives as an ordinary reply. register() binds the ids of one built
-// message to an actor, a chat, an expiry and one action per choice. read()
-// returns that action once. Nothing here sends or executes.
+// buildInteractive() is pure apart from making the reply ids. sendInteractive()
+// builds with it, enforces the recipient table, sends through sendBotMessage()
+// (keeping core/socket.js guards), falls back once to plain/numbered text only
+// on errors proved to happen before delivery, and registers pending actions
+// only after a successful send. A message nobody registers (a schedule, a
+// model's message) has ids that match nothing, so the choice arrives as an
+// ordinary reply. register() binds the ids of one built message to an actor, a
+// chat, an expiry and one action per choice. read() returns that action once.
 //
 // Pending requests live in memory. A restart drops them.
 
 const { randomBytes } = require("node:crypto");
 const { accountEpoch } = require("../db/store.cjs");
 const normalizeJid = require("../utils/normalizeJid.cjs");
-const { sameUserSync } = require("../utils/permissions.cjs");
+const { isAdminInGroup, isBotAdminInGroup, sameUserSync } = require("../utils/permissions.cjs");
+const { resolveGroupMetadata } = require("../utils/groupMetadataCache.cjs");
+const { sendBotMessage } = require("../utils/sendBotMessage.cjs");
 const { unwrapMessage, isForwarded } = require("../utils/messageContent.cjs");
 const { convertNumerals } = require("../utils/numerals.cjs");
+const { Refused } = require("../capabilities/errors.cjs");
 
 // WhatsApp's published limits for interactive messages.
 const LIMITS = Object.freeze({
@@ -259,6 +266,18 @@ function sweep() {
   }
 }
 
+function validateRegistration(built, { actor, chat, actions, ttlMs, accountEpoch: epoch }) {
+  const ids = replyIds.get(built);
+  if (!ids) invalid("message: no reply choices, or already registered");
+  const people = actorIds(actor);
+  if (!people.length) invalid("actor");
+  if (typeof chat !== "string" || !chat.includes("@")) invalid("chat");
+  if (!Array.isArray(actions) || actions.length !== ids.length) invalid("actions count");
+  if (!(ttlMs > 0 && ttlMs <= MAX_TTL_MS)) invalid("ttlMs");
+  if (!Number.isInteger(epoch)) invalid("accountEpoch");
+  return { ids, people, actions: structuredClone(actions) };
+}
+
 /**
  * Wait for a reply to a built message. Only the newest request of an actor in a
  * chat answers a typed number. Older ones still answer a tap.
@@ -273,33 +292,286 @@ function sweep() {
  * @returns {boolean} false when that account is gone
  */
 function register(built, { actor, chat, actions, ttlMs, accountEpoch: epoch, now = Date.now() }) {
-  const ids = replyIds.get(built);
-  if (!ids) invalid("message: no reply choices, or already registered");
-  const people = actorIds(actor);
-  if (!people.length) invalid("actor");
-  if (typeof chat !== "string" || !chat.includes("@")) invalid("chat");
-  if (!Array.isArray(actions) || actions.length !== ids.length) invalid("actions count");
-  if (!(ttlMs > 0 && ttlMs <= MAX_TTL_MS)) invalid("ttlMs");
-  if (!Number.isInteger(epoch)) invalid("accountEpoch");
+  const validated = validateRegistration(built, {
+    actor,
+    chat,
+    actions,
+    ttlMs,
+    accountEpoch: epoch,
+  });
   if (epoch !== accountEpoch()) return false;
 
   sweep();
   for (const entry of pending) {
     if (entry.expiresAt <= now) pending.delete(entry);
-    else if (samePerson(entry.chat, chat) && sharesActor(entry, people)) entry.typed = false;
+    else if (samePerson(entry.chat, chat) && sharesActor(entry, validated.people)) {
+      entry.typed = false;
+    }
   }
   while (pending.size >= MAX_PENDING) pending.delete(pending.values().next().value);
   pending.add({
-    ids,
-    actor: people,
+    ids: validated.ids,
+    actor: validated.people,
     chat,
-    actions: structuredClone(actions),
+    actions: validated.actions,
     epoch,
     expiresAt: now + ttlMs,
     typed: true,
   });
   replyIds.delete(built);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sender
+// ---------------------------------------------------------------------------
+
+const refused = (reason) => ({ ok: false, reason });
+const STALE_ACCOUNT = Symbol("interactive.staleAccount");
+const SEND_OPTION_KEYS = ["quoted", "replyTo", "quote", "typing", "delayMs", "signal", "levix"];
+const PRE_DELIVERY_CODES = new Set([
+  "INTERACTIVE_UNSUPPORTED",
+  "UNSUPPORTED_CONTENT",
+  "BAD_REQUEST",
+]);
+const PRE_DELIVERY_STATUSES = new Set([400, 406, 501]);
+
+/**
+ * True only when the interactive send failed before delivery was possible.
+ * Ambiguous transport errors, timeouts, aborts, stale accounts and guard
+ * refusals return false so a message is never sent twice.
+ */
+function isPreDeliveryError(err) {
+  if (!err || typeof err !== "object") return false;
+  if (err[STALE_ACCOUNT]) return false;
+  if (err.name === "AbortError") return false;
+  if (err instanceof Refused || err.name === "Refused") return false;
+  if (err.code === "ROUTE_REFUSED" || err.code === "STALE_ACCOUNT") return false;
+  if (typeof err.code === "string" && err.code.startsWith("REACTION_")) return false;
+  if (err.mayHaveSent === true || err.sent === true || err.dispatched === true) return false;
+  if (err.beforeDelivery === true) return true;
+  if (typeof err.code === "string" && PRE_DELIVERY_CODES.has(err.code)) return true;
+  const status = err.output?.statusCode ?? err.statusCode ?? err.data?.statusCode;
+  return PRE_DELIVERY_STATUSES.has(status);
+}
+
+async function actorIsGroupAdmin(metadata, actor) {
+  const ids = actorIds(actor);
+  for (const id of ids) {
+    if (await isAdminInGroup(metadata, id)) return true;
+  }
+  return false;
+}
+
+async function decideMode(sock, normJid, { hasReplies, allowButtons, actor, signal, epoch }) {
+  const lower = normJid.toLowerCase();
+  if (lower === "status@broadcast") return refused("status_unsupported");
+  if (lower.endsWith("@broadcast")) return refused("unsupported_recipient");
+  if (lower.endsWith("@newsletter")) return refused("channel_unsupported");
+  if (lower.endsWith("@s.whatsapp.net") || lower.endsWith("@lid")) {
+    return { ok: true, mode: allowButtons ? "interactive" : "text" };
+  }
+  if (!lower.endsWith("@g.us")) return refused("unsupported_recipient");
+
+  const meta = await resolveGroupMetadata(sock, normJid, { fresh: true });
+  signal?.throwIfAborted();
+  if (epoch !== accountEpoch()) return refused("stale_account");
+  if (!meta || typeof meta !== "object" || (meta.id && normalizeJid(meta.id) !== normJid)) {
+    return refused("group_metadata_unavailable");
+  }
+  const isAdminOnly = meta.announce === true || meta.isCommunityAnnounce === true;
+  const isOpen = meta.announce === false && !meta.isCommunityAnnounce;
+  if (!isOpen && !isAdminOnly) return refused("group_metadata_unavailable");
+  if (isOpen) return { ok: true, mode: allowButtons ? "interactive" : "text" };
+
+  // Admin-only group: action buttons await a phone test ("not allowed yet");
+  // reply buttons/lists are refused, but numbered text works when both the
+  // linked account and the acting user are group admins.
+  if (!hasReplies) return refused("admin_only_group");
+  const botAdmin = await isBotAdminInGroup(meta, sock);
+  const actorAdmin = botAdmin && (await actorIsGroupAdmin(meta, actor));
+  signal?.throwIfAborted();
+  if (epoch !== accountEpoch()) return refused("stale_account");
+  if (botAdmin && actorAdmin) return { ok: true, mode: "text" };
+  return refused("admin_only_group");
+}
+
+/**
+ * Build and send one interactive message through sendBotMessage().
+ *
+ * Enforces the recipient table in docs/plans/v6/CHANNELS-WORKFLOWS.md
+ * ("after a phone test" = not allowed yet):
+ * - person (`@s.whatsapp.net`, `@lid`) and open group (`@g.us`, `announce: false`):
+ *   sends interactive content (or text when `options.buttons === false`).
+ * - admin-only group (`announce: true` or `isCommunityAnnounce: true`):
+ *   refuses action buttons; for reply choices sends numbered text only when
+ *   both the linked account and `options.actor` are group admins, else refuses.
+ * - channel (`@newsletter`), status (`status@broadcast`), unknown/stale group
+ *   metadata, or invalid recipient: refuses with a typed `reason`.
+ *
+ * Falls back to plain/numbered text ONCE when sending interactive content
+ * throws before delivery is possible. Registers `options.actions` only after a
+ * successful send.
+ *
+ * @param {object} sock Baileys socket (or command proxy)
+ * @param {string} jid destination JID
+ * @param {object} request typed buildInteractive() request
+ * @param {object} [options]
+ * @returns {Promise<{ ok: true, mode: "interactive" | "text", fallback: boolean, sent: object, registered: boolean } | { ok: false, reason: string, sent?: object }>}
+ */
+async function sendInteractive(sock, jid, request, options) {
+  const built = buildInteractive(request);
+  if (
+    options !== undefined &&
+    (!options || typeof options !== "object" || Array.isArray(options))
+  ) {
+    invalid("options");
+  }
+  const opts = options || {};
+  const epoch = opts.accountEpoch === undefined ? accountEpoch() : opts.accountEpoch;
+  if (!Number.isInteger(epoch)) invalid("accountEpoch");
+
+  const wantsRegister = opts.actions !== undefined;
+  let pendingRegistration = null;
+  if (wantsRegister && opts.chat !== undefined) {
+    const validated = validateRegistration(built, {
+      actor: opts.actor,
+      chat: opts.chat,
+      actions: opts.actions,
+      ttlMs: opts.ttlMs,
+      accountEpoch: epoch,
+    });
+    pendingRegistration = {
+      actor: opts.actor,
+      chat: opts.chat,
+      actions: validated.actions,
+      ttlMs: opts.ttlMs,
+      accountEpoch: epoch,
+    };
+  }
+
+  opts.signal?.throwIfAborted();
+  if (epoch !== accountEpoch()) return refused("stale_account");
+  if (!sock || typeof sock.sendMessage !== "function") return refused("no_socket");
+  if (typeof jid !== "string") return refused("invalid_recipient");
+  const trimmed = jid.trim();
+  if (!trimmed || !/^[^@\s]+@[^@\s]+$/.test(trimmed)) return refused("invalid_recipient");
+  const normJid = normalizeJid(trimmed);
+
+  if (wantsRegister && !pendingRegistration) {
+    const validated = validateRegistration(built, {
+      actor: opts.actor,
+      chat: normJid,
+      actions: opts.actions,
+      ttlMs: opts.ttlMs,
+      accountEpoch: epoch,
+    });
+    pendingRegistration = {
+      actor: opts.actor,
+      chat: normJid,
+      actions: validated.actions,
+      ttlMs: opts.ttlMs,
+      accountEpoch: epoch,
+    };
+  }
+
+  const decision = await decideMode(sock, normJid, {
+    hasReplies: replyIds.has(built),
+    allowButtons: opts.buttons !== false,
+    actor: opts.actor,
+    signal: opts.signal,
+    epoch,
+  });
+  if (!decision.ok) return decision;
+
+  let guardFailed = false;
+  const composedGuard = {
+    async refresh() {
+      try {
+        await opts.deliveryGuard?.refresh?.();
+      } catch (err) {
+        guardFailed = true;
+        throw err;
+      }
+    },
+    assert() {
+      try {
+        opts.signal?.throwIfAborted();
+        if (accountEpoch() !== epoch) {
+          const err = new Error("stale_account");
+          err[STALE_ACCOUNT] = true;
+          err.code = "STALE_ACCOUNT";
+          throw err;
+        }
+        opts.deliveryGuard?.assert?.();
+      } catch (err) {
+        guardFailed = true;
+        throw err;
+      }
+    },
+  };
+
+  const sendOpts = { deliveryGuard: composedGuard };
+  for (const key of SEND_OPTION_KEYS) {
+    if (opts[key] !== undefined) sendOpts[key] = opts[key];
+  }
+
+  let sent;
+  let finalMode = decision.mode;
+  let fallback = false;
+
+  try {
+    if (opts.deliveryGuard) {
+      await composedGuard.refresh();
+      composedGuard.assert();
+    } else {
+      opts.signal?.throwIfAborted();
+      if (accountEpoch() !== epoch) return refused("stale_account");
+    }
+    const payload = decision.mode === "interactive" ? built.content : { text: built.text };
+    sent = await sendBotMessage(sock, normJid, payload, sendOpts);
+  } catch (err) {
+    if (err?.[STALE_ACCOUNT]) return refused("stale_account");
+    if (
+      decision.mode !== "interactive" ||
+      guardFailed ||
+      opts.signal?.aborted ||
+      epoch !== accountEpoch() ||
+      !isPreDeliveryError(err)
+    ) {
+      throw err;
+    }
+    guardFailed = false;
+    finalMode = "text";
+    fallback = true;
+    try {
+      if (opts.deliveryGuard) {
+        await composedGuard.refresh();
+        composedGuard.assert();
+      } else {
+        opts.signal?.throwIfAborted();
+        if (accountEpoch() !== epoch) return refused("stale_account");
+      }
+      sent = await sendBotMessage(
+        sock,
+        normJid,
+        { text: built.text },
+        { ...sendOpts, typing: false, delayMs: 0 },
+      );
+    } catch (fallbackErr) {
+      if (fallbackErr?.[STALE_ACCOUNT]) return refused("stale_account");
+      throw fallbackErr;
+    }
+  }
+
+  if (!sent || sent.refused === true) {
+    return sent ? { ok: false, reason: "send_refused", sent } : refused("send_refused");
+  }
+
+  const registered = pendingRegistration
+    ? register(built, { ...pendingRegistration, now: opts.now })
+    : false;
+  return { ok: true, mode: finalMode, fallback, sent, registered };
 }
 
 /** The reply id of a tap, or null. */
@@ -327,8 +599,6 @@ function typedNumber(inner) {
   const digits = convertNumerals(text.trim(), "en");
   return /^[0-9]{1,2}$/.test(digits) ? Number(digits) : null;
 }
-
-const refused = (reason) => ({ ok: false, reason });
 
 /**
  * Match an incoming message to a pending request. A match is used up.
@@ -379,4 +649,12 @@ function clear() {
   pending.clear();
 }
 
-module.exports = { LIMITS, MAX_PENDING, buildInteractive, register, read, clear };
+module.exports = {
+  LIMITS,
+  MAX_PENDING,
+  buildInteractive,
+  sendInteractive,
+  register,
+  read,
+  clear,
+};
