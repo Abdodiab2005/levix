@@ -100,5 +100,4 @@ The service remains the lifecycle owner; pairing stays in the panel's
 as well as subsequent transitions, including a fresh account's idle state.
 
 Arabic UI typography uses bundled IBM Plex Sans Arabic (OFL-1.1); the license
-is included in `app/src/main/assets/IBM-Plex-OFL.txt`. See
-[ADAPTIVE_HOME_QA.md](ADAPTIVE_HOME_QA.md) for implementation and device evidence.
+is included in `app/src/main/assets/IBM-Plex-OFL.txt`.
