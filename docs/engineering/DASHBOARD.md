@@ -109,6 +109,19 @@ with its dictionary in `frontend/src/i18n/gateway.generated.ts`. Server errors
 travel as stable codes for React to translate. A `levix-ui-prefs` or `storage` event updates its
 language without reloading. The static missing-build page is English only.
 
+**Feedback contact.** A message needs a phone number (7 to 15 digits) or an
+email address. `validateFeedback()` enforces it on the server and
+`frontend/src/utils/feedbackValidation.ts` mirrors it in the form. The receiver
+requires a message, so a rating alone cannot be sent.
+
+**Page help.** The header's info button shows one entry per view from
+`frontend/src/utils/pageHelp.ts`. Keep explanations there and keep page and
+section descriptions to one short line.
+
+**Long jobs.** `LoadingOverlay` with `useLeaveGuard` blocks the screen while a
+job runs and asks before navigation, Back or reload discards it. Sticker
+creation uses both.
+
 **Diagnostics and crash reports.** Nothing leaves the device without a distinct
 action, and the two consents are separate.
 
