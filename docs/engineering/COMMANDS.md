@@ -147,10 +147,11 @@ account".
   remain optional native flows. `message_watermark` stays false by default and
   retains its existing Free switch; Plus may hide it through the host hook.
 
-- **`!calc <معادلة>`** (`src/commands/calc.cjs`) — hand-written tokenizer +
-  recursive-descent parser (never `eval`). Handles `+ - * / % ^ !`, parentheses,
-  implicit multiplication, percentages (`15%`, `20% من 300`), Arabic-Indic
-  digits, and a whitelist of math functions.
+- **`!calc <معادلة>`** (`src/commands/calc.cjs`) — delegates expression
+  evaluation to `@leviro/toolkit-utils` (`evaluateExpression`, never `eval`),
+  mapping error details to Levix's `bot.tools.calc.*` i18n keys. Handles
+  `+ - * / % ^ !`, parentheses, implicit multiplication, percentages (`15%`,
+  `20% من 300`), Arabic-Indic digits, and a whitelist of math functions.
 - **`!loop <عدد|من-إلى[:خطوة]> [نص]`** (`src/commands/loop.cjs`) — repeats text or
   prints a number range; `-s` sends separate messages, `-n` drops the numbering,
   `{n}`/`{i}` are substituted per line. Capped at 100 iterations (15 when split).
@@ -231,7 +232,7 @@ security notice still go out. `!status` is a short owner line (running,
 connection, uptime, OS family). `!status debug` is owner-only even if the
 command permission is lowered, and it does not print paths or the kernel.
 
-### 7. Text decoding (`src/utils/textDecode.cjs`)
+### 7. Text decoding (`@leviro/toolkit-text`)
 
 Everything that comes off the network goes through here:
 
