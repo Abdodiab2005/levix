@@ -28,6 +28,10 @@ import { TermsConsentDialog } from "./views/legal/TermsConsentDialog";
 import { OverviewView } from "./views/OverviewView";
 import { PdfMergeView } from "./views/PdfMergeView";
 import { ReactionRulesView } from "./views/reactions/ReactionRulesView";
+import { DebtsView } from "./views/records/DebtsView";
+import { NotesView } from "./views/records/NotesView";
+import { TodosView } from "./views/records/TodosView";
+import { WarningsView } from "./views/records/WarningsView";
 import { SchedulesView } from "./views/SchedulesView";
 import { SettingsView } from "./views/SettingsView";
 import { StickerStudioView } from "./views/StickerStudioView";
@@ -47,6 +51,10 @@ const VALID_VIEWS: ViewTab[] = [
   "logs",
   "stickers",
   "pdf",
+  "todos",
+  "debts",
+  "notes",
+  "warnings",
 ];
 
 // #settings/plus moved to #plus. The history entry is replaced, not added.
@@ -268,6 +276,10 @@ const MainLayout: React.FC = () => {
     logs: t("logs"),
     stickers: t("stickers"),
     pdf: t("pdfMerge"),
+    todos: t("todosTitle"),
+    debts: t("debtsTitle"),
+    notes: t("notesTitle"),
+    warnings: t("warningsTitle"),
   };
 
   useEffect(() => {
@@ -346,6 +358,10 @@ const MainLayout: React.FC = () => {
             {currentView === "settings" && <SettingsView />}
             {currentView === "stickers" && <StickerStudioView isConnected={isConnected} />}
             {currentView === "pdf" && <PdfMergeView isConnected={isConnected} />}
+            {currentView === "todos" && <TodosView />}
+            {currentView === "debts" && <DebtsView />}
+            {currentView === "notes" && <NotesView />}
+            {currentView === "warnings" && <WarningsView />}
             {currentView === "logs" && <LogsView />}
           </ErrorBoundary>
         </main>

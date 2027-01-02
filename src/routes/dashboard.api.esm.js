@@ -15,7 +15,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Router } from "express";
-import { createPdfRouter } from "./pdf.api.esm.js";
 import { rateLimit } from "express-rate-limit";
 import { createRequire } from "module";
 import { fetchWhatsAppImage, groupMetadataCache } from "../core/socket.js";
@@ -33,13 +32,9 @@ import {
   describePeer,
   getAllGroupDirectory,
   getAllGroupSettings,
-  getAllNotesFlat,
-  getAllTodos,
   getAllUsers,
-  getAllWarnings,
   getGroupDirectory,
   getGroupSettings,
-  getRecentDebts,
   getSchedules,
   getUserMetadata,
   listModerationFlags,
@@ -47,6 +42,8 @@ import {
   resolveUserPhone,
   saveGroupSettings,
 } from "../utils/storage.esm.js";
+import dataApiRoutes from "./data.api.esm.js";
+import { createPdfRouter } from "./pdf.api.esm.js";
 
 const require = createRequire(import.meta.url);
 const logger = require("../utils/logger.cjs");
@@ -129,6 +126,7 @@ const { linkedIdentity } = require("../messaging/identity.cjs");
 
 const router = Router();
 router.use("/pdf", createPdfRouter(currentSocket));
+router.use(dataApiRoutes);
 
 // The backend's WhatsApp session manager (src/core/session.js). The routes ask
 // it questions and give it orders; they never create or destroy a socket
@@ -907,9 +905,8 @@ function normalizeAntiforwardInput(body) {
     return { ok: true, value: undefined };
   }
   if (body.antiforward === undefined) return { ok: true, value: undefined };
-  const value = typeof body.antiforward === "boolean"
-    ? { enabled: body.antiforward }
-    : body.antiforward;
+  const value =
+    typeof body.antiforward === "boolean" ? { enabled: body.antiforward } : body.antiforward;
   if (
     !value ||
     typeof value !== "object" ||
@@ -922,7 +919,8 @@ function normalizeAntiforwardInput(body) {
 }
 
 router.post("/groups/moderation-preview", (req, res) => {
-  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? { ...req.body } : {};
+  const body =
+    req.body && typeof req.body === "object" && !Array.isArray(req.body) ? { ...req.body } : {};
   if (body.antiduplicate !== undefined && !antiDuplicate.validPatch(body.antiduplicate)) {
     return badRequest(res, "Invalid duplicate filter settings");
   }
@@ -1089,7 +1087,10 @@ router.patch("/groups/:id", (req, res) => {
     }
 
     if (patch.antiduplicate !== undefined) {
-      current.antiduplicate = { ...antiDuplicate.options(current.antiduplicate), ...patch.antiduplicate };
+      current.antiduplicate = {
+        ...antiDuplicate.options(current.antiduplicate),
+        ...patch.antiduplicate,
+      };
     }
     if (patch.antiforward !== undefined && patch.antiforward.enabled !== undefined) {
       current.antiforward = { ...current.antiforward, enabled: patch.antiforward.enabled };
@@ -1275,41 +1276,8 @@ router.post("/groups/:id/flagged/dismiss", (req, res) => {
 });
 
 // ===========================================================================
-// Data tables
+// Data tables (todos, debts, notes and warnings live in src/routes/data.api.esm.js)
 // ===========================================================================
-
-router.get("/debts", (req, res) => {
-  try {
-    res.json({ success: true, debts: getRecentDebts(200) });
-  } catch (error) {
-    fail(res, error, "Error fetching debts");
-  }
-});
-
-router.get("/notes", (req, res) => {
-  try {
-    res.json({ success: true, notes: getAllNotesFlat(300) });
-  } catch (error) {
-    fail(res, error, "Error fetching notes");
-  }
-});
-
-router.get("/warnings", (req, res) => {
-  try {
-    const warnings = getAllWarnings().sort((a, b) => a.group_id.localeCompare(b.group_id));
-    res.json({ success: true, warnings });
-  } catch (error) {
-    fail(res, error, "Error fetching warnings");
-  }
-});
-
-router.get("/todos", (req, res) => {
-  try {
-    res.json({ success: true, todos: getAllTodos() });
-  } catch (error) {
-    fail(res, error, "Error fetching todos");
-  }
-});
 
 router.get("/users", (req, res) => {
   try {
@@ -1672,7 +1640,9 @@ router.post("/schedules/:id/resume", (req, res) => {
       return res.status(404).json({ success: false, error: "Schedule not found" });
     }
     if (result.reason === "no_connection") {
-      return res.status(409).json({ success: false, error: "Connect WhatsApp before resuming a schedule" });
+      return res
+        .status(409)
+        .json({ success: false, error: "Connect WhatsApp before resuming a schedule" });
     }
     if (result.reason === "not_restorable") {
       return res.status(409).json({
